@@ -59,7 +59,7 @@ export const NIGHT = {
   /** While the Bell-Eater stands the rest thin out. */
   bossShare: 0.4,
   /** The practice yard's dead are as tough as at this fraction of the night. */
-  practiceAt: 0.5,
+  practiceAt: 0.6,
   /** Rises per second: at least, at most. */
   rateMin: 2,
   rateMax: 40,
@@ -163,7 +163,7 @@ export class Director {
   }
 
   hpScale(): number {
-    // The practice yard holds the dead at their 5:00 toughness, so states and chains show.
+    // The practice yard holds the dead at their 6:00 toughness, so states and chains show.
     const t = this.practice ? NIGHT.practiceAt : Math.min(1, this.w.time / NIGHT.dawn);
     return (1 + NIGHT.hpRamp * t ** NIGHT.hpCurve) * (1 + NIGHT.hpTier * this.w.tier);
   }
@@ -175,7 +175,7 @@ export class Director {
   }
 
   dmgScale(): number {
-    // The practice yard holds the dead at their 5:00 toughness, so states and chains show.
+    // The practice yard holds the dead at their 6:00 toughness, so states and chains show.
     const t = this.practice ? NIGHT.practiceAt : Math.min(1, this.w.time / NIGHT.dawn);
     const soft = this.practice
       ? 1
