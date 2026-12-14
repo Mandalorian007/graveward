@@ -2,22 +2,58 @@
  * The world every system steps: the dead, the hero, the ground, actors, shards, events and the
  * few shared operations (hit, kill, pin, chain, hurt). Systems are plain functions over a World.
  */
-import { CHAIN_NAME, type ChainId } from './chains';
+import { GEAR } from '../content/gear';
+import { RITES } from '../content/rites';
+import { CHAINS, type ChainId } from '../content/skills';
 import { ENEMY_CAP, Enemies, F_BOSS, F_ELITE, Grid, KIND_STATS, PHASE_DYING } from './enemies';
-import type { ShrineFx, Telegraph } from './extra';
 import { ActorPool, type Ground, GroundPool } from './pools';
 import type { Random } from './rng';
 import type {
   BuildState,
   EnemyKind,
   HeroView,
+  HurtAttack,
   Modifiers,
   RunEvent,
   ShardView,
   Shrine,
+  ShrineFx,
   SkillId,
+  StateId,
+  Telegraph,
+  Trait,
 } from './types';
 import { ENEMY_KINDS, STATE_BIT } from './types';
+
+type EventOf<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>;
+
+/**
+ * Pools for the events the sim emits by the hundred (hits, kills, states, shards, casts). Two
+ * generations: events handed out by one `drainEvents` stay untouched until the next one.
+ */
+class EventPool<E> {
+  private readonly gen: [E[], E[]] = [[], []];
+  private n = 0;
+  private g = 0;
+  constructor(private readonly make: () => E) {}
+  take(): E {
+    const list = this.gen[this.g]!;
+    let e = list[this.n];
+    if (!e) {
+      e = this.make();
+      list.push(e);
+    }
+    this.n++;
+    return e;
+  }
+  flip(): void {
+    this.g = 1 - this.g;
+    this.n = 0;
+  }
+}
+
+/** A hit meant to kill outright lands on an elite or the Bell-Eater as at most this much. */
+export const HEAVY_BLOW = 250;
 
 /** Skill index order for compact per-enemy bookkeeping (`pinBy`, `lastBy`). */
 export const SKILL_ORDER: readonly SkillId[] = [
@@ -73,6 +109,9 @@ export interface HeroState {
   guard: number;
   /** Elites whose first hit the Veiled Helm already turned (ids). */
   veiled: Set<number>;
+  /** Grave Shroud: seconds left under the earth (nothing can touch you), and until it is ready. */
+  shroudT: number;
+  shroudCd: number;
 }
 
 // ---------------------------------------------------------------- shards ----
@@ -127,28 +166,74 @@ export class Shards {
 /** Rule-breaking gear and rite flags, read from `Modifiers.flags` and the build's rites. */
 export interface Flags {
   longSpade: boolean;
+  nailersHammer: boolean;
   veiledHelm: boolean;
+  epitaphMask: boolean;
   mourningPlate: boolean;
+  graveShroud: boolean;
   pallbearersTread: boolean;
+  restlessBoots: boolean;
   bellRingersRope: boolean;
-  salt: boolean;
+  rosaryOfTeeth: boolean;
   openGate: boolean;
   mourning: boolean;
 }
 
-export function readFlags(mods: Modifiers, build: BuildState): Flags {
-  const has = (...ids: string[]) => ids.some((id) => mods.flags.includes(id));
+export function emptyFlags(): Flags {
   return {
-    longSpade: has('long-spade', 'gear:long-spade'),
-    veiledHelm: has('veiled-helm', 'gear:veiled-helm'),
-    mourningPlate: has('mourning-plate', 'gear:mourning-plate'),
-    pallbearersTread: has('pallbearers-tread', 'gear:pallbearers-tread'),
-    bellRingersRope: has('bell-ringers-rope', 'gear:bell-ringers-rope'),
-    salt: build.rites.includes('salt') || has('rite:salt'),
-    openGate: build.rites.includes('open-gate') || has('rite:open-gate'),
-    mourning: build.rites.includes('mourning') || has('rite:mourning'),
+    longSpade: false,
+    nailersHammer: false,
+    veiledHelm: false,
+    epitaphMask: false,
+    mourningPlate: false,
+    graveShroud: false,
+    pallbearersTread: false,
+    restlessBoots: false,
+    bellRingersRope: false,
+    rosaryOfTeeth: false,
+    openGate: false,
+    mourning: false,
   };
 }
+
+/**
+ * Reads the build's flags (C13 `Modifiers.flags`: a gear id, or `rite:<id>`) into `out` without
+ * allocating. Called when the build changes, never per step. Salt has no flag here: it is pure
+ * numbers and `computeModifiers` already applied it.
+ */
+export function readFlags(mods: Modifiers, out: Flags): Flags {
+  const f = mods.flags;
+  out.longSpade = f.includes(GEAR['long-spade'].flag);
+  out.nailersHammer = f.includes(GEAR['nailers-hammer'].flag);
+  out.veiledHelm = f.includes(GEAR['veiled-helm'].flag);
+  out.epitaphMask = f.includes(GEAR['epitaph-mask'].flag);
+  out.mourningPlate = f.includes(GEAR['mourning-plate'].flag);
+  out.graveShroud = f.includes(GEAR['grave-shroud'].flag);
+  out.pallbearersTread = f.includes(GEAR['pallbearers-tread'].flag);
+  out.restlessBoots = f.includes(GEAR['restless-boots'].flag);
+  out.bellRingersRope = f.includes(GEAR['bell-ringers-rope'].flag);
+  out.rosaryOfTeeth = f.includes(GEAR['rosary-of-teeth'].flag);
+  out.openGate = f.includes(RITES['open-gate'].flag);
+  out.mourning = f.includes(RITES.mourning.flag);
+  return out;
+}
+
+/** Numbers the gear and rite flags read, straight from content (the card text's numbers). */
+const P = {
+  shroudBelow: GEAR['grave-shroud'].params.below ?? 0.3,
+  shroudDuration: GEAR['grave-shroud'].params.duration ?? 2,
+  shroudEvery: GEAR['grave-shroud'].params.every ?? 60,
+  rosaryHeal: GEAR['rosary-of-teeth'].params.heal ?? 1,
+  rosaryPerSecond: GEAR['rosary-of-teeth'].params.perSecond ?? 5,
+  maskShards: GEAR['epitaph-mask'].params.shards ?? 3,
+  mourningDamage: RITES.mourning.params.damagePerElite ?? 0.1,
+  mourningLife: RITES.mourning.params.lifePerElite ?? 0.1,
+  boots: GEAR['restless-boots'].params,
+} as const;
+
+const CHAIN_INDEX: Record<ChainId, number> = Object.fromEntries(
+  CHAINS.map((c, i) => [c.id, i]),
+) as Record<ChainId, number>;
 
 // ----------------------------------------------------------------- world ----
 
@@ -156,6 +241,13 @@ export interface NamedDeath {
   x: number;
   z: number;
   hpMax: number;
+}
+
+/** Where one of the Pinned died this step (Nailed Shut bursts from there). */
+export interface PinnedDeath {
+  x: number;
+  z: number;
+  id: number;
 }
 
 export class World {
@@ -184,6 +276,15 @@ export class World {
   plateHit = false;
   /** Elites killed under the Rite of Mourning: each one makes you stronger. */
   mourningStacks = 0;
+  /** Set when something changed the hero's full life (run.ts applies it once per step). */
+  lifeDirty = false;
+  /** Multiplier on every cooldown this step: the build's, and Restless Boots' as you move. */
+  cdMul = 1;
+  /** Rosary of Teeth: heals left this second (refills at `perSecond`). */
+  rosaryBudget = P.rosaryPerSecond;
+  /** What last hurt the hero, for the plain line on the end screen. */
+  lastHurtBy: EnemyKind = 'shambler';
+  lastHurtAttack: HurtAttack = 'touch';
   /** Reliquaries owed (elite kills) not yet turned into a pending choice. */
   reliquariesOwed = 0;
   /** The boss: alive id or 0, and whether it has been beaten. */
@@ -201,14 +302,54 @@ export class World {
   /** Named deaths this step, for Last Words' Oath. */
   readonly namedDeaths: NamedDeath[] = [];
   namedDeathCount = 0;
+  /** The Pinned that died this step, for Nailed Shut. */
+  readonly pinnedDeaths: PinnedDeath[] = [];
+  pinnedDeathCount = 0;
+  /** Where the dead died on a plot this step, for Potter's Field (x, z pairs). */
+  readonly deaths = new Float32Array(64 * 2);
+  deathCount = 0;
   /** Chain ids in the order first seen. */
   readonly chainsSeen: string[] = [];
-  private readonly chainSet = new Set<string>();
+  private readonly chainFired = new Uint8Array(CHAINS.length);
   /** Last time each chain fired (to keep the flash honest but not a strobe). */
-  private readonly chainLast = new Map<string, number>();
-  /** Candle-school casts this step, for the Ossuary Choir to echo. */
+  private readonly chainLast = new Float64Array(CHAINS.length).fill(-1);
+  /** How many times each chain fired this night (every firing, flashes or not). */
+  readonly chainCount = new Uint32Array(CHAINS.length);
+  /** Candle-school casts this step, for the Ossuary Choir to echo (pooled). */
   readonly candleCasts: { skill: SkillId; x: number; z: number; yaw: number }[] = [];
+  candleCastCount = 0;
   private nextUid = 1;
+  private readonly hitEvents = new EventPool<EventOf<'hit'>>(() => ({
+    type: 'hit',
+    enemyId: 0,
+    x: 0,
+    z: 0,
+    amount: 0,
+    crit: false,
+    skill: null,
+  }));
+  private readonly killEvents = new EventPool<EventOf<'kill'>>(() => ({
+    type: 'kill',
+    enemyId: 0,
+    kind: 'shambler',
+    x: 0,
+    z: 0,
+  }));
+  private readonly stateEvents = new EventPool<EventOf<'state'>>(() => ({
+    type: 'state',
+    state: 'grave',
+    enemyId: null,
+    x: 0,
+    z: 0,
+  }));
+  private readonly shardEvents = new EventPool<EventOf<'shard'>>(() => ({ type: 'shard', xp: 0 }));
+  private readonly castEvents = new EventPool<EventOf<'cast'>>(() => ({
+    type: 'cast',
+    skill: 'gravediggers-arc',
+    x: 0,
+    z: 0,
+    yaw: 0,
+  }));
 
   constructor(
     readonly build: BuildState,
@@ -216,7 +357,7 @@ export class World {
     readonly rng: Random,
   ) {
     this.mods = mods;
-    this.flags = readFlags(mods, build);
+    this.flags = readFlags(mods, emptyFlags());
     this.hero = {
       x: 0,
       z: 0,
@@ -229,6 +370,8 @@ export class World {
       kz: 0,
       guard: 0,
       veiled: new Set(),
+      shroudT: 0,
+      shroudCd: 0,
     };
     this.heroView = {
       x: 0,
@@ -241,6 +384,105 @@ export class World {
       hurtT: 99,
     };
     for (let i = 0; i < 8; i++) this.namedDeaths.push({ x: 0, z: 0, hpMax: 0 });
+    for (let i = 0; i < 16; i++) this.pinnedDeaths.push({ x: 0, z: 0, id: 0 });
+    for (let i = 0; i < 16; i++) {
+      this.candleCasts.push({ skill: 'vigil-candles', x: 0, z: 0, yaw: 0 });
+    }
+  }
+
+  /** A Candle skill cast at (x, z): the Ossuary Choir will repeat it. */
+  noteCandleCast(skill: SkillId, x: number, z: number, yaw: number): void {
+    if (this.candleCastCount >= this.candleCasts.length) return;
+    const c = this.candleCasts[this.candleCastCount++]!;
+    c.skill = skill;
+    c.x = x;
+    c.z = z;
+    c.yaw = yaw;
+  }
+
+  /** The hero's full life right now: the build's, and the Rite of Mourning's share per elite. */
+  fullLife(): number {
+    return HERO.life * this.mods.maxLife * (1 + P.mourningLife * this.mourningStacks);
+  }
+
+  /** Hands the events of the last steps to the scene; pooled ones are reused after the next call. */
+  flipEvents(): void {
+    this.hitEvents.flip();
+    this.killEvents.flip();
+    this.stateEvents.flip();
+    this.shardEvents.flip();
+    this.castEvents.flip();
+  }
+
+  cast(skill: SkillId, x: number, z: number, yaw: number): void {
+    const e = this.castEvents.take();
+    e.skill = skill;
+    e.x = x;
+    e.z = z;
+    e.yaw = yaw;
+    this.events.push(e);
+  }
+
+  state(state: StateId, enemyId: number | null, x: number, z: number): void {
+    const e = this.stateEvents.take();
+    e.state = state;
+    e.enemyId = enemyId;
+    e.x = x;
+    e.z = z;
+    this.events.push(e);
+  }
+
+  shard(xp: number): void {
+    const e = this.shardEvents.take();
+    e.xp = xp;
+    this.events.push(e);
+  }
+
+  private readonly telFree: Telegraph[] = [];
+
+  /** A warning shape for an attack being wound up (pooled; `removeTelegraph` returns it). */
+  addTelegraph(
+    enemyId: number,
+    kind: Telegraph['kind'],
+    x: number,
+    z: number,
+    yaw: number,
+  ): Telegraph {
+    const t: Telegraph = this.telFree.pop() ?? {
+      id: 0,
+      enemyId: 0,
+      kind,
+      x: 0,
+      z: 0,
+      yaw: 0,
+      r: 0,
+      arc: 0,
+      len: 0,
+      t: 0,
+      grow: 0,
+    };
+    t.id = this.uid();
+    t.enemyId = enemyId;
+    t.kind = kind;
+    t.x = x;
+    t.z = z;
+    t.yaw = yaw;
+    t.r = 0;
+    t.arc = 0;
+    t.len = 0;
+    t.t = 0;
+    t.grow = 0;
+    this.telegraphs.push(t);
+    return t;
+  }
+
+  removeTelegraph(t: Telegraph): void {
+    const list = this.telegraphs;
+    const k = list.indexOf(t);
+    if (k < 0) return;
+    const last = list.pop()!;
+    if (last !== t) list[k] = last;
+    this.telFree.push(t);
   }
 
   /** A fresh id for actors and telegraphs (stable across steps while the thing lives). */
@@ -252,16 +494,21 @@ export class World {
     this.events.push(e);
   }
 
-  /** Damage multiplier the build and the night give a skill with these traits. */
-  power(traits: readonly import('./types').Trait[], endless = 0): number {
+  /**
+   * Damage multiplier the build and the night give a skill with these traits: the keepsakes'
+   * lift (the best one, for a skill with two traits), the Rite of Mourning's share per elite,
+   * and the skill's endless ranks (`endlessMultiplier`, passed in).
+   */
+  power(traits: readonly Trait[], endless = 1): number {
     let m = 0;
-    for (const t of traits) m = Math.max(m, this.mods.damage[t]);
+    for (let k = 0; k < traits.length; k++) m = Math.max(m, this.mods.damage[traits[k]!]);
     if (m === 0) m = 1;
-    return m * (1 + 0.08 * this.mourningStacks) * (1 + 0.05 * endless);
+    return m * (1 + P.mourningDamage * this.mourningStacks) * endless;
   }
 
   /** The Ossuary Choir repeats a cast through this (run.ts wires it to the skill runtimes). */
-  echoCast: ((skill: SkillId, x: number, z: number, yaw: number) => void) | null = null;
+  echoCast: ((skill: SkillId, x: number, z: number, yaw: number, strength: number) => void) | null =
+    null;
 
   /** Honor Guard: the bearers will catch the next blow meant for the hero. */
   honorBlock = false;
@@ -284,20 +531,29 @@ export class World {
     v.hp01[i] = Math.max(0, hp / this.en.hpMax[i]!);
     v.hitT[i] = 0;
     if (skill) this.en.lastBy[i] = skillIndex(skill) + 1;
-    this.emit({
-      type: 'hit',
-      enemyId: v.id[i]!,
-      x: v.x[i]!,
-      z: v.z[i]!,
-      amount: Math.round(dmg),
-      crit,
-      skill,
-    });
+    const e = this.hitEvents.take();
+    e.enemyId = v.id[i]!;
+    e.x = v.x[i]!;
+    e.z = v.z[i]!;
+    e.amount = Math.round(dmg);
+    e.crit = crit;
+    e.skill = skill;
+    this.events.push(e);
     if (hp <= 0) {
       this.kill(i);
       return true;
     }
     return false;
+  }
+
+  /**
+   * A blow meant to kill outright (Death Knell, Six Feet Under, Here Lies' burst): the common
+   * dead die; an elite or the Bell-Eater takes `amount`, at most `HEAVY_BLOW`, instead.
+   * Returns true if it died.
+   */
+  execute(i: number, amount: number, skill: SkillId): boolean {
+    if (this.en.flags[i]! & F_ELITE) return this.hit(i, Math.min(amount, HEAVY_BLOW), skill, true);
+    return this.hit(i, Math.max(amount, this.en.hp[i]! + 1), skill, true);
   }
 
   /** Kills enemy i: dying phase, a shard, a grave if the Arc did it, rewards for elites. */
@@ -309,11 +565,23 @@ export class World {
     const kind: EnemyKind = ENEMY_KINDS[kindIdx]!;
     const x = v.x[i]!;
     const z = v.z[i]!;
-    if (v.states[i]! & STATE_BIT.named && this.namedDeathCount < this.namedDeaths.length) {
+    const named = (v.states[i]! & STATE_BIT.named) !== 0;
+    if (named && this.namedDeathCount < this.namedDeaths.length) {
       const d = this.namedDeaths[this.namedDeathCount++]!;
       d.x = x;
       d.z = z;
       d.hpMax = en.hpMax[i]!;
+    }
+    if (en.pinT[i]! > 0 && this.pinnedDeathCount < this.pinnedDeaths.length) {
+      const d = this.pinnedDeaths[this.pinnedDeathCount++]!;
+      d.x = x;
+      d.z = z;
+      d.id = v.id[i]!;
+    }
+    if (this.deathCount < 64) {
+      this.deaths[this.deathCount * 2] = x;
+      this.deaths[this.deathCount * 2 + 1] = z;
+      this.deathCount++;
     }
     v.phase[i] = PHASE_DYING;
     v.phaseT[i] = 0;
@@ -321,15 +589,27 @@ export class World {
     v.states[i] = 0;
     en.pinT[i] = 0;
     this.kills++;
-    this.emit({ type: 'kill', enemyId: v.id[i]!, kind, x, z });
+    const ke = this.killEvents.take();
+    ke.enemyId = v.id[i]!;
+    ke.kind = kind;
+    ke.x = x;
+    ke.z = z;
+    this.events.push(ke);
     const stats = KIND_STATS[kindIdx]!;
     // Open Gate's "twice the shards" comes from twice the dead (director.ts).
     const xp = stats.xp;
     if (xp > 0) this.shards.add(x, z, xp);
+    // Epitaph Mask: every Named enemy drops three extra shards.
+    if (named && this.flags.epitaphMask) {
+      for (let k = 0; k < P.maskShards; k++) this.shards.add(x + (k - 1) * 0.35, z - 0.3, 1);
+    }
     const by = en.lastBy[i]! - 1;
     if (by === 0 /* gravediggers-arc */) this.addGrave(x, z);
     if (en.flags[i]! & F_ELITE) {
-      if (this.flags.mourning) this.mourningStacks++;
+      if (this.flags.mourning) {
+        this.mourningStacks++;
+        this.lifeDirty = true;
+      }
       if (en.flags[i]! & F_BOSS) {
         this.bossBeaten = true;
         this.bossId = 0;
@@ -353,8 +633,14 @@ export class World {
       'grave',
       'gravediggers-arc',
     );
-    this.emit({ type: 'state', state: 'grave', enemyId: null, x, z });
+    this.state('grave', null, x, z);
     return g;
+  }
+
+  /** Stuns enemy i for `dur` seconds (kind resistance applies): it neither walks nor strikes. */
+  stun(i: number, dur: number): void {
+    const d = dur * KIND_STATS[this.en.view.kind[i]!]!.pinMul;
+    if (d > this.en.stunT[i]!) this.en.stunT[i] = d;
   }
 
   /** Pins enemy i for `dur` seconds (kind resistance applies). Emits `state` when it lands. */
@@ -368,7 +654,7 @@ export class World {
     en.pinBy[i] = skillIndex(skill);
     if (!was) {
       v.states[i]! |= STATE_BIT.pinned;
-      this.emit({ type: 'state', state: 'pinned', enemyId: v.id[i]!, x: v.x[i]!, z: v.z[i]! });
+      this.state('pinned', v.id[i]!, v.x[i]!, v.z[i]!);
     }
   }
 
@@ -389,30 +675,57 @@ export class World {
    * one event so a slam over ten pinned dead flashes once.
    */
   chain(id: ChainId, from: SkillId, to: SkillId, x: number, z: number): void {
-    const first = !this.chainSet.has(id);
-    if (!first) {
-      const last = this.chainLast.get(id) ?? -1;
-      if (this.time - last < 0.12) return;
-    }
+    const k = CHAIN_INDEX[id];
+    this.chainCount[k]!++;
+    const first = this.chainFired[k] === 0;
+    if (!first && this.time - this.chainLast[k]! < 0.12) return;
     if (first) {
-      this.chainSet.add(id);
+      this.chainFired[k] = 1;
       this.chainsSeen.push(id);
     }
-    this.chainLast.set(id, this.time);
-    this.emit({ type: 'chain', chainId: id, name: CHAIN_NAME[id], from, to, x, z, first });
+    this.chainLast[k] = this.time;
+    // Rosary of Teeth: every chain that fires heals you, up to so many a second.
+    if (this.flags.rosaryOfTeeth && this.rosaryBudget >= 1) {
+      this.rosaryBudget -= 1;
+      this.heal(P.rosaryHeal);
+    }
+    this.emit({ type: 'chain', chainId: id, name: CHAINS[k]!.name, from, to, x, z, first });
   }
 
   hasChained(id: ChainId): boolean {
-    return this.chainSet.has(id);
+    return this.chainFired[CHAIN_INDEX[id]] === 1;
+  }
+
+  /** Once per step: gear timers that run on the world's clock. */
+  tick(dt: number): void {
+    const h = this.hero;
+    this.rosaryBudget = Math.min(P.rosaryPerSecond, this.rosaryBudget + P.rosaryPerSecond * dt);
+    if (h.shroudT > 0) h.shroudT = Math.max(0, h.shroudT - dt);
+    if (h.shroudCd > 0) h.shroudCd = Math.max(0, h.shroudCd - dt);
+    let cd = this.mods.cooldown;
+    if (this.flags.restlessBoots)
+      cd *= h.moving ? (P.boots.moving ?? 0.8) : (P.boots.still ?? 1.25);
+    this.cdMul = cd;
   }
 
   /**
-   * The hero takes a hit from (sx, sz). Guard and mercy apply. `knock` pushes the hero away
-   * unless Pallbearer's Tread holds them. Returns the damage taken.
+   * The hero takes a hit from enemy `i` standing at (sx, sz). Guard applies. `knock` pushes the
+   * hero away unless Pallbearer's Tread holds them. Returns the damage taken.
    */
-  hurt(amount: number, sx: number, sz: number, knock = 0, attackerId = 0, elite = false): number {
+  hurt(
+    amount: number,
+    sx: number,
+    sz: number,
+    knock: number,
+    i: number,
+    attack: HurtAttack,
+  ): number {
     const h = this.hero;
     if (h.hp <= 0) return 0;
+    // Grave Shroud: under the earth nothing can touch you.
+    if (h.shroudT > 0) return 0;
+    const attackerId = this.en.view.id[i]!;
+    const elite = (this.en.flags[i]! & F_ELITE) !== 0;
     if (elite && this.flags.veiledHelm && attackerId > 0 && !h.veiled.has(attackerId)) {
       // The Veiled Helm: the first hit from each elite misses.
       h.veiled.add(attackerId);
@@ -425,6 +738,19 @@ export class World {
     const dmg = amount * (1 - h.guard);
     h.hp = Math.max(0, h.hp - dmg);
     h.hurtT = 0;
+    const by = ENEMY_KINDS[this.en.view.kind[i]!]!;
+    this.lastHurtBy = by;
+    this.lastHurtAttack = attack;
+    if (this.flags.graveShroud && h.shroudCd <= 0 && h.hp < h.hpMax * P.shroudBelow) {
+      // Grave Shroud: you sink where you stand, even from a blow that would have killed you.
+      h.hp = Math.max(h.hp, 1);
+      h.shroudT = P.shroudDuration;
+      h.shroudCd = P.shroudEvery;
+      h.kx = 0;
+      h.kz = 0;
+      this.addGrave(h.x, h.z);
+      knock = 0;
+    }
     if (knock > 0 && !this.flags.pallbearersTread) {
       const dx = h.x - sx;
       const dz = h.z - sz;
@@ -433,7 +759,7 @@ export class World {
       h.kz += (dz / d) * knock;
     }
     if (this.flags.mourningPlate) this.plateHit = true;
-    this.emit({ type: 'hurt', amount: Math.round(dmg) });
+    this.emit({ type: 'hurt', amount: Math.round(dmg), by, attack, x: sx, z: sz });
     return dmg;
   }
 

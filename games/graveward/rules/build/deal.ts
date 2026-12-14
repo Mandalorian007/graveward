@@ -81,7 +81,7 @@ export function keepsakeChainsWith(id: KeepsakeId, build: BuildState): SkillId[]
   const k = KEEPSAKES[id];
   const out: SkillId[] = [];
   for (const s of build.skills) {
-    const lifts = SKILLS[s.id].traits.some((t) => k.traits.includes(t));
+    const lifts = k.also.includes(s.id) || SKILLS[s.id].traits.some((t) => k.traits.includes(t));
     const wakes = SKILLS[s.id].awakened?.needs === id && s.oath === null;
     if (lifts || wakes) out.push(s.id);
   }
@@ -306,8 +306,41 @@ export function dealCards(build: BuildState, level: number, rng: Random): Card[]
 }
 
 /**
- * Spend a reroll: a fresh hand that avoids the old one where it can. Returns null (and spends
- * nothing) when no rerolls are left.
+ * A card a reroll could deal that is not in `hand`, or null when the hand is the only one there
+ * is (late in a full build every legal card is already on the table). Uses no randomness.
+ */
+function outsideCard(build: BuildState, hand: readonly Card[], level: number): Card | null {
+  const inHand = new Set(hand.map((c) => c.id));
+  const { pool, vow } = candidates(build, level);
+  let best: Candidate | null = null;
+  for (const c of pool) {
+    if (!inHand.has(c.card.id) && (best === null || c.weight > best.weight)) best = c;
+  }
+  if (best) return best.card;
+  // Endless ranks only fill a hand the pool cannot: they are an alternative only then.
+  if (pool.length + (vow ? 1 : 0) >= HAND_SIZE) return null;
+  const banned = new Set(build.banished);
+  const ok = (s: OwnedSkill) => !banned.has(`skill:${s.id}`);
+  let list = build.skills.filter((s) => ok(s) && s.rank >= maxRank(s.id));
+  if (list.length === 0) list = build.skills.filter(ok);
+  for (const s of list) {
+    if (!inHand.has(`endless:${s.id}`)) return skillCard('endless', s.id, build);
+  }
+  return null;
+}
+
+/**
+ * True when a reroll would change the hand: a reroll is left and at least one legal card is not
+ * already in the hand. The HUD greys the reroll button when this is false.
+ */
+export function canReroll(build: BuildState, hand: readonly Card[], level: number): boolean {
+  return build.rerolls > 0 && outsideCard(build, hand, level) !== null;
+}
+
+/**
+ * Spend a reroll: a fresh hand that avoids the old one where it can, and is never the same three
+ * cards again. Returns null (and spends nothing) when no rerolls are left or when no other hand
+ * exists (`canReroll`).
  */
 export function rerollCards(
   build: BuildState,
@@ -316,14 +349,21 @@ export function rerollCards(
   rng: Random,
 ): Card[] | null {
   if (build.rerolls <= 0) return null;
+  const outside = outsideCard(build, hand, level);
+  if (!outside) return null;
   build.rerolls--;
-  return fillHand(
-    build,
-    level,
-    rng,
-    [],
-    hand.map((c) => c.id),
-  );
+  const old = hand.map((c) => c.id);
+  const next = fillHand(build, level, rng, [], old);
+  if (next.length === hand.length && next.every((c) => old.includes(c.id))) {
+    // The draw landed on the same three: swap the last card that is not the vow for a new one.
+    for (let i = next.length - 1; i >= 0; i--) {
+      if (next[i]!.id !== `skill:${VOW_SKILL}`) {
+        next[i] = outside;
+        break;
+      }
+    }
+  }
+  return next;
 }
 
 /**

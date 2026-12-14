@@ -1,11 +1,11 @@
 /**
  * Grasping Plot (Bone, ground). Hands break out of a patch of ground and hold whatever walks over
- * it (Pinned). Uses Fresh graves: the plot rises from a grave instead, wider and stronger, and
- * the grave is spent ("The graves hold").
+ * it (Pinned). Uses Fresh graves: the plot rises from a grave instead, twice as wide, and the
+ * grave is spent ("The graves hold").
  *
- * Ranks (rules-core's reading until content lands): 2 +40% damage · 3 a wider plot · 4 +40%
- * damage, the plot holds longer · 5 two plots at a time.
- * Oath, Potter's Field: when a plot closes it drags everything in it under for heavy damage.
+ * Ranks (content/skills.ts): 2 +40% damage · 3 two plots at a time · 4 +40% damage and plots
+ * stay open two seconds longer · 5 plots are 50% wider.
+ * Oath, Potter's Field: anything that dies on a plot leaves a fresh grave.
  *
  * Holding and ticking live in ground.ts; this file picks the spot.
  */
@@ -17,20 +17,18 @@ import { endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './c
 export const PLOT = {
   cooldown: 4.2,
   radius: 2.2,
-  radiusWide: 1.3,
+  radiusWide: 1.5,
   ttl: 3.5,
-  ttlLong: 1.4,
+  ttlMore: 2,
   /** Damage per second while held (ticks twice a second). */
   dps: 6,
   /** Pick the thickest dead within this range of you. */
   reach: 9,
   /** A fresh grave within this range of the spot takes the plot. */
   graveReach: 9,
-  graveRadius: 1.35,
-  graveDamage: 2,
-  graveTtl: 1.3,
-  /** Potter's Field: damage when a plot closes. */
-  closeDamage: 45,
+  graveRadius: 2,
+  /** Potter's Field: at most this many new graves a step (the rest of the dead just die). */
+  fieldPerStep: 4,
 } as const;
 
 const RANK_DAMAGE = [
@@ -45,10 +43,10 @@ export function createPlot(): SkillRuntime {
     cooldown01: 0,
     step(w: World, s: OwnedSkill, dt: number) {
       const rank = rankOf(s);
-      const cd = PLOT.cooldown * w.mods.cooldown;
+      const cd = PLOT.cooldown * w.cdMul;
       const h = w.hero;
       if (timer.tick(dt, cd)) {
-        const count = rank >= 5 ? 2 : 1;
+        const count = rank >= 3 ? 2 : 1;
         for (let c = 0; c < count; c++) {
           const i = w.densest(h.x, h.z, PLOT.reach);
           let x: number;
@@ -67,9 +65,26 @@ export function createPlot(): SkillRuntime {
           }
           openPlot(w, s, x, z);
         }
-        w.emit({ type: 'cast', skill: 'grasping-plot', x: h.x, z: h.z, yaw: h.yaw });
+        w.cast('grasping-plot', h.x, h.z, h.yaw);
       }
       rt.cooldown01 = timer.frac(cd);
+      // Potter's Field: anything that died on a plot since the last step leaves a fresh grave.
+      if (oathOf(s)) {
+        const live = w.ground.live;
+        let made = 0;
+        for (let d = 0; d < w.deathCount && made < PLOT.fieldPerStep; d++) {
+          const x = w.deaths[d * 2]!;
+          const z = w.deaths[d * 2 + 1]!;
+          for (let gi = 0; gi < live.length; gi++) {
+            const g = live[gi]!;
+            if (g.kind !== 'plot' || (g.x - x) ** 2 + (g.z - z) ** 2 > g.r * g.r) continue;
+            w.addGrave(x, z);
+            made++;
+            break;
+          }
+        }
+      }
+      w.deathCount = 0;
     },
   };
   return rt;
@@ -89,9 +104,9 @@ export function openPlot(w: World, s: OwnedSkill, x: number, z: number): Ground 
       grave = gi;
     }
   }
-  let r = PLOT.radius * (rank >= 3 ? PLOT.radiusWide : 1);
-  let ttl = PLOT.ttl * (rank >= 4 ? PLOT.ttlLong : 1);
-  let dmg = PLOT.dps * 0.5 * harder(s, RANK_DAMAGE) * w.power(['ground'], endlessOf(s));
+  let r = PLOT.radius * (rank >= 5 ? PLOT.radiusWide : 1);
+  const ttl = PLOT.ttl + (rank >= 4 ? PLOT.ttlMore : 0);
+  const dmg = PLOT.dps * 0.5 * harder(s, RANK_DAMAGE) * w.power(['ground'], endlessOf(s));
   let px = x;
   let pz = z;
   if (grave >= 0) {
@@ -99,8 +114,6 @@ export function openPlot(w: World, s: OwnedSkill, x: number, z: number): Ground 
     px = g.x;
     pz = g.z;
     r *= PLOT.graveRadius;
-    ttl *= PLOT.graveTtl;
-    dmg *= PLOT.graveDamage;
     w.chain('the-graves-hold', 'gravediggers-arc', 'grasping-plot', px, pz);
     w.ground.removeAt(grave);
   }
@@ -115,6 +128,5 @@ export function openPlot(w: World, s: OwnedSkill, x: number, z: number): Ground 
   );
   g.dmg = dmg;
   g.tick = 0.1;
-  g.aux = oathOf(s) ? PLOT.closeDamage * w.power(['ground'], endlessOf(s)) : 0;
   return g;
 }

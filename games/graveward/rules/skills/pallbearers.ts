@@ -1,16 +1,17 @@
 /**
  * Pallbearers (Bone, summon). Four spirits carry a coffin around you and bring it down hard.
- * Uses Candlelight: a slam inside candlelight lands wider and harder ("Carried by candlelight").
- * Uses Pinned: the slam crushes the pinned for double damage ("Crushed in place").
+ * Uses Candlelight: the coffin slams twice as hard in candlelight ("Carried by candlelight").
+ * Uses Pinned: the coffin crushes the Pinned for three times the damage ("Crushed in place").
  *
- * Ranks (pitch, verbatim): 2 the coffin slams more often · 3 +50% slam damage · 4 a second
+ * Ranks (content/skills.ts): 2 the coffin slams more often · 3 +50% slam damage · 4 a second
  * coffin · 5 a wider slam.
  * Oath, Honor Guard: the bearers block enemies (the coffins shove the dead aside) and their
  * shots (every few seconds the bearers catch one blow meant for you).
  * Awakened (Black Ribbon), Procession: the coffins march through the horde to the nearest elite.
  *
  * Funeral March (the union of Passing Bell and Pallbearers) is this skill with the bell aboard:
- * every slam tolls (`createFuneralMarch`).
+ * every slam tolls (`createFuneralMarch`), and the toll is the bell's own at its Oath: it flares
+ * candlelight, rings again from the Named, and the Bell-Ringer's Rope tolls it a second time.
  */
 import { litAt } from '../ground';
 import type { OwnedSkill, SkillId } from '../types';
@@ -18,7 +19,7 @@ import { STATE_BIT } from '../types';
 import type { World } from '../world';
 import { BELL } from './bell';
 import { endlessOf, harder, knock, oathOf, rankOf, type SkillRuntime } from './common';
-import { Rings } from './rings';
+import { PLAIN_TOLL, Rings } from './rings';
 
 export const PALL = {
   damage: 30,
@@ -32,11 +33,10 @@ export const PALL = {
   /** Seconds the coffin is lifted before it lands. */
   lift: 0.35,
   knock: 5,
-  /** Carried by candlelight. */
-  litMul: 1.6,
-  litRadius: 1.4,
-  /** Crushed in place. */
-  pinnedMul: 2,
+  /** Carried by candlelight: twice as hard. */
+  litMul: 2,
+  /** Crushed in place: three times the damage. */
+  pinnedMul: 3,
   maxCoffins: 4,
   /** Honor Guard: shove radius around a coffin, shove speed, chip damage, block every n s. */
   guardRadius: 1.6,
@@ -122,7 +122,7 @@ function createCarriers(id: SkillId, march: boolean): SkillRuntime {
       if (coffins.length > want) coffins.length = want;
 
       const baseCd = march ? PALL.marchCooldown : PALL.cooldown;
-      const cd = baseCd * (!march && rank >= 2 ? PALL.cooldownFast : 1) * w.mods.cooldown;
+      const cd = baseCd * (!march && rank >= 2 ? PALL.cooldownFast : 1) * w.cdMul;
       const radius =
         (march ? PALL.marchRadius : PALL.radius) * (!march && rank >= 5 ? PALL.radiusWide : 1);
       const dmg =
@@ -205,7 +205,12 @@ function createCarriers(id: SkillId, march: boolean): SkillRuntime {
             cf.slamX = cf.x;
             cf.slamZ = cf.z;
             cf.slamR = r;
-            if (rings) rings.add(w, cf.x, cf.z, PALL.marchToll, tollDmg);
+            if (rings) {
+              rings.add(w, cf.x, cf.z, PALL.marchToll, tollDmg);
+              if (w.flags.bellRingersRope) {
+                rings.add(w, cf.x, cf.z, PALL.marchToll, tollDmg, 0, PLAIN_TOLL, BELL.again);
+              }
+            }
           }
         }
 
@@ -262,8 +267,8 @@ function createCarriers(id: SkillId, march: boolean): SkillRuntime {
 }
 
 /**
- * The coffin comes down at (x, z). Candlelight under it makes it wider and harder; the pinned
- * under it are crushed. Returns the slam's final radius.
+ * The coffin comes down at (x, z). Candlelight under it makes it land twice as hard; the pinned
+ * under it are crushed. Returns the slam's radius.
  */
 export function slam(
   w: World,
@@ -273,10 +278,9 @@ export function slam(
   r0: number,
   d0: number,
 ): number {
-  let r = r0;
   let dmg = d0;
+  const r = r0;
   if (litAt(w, x, z)) {
-    r *= PALL.litRadius;
     dmg *= PALL.litMul;
     w.chain('carried-by-candlelight', 'vigil-candles', skill, x, z);
   }
@@ -291,6 +295,6 @@ export function slam(
       knock(w, i, x, z, PALL.knock);
     }
   }
-  w.emit({ type: 'cast', skill, x, z, yaw: 0 });
+  w.cast(skill, x, z, 0);
   return r;
 }

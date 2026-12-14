@@ -21,7 +21,7 @@ const ALL: RunEvent[] = [
     z: 0,
     first: true,
   },
-  { type: 'hurt', amount: 10 },
+  { type: 'hurt', amount: 10, by: 'shambler', attack: 'touch', x: 0, z: 0 },
   { type: 'shard', xp: 1 },
   { type: 'level', level: 2 },
   { type: 'elite-rise', enemyId: 9, kind: 'grave-knight', x: 0, z: 0 },
@@ -109,7 +109,7 @@ describe('event routing', () => {
     const cues = newCues();
     routeEvent({ type: 'kill', enemyId: 1, kind: 'brute', x: 3, z: -4 }, cues);
     expect(cues[0]).toMatchObject({ spatial: true, x: 3, z: -4, name: 'kill.brute' });
-    routeEvent({ type: 'hurt', amount: 1 }, cues);
+    routeEvent({ type: 'hurt', amount: 1, by: 'shambler', attack: 'touch', x: 5, z: 5 }, cues);
     expect(cues[0]!.spatial).toBe(false);
   });
 

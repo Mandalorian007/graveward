@@ -40,7 +40,6 @@ export function stepGround(w: World, dt: number): void {
     if (g.kind === 'open-grave') continue;
     g.ttl -= dt;
     if (g.ttl <= 0) {
-      if (g.kind === 'plot' && g.aux > 0) closePlot(w, g.x, g.z, g.r, g.aux);
       w.ground.removeAt(gi);
       continue;
     }
@@ -95,7 +94,7 @@ export function stepGround(w: World, dt: number): void {
         for (let k = 0; k < n; k++) {
           const i = w.q0[k]!;
           if (en.flags[i]! & F_ELITE) continue;
-          if (v.hp01[i]! < g.aux) w.hit(i, en.hp[i]! + 1, 'gravediggers-arc');
+          if (v.hp01[i]! < g.aux) w.execute(i, 0, 'gravediggers-arc');
         }
         break;
       }
@@ -104,11 +103,4 @@ export function stepGround(w: World, dt: number): void {
     }
   }
   if (w.heroLit) w.candleTime += dt;
-}
-
-/** Potter's Field: a closing plot drags everything in it under. */
-function closePlot(w: World, x: number, z: number, r: number, dmg: number): void {
-  const n = w.grid.query(w.en, x, z, r, w.q0);
-  for (let k = 0; k < n; k++) w.hit(w.q0[k]!, dmg, 'grasping-plot');
-  w.emit({ type: 'cast', skill: 'grasping-plot', x, z, yaw: 0 });
 }

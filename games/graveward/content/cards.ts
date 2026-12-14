@@ -37,6 +37,12 @@ function sentence(line: string): string {
 
 const CHOIR_REPEATS = 'Your Ossuary Choir repeats it.';
 
+/** What a union changes that its parts' cards would not tell you. */
+const UNION_NOTE: Partial<Record<SkillId, string>> = {
+  // The Choir repeats Candle skills only, and the bell is Candle until it is merged.
+  'funeral-march': ' It is a Bone skill: the Ossuary Choir does not repeat its toll.',
+};
+
 /**
  * The gold chain line for a skill card: how skill `id` works with the skills you own.
  * When every link does the same thing it reads as that full sentence; otherwise as a list of
@@ -74,7 +80,7 @@ export function skillChainLine(id: SkillId, owned: readonly SkillId[]): string |
 export function keepsakeChainLine(id: KeepsakeId, build: BuildState): string | null {
   const k = KEEPSAKES[id];
   const boosted = build.skills
-    .filter((s) => SKILLS[s.id].traits.some((t) => k.traits.includes(t)))
+    .filter((s) => k.also.includes(s.id) || SKILLS[s.id].traits.some((t) => k.traits.includes(t)))
     .map((s) => SKILLS[s.id].name);
   const carried = build.keepsakes.some((x) => x.id === id);
   const wakes = carried
@@ -111,7 +117,7 @@ export function unionText(union: SkillId, build: BuildState): CardText {
       ? ''
       : ` It replaces your ${joinNames(partNames)} and frees a skill slot. You give up both of their Oaths${
           oaths.length === parts.length ? `: ${joinNames(oaths)}` : ''
-        }.`;
+        }.${UNION_NOTE[union] ?? ''}`;
   const others = build.skills.map((x) => x.id).filter((id) => id !== union && !parts.includes(id));
   return {
     title: s.name,

@@ -4,7 +4,6 @@
  */
 import { SKILLS } from '../content/skills';
 import {
-  F_ELITE,
   K_BELL_EATER,
   K_BRUTE,
   K_KNIGHT,
@@ -45,6 +44,39 @@ export function collide(p: { x: number; z: number }, r: number, fence: number): 
 }
 
 const tmp = { x: 0, z: 0 };
+const vel = { x: 0, z: 0 };
+
+/**
+ * Turns a walker's velocity along the edge of any stone it is walking into, so the dead go round
+ * the yard's obstacles instead of pressing their faces into them. `id` breaks the tie when one
+ * walks dead-on at the centre (deterministic: odd ids go one way, even the other).
+ */
+export function steerRound(
+  v: { x: number; z: number },
+  x: number,
+  z: number,
+  r: number,
+  id: number,
+): void {
+  const sp = Math.hypot(v.x, v.z);
+  if (sp < 1e-6) return;
+  for (let k = 0; k < YARD_OBSTACLES.length; k++) {
+    const o = YARD_OBSTACLES[k]!;
+    const cx = o.x - x;
+    const cz = o.z - z;
+    const rr = o.r + r + 0.25;
+    const d2 = cx * cx + cz * cz;
+    if (d2 >= rr * rr) continue;
+    const d = Math.sqrt(d2) || 0.0001;
+    const inward = (v.x * cx + v.z * cz) / d;
+    if (inward <= 0) continue;
+    const cross = cx * v.z - cz * v.x;
+    const side = Math.abs(cross) > 0.05 * d * sp ? Math.sign(cross) : id % 2 === 0 ? 1 : -1;
+    v.x = (-cz / d) * side * sp;
+    v.z = (cx / d) * side * sp;
+    return;
+  }
+}
 
 export function moveHero(w: World, input: RunInput, dt: number): void {
   const h = w.hero;
@@ -127,13 +159,21 @@ export function moveEnemies(w: World, dt: number): void {
     const dz = h.z - z;
     const dist = Math.hypot(dx, dz) || 0.0001;
     const pinned = en.pinT[i]! > 0;
+    let stunned = false;
+    if (en.stunT[i]! > 0) {
+      en.stunT[i] = Math.max(0, en.stunT[i]! - dt);
+      stunned = true;
+    }
     let vx = 0;
     let vz = 0;
-    if (!pinned) {
+    if (!pinned && !stunned) {
       const sp = en.speed[i]!;
-      vx = (dx / dist) * sp;
-      vz = (dz / dist) * sp;
+      vel.x = (dx / dist) * sp;
+      vel.z = (dz / dist) * sp;
       v.yaw[i] = Math.atan2(dx, dz);
+      steerRound(vel, x, z, en.r[i]!, v.id[i]!);
+      vx = vel.x;
+      vz = vel.z;
     }
     vx += en.kx[i]! + en.px[i]!;
     vz += en.kz[i]! + en.pz[i]!;
@@ -200,12 +240,11 @@ export function moveEnemies(w: World, dt: number): void {
 
     // Contact: the common dead hurt by touch; elites and the boss use their own attacks.
     if (kind === K_KNIGHT || kind === K_BELL_EATER) continue;
-    if (en.atkCd[i]! > 0 || pinned) continue;
+    if (en.atkCd[i]! > 0 || pinned || stunned) continue;
     if (dist > ri + HERO.r + 0.25) continue;
     if (h.hurtT < HERO.mercy) continue;
     en.atkCd[i] = CONTACT_COOLDOWN;
-    const isElite = (en.flags[i]! & F_ELITE) !== 0;
-    w.hurt(en.dmg[i]!, x, z, kind === K_BRUTE ? BRUTE_KNOCK : 0, v.id[i]!, isElite);
+    w.hurt(en.dmg[i]!, x, z, kind === K_BRUTE ? BRUTE_KNOCK : 0, i, 'touch');
   }
 }
 

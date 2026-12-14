@@ -1,11 +1,12 @@
 /**
  * Coffin Nails (Iron, thrown). A fan of long nails that pin the dead where they stand.
  *
- * Ranks (rules-core's reading until content lands): 2 +40% damage · 3 two more nails, a wider
- * fan · 4 +40% damage, pins hold longer · 5 each nail drives through two more of the dead.
- * Oath, Iron Rain: the nails go up instead of out and fall in a ring on the dead around you,
- * pinning everything they land on.
+ * Ranks (content/skills.ts): 2 +40% damage · 3 five nails instead of three · 4 +40% damage and
+ * pins hold a second longer · 5 nails pass through the first enemy and pin the one behind too.
+ * Oath, Nailed Shut: a pinned enemy that dies bursts into three nails that pin its neighbours.
+ * Gear, Nailer's Hammer: one tight line instead of a fan; every nail passes through everything.
  */
+import { GEAR } from '../../content/gear';
 import type { OwnedSkill } from '../types';
 import type { World } from '../world';
 import { aimFromHero, endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './common';
@@ -22,18 +23,23 @@ export const NAILS = {
   /** Hit radius of a nail. */
   radius: 0.3,
   pin: 1.3,
-  pinLong: 1.9,
-  /** Dead a nail pierces before it stops (rank 5 adds two). */
+  /** Rank 4: pins hold this much longer. */
+  pinMore: 1,
+  /** Dead a nail strikes before it stops: one, or two from rank 5. */
   pierce: 1,
-  pierceDeep: 3,
-  /** Iron Rain: nails falling within this radius, the fall time and the impact radius. */
-  rainRadius: 7,
-  rainCount: 10,
-  rainFall: 0.4,
-  rainImpact: 0.9,
+  pierceDeep: 2,
+  /** Nailed Shut: nails per burst, how far they fly and how far they look for a neighbour. */
+  burstCount: 3,
+  burstRange: 5,
+  burstSeek: 4.5,
+  /** Nailer's Hammer: metres between the nails of the line. */
+  lineSpacing: GEAR['nailers-hammer'].params.spacing ?? 0.35,
 } as const;
 
 const CAP = 64;
+/** Enemies each nail remembers striking (so one that passes through never hits twice). */
+const MEM = 8;
+const ALL = 255;
 
 export function createNails(): SkillRuntime {
   const timer = new Timer(0.5);
@@ -44,27 +50,39 @@ export function createNails(): SkillRuntime {
   const dx = new Float32Array(CAP);
   const dz = new Float32Array(CAP);
   const dist = new Float32Array(CAP);
+  const range = new Float32Array(CAP);
   const pierce = new Uint8Array(CAP);
-  const lastHit = new Uint32Array(CAP);
-  /** 0 flying out, 1 falling (Iron Rain). */
-  const mode = new Uint8Array(CAP);
-  /** Falling: seconds left. */
-  const fall = new Float32Array(CAP);
+  const maxPierce = new Uint8Array(CAP);
+  const seen = new Uint32Array(CAP * MEM);
+  const seenN = new Uint8Array(CAP);
   let n = 0;
 
-  const add = (w: World, px: number, pz: number, yaw: number, m: number, f: number) => {
+  const add = (
+    w: World,
+    px: number,
+    pz: number,
+    yaw: number,
+    back: number,
+    far: number,
+    max: number,
+    skip: number,
+  ) => {
     if (n >= CAP) return;
     const k = n++;
     id[k] = w.uid();
-    x[k] = px;
-    z[k] = pz;
     dx[k] = Math.sin(yaw);
     dz[k] = Math.cos(yaw);
-    dist[k] = 0;
+    x[k] = px - dx[k]! * back;
+    z[k] = pz - dz[k]! * back;
+    dist[k] = -back;
+    range[k] = far;
     pierce[k] = 0;
-    lastHit[k] = 0;
-    mode[k] = m;
-    fall[k] = f;
+    maxPierce[k] = max;
+    seenN[k] = 0;
+    if (skip) {
+      seen[k * MEM] = skip;
+      seenN[k] = 1;
+    }
   };
   const removeAt = (k: number) => {
     const last = --n;
@@ -75,10 +93,32 @@ export function createNails(): SkillRuntime {
     dx[k] = dx[last]!;
     dz[k] = dz[last]!;
     dist[k] = dist[last]!;
+    range[k] = range[last]!;
     pierce[k] = pierce[last]!;
-    lastHit[k] = lastHit[last]!;
-    mode[k] = mode[last]!;
-    fall[k] = fall[last]!;
+    maxPierce[k] = maxPierce[last]!;
+    seenN[k] = seenN[last]!;
+    for (let m = 0; m < MEM; m++) seen[k * MEM + m] = seen[last * MEM + m]!;
+  };
+  const struck = (k: number, enemyId: number): boolean => {
+    const c = Math.min(seenN[k]!, MEM);
+    for (let m = 0; m < c; m++) if (seen[k * MEM + m] === enemyId) return true;
+    return false;
+  };
+
+  /** Nailed Shut: three nails from where one of the Pinned died, at its nearest neighbours. */
+  const burst = (w: World, px: number, pz: number, deadId: number) => {
+    const v = w.en.view;
+    const c = w.grid.query(w.en, px, pz, NAILS.burstSeek, w.q1);
+    const base = ((deadId * 2.399) % (Math.PI * 2)) - Math.PI;
+    for (let b = 0; b < NAILS.burstCount; b++) {
+      let yaw = base + (b * Math.PI * 2) / NAILS.burstCount;
+      if (c > 0) {
+        // Spread over what is near (a deterministic stride), nearest slots first.
+        const i = w.q1[Math.floor((b * c) / NAILS.burstCount)]!;
+        if (v.id[i] !== deadId) yaw = Math.atan2(v.x[i]! - px, v.z[i]! - pz);
+      }
+      add(w, px, pz, yaw, 0, NAILS.burstRange, NAILS.pierce, deadId);
+    }
   };
 
   const rt: SkillRuntime = {
@@ -87,87 +127,66 @@ export function createNails(): SkillRuntime {
     step(w: World, s: OwnedSkill, dt: number) {
       const rank = rankOf(s);
       const oath = oathOf(s);
-      const cd = NAILS.cooldown * w.mods.cooldown;
+      const cd = NAILS.cooldown * w.cdMul;
       const h = w.hero;
       if (timer.tick(dt, cd)) {
         const yaw = aimFromHero(w, NAILS.range);
-        if (oath) {
-          // Iron Rain: nails fall on the dead around you (random dead, else random ground).
-          const count = NAILS.rainCount + w.mods.extraProjectiles * 2;
-          const near = w.grid.query(w.en, h.x, h.z, NAILS.rainRadius, w.q1);
-          for (let c = 0; c < count; c++) {
-            let tx: number;
-            let tz: number;
-            if (near > 0) {
-              const i = w.q1[Math.floor(w.rng.next() * near)]!;
-              tx = w.en.view.x[i]!;
-              tz = w.en.view.z[i]!;
-            } else {
-              const a = w.rng.next() * Math.PI * 2;
-              const r = 2 + w.rng.next() * (NAILS.rainRadius - 2);
-              tx = h.x + Math.sin(a) * r;
-              tz = h.z + Math.cos(a) * r;
-            }
-            add(w, tx, tz, w.rng.next() * Math.PI * 2, 1, NAILS.rainFall + c * 0.03);
-          }
-        } else {
-          const count = (rank >= 3 ? NAILS.countWide : NAILS.count) + w.mods.extraProjectiles;
-          for (let c = 0; c < count; c++) {
+        const count = (rank >= 3 ? NAILS.countWide : NAILS.count) + w.mods.extraProjectiles;
+        const hammer = w.flags.nailersHammer;
+        const max = hammer ? ALL : rank >= 5 ? NAILS.pierceDeep : NAILS.pierce;
+        for (let c = 0; c < count; c++) {
+          if (hammer) add(w, h.x, h.z, yaw, c * NAILS.lineSpacing, NAILS.range, max, 0);
+          else {
             const off = (c - (count - 1) / 2) * NAILS.spread;
-            add(w, h.x, h.z, yaw + off, 0, 0);
+            add(w, h.x, h.z, yaw + off, 0, NAILS.range, max, 0);
           }
         }
-        w.emit({ type: 'cast', skill: 'coffin-nails', x: h.x, z: h.z, yaw });
+        w.cast('coffin-nails', h.x, h.z, yaw);
       }
       rt.cooldown01 = timer.frac(cd);
 
+      // The Pinned that died since the last step (whoever killed them).
+      if (oath) {
+        for (let d = 0; d < w.pinnedDeathCount; d++) {
+          const pd = w.pinnedDeaths[d]!;
+          burst(w, pd.x, pd.z, pd.id);
+        }
+      }
+      w.pinnedDeathCount = 0;
+
       const dmg = NAILS.damage * harder(s, RANK_DAMAGE) * w.power(['thrown'], endlessOf(s));
-      const pin = rank >= 4 ? NAILS.pinLong : NAILS.pin;
-      const maxPierce = rank >= 5 ? NAILS.pierceDeep : NAILS.pierce;
+      const pin = NAILS.pin + (rank >= 4 ? NAILS.pinMore : 0);
       const v = w.en.view;
       for (let k = n - 1; k >= 0; k--) {
-        if (mode[k] === 1) {
-          fall[k]! -= dt;
-          if (fall[k]! <= 0) {
-            const c = w.grid.query(w.en, x[k]!, z[k]!, NAILS.rainImpact, w.q1);
-            for (let q = 0; q < c; q++) {
-              const i = w.q1[q]!;
-              if (!w.hit(i, dmg, 'coffin-nails')) w.pin(i, pin, 'coffin-nails');
-            }
-            removeAt(k);
-            continue;
-          }
-          w.actors.put(
-            id[k]!,
-            'coffin-nails',
-            'nail-fall',
-            x[k]!,
-            fall[k]! * 12,
-            z[k]!,
-            Math.atan2(dx[k]!, dz[k]!),
-            1 - fall[k]! / NAILS.rainFall,
-            1,
-          );
-          continue;
-        }
-        const step = NAILS.speed * dt;
-        x[k]! += dx[k]! * step;
-        z[k]! += dz[k]! * step;
-        dist[k]! += step;
-        const c = w.grid.query(w.en, x[k]!, z[k]!, NAILS.radius, w.q1);
+        // Fly in short hops so a fast nail never skips over a body, whatever the step length.
+        let left = NAILS.speed * dt;
         let stop = false;
-        for (let q = 0; q < c; q++) {
-          const i = w.q1[q]!;
-          if (v.id[i] === lastHit[k]) continue;
-          lastHit[k] = v.id[i]!;
-          if (!w.hit(i, dmg, 'coffin-nails')) w.pin(i, pin, 'coffin-nails');
-          pierce[k]!++;
-          if (pierce[k]! >= maxPierce) {
-            stop = true;
-            break;
+        while (left > 0 && !stop) {
+          const hop = Math.min(left, NAILS.radius);
+          left -= hop;
+          x[k]! += dx[k]! * hop;
+          z[k]! += dz[k]! * hop;
+          dist[k]! += hop;
+          if (dist[k]! < 0) continue;
+          const c = w.grid.query(w.en, x[k]!, z[k]!, NAILS.radius, w.q1);
+          for (let q = 0; q < c; q++) {
+            const i = w.q1[q]!;
+            const eid = v.id[i]!;
+            if (struck(k, eid)) continue;
+            seen[k * MEM + (seenN[k]! % MEM)] = eid;
+            seenN[k] = seenN[k]! < 250 ? seenN[k]! + 1 : MEM + (seenN[k]! % MEM);
+            if (!w.hit(i, dmg, 'coffin-nails')) w.pin(i, pin, 'coffin-nails');
+            if (maxPierce[k] !== ALL) {
+              pierce[k]!++;
+              if (pierce[k]! >= maxPierce[k]!) {
+                stop = true;
+                break;
+              }
+            }
           }
+          if (dist[k]! >= range[k]! || Math.hypot(x[k]!, z[k]!) > 31) stop = true;
         }
-        if (stop || dist[k]! >= NAILS.range || Math.hypot(x[k]!, z[k]!) > 31) {
+        if (stop) {
           removeAt(k);
           continue;
         }
@@ -179,7 +198,7 @@ export function createNails(): SkillRuntime {
           1,
           z[k]!,
           Math.atan2(dx[k]!, dz[k]!),
-          dist[k]! / NAILS.range,
+          Math.max(0, dist[k]!) / range[k]!,
           1,
         );
       }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHAIN_IDS, CHAIN_NAME, type ChainId } from '../chains';
+import { CHAIN_IDS, CHAINS, type ChainId } from '../../content/skills';
 import { createRun } from '../run';
 import type { OwnedSkill, Run, RunEvent, RunInput, SkillId, StateId } from '../types';
 
@@ -48,7 +48,8 @@ function practice(skills: OwnedSkill[], seconds: number, seed = 'skills'): Tally
     run.step(input, 1 / 60);
     run.drainEvents(buf);
     for (const e of buf) {
-      events.push(e);
+      // Events are pooled: they are good until the next drain, so keep a copy.
+      events.push({ ...e });
       if (e.type === 'hit' && e.skill) damage.set(e.skill, (damage.get(e.skill) ?? 0) + e.amount);
     }
   }
@@ -140,7 +141,8 @@ const PAIRS: Record<ChainId, [SkillId, SkillId]> = {
 
 describe('the chains', () => {
   it('every chain has a name', () => {
-    for (const id of CHAIN_IDS) expect(CHAIN_NAME[id].length).toBeGreaterThan(0);
+    for (const id of CHAIN_IDS)
+      expect(CHAINS.find((c) => c.id === id)!.name.length).toBeGreaterThan(0);
   });
 
   for (const id of CHAIN_IDS) {
@@ -150,7 +152,7 @@ describe('the chains', () => {
       const fired = chains(t, id);
       expect(fired.length).toBeGreaterThan(0);
       expect(fired[0]!.first).toBe(true);
-      expect(fired[0]!.name).toBe(CHAIN_NAME[id]);
+      expect(fired[0]!.name).toBe(CHAINS.find((c) => c.id === id)!.name);
       expect(fired[0]!.from).toBe(from);
       expect(fired[0]!.to).toBe(to);
       expect(fired.filter((e) => e.first).length).toBe(1);

@@ -2,37 +2,40 @@
  * Last Words (Candle, mark). Carves an epitaph on the strongest enemy nearby; it is Named until
  * it dies, and the Named take more damage from everything.
  *
- * Ranks (rules-core's reading until content lands): 2 +50% carve damage · 3 the Named take
- * twice the extra damage · 4 +50% carve damage · 5 two Named at once.
- * Oath, Epitaph: when the Named dies its epitaph bursts, and the name passes at once to the
- * strongest enemy nearby.
+ * Ranks (content/skills.ts): 2 +50% carving damage · 3 two enemies are Named at once · 4 the
+ * Named take 50% more damage, up from 25% · 5 when the Named dies, the name passes to the
+ * strongest enemy near it.
+ * Oath, Here Lies: when the Named dies it bursts, hitting everything near it for a quarter of
+ * its full life (elites and the Bell-Eater take a heavy blow instead).
+ * Gear, Epitaph Mask: an elite is named first whenever one is near.
+ * If the carve itself kills, the name goes to the next strongest at once (any rank), so a cast
+ * is never wasted on a weak one.
  */
+import { GEAR } from '../../content/gear';
 import { F_ELITE } from '../enemies';
 import type { OwnedSkill } from '../types';
 import { STATE_BIT } from '../types';
-import type { World } from '../world';
+import { HEAVY_BLOW, type World } from '../world';
 import { endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './common';
 
 export const LAST_WORDS = {
   damage: 24,
   cooldown: 4.5,
   range: 12,
-  /** Extra damage the Named take from everything (rank 3 doubles it). */
+  /** Extra damage the Named take from everything (rank 4 doubles it). */
   namedBonus: 0.25,
   namedBonusHigh: 0.5,
-  /** Epitaph: the burst's radius, share of the Named's max life, and the cap. */
+  /** Here Lies: the burst's radius and its share of the Named's full life. */
   burstRadius: 4,
   burstShare: 0.25,
-  burstCap: 260,
+  /** Epitaph Mask: an elite this near is named first. */
+  maskRange: GEAR['epitaph-mask'].params.range ?? 20,
   /** The name passes within this range. */
   passRange: 10,
   carveTime: 0.5,
 } as const;
 
-const RANK_DAMAGE = [
-  [2, 1.5],
-  [4, 1.5],
-] as const;
+const RANK_DAMAGE = [[2, 1.5]] as const;
 
 export function createLastWords(): SkillRuntime {
   const timer = new Timer(1.5);
@@ -42,20 +45,44 @@ export function createLastWords(): SkillRuntime {
     { id: 0, t: 1, x: 0, z: 0, enemyId: 0 },
   ];
   let next = 0;
+  let max = 1;
 
-  const name = (w: World, s: OwnedSkill, x: number, z: number, range: number): boolean => {
-    let i = w.strongest(x, z, range, STATE_BIT.named);
+  /** The one to name: an elite first with the Epitaph Mask, otherwise the strongest in range. */
+  const pick = (w: World, x: number, z: number, range: number): number => {
+    if (w.flags.epitaphMask) {
+      const e = w.nearestElite(x, z, LAST_WORDS.maskRange);
+      if (e >= 0 && !(w.en.view.states[e]! & STATE_BIT.named)) return e;
+    }
+    return w.strongest(x, z, range, STATE_BIT.named);
+  };
+
+  /**
+   * Carves (at `strength` of the carve's damage) and names. `mark` false only carves (the
+   * Ossuary Choir's repeat when every name is already given).
+   */
+  const name = (
+    w: World,
+    s: OwnedSkill,
+    x: number,
+    z: number,
+    range: number,
+    strength: number,
+    mark: boolean,
+  ): boolean => {
+    let i = pick(w, x, z, range);
     if (i < 0) return false;
     const v = w.en.view;
     // The carve strikes first. If it kills, the name passes to the next strongest unhurt, so
     // a Named always lives long enough to be cashed in.
-    const dmg = LAST_WORDS.damage * harder(s, RANK_DAMAGE) * w.power(['mark'], endlessOf(s));
+    const dmg =
+      LAST_WORDS.damage * strength * harder(s, RANK_DAMAGE) * w.power(['mark'], endlessOf(s));
     if (w.hit(i, dmg, 'last-words')) {
-      i = w.strongest(x, z, range, STATE_BIT.named);
+      i = pick(w, x, z, range);
       if (i < 0) return true;
     }
+    if (!mark) return true;
     v.states[i]! |= STATE_BIT.named;
-    w.emit({ type: 'state', state: 'named', enemyId: v.id[i]!, x: v.x[i]!, z: v.z[i]! });
+    w.state('named', v.id[i]!, v.x[i]!, v.z[i]!);
     const c = carves[next++ % carves.length]!;
     c.id = w.uid();
     c.t = 0;
@@ -71,31 +98,40 @@ export function createLastWords(): SkillRuntime {
     step(w: World, s: OwnedSkill, dt: number) {
       const rank = rankOf(s);
       const oath = oathOf(s);
-      w.namedBonus = rank >= 3 ? LAST_WORDS.namedBonusHigh : LAST_WORDS.namedBonus;
-      const max = rank >= 5 ? 2 : 1;
+      w.namedBonus = rank >= 4 ? LAST_WORDS.namedBonusHigh : LAST_WORDS.namedBonus;
+      max = rank >= 3 ? 2 : 1;
       const v = w.en.view;
       const h = w.hero;
 
-      // Epitaph: the Named that died this step burst and pass the name on.
-      if (oath) {
-        for (let d = 0; d < w.namedDeathCount; d++) {
-          const nd = w.namedDeaths[d]!;
-          const burst = Math.min(LAST_WORDS.burstCap, nd.hpMax * LAST_WORDS.burstShare);
-          const n = w.grid.query(w.en, nd.x, nd.z, LAST_WORDS.burstRadius, w.q0);
-          for (let k = 0; k < n; k++) w.hit(w.q0[k]!, burst * w.power(['mark']), 'last-words');
-          name(w, s, nd.x, nd.z, LAST_WORDS.passRange);
-        }
-      }
+      // The Named that died since the last step. Rank 5: the name passes to the strongest near
+      // it. Here Lies: it bursts for a quarter of its full life (a heavy blow to elites).
+      const deaths = w.namedDeathCount;
       w.namedDeathCount = 0;
+      for (let d = 0; d < deaths; d++) {
+        const nd = w.namedDeaths[d]!;
+        const nx = nd.x;
+        const nz = nd.z;
+        if (oath) {
+          const burst = nd.hpMax * LAST_WORDS.burstShare;
+          const n = w.grid.query(w.en, nx, nz, LAST_WORDS.burstRadius, w.q0);
+          for (let k = 0; k < n; k++) {
+            const i = w.q0[k]!;
+            const elite = (w.en.flags[i]! & F_ELITE) !== 0;
+            w.hit(i, elite ? Math.min(burst, HEAVY_BLOW) : burst, 'last-words');
+          }
+          w.cast('last-words', nx, nz, 0);
+        }
+        if (rank >= 5) name(w, s, nx, nz, LAST_WORDS.passRange, 0, true);
+      }
 
       let named = 0;
       for (let i = 0; i < v.count; i++) if (v.states[i]! & STATE_BIT.named) named++;
-      const cd = LAST_WORDS.cooldown * w.mods.cooldown;
+      const cd = LAST_WORDS.cooldown * w.cdMul;
       if (named < max) {
         if (timer.tick(dt, cd)) {
-          if (name(w, s, h.x, h.z, LAST_WORDS.range)) {
-            w.emit({ type: 'cast', skill: 'last-words', x: h.x, z: h.z, yaw: h.yaw });
-            w.candleCasts.push({ skill: 'last-words', x: h.x, z: h.z, yaw: h.yaw });
+          if (name(w, s, h.x, h.z, LAST_WORDS.range, 1, true)) {
+            w.cast('last-words', h.x, h.z, h.yaw);
+            w.noteCandleCast('last-words', h.x, h.z, h.yaw);
           } else {
             timer.t = 0.3; // nobody in reach: look again soon
           }
@@ -117,8 +153,12 @@ export function createLastWords(): SkillRuntime {
         w.actors.put(c.id, 'last-words', 'epitaph', c.x, tall, c.z, 0, c.t, 1);
       }
     },
-    echo(w: World, s: OwnedSkill, x: number, z: number) {
-      name(w, s, x, z, LAST_WORDS.range);
+    echo(w: World, s: OwnedSkill, x: number, z: number, _yaw: number, strength: number) {
+      // The choir's repeat carves again; it gives a name only if one is still free.
+      const v = w.en.view;
+      let named = 0;
+      for (let i = 0; i < v.count; i++) if (v.states[i]! & STATE_BIT.named) named++;
+      name(w, s, x, z, LAST_WORDS.range, strength, named < max);
     },
     dispose(w: World) {
       const v = w.en.view;

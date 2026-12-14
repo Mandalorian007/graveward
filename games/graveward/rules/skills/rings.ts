@@ -5,31 +5,38 @@
  */
 import type { SkillId } from '../types';
 import { STATE_BIT } from '../types';
-import type { World } from '../world';
+import { HEAVY_BLOW, type World } from '../world';
 import { knock } from './common';
 
 export const RING = {
   /** Metres per second the ring's front travels. */
   speed: 15,
-  push: 3,
+  /** Rank 5 of the bell: knock-back speed that carries one of the common dead three metres. */
+  push: 18,
   /** Toll for the flame: a candle the ring reaches bursts for this much damage in its pool. */
   burst: 22,
-  /** The bell knows the name: an echo ring around the Named, this wide, this much damage. */
-  echoRadius: 4,
-  echoMul: 1,
-  /** Extra damage the Named take from the echo. */
-  echoNamedMul: 1.5,
-  /** Death Knell: the dead a toll kills toll too, this wide, at this share of the damage. */
-  knellRadius: 3,
-  knellMul: 0.5,
+  /** Death Knell: the dead under this share of their life die when the toll reaches them. */
+  knellBelow: 0.15,
 } as const;
+
+/** What a toll does besides its damage (the bell's ranks and Oath). */
+export interface TollOpts {
+  /** Death Knell. */
+  knell: boolean;
+  /** Seconds the dead it reaches are stunned (0 for none). */
+  stun: number;
+  /** Knock-back speed (0 for none). */
+  push: number;
+}
+
+export const PLAIN_TOLL: TollOpts = { knell: false, stun: 0, push: 0 };
 
 const CAP = 32;
 const DET = 16;
 
-/** Ring kind, for the actor part: 'ring' (a toll), 'echo' (on the Named), 'knell' (a corpse). */
-type RingKind = 0 | 1 | 2;
-const PART = ['ring', 'echo', 'knell'] as const;
+/** Ring kind, for the actor part: 'ring' (a toll), 'echo' (the toll again, from the Named). */
+type RingKind = 0 | 1;
+const PART = ['ring', 'echo'] as const;
 
 export class Rings {
   private readonly id = new Uint32Array(CAP);
@@ -40,6 +47,8 @@ export class Rings {
   private readonly dmg = new Float32Array(CAP);
   private readonly kind = new Uint8Array(CAP);
   private readonly knell = new Uint8Array(CAP);
+  private readonly stun = new Float32Array(CAP);
+  private readonly push = new Float32Array(CAP);
   private readonly delay = new Float32Array(CAP);
   /** Candle ids each ring already burst. */
   private readonly det = new Float64Array(CAP * DET);
@@ -56,8 +65,8 @@ export class Rings {
   }
 
   /**
-   * Strikes a toll at (x, z): a ring out to `max` metres dealing `dmg`. `knell` makes the dead it
-   * kills toll too (Death Knell). `delay` holds it back (the second toll).
+   * Strikes a toll at (x, z): a ring out to `max` metres dealing `dmg`. `delay` holds it back
+   * (the Bell-Ringer's Rope's second toll).
    */
   add(
     w: World,
@@ -66,7 +75,7 @@ export class Rings {
     max: number,
     dmg: number,
     kind: RingKind = 0,
-    knell = false,
+    opts: TollOpts = PLAIN_TOLL,
     delay = 0,
   ): void {
     if (this.n >= CAP) return;
@@ -78,7 +87,9 @@ export class Rings {
     this.max[k] = max;
     this.dmg[k] = dmg;
     this.kind[k] = kind;
-    this.knell[k] = knell ? 1 : 0;
+    this.knell[k] = opts.knell ? 1 : 0;
+    this.stun[k] = opts.stun;
+    this.push[k] = opts.push;
     this.delay[k] = delay;
     this.detN[k] = 0;
   }
@@ -93,7 +104,7 @@ export class Rings {
       if (this.delay[k]! > 0) {
         this.delay[k]! -= dt;
         if (this.delay[k]! <= 0) {
-          w.emit({ type: 'cast', skill: this.skill, x: this.x[k]!, z: this.z[k]!, yaw: 0 });
+          w.cast(this.skill, this.x[k]!, this.z[k]!, 0);
         }
         continue;
       }
@@ -115,17 +126,21 @@ export class Rings {
         const named = (v.states[i]! & STATE_BIT.named) !== 0;
         const ex = v.x[i]!;
         const ez = v.z[i]!;
-        const killed = w.hit(i, kind === 1 && named ? dmg * RING.echoNamedMul : dmg, this.skill);
-        if (killed) {
-          if (this.knell[k] && kind !== 2) {
-            this.add(w, ex, ez, RING.knellRadius, dmg * RING.knellMul, 2);
-          }
-        } else {
-          knock(w, i, x, z, RING.push);
-          if (named && kind === 0) {
-            w.chain('the-bell-knows-the-name', 'last-words', this.skill, ex, ez);
-            this.add(w, ex, ez, RING.echoRadius, dmg * RING.echoMul, 1);
-          }
+        // The bell knows the name: the toll rings again from where the Named stands (even if
+        // this toll is the one that kills it).
+        if (named && kind === 0) {
+          w.chain('the-bell-knows-the-name', 'last-words', this.skill, ex, ez);
+          this.addEcho(w, k, ex, ez);
+        }
+        // Death Knell: under 15% life when the toll reaches it, it dies outright (elites and
+        // the Bell-Eater take a heavy blow instead).
+        const killed =
+          this.knell[k] && v.hp01[i]! < RING.knellBelow
+            ? w.execute(i, HEAVY_BLOW, this.skill)
+            : w.hit(i, dmg, this.skill);
+        if (!killed) {
+          if (this.push[k]! > 0) knock(w, i, x, z, this.push[k]!);
+          if (this.stun[k]! > 0) w.stun(i, this.stun[k]!);
         }
       }
       // Candlelight the front reaches bursts.
@@ -146,6 +161,24 @@ export class Rings {
       }
       w.actors.put(pass, this.skill, PART[kind]!, x, 0.3, z, 0, r / this.max[k]!, r);
     }
+  }
+
+  /** The same toll again (same reach, damage and ranks) from (x, z); it does not echo again. */
+  private addEcho(w: World, from: number, x: number, z: number): void {
+    if (this.n >= CAP) return;
+    const k = this.n++;
+    this.id[k] = w.uid();
+    this.x[k] = x;
+    this.z[k] = z;
+    this.r[k] = 0;
+    this.max[k] = this.max[from]!;
+    this.dmg[k] = this.dmg[from]!;
+    this.kind[k] = 1;
+    this.knell[k] = this.knell[from]!;
+    this.stun[k] = this.stun[from]!;
+    this.push[k] = this.push[from]!;
+    this.delay[k] = 0;
+    this.detN[k] = 0;
   }
 
   private burst(k: number, gid: number): boolean {
@@ -172,6 +205,8 @@ export class Rings {
     this.dmg[k] = this.dmg[last]!;
     this.kind[k] = this.kind[last]!;
     this.knell[k] = this.knell[last]!;
+    this.stun[k] = this.stun[last]!;
+    this.push[k] = this.push[last]!;
     this.delay[k] = this.delay[last]!;
     this.detN[k] = this.detN[last]!;
     for (let j = 0; j < DET; j++) this.det[k * DET + j] = this.det[last * DET + j]!;

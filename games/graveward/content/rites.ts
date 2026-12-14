@@ -1,8 +1,8 @@
 /**
  * Rites: rule cards that bend the whole night (pitch "Rites"). The first build offers Salt,
  * Open Gate and Mourning at dusk. Each raises one flag (`rite:<id>`) in `Modifiers.flags`.
- * Salt is pure numbers and `computeModifiers` applies it; Open Gate and Mourning are read by
- * rules-core (the director and the elite kill) from the flag and `params`.
+ * Salt is pure numbers and `computeModifiers` applies it (once: nothing else may); Open Gate and
+ * Mourning are read by the sim (the director and the elite kill) from the flag and `params`.
  */
 import type { RiteId } from '../rules/types';
 
@@ -32,10 +32,11 @@ export const RITES: Record<RiteId, RiteData> = {
     id: 'open-gate',
     name: 'Rite of the Open Gate',
     rule: 'Twice the dead, twice the shards.',
-    detail: 'Twice as many of the dead rise all night, and every shard is worth twice as much.',
+    detail:
+      'Twice as many of the dead rise all night. Each still leaves its one shard, so there are twice as many to gather.',
     flag: 'rite:open-gate',
     mods: {},
-    params: { spawn: 2, shards: 2 },
+    params: { spawn: 2 },
   },
   mourning: {
     id: 'mourning',

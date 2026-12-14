@@ -147,6 +147,8 @@ export class Enemies {
   readonly lastBy = new Uint8Array(ENEMY_CAP);
   /** Seconds this one has stood in candlelight (Deathwatch-ready; also scorch ticks). */
   readonly litT = new Float32Array(ENEMY_CAP);
+  /** Seconds left stunned (the Passing Bell at rank 4): it neither walks nor strikes. */
+  readonly stunT = new Float32Array(ENEMY_CAP);
 
   private nextId = 1;
   private readonly all: (Float32Array | Uint8Array | Uint32Array)[];
@@ -195,6 +197,7 @@ export class Enemies {
       this.markC,
       this.lastBy,
       this.litT,
+      this.stunT,
     ];
   }
 
@@ -236,6 +239,7 @@ export class Enemies {
     this.markC[i] = 0;
     this.lastBy[i] = 0;
     this.litT[i] = 0;
+    this.stunT[i] = 0;
     return i;
   }
 

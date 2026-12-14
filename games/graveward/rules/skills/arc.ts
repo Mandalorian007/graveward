@@ -8,6 +8,7 @@
  * Awakened (Whetstone), Six Feet Under: the swing opens a trench that swallows weakened enemies.
  * Gear, The Long Spade: twice the reach, slower swings.
  */
+import { GEAR } from '../../content/gear';
 import { F_ELITE } from '../enemies';
 import type { OwnedSkill } from '../types';
 import type { World } from '../world';
@@ -44,9 +45,9 @@ export const ARC = {
   trenchRadius: 1.7,
   trenchTtl: 2.6,
   trenchBelow: 0.35,
-  /** Long Spade. */
-  longReach: 2,
-  longCooldown: 1.35,
+  /** The Long Spade (content/gear.ts): twice the reach, 35% slower. */
+  longReach: GEAR['long-spade'].params.reach ?? 2,
+  longCooldown: GEAR['long-spade'].params.cooldown ?? 1.35,
 } as const;
 
 export function createArc(): SkillRuntime {
@@ -62,7 +63,7 @@ export function createArc(): SkillRuntime {
       const rank = rankOf(s);
       const oath = oathOf(s);
       const long = w.flags.longSpade;
-      const cd = ARC.cooldown * w.mods.cooldown * (long ? ARC.longCooldown : 1);
+      const cd = ARC.cooldown * w.cdMul * (long ? ARC.longCooldown : 1);
       const reach = ARC.reach * (long ? ARC.longReach : 1);
       w.graveTtl = rank >= 4 ? ARC.graveTtlLong : ARC.graveTtl;
       if (timer.tick(dt, cd)) {
@@ -70,7 +71,7 @@ export function createArc(): SkillRuntime {
         const wide = rank >= 3;
         arm(w, swings[0]!, yaw, 0, wide, reach);
         if (rank >= 5) arm(w, swings[1]!, yaw + Math.PI, ARC.backDelay, wide, reach);
-        w.emit({ type: 'cast', skill: 'gravediggers-arc', x: w.hero.x, z: w.hero.z, yaw });
+        w.cast('gravediggers-arc', w.hero.x, w.hero.z, yaw);
       }
       rt.cooldown01 = timer.frac(cd);
       const dmg = ARC.damage * harder(s, RANK_DAMAGE) * w.power(['swing'], endlessOf(s));

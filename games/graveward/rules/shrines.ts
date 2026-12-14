@@ -4,8 +4,7 @@
  * recharges after use (`ready01` climbs back to 1).
  */
 import { F_ELITE } from './enemies';
-import type { ShrineFx } from './extra';
-import type { Shrine } from './types';
+import type { Shrine, ShrineFx } from './types';
 import type { World } from './world';
 
 export const SHRINE = {
@@ -31,6 +30,14 @@ export const SHRINE_PLACES: readonly { kind: Shrine['kind']; x: number; z: numbe
   { kind: 'pyre', x: 13, z: -20 },
   { kind: 'storm', x: -13, z: 7 },
 ];
+
+/** Removes one effect without allocating (order does not matter to the view). */
+function drop(list: ShrineFx[], fx: ShrineFx): void {
+  const k = list.indexOf(fx);
+  if (k < 0) return;
+  const last = list.pop()!;
+  if (last !== fx) list[k] = last;
+}
 
 export class Shrines {
   private stormTick = 0;
@@ -79,7 +86,7 @@ export class Shrines {
     const fx = w.shrineFx;
     if (w.pyreT <= 0) {
       if (this.beam) {
-        fx.splice(fx.indexOf(this.beam), 1);
+        drop(fx, this.beam);
         this.beam = null;
       }
       return;
@@ -108,7 +115,7 @@ export class Shrines {
     for (const a of this.arcs) {
       if (a.t < 1) {
         a.t = Math.min(1, a.t + dt / 0.25);
-        if (a.t >= 1) fx.splice(fx.indexOf(a), 1);
+        if (a.t >= 1) drop(fx, a);
       }
     }
     if (w.stormT <= 0) return;

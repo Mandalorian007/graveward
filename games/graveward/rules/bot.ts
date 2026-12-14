@@ -4,7 +4,7 @@
  * steps out of every telegraph, walks to a font when hurt, seals open graves when it is safe,
  * and keeps off the fence and the stones. Cards are picked by a simple score.
  */
-import { readExtra } from './extra';
+import { skillSlotsUsed } from './build';
 import type { Card, Choice, Run, RunInput } from './types';
 import { YARD_OBSTACLES } from './yard';
 
@@ -34,7 +34,10 @@ export function botInput(run: Run, out: RunInput): RunInput {
   }
 
   // Telegraphs: get out of the shape, fast.
-  for (const t of readExtra(v).telegraphs) {
+  for (let k = 0; k < v.telegraphs.length; k++) {
+    const t = v.telegraphs[k]!;
+    // The Veiled Helm's warning is news, not a threat.
+    if (t.kind === 'rise') continue;
     const dx = h.x - t.x;
     const dz = h.z - t.z;
     const d = Math.hypot(dx, dz) || 0.01;
@@ -142,7 +145,7 @@ export function botInput(run: Run, out: RunInput): RunInput {
 
 /** A card's worth to the bot: Oaths, then chains, then ranks and new skills. */
 export function scoreCard(run: Run, c: Card): number {
-  const owned = run.build.skills.length;
+  const owned = skillSlotsUsed(run.build);
   const chains = c.chainsWith.length;
   switch (c.kind) {
     case 'oath':

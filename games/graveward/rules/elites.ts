@@ -1,16 +1,23 @@
 /**
  * The Grave Knight and the Bell-Eater: attacks you can see coming. Every attack winds up with a
- * telegraph that shows exactly where it lands (`Telegraph` in extra.ts), stands still while it
+ * telegraph that shows exactly where it lands (`Telegraph` in types.ts), stands still while it
  * winds up, then lands on whatever is still inside the shape.
+ *
+ * Fairness: every windup is long enough that a player who takes half a second to react and then
+ * runs straight out at the slowest hero speed (Pallbearer's Tread) is clear before it lands
+ * (`REACTION`, checked by elites.test.ts). Change a radius and the windup must follow.
  */
 import { F_BOSS, F_ELITE, K_BELL_EATER, K_SHAMBLER, KIND_STATS, PHASE_ACTIVE } from './enemies';
-import type { Telegraph } from './extra';
 import { angleDiff, segDist } from './skills/common';
+import type { Telegraph } from './types';
 import { HERO, type World } from './world';
+
+/** The reaction time every telegraph must leave room for, seconds. */
+export const REACTION = 0.5;
 
 export const KNIGHT = {
   /** Cleave: windup, reach, half-angle, damage, cooldown, and when it starts. */
-  windup: 1.0,
+  windup: 1.2,
   reach: 3.8,
   half: Math.PI / 3,
   damage: 22,
@@ -24,17 +31,18 @@ export const BOSS = {
   firstAttack: 4,
   cooldown: 2.6,
   cooldownRage: 1.7,
-  slamWindup: 1.2,
-  slamRadius: 3.2,
+  slamWindup: 1.5,
+  slamRadius: 3.0,
   slamDamage: 22,
-  chargeWindup: 0.9,
+  chargeWindup: 1.1,
   chargeLen: 14,
   chargeHalfWidth: 1.6,
   chargeSpeed: 16,
   chargeDamage: 20,
-  tollWindup: 0.8,
-  tollRadius: 13,
-  tollSpeed: 9,
+  /** The toll is slow and stops: you dodge it by walking out of its circle. */
+  tollWindup: 1.0,
+  tollRadius: 9,
+  tollSpeed: 6,
   tollDamage: 14,
   /** The ring is this thick: you are hit if its front passes you. */
   tollBand: 0.9,
@@ -42,7 +50,9 @@ export const BOSS = {
   rageAt: 0.5,
   rageSummon: 12,
   rageSlams: 3,
-  slamGap: 0.45,
+  /** The second and third slams of a volley: smaller, and a little quicker. */
+  followWindup: 1.2,
+  followRadius: 2.4,
 } as const;
 
 type Mode = 'idle' | 'cleave' | 'slam' | 'charge' | 'charging' | 'toll' | 'tolling';
@@ -53,8 +63,10 @@ interface Attack {
   t: number;
   cd: number;
   tel: Telegraph | null;
-  /** Slams left in a rage volley. */
+  /** Slams left in a rage volley, and this slam's windup and radius. */
   left: number;
+  windup: number;
+  radius: number;
   hitHero: boolean;
   dirX: number;
   dirZ: number;
@@ -79,6 +91,8 @@ export class Elites {
       cd: boss ? BOSS.firstAttack : 1.5,
       tel: null,
       left: 0,
+      windup: 0,
+      radius: 0,
       hitHero: false,
       dirX: 0,
       dirZ: 0,
@@ -115,27 +129,13 @@ export class Elites {
 
   private clearTel(at: Attack): void {
     if (!at.tel) return;
-    const k = this.w.telegraphs.indexOf(at.tel);
-    if (k >= 0) this.w.telegraphs.splice(k, 1);
+    this.w.removeTelegraph(at.tel);
     at.tel = null;
   }
 
   private tel(at: Attack, kind: Telegraph['kind'], x: number, z: number, yaw: number): Telegraph {
     this.clearTel(at);
-    const t: Telegraph = {
-      id: this.w.uid(),
-      enemyId: at.enemyId,
-      kind,
-      x,
-      z,
-      yaw,
-      r: 0,
-      arc: 0,
-      len: 0,
-      t: 0,
-      grow: 0,
-    };
-    this.w.telegraphs.push(t);
+    const t = this.w.addTelegraph(at.enemyId, kind, x, z, yaw);
     at.tel = t;
     return t;
   }
@@ -174,7 +174,7 @@ export class Elites {
     const dz = h.z - t.z;
     const d = Math.hypot(dx, dz);
     if (d <= KNIGHT.reach + HERO.r && Math.abs(angleDiff(Math.atan2(dx, dz), t.yaw)) <= t.arc) {
-      w.hurt(KNIGHT.damage * this.scale(i), t.x, t.z, KNIGHT.knock, at.enemyId, true);
+      w.hurt(KNIGHT.damage * this.scale(i), t.x, t.z, KNIGHT.knock, i, 'cleave');
     }
     this.clearTel(at);
     at.mode = 'idle';
@@ -196,6 +196,7 @@ export class Elites {
     const rage = v.hp01[i]! < BOSS.rageAt;
     if (rage && w.bossPhase < 2) {
       w.bossPhase = 2;
+      w.emit({ type: 'boss', phase: 'rage' });
       // The dead answer the bell: a ring of them rises around it.
       for (let k = 0; k < BOSS.rageSummon; k++) {
         const a = (k / BOSS.rageSummon) * Math.PI * 2;
@@ -216,16 +217,18 @@ export class Elites {
         const roll = w.rng.next();
         let pick: 'slam' | 'charge' | 'toll';
         if (d < 4.5) pick = roll < 0.75 ? 'slam' : 'toll';
-        else if (d < 11) pick = roll < 0.6 ? 'charge' : 'toll';
-        else pick = roll < 0.5 ? 'charge' : 'toll';
+        else if (d < BOSS.tollRadius) pick = roll < 0.6 ? 'charge' : 'toll';
+        else pick = 'charge';
         at.t = 0;
         at.hitHero = false;
         en.speed[i] = 0;
         if (pick === 'slam') {
           at.mode = 'slam';
           at.left = rage ? BOSS.rageSlams : 1;
+          at.windup = BOSS.slamWindup;
+          at.radius = BOSS.slamRadius;
           const tel = this.tel(at, 'slam', h.x, h.z, 0);
-          tel.r = BOSS.slamRadius;
+          tel.r = at.radius;
         } else if (pick === 'charge') {
           at.mode = 'charge';
           const yaw = Math.atan2(h.x - v.x[i]!, h.z - v.z[i]!);
@@ -246,17 +249,19 @@ export class Elites {
         en.speed[i] = 0;
         const tel = at.tel!;
         at.t += dt;
-        tel.t = Math.min(1, at.t / BOSS.slamWindup);
-        if (at.t < BOSS.slamWindup) return;
-        if (Math.hypot(h.x - tel.x, h.z - tel.z) <= BOSS.slamRadius + HERO.r) {
-          w.hurt(BOSS.slamDamage * dmgS, tel.x, tel.z, 8, at.enemyId, true);
+        tel.t = Math.min(1, at.t / at.windup);
+        if (at.t < at.windup) return;
+        if (Math.hypot(h.x - tel.x, h.z - tel.z) <= at.radius + HERO.r) {
+          w.hurt(BOSS.slamDamage * dmgS, tel.x, tel.z, 8, i, 'slam');
         }
         at.left--;
         if (at.left > 0) {
-          // The next slam of the volley, where you are now, a little quicker.
-          at.t = BOSS.slamWindup - BOSS.slamGap - 0.35;
+          // The next slam of the volley, where you are now: smaller and a little quicker.
+          at.t = 0;
+          at.windup = BOSS.followWindup;
+          at.radius = BOSS.followRadius;
           const t2 = this.tel(at, 'slam', h.x, h.z, 0);
-          t2.r = BOSS.slamRadius;
+          t2.r = at.radius;
           return;
         }
         this.endBoss(at, i, rage);
@@ -290,7 +295,7 @@ export class Elites {
           const near = Math.hypot(h.x - v.x[i]!, h.z - v.z[i]!);
           if (dl <= BOSS.chargeHalfWidth + HERO.r && near <= KIND_STATS[K_BELL_EATER]!.r + 1) {
             at.hitHero = true;
-            w.hurt(BOSS.chargeDamage * dmgS, v.x[i]!, v.z[i]!, 10, at.enemyId, true);
+            w.hurt(BOSS.chargeDamage * dmgS, v.x[i]!, v.z[i]!, 10, i, 'charge');
           }
         }
         if (at.travelled >= BOSS.chargeLen) this.endBoss(at, i, rage);
@@ -316,7 +321,7 @@ export class Elites {
           const d = Math.hypot(h.x - tel.x, h.z - tel.z);
           if (d >= prev - BOSS.tollBand && d <= tel.grow + HERO.r) {
             at.hitHero = true;
-            w.hurt(BOSS.tollDamage * dmgS, tel.x, tel.z, 4, at.enemyId, true);
+            w.hurt(BOSS.tollDamage * dmgS, tel.x, tel.z, 4, i, 'toll');
           }
         }
         if (tel.grow >= BOSS.tollRadius) this.endBoss(at, i, rage);

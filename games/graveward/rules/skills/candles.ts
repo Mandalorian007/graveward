@@ -1,7 +1,8 @@
 /**
  * Vigil Candles (Candle, ground). You leave lit candles behind you; their light scorches the dead
- * and marks them with Candlelight. Uses Fresh graves: a candle set on a grave burns wider and
- * longer (chain "A light for the dead").
+ * and marks them with Candlelight. Uses Fresh graves: a candle lights itself on every fresh
+ * grave you pass (chain "A light for the dead"). Those candles are free: they do not count
+ * against the candles you may have at once.
  *
  * Ranks (pitch, verbatim): 2 candles burn longer · 3 +50% scorch damage · 4 two candles at a
  * time · 5 a wider pool of light.
@@ -26,10 +27,10 @@ export const CANDLES = {
   dps: 7,
   /** Candles alive at once (rank 4 doubles it). */
   max: 4,
-  /** A grave within this range of you takes the candle. */
-  graveReach: 7,
-  graveRadius: 1.35,
-  graveTtl: 1.5,
+  /** A fresh grave this close to you lights itself, and how many such candles burn at once. */
+  graveReach: 3.5,
+  graveMax: 8,
+  graveEvery: 0.2,
   /** Wake: life per second while you stand in candlelight. */
   wakeHeal: 3,
   /** Thousand Lights: candles this close join with a wall of fire. */
@@ -45,13 +46,14 @@ export const CANDLES = {
 export function createCandles(): SkillRuntime {
   const timer = new Timer(0.6);
   let wallT = 0;
+  let graveT = 0;
   const rt: SkillRuntime = {
     id: 'vigil-candles',
     cooldown01: 0,
     step(w: World, s: OwnedSkill, dt: number) {
       const rank = rankOf(s);
       const oath = oathOf(s);
-      const cd = CANDLES.cooldown * w.mods.cooldown;
+      const cd = CANDLES.cooldown * w.cdMul;
       const h = w.hero;
       if (timer.tick(dt, cd)) {
         placeCandle(w, s, h.x, h.z);
@@ -63,10 +65,15 @@ export function createCandles(): SkillRuntime {
             h.z - Math.cos(h.yaw) * CANDLES.pairGap,
           );
         }
-        w.emit({ type: 'cast', skill: 'vigil-candles', x: h.x, z: h.z, yaw: h.yaw });
-        w.candleCasts.push({ skill: 'vigil-candles', x: h.x, z: h.z, yaw: h.yaw });
+        w.cast('vigil-candles', h.x, h.z, h.yaw);
+        w.noteCandleCast('vigil-candles', h.x, h.z, h.yaw);
       }
       rt.cooldown01 = timer.frac(cd);
+      graveT -= dt;
+      if (graveT <= 0) {
+        graveT = CANDLES.graveEvery;
+        lightGraves(w, s);
+      }
       // Wake: standing in candlelight heals (heroLit is from the last ground pass).
       if (oath === 'oath' && w.heroLit) w.heal(CANDLES.wakeHeal * dt);
       if (oath === 'awakened') {
@@ -77,8 +84,8 @@ export function createCandles(): SkillRuntime {
         }
       }
     },
-    echo(w: World, s: OwnedSkill, x: number, z: number) {
-      placeCandle(w, s, x, z);
+    echo(w: World, s: OwnedSkill, x: number, z: number, _yaw: number, strength: number) {
+      placeCandle(w, s, x, z, FROM_CHOIR, strength);
     },
     dispose(w: World) {
       const live = w.ground.live;
@@ -92,44 +99,58 @@ export function createCandles(): SkillRuntime {
 }
 
 /**
- * Sets a candle at (x, z), or on the nearest fresh grave within reach (A light for the dead).
- * Too many candles: the oldest goes out.
+ * `Ground.aux` on a candle: 0 one you set, 1 one that lit itself on a grave, 2 one the Ossuary
+ * Choir repeated. Each sort is counted apart, so none puts out another's.
  */
-export function placeCandle(w: World, s: OwnedSkill, x: number, z: number): Ground {
-  const rank = rankOf(s);
-  const max = (rank >= 4 ? CANDLES.max * 2 : CANDLES.max) + (oathOf(s) === 'awakened' ? 2 : 0);
-  while (w.ground.count('candle') >= max) w.ground.removeOldest('candle', 'vigil-candles');
-  let r = CANDLES.radius * (rank >= 5 ? CANDLES.radiusWide : 1);
-  let ttl = CANDLES.ttl * (rank >= 2 ? CANDLES.ttlLong : 1);
-  let dmg = CANDLES.dps * 0.5 * harder(s, [[3, 1.5]]) * w.power(['ground'], endlessOf(s));
-  let px = x;
-  let pz = z;
-  let grave = -1;
-  let bd = CANDLES.graveReach * CANDLES.graveReach;
+const ON_GRAVE = 1;
+const FROM_CHOIR = 2;
+
+/** Too many candles of one sort (yours, or the graves'): the oldest goes out. */
+function makeRoom(w: World, onGrave: number, max: number): void {
   const live = w.ground.live;
-  for (let gi = 0; gi < live.length; gi++) {
-    const g = live[gi]!;
-    if (g.kind !== 'grave' || g.used & USED_BY_CANDLE) continue;
-    const d = (g.x - x) ** 2 + (g.z - z) ** 2;
-    if (d < bd) {
-      bd = d;
-      grave = gi;
+  for (;;) {
+    let n = 0;
+    let oldest = -1;
+    let ttl = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < live.length; i++) {
+      const g = live[i]!;
+      if (g.kind !== 'candle' || g.aux !== onGrave) continue;
+      n++;
+      if (g.ttl < ttl) {
+        ttl = g.ttl;
+        oldest = i;
+      }
     }
+    if (n < max || oldest < 0) return;
+    w.ground.removeAt(oldest);
   }
-  if (grave >= 0) {
-    const g = live[grave]!;
-    g.used |= USED_BY_CANDLE;
-    px = g.x;
-    pz = g.z;
-    r *= CANDLES.graveRadius;
-    dmg *= CANDLES.graveRadius;
-    ttl *= CANDLES.graveTtl;
-    w.chain('a-light-for-the-dead', 'gravediggers-arc', 'vigil-candles', px, pz);
-  }
+}
+
+const RANK_SCORCH = [[3, 1.5]] as const;
+
+/** Sets a candle at (x, z). Too many candles: the oldest goes out. */
+export function placeCandle(
+  w: World,
+  s: OwnedSkill,
+  x: number,
+  z: number,
+  onGrave = 0,
+  strength = 1,
+): Ground {
+  const rank = rankOf(s);
+  const max =
+    onGrave === ON_GRAVE
+      ? CANDLES.graveMax
+      : (rank >= 4 ? CANDLES.max * 2 : CANDLES.max) + (oathOf(s) === 'awakened' ? 2 : 0);
+  makeRoom(w, onGrave, max);
+  const r = CANDLES.radius * (rank >= 5 ? CANDLES.radiusWide : 1);
+  const ttl = CANDLES.ttl * (rank >= 2 ? CANDLES.ttlLong : 1);
+  const dmg =
+    CANDLES.dps * 0.5 * strength * harder(s, RANK_SCORCH) * w.power(['ground'], endlessOf(s));
   const c = w.ground.add(
     'candle',
-    px,
-    pz,
+    x,
+    z,
     r * w.mods.groundRadius,
     ttl * w.mods.groundDuration,
     'candlelight',
@@ -137,8 +158,25 @@ export function placeCandle(w: World, s: OwnedSkill, x: number, z: number): Grou
   );
   c.dmg = dmg;
   c.tick = 0.1;
-  w.emit({ type: 'state', state: 'candlelight', enemyId: null, x: px, z: pz });
+  c.aux = onGrave;
+  w.state('candlelight', null, x, z);
   return c;
+}
+
+/** A light for the dead: a candle lights itself on every fresh grave you pass. */
+function lightGraves(w: World, s: OwnedSkill): void {
+  const h = w.hero;
+  const live = w.ground.live;
+  const reach2 = CANDLES.graveReach * CANDLES.graveReach;
+  // Candles are pushed on the end of `live` as we go: only look at what was there to begin with.
+  for (let gi = live.length - 1; gi >= 0; gi--) {
+    const g = live[gi];
+    if (!g || g.kind !== 'grave' || g.used & USED_BY_CANDLE) continue;
+    if ((g.x - h.x) ** 2 + (g.z - h.z) ** 2 > reach2) continue;
+    g.used |= USED_BY_CANDLE;
+    w.chain('a-light-for-the-dead', 'gravediggers-arc', 'vigil-candles', g.x, g.z);
+    placeCandle(w, s, g.x, g.z, ON_GRAVE);
+  }
 }
 
 /**

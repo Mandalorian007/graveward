@@ -6,20 +6,27 @@
  * the finished dead are cleared away, and levels are counted. Choices (rite, level-up,
  * reliquary, dawn) pause the night until `choose` answers them.
  */
+import { GEAR } from '../content/gear';
 import {
   applyCard,
   applyGear,
+  applyRite,
   applyUnion,
   availableUnion,
-  computeModifiers,
+  banishCard,
+  canReroll,
+  computeModifiersInto,
   createBuild,
   dealCards,
   dealRites,
+  emptyModifiers,
+  rerollCards,
   rollReliquary,
+  salvageReliquary,
+  VOW_SKILL,
 } from './build';
 import { Director, NIGHT } from './director';
 import { F_BOSS, F_ELITE, KIND_STATS, PHASE_DYING } from './enemies';
-import type { RunExtra } from './extra';
 import { stepGround } from './ground';
 import { compactDead, moveEnemies, moveHero, updateGuard } from './motion';
 import { createRandom } from './rng';
@@ -30,7 +37,8 @@ import type {
   BuildState,
   Card,
   Choice,
-  Modifiers,
+  EnemyKind,
+  HurtAttack,
   OwnedSkill,
   Pending,
   Run,
@@ -43,7 +51,8 @@ import type {
   SkillId,
   SlotView,
 } from './types';
-import { HERO, readFlags, World } from './world';
+import { ENEMY_KINDS } from './types';
+import { emptyFlags, HERO, readFlags, World } from './world';
 import { ARENA_RADIUS } from './yard';
 
 /** XP to go from `level` to `level + 1`. Tuned so a bot night reaches about 24 by dawn. */
@@ -54,7 +63,29 @@ export function xpToNext(level: number): number {
 
 /** Mourning Plate's candle when you own no Vigil Candles, and how often it can light. */
 const PLATE_CANDLE: OwnedSkill = { id: 'vigil-candles', rank: 1, oath: null, endless: 0 };
-const PLATE_EVERY = 2;
+const PLATE_EVERY = GEAR['mourning-plate'].params.every ?? 2;
+
+/** The longest slice of time one sim step takes; `step` cuts a longer frame into these. */
+export const MAX_STEP = 1 / 30;
+/** The most time one `step` call will simulate (a stalled tab does not fast-forward the night). */
+export const MAX_FRAME = 0.25;
+/** Undrained events are dropped past this many (a caller that never drains cannot grow memory). */
+const EVENT_CAP = 8192;
+
+const ATTACK_WORD: Record<HurtAttack, string> = {
+  touch: 'touch',
+  cleave: 'cleave',
+  slam: 'slam',
+  charge: 'charge',
+  toll: 'toll',
+};
+
+/** "A Grave Knight's cleave", "The Bell-Eater's slam", "A shambler's touch". */
+export function deathText(by: EnemyKind, attack: HurtAttack): string {
+  const name = KIND_STATS[ENEMY_KINDS.indexOf(by)]!.name;
+  const who = by === 'bell-eater' ? name : `${/^[AEIOU]/i.test(name) ? 'An' : 'A'} ${name}`;
+  return `${who}'s ${ATTACK_WORD[attack]}`;
+}
 
 export const XP = {
   base: 5,
@@ -65,13 +96,6 @@ export const XP = {
   collect: 0.6,
 } as const;
 
-/** The modifiers a build gives, with the Rite of Salt applied (rules-core owns that one rite). */
-function effectiveMods(build: BuildState): Modifiers {
-  const m = computeModifiers(build);
-  if (!build.rites.includes('salt')) return m;
-  return { ...m, groundRadius: m.groundRadius * 2, groundDuration: m.groundDuration * 0.5 };
-}
-
 export function createRun(opts: RunOptions): Run {
   const rng = createRandom(opts.seed);
   const practice = opts.practice !== undefined;
@@ -79,19 +103,14 @@ export function createRun(opts: RunOptions): Run {
   if (opts.practice) Object.assign(build, opts.practice);
   const cardRng = rng.fork('cards');
   const lootRng = rng.fork('loot');
-  const w = new World(build, effectiveMods(build), rng.fork('world'));
+  // The build's numbers, folded once here and again only when the build changes (`rebuild`).
+  const mods = computeModifiersInto(build, emptyModifiers());
+  const flags = emptyFlags();
+  const w = new World(build, mods, rng.fork('world'));
   const director = new Director(w, rng.fork('director'), practice);
   const shrines = new Shrines(w);
 
-  const extra: RunExtra = {
-    telegraphs: w.telegraphs,
-    shrineFx: w.shrineFx,
-    bossPhase: 0,
-    stormT: 0,
-    pyreT: 0,
-    tier: 0,
-  };
-  const view = {
+  const view: { -readonly [K in keyof RunView]: RunView[K] } = {
     hero: w.heroView,
     enemies: w.en.view,
     ground: w.ground.live,
@@ -99,8 +118,13 @@ export function createRun(opts: RunOptions): Run {
     shards: w.shards.view,
     shrines: w.shrines,
     arenaRadius: ARENA_RADIUS,
-    ...extra,
-  } as RunView & RunExtra;
+    telegraphs: w.telegraphs,
+    shrineFx: w.shrineFx,
+    bossPhase: 0,
+    stormT: 0,
+    pyreT: 0,
+    tier: 0,
+  };
 
   // ---------------------------------------------------------------- skills ----
   const runtimes = new Map<SkillId, SkillRuntime>();
@@ -121,31 +145,40 @@ export function createRun(opts: RunOptions): Run {
       if (!rt) {
         rt = createSkill(s.id);
         runtimes.set(s.id, rt);
-        if (s.id === 'ossuary-choir') w.emit({ type: 'vow', skill: s.id });
+        if (s.id === VOW_SKILL) w.emit({ type: 'vow', skill: s.id });
       }
       // The choir sings last, so it hears every cast this step.
-      if (s.id === 'ossuary-choir') choir = { s, rt };
+      if (s.id === VOW_SKILL) choir = { s, rt };
       else order.push({ s, rt });
     }
     if (choir) order.push(choir);
   };
-  w.echoCast = (skill, x, z, yaw) => {
-    const rt = runtimes.get(skill);
-    const s = build.skills.find((o) => o.id === skill);
-    if (rt?.echo && s) rt.echo(w, s, x, z, yaw);
+  w.echoCast = (skill, x, z, yaw, strength) => {
+    for (let k = 0; k < order.length; k++) {
+      const o = order[k]!;
+      if (o.s.id === skill) {
+        o.rt.echo?.(w, o.s, x, z, yaw, strength);
+        return;
+      }
+    }
   };
-  const rebuild = () => {
+  /** The hero's full life follows the build and the Rite of Mourning; life moves with it. */
+  const syncLife = () => {
     const before = w.hero.hpMax;
-    w.mods = effectiveMods(build);
-    w.flags = readFlags(w.mods, build);
-    const hpMax = HERO.life * w.mods.maxLife;
+    const hpMax = w.fullLife();
     if (hpMax !== before) {
       w.hero.hp = Math.max(1, w.hero.hp + (hpMax - before));
       w.hero.hpMax = hpMax;
     }
+    w.lifeDirty = false;
+  };
+  const rebuild = () => {
+    computeModifiersInto(build, mods);
+    w.flags = readFlags(mods, flags);
+    syncLife();
     syncSkills();
   };
-  syncSkills();
+  rebuild();
 
   // -------------------------------------------------------------- choices ----
   let level = 1;
@@ -160,23 +193,37 @@ export function createRun(opts: RunOptions): Run {
   let won = false;
   if (!practice) pending = { kind: 'rite', rites: dealRites(rng.fork('rites')) };
 
-  const result = (didWin: boolean): RunResult => ({
-    won: didWin,
-    time: w.time,
-    level,
-    kills: w.kills,
-    build,
-    chainsSeen: w.chainsSeen.slice(),
-  });
+  let canRerollNow = false;
+
+  const result = (didWin: boolean): RunResult => {
+    const r: RunResult = {
+      won: didWin,
+      time: w.time,
+      dawnAt: NIGHT.dawn,
+      level,
+      kills: w.kills,
+      build,
+      chainsSeen: w.chainsSeen.slice(),
+    };
+    if (!didWin && w.hero.hp <= 0) {
+      r.death = {
+        by: w.lastHurtBy,
+        attack: w.lastHurtAttack,
+        text: deathText(w.lastHurtBy, w.lastHurtAttack),
+      };
+    }
+    return r;
+  };
 
   const end = (didWin: boolean) => {
     ended = true;
     pending = { kind: 'ended', result: result(didWin) };
   };
 
-  const deal = (): Card[] => {
-    const cards = dealCards(build, level, cardRng);
-    return cards.filter((c) => !build.banished.includes(c.id));
+  /** Shows a hand (or nothing, if there is no card left to deal). */
+  const offer = (cards: Card[]) => {
+    pending = cards.length > 0 ? { kind: 'level-up', cards } : null;
+    canRerollNow = cards.length > 0 && canReroll(build, cards, level);
   };
 
   /** Opens the next owed choice, if any. Dawn first, then levels, then reliquaries. */
@@ -190,11 +237,8 @@ export function createRun(opts: RunOptions): Run {
     }
     while (levelsOwed > 0) {
       levelsOwed--;
-      const cards = deal();
-      if (cards.length > 0) {
-        pending = { kind: 'level-up', cards };
-        return;
-      }
+      offer(dealCards(build, level, cardRng));
+      if (pending) return;
     }
     while (w.reliquariesOwed > 0) {
       w.reliquariesOwed--;
@@ -216,6 +260,8 @@ export function createRun(opts: RunOptions): Run {
     xp01: 0,
     kills: 0,
     hp01: 1,
+    hp: HERO.life,
+    hpMax: HERO.life,
     guard01: 0,
     slots,
     keepsakes: build.keepsakes,
@@ -223,9 +269,16 @@ export function createRun(opts: RunOptions): Run {
     rites: build.rites,
     rerolls: build.rerolls,
     banishes: build.banishes,
+    canReroll: false,
     boss: null,
   };
-  const plate = { name: '', hp01: 1, enemyId: 0 };
+  const plate: NonNullable<RunHud['boss']> = {
+    name: '',
+    hp01: 1,
+    enemyId: 0,
+    kind: 'grave-knight',
+    boss: false,
+  };
 
   const syncView = () => {
     const h = w.hero;
@@ -273,7 +326,7 @@ export function createRun(opts: RunOptions): Run {
 
   const gainXp = (xp: number) => {
     w.xp += xp;
-    w.emit({ type: 'shard', xp });
+    w.shard(xp);
     if (practice) return;
     xpInto += xp;
     let need = xpToNext(level);
@@ -289,8 +342,10 @@ export function createRun(opts: RunOptions): Run {
   const stepOnce = (input: RunInput, dt: number) => {
     w.time += dt;
     w.dt = dt;
-    w.namedDeathCount = 0;
-    w.candleCasts.length = 0;
+    // (The death lists are cleared by the skills that read them, so a death late in one step is
+    // still seen by a skill that runs early in the next.)
+    w.candleCastCount = 0;
+    w.tick(dt);
     director.step(dt);
     w.grid.rebuild(w.en);
     moveHero(w, input, dt);
@@ -300,7 +355,7 @@ export function createRun(opts: RunOptions): Run {
     updateGuard(w);
     stepGround(w, dt);
     w.actors.begin();
-    for (const o of order) o.rt.step(w, o.s, dt);
+    for (let k = 0; k < order.length; k++) order[k]!.rt.step(w, order[k]!.s, dt);
     w.actors.end();
     // Mourning Plate: taking a hit lights a Vigil Candle at your feet (at most every 2 s).
     plateT -= dt;
@@ -308,13 +363,17 @@ export function createRun(opts: RunOptions): Run {
       w.plateHit = false;
       if (plateT <= 0) {
         plateT = PLATE_EVERY;
-        const own = w.build.skills.find((k) => k.id === 'vigil-candles');
-        placeCandle(w, own ?? PLATE_CANDLE, w.hero.x, w.hero.z);
+        let own = PLATE_CANDLE;
+        for (let k = 0; k < order.length; k++) {
+          if (order[k]!.s.id === 'vigil-candles') own = order[k]!.s;
+        }
+        placeCandle(w, own, w.hero.x, w.hero.z);
       }
     }
     shrines.step(dt);
     stepShards(dt);
     compactDead(w);
+    if (w.lifeDirty) syncLife();
 
     if (w.hero.hp > 0) w.heal(HERO.regen * dt);
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
@@ -350,34 +409,52 @@ export function createRun(opts: RunOptions): Run {
       hud.xp01 = Math.min(1, xpInto / xpToNext(level));
       hud.kills = w.kills;
       hud.hp01 = h.hpMax > 0 ? h.hp / h.hpMax : 0;
+      hud.hp = h.hp;
+      hud.hpMax = h.hpMax;
       hud.guard01 = h.guard;
       hud.keepsakes = build.keepsakes;
       hud.gear = build.gear;
       hud.rites = build.rites;
       hud.rerolls = build.rerolls;
       hud.banishes = build.banishes;
+      hud.canReroll = pending?.kind === 'level-up' && canRerollNow;
+      // Six slots in the order they were taken, then the vow in its own slot, always last.
       slots.length = build.skills.length;
-      for (let k = 0; k < build.skills.length; k++) {
-        const s = build.skills[k]!;
-        let slot = slots[k];
-        if (!slot) {
-          slot = { id: s.id, rank: 1, oath: null, cooldown01: 0 };
-          slots[k] = slot;
+      let at = 0;
+      for (let pass = 0; pass < 2; pass++) {
+        for (let j = 0; j < build.skills.length; j++) {
+          const s = build.skills[j]!;
+          if ((s.id === VOW_SKILL) !== (pass === 1)) continue;
+          const k = at++;
+          let slot = slots[k];
+          if (!slot) {
+            slot = { id: s.id, rank: 1, oath: null, cooldown01: 0 };
+            slots[k] = slot;
+          }
+          slot.id = s.id;
+          slot.rank = s.rank;
+          slot.oath = s.oath;
+          slot.cooldown01 = runtimes.get(s.id)?.cooldown01 ?? 0;
         }
-        slot.id = s.id;
-        slot.rank = s.rank;
-        slot.oath = s.oath;
-        slot.cooldown01 = runtimes.get(s.id)?.cooldown01 ?? 0;
       }
       hud.boss = bossPlate();
       return hud;
     },
     step(input: RunInput, dt: number) {
       if (pending) return;
-      // Guard the sim against a bad frame time.
-      const d = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
-      if (d <= 0) return;
-      stepOnce(input, d);
+      // Guard the sim against a bad frame time, and cut a long one into steps the sim can trust
+      // (nothing tunnels through a wall or a telegraph because a frame was slow).
+      let left = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), MAX_FRAME) : 0;
+      if (left <= 0) return;
+      if (w.events.length > EVENT_CAP) {
+        w.events.length = 0;
+        w.flipEvents();
+      }
+      while (left > 1e-9 && !pending) {
+        const d = Math.min(left, MAX_STEP);
+        left -= d;
+        stepOnce(input, d);
+      }
       syncView();
     },
     drainEvents(out: RunEvent[]) {
@@ -385,6 +462,9 @@ export function createRun(opts: RunOptions): Run {
       const ev = w.events;
       for (let k = 0; k < ev.length; k++) out.push(ev[k]!);
       ev.length = 0;
+      // Hits, kills, states, shards and casts are pooled: these stay as they are until the next
+      // drain, then they are reused.
+      w.flipEvents();
       return out.length;
     },
     choose(choice: Choice) {
@@ -393,7 +473,7 @@ export function createRun(opts: RunOptions): Run {
       switch (p.kind) {
         case 'rite': {
           if (choice.kind !== 'rite' || !p.rites.includes(choice.rite)) return;
-          build.rites.push(choice.rite);
+          applyRite(build, choice.rite);
           pending = null;
           rebuild();
           break;
@@ -406,16 +486,14 @@ export function createRun(opts: RunOptions): Run {
             pending = null;
             rebuild();
           } else if (choice.kind === 'reroll') {
-            if (build.rerolls <= 0) return;
-            build.rerolls--;
-            pending = { kind: 'level-up', cards: deal() };
-            if (pending.cards.length === 0) pending = null;
+            // A reroll that cannot change the hand spends nothing and changes nothing.
+            const next = rerollCards(build, p.cards, level, cardRng);
+            if (!next) return;
+            offer(next);
           } else if (choice.kind === 'banish') {
-            if (build.banishes <= 0 || !p.cards.some((c) => c.id === choice.cardId)) return;
-            build.banishes--;
-            build.banished.push(choice.cardId);
-            pending = { kind: 'level-up', cards: deal() };
-            if (pending.cards.length === 0) pending = null;
+            const next = banishCard(build, p.cards, choice.cardId, level, cardRng);
+            if (!next) return;
+            offer(next);
           } else return;
           break;
         }
@@ -423,7 +501,7 @@ export function createRun(opts: RunOptions): Run {
           if (choice.kind === 'gear' && p.items.includes(choice.gearId)) {
             applyGear(build, choice.gearId);
           } else if (choice.kind === 'salvage') {
-            build.rerolls++;
+            salvageReliquary(build);
           } else if (choice.kind === 'union' && p.union) {
             applyUnion(build, p.union);
             w.emit({ type: 'union', skill: p.union });
@@ -471,6 +549,8 @@ export function createRun(opts: RunOptions): Run {
     plate.name = KIND_STATS[v.kind[best]!]!.name;
     plate.hp01 = v.hp01[best]!;
     plate.enemyId = v.id[best]!;
+    plate.kind = ENEMY_KINDS[v.kind[best]!]!;
+    plate.boss = (en.flags[best]! & F_BOSS) !== 0;
     return plate;
   };
 

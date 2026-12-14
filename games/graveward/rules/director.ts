@@ -3,6 +3,9 @@
  * and lulls, the Grave Knight at 2:30 and then about every 90 s, open graves that keep the dead
  * coming until you stand on them, and the Bell-Eater at 10:00.
  */
+
+import { GEAR } from '../content/gear';
+import { RITES } from '../content/rites';
 import { Elites } from './elites';
 import {
   ENEMY_CAP,
@@ -16,8 +19,13 @@ import {
   PHASE_DYING,
 } from './enemies';
 import type { Random } from './rng';
+import type { Telegraph } from './types';
 import type { World } from './world';
 import { ARENA_RADIUS, YARD_OBSTACLES } from './yard';
+
+/** Open Gate: this many times the dead. Veiled Helm: seconds of warning before an elite rises. */
+const OPEN_GATE_SPAWN = RITES['open-gate'].params.spawn ?? 2;
+const HELM_WARN = GEAR['veiled-helm'].params.warn ?? 3;
 
 /** The practice yard. Mutable so the step-cost test can fill it to a crowd. */
 export const PRACTICE = { crowd: 60 };
@@ -109,8 +117,8 @@ export class Director {
     let n = NIGHT.aliveBase + NIGHT.aliveRamp * t ** NIGHT.aliveCurve;
     if (w.time > NIGHT.dawn) n *= 1 + 0.15 * w.tier;
     n *= 1 + NIGHT.waveDepth * Math.sin((w.time / NIGHT.wavePeriod) * Math.PI * 2);
-    // Open Gate: twice the dead (and kill() doubles their shards).
-    if (w.flags.openGate) n *= 2;
+    // Open Gate: twice the dead, each with its one shard (so twice the shards).
+    if (w.flags.openGate) n *= OPEN_GATE_SPAWN;
     if (w.bossId !== 0) n *= NIGHT.bossShare;
     return Math.min(ENEMY_CAP - 40, n);
   }
@@ -123,19 +131,18 @@ export class Director {
       return;
     }
     this.fill(dt, this.target());
-    if (w.time >= this.nextElite && !(w.time >= NIGHT.dawn - 20 && !this.bossRisen)) {
-      this.spawnElite(K_KNIGHT);
-      const every = w.time > NIGHT.dawn ? NIGHT.lateEliteEvery : NIGHT.eliteEvery;
-      this.nextElite = w.time + every + this.rng.range(-NIGHT.eliteJitter, NIGHT.eliteJitter);
+    this.stepWarning(dt);
+    // With the Veiled Helm the warning starts three seconds early, so the elite still rises on
+    // time (the Bell-Eater at dawn exactly).
+    const at = w.time + (w.flags.veiledHelm ? HELM_WARN : 0);
+    if (at >= this.nextElite && !(at >= NIGHT.dawn - 20 && !this.bossRisen)) {
+      this.raiseElite(K_KNIGHT);
+      const every = at > NIGHT.dawn ? NIGHT.lateEliteEvery : NIGHT.eliteEvery;
+      this.nextElite = at + every + this.rng.range(-NIGHT.eliteJitter, NIGHT.eliteJitter);
     }
-    if (!this.bossRisen && w.time >= NIGHT.dawn) {
+    if (!this.bossRisen && at >= NIGHT.dawn) {
       this.bossRisen = true;
-      const i = this.spawnElite(K_BELL_EATER);
-      if (i >= 0) {
-        w.bossId = w.en.view.id[i]!;
-        w.bossPhase = 1;
-        w.emit({ type: 'boss', phase: 'rise' });
-      }
+      this.raiseElite(K_BELL_EATER);
     }
     this.stepOpenGraves(dt);
   }
@@ -211,9 +218,49 @@ export class Director {
     );
   }
 
-  private spawnElite(kind: number): number {
+  /** Veiled Helm: the elite about to rise, where, and the warning shape on the ground. */
+  private warnKind = -1;
+  private warnT = 0;
+  private warnTel: Telegraph | null = null;
+
+  /**
+   * An elite rises near the hero. With the Veiled Helm you see where three seconds before it
+   * does (a `rise` telegraph); without it, it rises at once.
+   */
+  private raiseElite(kind: number): void {
     const w = this.w;
     const p = this.ringPoint(9, 12);
+    if (!w.flags.veiledHelm || this.warnKind >= 0) {
+      this.spawnElite(kind, p.x, p.z);
+      return;
+    }
+    this.warnKind = kind;
+    this.warnT = 0;
+    const tel = w.addTelegraph(0, 'rise', p.x, p.z, 0);
+    tel.r = KIND_STATS[kind]!.r + 0.6;
+    this.warnTel = tel;
+  }
+
+  private stepWarning(dt: number): void {
+    const tel = this.warnTel;
+    if (!tel) return;
+    this.warnT += dt;
+    tel.t = Math.min(1, this.warnT / HELM_WARN);
+    if (this.warnT < HELM_WARN) return;
+    const kind = this.warnKind;
+    const x = tel.x;
+    const z = tel.z;
+    this.w.removeTelegraph(tel);
+    this.warnTel = null;
+    this.warnKind = -1;
+    this.spawnElite(kind, x, z);
+  }
+
+  private spawnElite(kind: number, x: number, z: number): number {
+    const w = this.w;
+    const p = this.pt;
+    p.x = x;
+    p.z = z;
     const i = this.spawnAt(kind, p.x, p.z);
     if (i < 0) return -1;
     if (kind === K_BELL_EATER) {
@@ -231,6 +278,11 @@ export class Director {
       x: p.x,
       z: p.z,
     });
+    if (kind === K_BELL_EATER) {
+      w.bossId = id;
+      w.bossPhase = 1;
+      w.emit({ type: 'boss', phase: 'rise' });
+    }
     return i;
   }
 

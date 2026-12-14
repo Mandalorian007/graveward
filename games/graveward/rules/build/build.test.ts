@@ -17,6 +17,7 @@ import {
   availableUnion,
   banishCard,
   canBanish,
+  canReroll,
   cardFamily,
   computeModifiers,
   computeModifiersInto,
@@ -169,15 +170,21 @@ function randomNight(seed: number, levels: number): { b: BuildState; hands: stri
     checkHand(b, hand);
     if (player.chance(0.1)) {
       const before = b.rerolls;
+      const can = canReroll(b, hand, level);
       const next = rerollCards(b, hand, level, cards);
-      if (before > 0) {
+      if (can) {
+        expect(before).toBeGreaterThan(0);
         expect(b.rerolls).toBe(before - 1);
         hand = next!;
         checkHand(b, hand);
-      } else expect(next).toBeNull();
+        // A reroll that is paid for always changes the hand.
+      } else {
+        expect(next).toBeNull();
+        expect(b.rerolls).toBe(before);
+      }
     }
     // Banish, then reroll: the banished family stays out of the rerolled hand too.
-    if (player.chance(0.05) && b.banished.length > 0 && b.rerolls > 0) {
+    if (player.chance(0.05) && b.banished.length > 0 && canReroll(b, hand, level)) {
       hand = rerollCards(b, hand, level, cards)!;
       checkHand(b, hand);
     }
@@ -198,7 +205,7 @@ function randomNight(seed: number, levels: number): { b: BuildState; hands: stri
         expect(hand.map((c) => c.id)).not.toContain(target.id);
         // The two that stay do not move; the new card takes the banished card's place.
         expect(hand.filter((_, i) => i !== at)).toEqual(stayed);
-        if (b.rerolls > 0) {
+        if (canReroll(b, hand, level)) {
           hand = rerollCards(b, hand, level, cards)!;
           checkHand(b, hand);
         }
@@ -686,11 +693,11 @@ describe('edge cases', () => {
       const rng = createRandom(seed);
       const hand = dealCards(b, 9, rng);
       expect(hand.map((c) => c.id).sort()).toEqual(['endless:coffin-nails', 'rank:coffin-nails:4']);
-      const again = rerollCards(b, hand, 9, rng)!;
-      expect(again.map((c) => c.id).sort()).toEqual([
-        'endless:coffin-nails',
-        'rank:coffin-nails:4',
-      ]);
+      // Nothing else could be dealt, so a reroll is refused and costs nothing.
+      const rerolls = b.rerolls;
+      expect(canReroll(b, hand, 9)).toBe(false);
+      expect(rerollCards(b, hand, 9, rng)).toBeNull();
+      expect(b.rerolls).toBe(rerolls);
       b.skills[0] = sk('coffin-nails', 6, 'oath');
       expect(dealCards(b, 10, rng).map((c) => c.id)).toEqual(['endless:coffin-nails']);
     }

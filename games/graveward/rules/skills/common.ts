@@ -2,6 +2,7 @@
  * What every skill module shares: the runtime interface, rank and oath helpers, and small
  * geometry. A skill casts itself on a cooldown, writes its actors each step and emits events.
  */
+import { endlessMultiplier } from '../build/modifiers';
 import { KIND_STATS } from '../enemies';
 import type { OwnedSkill, SkillId } from '../types';
 import type { World } from '../world';
@@ -12,8 +13,11 @@ export interface SkillRuntime {
   cooldown01: number;
   /** One fixed step: tick the cooldown, cast when ready, move actors, write them to the view. */
   step(w: World, s: OwnedSkill, dt: number): void;
-  /** The Ossuary Choir repeats a Candle skill's cast from a chorister at (x, z). */
-  echo?(w: World, s: OwnedSkill, x: number, z: number, yaw: number): void;
+  /**
+   * The Ossuary Choir repeats a Candle skill's cast from a chorister at (x, z), at `strength`
+   * (0.5 for half) of its damage.
+   */
+  echo?(w: World, s: OwnedSkill, x: number, z: number, yaw: number, strength: number): void;
   /** The skill left the build (a union freed its slot): clear anything it left behind. */
   dispose?(w: World): void;
 }
@@ -37,9 +41,9 @@ export function harder(s: OwnedSkill, ranks: readonly (readonly [number, number]
   return m;
 }
 
-/** Endless ranks past 6 (the skill's own count). */
+/** The damage multiplier a skill's endless ranks give it (C13: 10% each). Pass to `w.power`. */
 export function endlessOf(s: OwnedSkill): number {
-  return Math.max(s.endless, 0);
+  return endlessMultiplier(s);
 }
 
 /** Smallest signed difference between two angles. */

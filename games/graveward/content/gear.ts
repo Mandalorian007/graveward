@@ -141,7 +141,7 @@ export const GEAR: Record<GearItemId, GearData> = {
     id: 'bell-ringers-rope',
     slot: 'relic',
     name: "Bell-Ringer's Rope",
-    text: 'Passing Bell tolls a second time, a moment after the first.',
+    text: 'Passing Bell and Funeral March toll a second time, a moment after the first.',
     flag: 'bell-ringers-rope',
     mods: {},
     params: { delay: 0.8 },

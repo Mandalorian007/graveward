@@ -1,11 +1,13 @@
 /**
  * Murder of Ravens (Bone, summon). Ravens circle over you and dive on the dead.
- * Uses Named: they go for the Named first, and strike them harder ("Carrion call").
- * Uses Pinned: a raven pecks the pinned for a critical hit ("Pecked where they stand").
+ * Uses Named: the ravens dive at the Named first ("Carrion call").
+ * Uses Pinned: the ravens hit the Pinned twice as hard ("Pecked where they stand").
  *
- * Ranks (rules-core's reading until content lands): 2 +40% damage · 3 two more ravens ·
- * 4 +40% damage · 5 each dive strikes twice.
- * Oath, Unkindness: a raven that kills dives again at once.
+ * Ranks (content/skills.ts): 2 +40% damage · 3 two more ravens · 4 +40% damage, and dives on
+ * the Pinned hit three times as hard, up from twice · 5 each dive also hits a second enemy
+ * close by.
+ * Oath, Unkindness: the flock leaves you and circles the Named, diving at it without pause
+ * until it dies.
  */
 import type { OwnedSkill } from '../types';
 import { STATE_BIT } from '../types';
@@ -24,8 +26,14 @@ export const RAVENS = {
   /** Dive and return speed, metres per second. */
   diveSpeed: 18,
   reach: 10,
-  namedMul: 1.5,
   pinnedMul: 2,
+  /** Rank 4. */
+  pinnedMulHigh: 3,
+  /** Rank 5: the second enemy is within this of the first. */
+  secondReach: 2.5,
+  /** Unkindness: seconds a raven waits between dives at the Named, and how far the flock goes. */
+  unkindPause: 0.3,
+  unkindReach: 26,
 } as const;
 
 const RANK_DAMAGE = [
@@ -47,6 +55,42 @@ export function createRavens(): SkillRuntime {
   const target = new Uint32Array(MAX);
   let n = 0;
   let angle = 0;
+
+  /** One raven strikes enemy i: Named are called out, the Pinned are pecked harder. */
+  const strike = (w: World, i: number, dmg: number, pinnedMul: number): boolean => {
+    const v = w.en.view;
+    const states = v.states[i]!;
+    const ex = v.x[i]!;
+    const ez = v.z[i]!;
+    let amount = dmg;
+    let crit = false;
+    if (states & STATE_BIT.named) {
+      w.chain('carrion-call', 'last-words', 'murder-of-ravens', ex, ez);
+    }
+    if (states & STATE_BIT.pinned) {
+      amount *= pinnedMul;
+      crit = true;
+      w.chain('pecked-where-they-stand', w.pinner(i), 'murder-of-ravens', ex, ez);
+    }
+    return w.hit(i, amount, 'murder-of-ravens', crit);
+  };
+
+  /** The Named nearest the hero within the flock's reach, or -1. */
+  const findNamed = (w: World): number => {
+    const v = w.en.view;
+    const h = w.hero;
+    let best = -1;
+    let bestD = RAVENS.unkindReach * RAVENS.unkindReach;
+    for (let i = 0; i < v.count; i++) {
+      if (!(v.states[i]! & STATE_BIT.named) || !w.en.alive(i)) continue;
+      const d = (v.x[i]! - h.x) ** 2 + (v.z[i]! - h.z) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  };
 
   const pick = (w: World, hx: number, hz: number): number => {
     const v = w.en.view;
@@ -87,24 +131,39 @@ export function createRavens(): SkillRuntime {
         n++;
       }
       if (n > want) n = want;
-      const cd = RAVENS.cooldown * w.mods.cooldown;
+      const cd = RAVENS.cooldown * w.cdMul;
       const dmg = RAVENS.damage * harder(s, RANK_DAMAGE) * w.power(['summon'], endlessOf(s));
-      const strikes = rank >= 5 ? 2 : 1;
+      const pinnedMul = rank >= 4 ? RAVENS.pinnedMulHigh : RAVENS.pinnedMul;
       const v = w.en.view;
+      // Unkindness: while something is Named the flock circles it, not you.
+      const prey = oath !== null ? findNamed(w) : -1;
+      const cx = prey >= 0 ? v.x[prey]! : h.x;
+      const cz = prey >= 0 ? v.z[prey]! : h.z;
       angle += RAVENS.orbitSpeed * dt;
       let ready = 1;
       for (let r = 0; r < n; r++) {
         const a = angle + (r * Math.PI * 2) / n;
-        const ox = h.x + Math.sin(a) * RAVENS.orbit;
-        const oz = h.z + Math.cos(a) * RAVENS.orbit;
+        const ox = cx + Math.sin(a) * RAVENS.orbit;
+        const oz = cz + Math.cos(a) * RAVENS.orbit;
         if (mode[r] === 0) {
-          x[r] = ox;
-          z[r] = oz;
+          // Glide to the circle (the flock crosses the yard when it leaves you for the Named).
+          const gx = ox - x[r]!;
+          const gz = oz - z[r]!;
+          const gd = Math.hypot(gx, gz);
+          const gs = RAVENS.diveSpeed * dt;
+          if (gd <= gs) {
+            x[r] = ox;
+            z[r] = oz;
+          } else {
+            x[r]! += (gx / gd) * gs;
+            z[r]! += (gz / gd) * gs;
+          }
           y[r] = RAVENS.height;
           yaw[r] = a + Math.PI / 2;
+          if (prey >= 0 && timer[r]! > RAVENS.unkindPause) timer[r] = RAVENS.unkindPause;
           timer[r]! -= dt;
           if (timer[r]! <= 0) {
-            const t = pick(w, h.x, h.z);
+            const t = prey >= 0 ? prey : pick(w, h.x, h.z);
             if (t >= 0) {
               mode[r] = 1;
               target[r] = v.id[t]!;
@@ -136,27 +195,28 @@ export function createRavens(): SkillRuntime {
           if (d > 0.01) yaw[r] = Math.atan2(dx, dz);
           if (d <= st + 0.3) {
             if (mode[r] === 1 && ti >= 0) {
-              const states = v.states[ti]!;
               const ex = v.x[ti]!;
               const ez = v.z[ti]!;
-              let amount = dmg;
-              let crit = false;
-              if (states & STATE_BIT.named) {
-                amount *= RAVENS.namedMul;
-                w.chain('carrion-call', 'last-words', 'murder-of-ravens', ex, ez);
-              } else if (states & STATE_BIT.pinned) {
-                amount *= RAVENS.pinnedMul;
-                crit = true;
-                w.chain('pecked-where-they-stand', w.pinner(ti), 'murder-of-ravens', ex, ez);
+              const tid = v.id[ti]!;
+              strike(w, ti, dmg, pinnedMul);
+              if (rank >= 5) {
+                // The dive also hits a second enemy close by.
+                const c = w.grid.query(w.en, ex, ez, RAVENS.secondReach, w.q2);
+                let second = -1;
+                let secondD = Number.POSITIVE_INFINITY;
+                for (let k = 0; k < c; k++) {
+                  const j = w.q2[k]!;
+                  if (v.id[j] === tid) continue;
+                  const d = (v.x[j]! - ex) ** 2 + (v.z[j]! - ez) ** 2;
+                  if (d < secondD) {
+                    secondD = d;
+                    second = j;
+                  }
+                }
+                if (second >= 0) strike(w, second, dmg, pinnedMul);
               }
-              let killed = false;
-              for (let k = 0; k < strikes && !killed; k++) {
-                killed = w.hit(ti, amount, 'murder-of-ravens', crit);
-              }
-              w.emit({ type: 'cast', skill: 'murder-of-ravens', x: ex, z: ez, yaw: yaw[r]! });
-              const again = killed && oath !== null ? pick(w, ex, ez) : -1;
-              if (again >= 0) target[r] = v.id[again]!;
-              else mode[r] = 2;
+              w.cast('murder-of-ravens', ex, ez, yaw[r]!);
+              mode[r] = 2;
             } else {
               mode[r] = 0;
             }
