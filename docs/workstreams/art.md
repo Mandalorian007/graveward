@@ -737,7 +737,7 @@ The yard is now seven districts joined round the chapel court, about 32,800 m² 
 
 ### Map round 2 (2026-12-14): reasons to roam, a fence you can walk through
 
-Three merges of `main` in (pacing rounds 3 and 4, modes, perf 3, summary 2). Main's pacing values are kept as they are.
+Four merges of `main` in (pacing rounds 3 to 5, modes, perf 3, summary 2, hitches; the shared world art works with the district yard). Main's pacing values are kept as they are.
 
 - **Shrines spread out.** The court keeps main's four (two fonts, a pyre, a storm). Each outer district adds a font and a power: 12 more, so every district has a reason to go there. The pointer leads to the nearest ready one.
 - **The fence was shutting the ways through.** The old fence kept the hero inside one district disc at a time, shrunk by his radius. Every neck narrower than about 2 m was shut, even though the ground drew openings 13 to 17 m wide:
@@ -772,7 +772,7 @@ Captures: `screens/local/w3-map2/tour-s5-*.png` and `s{1,2,3}-*.png`. The Warden
 - `ui/report.ts`: an `OBSTACLE_PLACE` phrase for every obstacle kind.
 - `rules/shrines.ts`: merge conflict resolved (main's font heal, plus this lane's pyre position).
 
-**Not verified:** frame rate on a real GPU; a full hand-played night roaming districts.
+**Not verified:** frame rate on a real GPU; a full hand-played night roaming districts. `pnpm test:e2e` did not run: Vite's project lock found a leftover dev server (port 5700, PID 67608) left by the previous agent on this lane, and stopping it was not permitted here. Check (829 tests) and build pass.
 
 #### Requests
 - **Pacing:** the "last minute costs a walking warden life" test turns on a median of a few nights; it is 0.47 on main and moved to 0.75 from one stone or a lap change. It needs more nights or a margin.
