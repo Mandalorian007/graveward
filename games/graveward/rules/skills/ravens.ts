@@ -65,12 +65,20 @@ export function createRavens(): SkillRuntime {
     let amount = dmg;
     let crit = false;
     if (states & STATE_BIT.named) {
-      w.chain('carrion-call', 'last-words', 'murder-of-ravens', ex, ez);
+      w.chain('carrion-call', 'last-words', 'murder-of-ravens', ex, ez, w.hero.x, w.hero.z);
     }
     if (states & STATE_BIT.pinned) {
       amount *= pinnedMul;
       crit = true;
-      w.chain('pecked-where-they-stand', w.pinner(i), 'murder-of-ravens', ex, ez);
+      w.chain(
+        'pecked-where-they-stand',
+        w.pinner(i),
+        'murder-of-ravens',
+        ex,
+        ez,
+        w.hero.x,
+        w.hero.z,
+      );
     }
     return w.hit(i, amount, 'murder-of-ravens', crit);
   };

@@ -672,9 +672,18 @@ export class World {
   /**
    * A chain fired: one skill cashed in a state another left. `first` is set the first time
    * each chain id fires this night. Repeats of one chain id closer than 0.12 s are folded into
-   * one event so a slam over ten pinned dead flashes once.
+   * one event so a slam over ten pinned dead flashes once. (x, z) is where the state was cashed
+   * in; (sx, sz) is where the blow came from (the event's source end).
    */
-  chain(id: ChainId, from: SkillId, to: SkillId, x: number, z: number): void {
+  chain(
+    id: ChainId,
+    from: SkillId,
+    to: SkillId,
+    x: number,
+    z: number,
+    sx: number,
+    sz: number,
+  ): void {
     const k = CHAIN_INDEX[id];
     this.chainCount[k]!++;
     const first = this.chainFired[k] === 0;
@@ -689,7 +698,18 @@ export class World {
       this.rosaryBudget -= 1;
       this.heal(P.rosaryHeal);
     }
-    this.emit({ type: 'chain', chainId: id, name: CHAINS[k]!.name, from, to, x, z, first });
+    this.emit({
+      type: 'chain',
+      chainId: id,
+      name: CHAINS[k]!.name,
+      from,
+      to,
+      x,
+      z,
+      sx,
+      sz,
+      first,
+    });
   }
 
   hasChained(id: ChainId): boolean {

@@ -1616,7 +1616,7 @@ P['gear:rosary-of-teeth'] = {
       'carried-by-candlelight',
       'carrion-call',
     ] as const) {
-      worn.w.chain(c, NAILS, WHEEL, 0, 0);
+      worn.w.chain(c, NAILS, WHEEL, 0, 0, 0, 0);
     }
     near(worn.w.hero.hp - hp, 5, 0.001);
   },

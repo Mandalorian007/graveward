@@ -241,7 +241,7 @@ function roll(w: World, x: number, z: number, r: number, dmg: number, hits: HitM
     hits.add(id);
     if (v.states[i]! & STATE_BIT.pinned) {
       const from = w.pinner(i);
-      w.chain('nailed-and-broken', from, 'hearse-wheel', v.x[i]!, v.z[i]!);
+      w.chain('nailed-and-broken', from, 'hearse-wheel', v.x[i]!, v.z[i]!, x, z);
       w.unpin(i);
       if (!w.hit(i, dmg * WHEEL.pinnedMul, 'hearse-wheel', true)) knock(w, i, x, z, WHEEL.knock);
     } else if (!w.hit(i, dmg, 'hearse-wheel')) {

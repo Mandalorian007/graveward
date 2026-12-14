@@ -133,7 +133,7 @@ export class Rings {
         // The bell knows the name: the toll rings again from where the Named stands (even if
         // this toll is the one that kills it).
         if (named && kind === 0) {
-          w.chain('the-bell-knows-the-name', 'last-words', this.skill, ex, ez);
+          w.chain('the-bell-knows-the-name', 'last-words', this.skill, ex, ez, x, z);
           this.addEcho(w, k, ex, ez);
         }
         // Death Knell: under 15% life when the toll reaches it, it dies outright (elites and
@@ -154,7 +154,7 @@ export class Rings {
           const d = Math.hypot(g.x - x, g.z - z);
           if (d > r || this.burst(k, g.id)) continue;
           this.markBurst(k, g.id);
-          w.chain('toll-for-the-flame', 'vigil-candles', this.skill, g.x, g.z);
+          w.chain('toll-for-the-flame', 'vigil-candles', this.skill, g.x, g.z, x, z);
           const c = w.grid.query(w.en, g.x, g.z, g.r, w.q2);
           for (let q = 0; q < c; q++) w.hit(w.q2[q]!, RING.burst * (dmg / 12), this.skill);
         }

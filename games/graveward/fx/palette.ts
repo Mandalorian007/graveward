@@ -1,10 +1,11 @@
 /**
  * The fx palette. The four state colours come from `STATE_COLOR` and are used for states only;
  * everything else fx draws is a neutral of the graveyard (bone, silver, ash, pale corpse-fire, storm
- * violet), chosen so no effect can be mistaken for a state. Pale gold is UI only (D-004).
+ * white), chosen so no effect can be mistaken for a state. Pale gold is UI only (D-004), and
+ * violet (hues 250 to 300) is the Warden's alone: fx never uses it.
  */
 import { hex, type RGBA } from '@thunderclap-engine/engine/render';
-import { ENEMY_KINDS, STATE_COLOR, type StateId } from '../rules/types';
+import { STATE_COLOR, type StateId } from '../rules/types';
 
 export const STATE_IDS: readonly StateId[] = ['grave', 'pinned', 'candlelight', 'named'];
 
@@ -34,27 +35,19 @@ export const NEUTRAL = {
    */
   emberCore: hex('#fffaf4'),
   ember: hex('#e9ddd2'),
-  /** Storm shrine lightning, raven eyes. */
-  storm: hex('#c9b8ff'),
+  /** Storm shrine lightning: a cold white with the faintest cyan, never violet. */
+  storm: hex('#dff6ff'),
+  /**
+   * Enemy warnings (telegraphs): ash-white, with a white-hot rim from the shader. What makes a
+   * warning unmistakable is its shape (a filled area on soot), not a hue: every strong hue is
+   * taken by a state, the UI or the hero.
+   */
+  danger: hex('#f2e9da'),
+  /** The soot a warning is drawn on, and the Bell-Eater's rage smoke (alpha-blended). */
+  soot: hex('#0a0807'),
   /** Soul shards on the ground: pale blue-white, far paler than Pinned. */
   shard: hex('#e4eeff'),
   raven: hex('#15141a'),
   wax: hex('#efe6d2'),
   white: hex('#ffffff'),
 } as const;
-
-/** Rough body height (m) and foot radius per enemy kind (index into ENEMY_KINDS). */
-export const KIND_HEIGHT = new Float32Array(ENEMY_KINDS.length);
-export const KIND_RADIUS = new Float32Array(ENEMY_KINDS.length);
-const SIZES: Record<(typeof ENEMY_KINDS)[number], [number, number]> = {
-  shambler: [1.7, 0.45],
-  wraith: [1.9, 0.45],
-  brute: [2.4, 0.75],
-  'grave-knight': [2.6, 0.7],
-  'bell-eater': [5.2, 1.6],
-};
-for (let i = 0; i < ENEMY_KINDS.length; i++) {
-  const s = SIZES[ENEMY_KINDS[i]!];
-  KIND_HEIGHT[i] = s[0];
-  KIND_RADIUS[i] = s[1];
-}

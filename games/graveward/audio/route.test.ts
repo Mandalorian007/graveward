@@ -19,6 +19,8 @@ const ALL: RunEvent[] = [
     to: 'hearse-wheel',
     x: 0,
     z: 0,
+    sx: 0,
+    sz: 0,
     first: true,
   },
   { type: 'hurt', amount: 10, by: 'shambler', attack: 'touch', x: 0, z: 0 },
@@ -87,6 +89,8 @@ describe('event routing', () => {
       to: 'passing-bell',
       x: 0,
       z: 0,
+      sx: 0,
+      sz: 0,
       first,
     });
     routeEvent(chain(false), cues);

@@ -8,18 +8,24 @@
  * ash) and brief, so they punctuate; nothing fills the ground under the hero. A chain is the one
  * flash allowed to shout: an arc in the state's colour from the source to the target.
  *
- * Budget: one instance list per mesh or blend mode (about 15 draws at full load), two fixed flash
+ * Enemy warnings (telegraphs) are the one thing that fills the ground: a soot-backed, ash-white
+ * area with a white-hot rim, exactly the area that will hurt, its fill creeping to the rim as the
+ * blow comes. No hue: every strong hue belongs to a state, the UI or the Warden.
+ *
+ * Budget: one instance list per mesh or blend mode (17 draws at full load), two fixed flash
  * pools (a flood of kills can never push out a chain), the shared particle pool with a cap on
  * emits per frame, two trail batches and up to six point lights. Nothing is allocated in
  * `onEvents`, `update` or `draw`.
  */
+
+import { KIND_HEIGHT, KIND_RADIUS, WARDEN_HEIGHT, WARDEN_RADIUS } from '@game/art';
 import type { EmitParams, ParticleSystem } from '@thunderclap-engine/engine/fx';
 import { TrailBatch } from '@thunderclap-engine/engine/fx';
 import type { Camera, Frame, PointLight, Renderer } from '@thunderclap-engine/engine/render';
 import { createStandardMaterial } from '@thunderclap-engine/engine/render';
 import type { GwCtx } from '../game/ctx';
-import type { RunEvent, RunView, SkillActor, SkillId, StateId } from '../rules/types';
-import { STATE_BIT } from '../rules/types';
+import type { RunEvent, RunView, SkillActor, StateId, Telegraph } from '../rules/types';
+import { ENEMY_KINDS, STATE_BIT } from '../rules/types';
 import { createBasis, GlowBatch, readBasis, SolidBatch } from './batch';
 import { chainState } from './chain';
 import {
@@ -28,13 +34,15 @@ import {
   SHAPE_BEAM,
   SHAPE_DISC,
   SHAPE_FLAME,
+  SHAPE_LANE,
   SHAPE_RING,
+  SHAPE_SECTOR,
   SHAPE_SIGIL,
   SHAPE_STAR,
   SHAPE_WISP,
 } from './glow';
 import { createFxMeshes } from './meshes';
-import { KIND_HEIGHT, KIND_RADIUS, NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
+import { NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
 import { actorDraw } from './parts';
 
 export { EXPECTED_PARTS } from './parts';
@@ -92,7 +100,6 @@ const F_RING = 1;
 const F_PILLAR = 2;
 const F_STAR = 3;
 const F_DARK_RING = 4;
-const F_STORM = 5;
 const F_COLUMN = 6;
 const F_PUFF = 7;
 
@@ -160,6 +167,13 @@ function slotFor(s: TrailSlots, trail: TrailBatch, id: number, time: number, lif
   return free;
 }
 
+const BOSS_KIND = ENEMY_KINDS.indexOf('bell-eater');
+/** The storm shrine's arcs last this long on the hero, the pyre's beam this long (rules/shrines). */
+const STORM_SECONDS = 6;
+const PYRE_SECONDS = 4;
+/** A sector half-angle the shader reads as "the whole circle". */
+const WHOLE = 4;
+
 /** Hash an id to 0..1 (stable per enemy or actor, for phase offsets). */
 function hash01(n: number): number {
   let h = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
@@ -202,7 +216,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   const ravens = new SolidBatch(renderer, meshes.raven, solidMat, 64);
   const wings = new SolidBatch(renderer, meshes.wing, solidMat, 128);
   const mounds = new SolidBatch(renderer, meshes.mound, solidMat, 160);
-  const shards = new SolidBatch(renderer, meshes.shard, solidMat, 768, false);
+  // The rules keep at most 1200 shards on the ground.
+  const shards = new SolidBatch(renderer, meshes.shard, solidMat, 1280, false);
   const solids = [
     nails,
     spades,
@@ -328,19 +343,6 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     drag: 2.5,
     emissive: 2,
   });
-  const pRise = emitter({
-    shape: { kind: 'circle', radius: 0.5 },
-    axis: UP,
-    spread: 0.5,
-    speed: [1.5, 4],
-    life: [0.5, 1.0],
-    size: [0.12, 0.02],
-    colorStart: stateColor,
-    colorEnd: stateEnd,
-    gravity: [0, 1, 0],
-    drag: 1,
-    emissive: 2,
-  });
   const pEmber = emitter({
     shape: { kind: 'sphere', radius: 0.4 },
     axis: UP,
@@ -390,6 +392,19 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     emissive: 3,
     alignToVelocity: true,
   });
+  const pSoot = emitter({
+    shape: { kind: 'sphere', radius: 0.9 },
+    axis: UP,
+    spread: 0.7,
+    speed: [1.2, 3.2],
+    life: [0.5, 1.1],
+    size: [0.1, 0.01],
+    colorStart: col(NEUTRAL.danger, 3, 1),
+    colorEnd: col(NEUTRAL.ash, 0.6, 0),
+    gravity: [0, 1.5, 0],
+    drag: 0.8,
+    emissive: 2,
+  });
   const pShard = emitter({
     shape: { kind: 'sphere', radius: 0.3 },
     speed: [1, 3],
@@ -428,7 +443,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     stateEnd[3] = 0;
   };
   /** Fractional particle counts carried between frames, one accumulator per stream. */
-  const acc = new Float32Array(8);
+  const acc = new Float32Array(12);
   const rate = (slot: number, perSecond: number, dt: number): number => {
     acc[slot]! += perSecond * dt;
     const n = Math.floor(acc[slot]!);
@@ -474,45 +489,13 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     return f;
   };
 
-  /** Where a chain came from: the nearest actor of `from`, else matching ground, else the hero. */
-  const chainSource = (f: Flash, from: SkillId, state: StateId | null, x: number, z: number) => {
-    const v = lastView;
-    if (!v) return;
-    let best = Number.POSITIVE_INFINITY;
-    let bx = v.hero.x;
-    let by = 1.2;
-    let bz = v.hero.z;
-    for (let i = 0; i < v.actors.length; i++) {
-      const a = v.actors[i]!;
-      if (a.skill !== from) continue;
-      const d = (a.x - x) ** 2 + (a.z - z) ** 2;
-      if (d < best) {
-        best = d;
-        bx = a.x;
-        by = Math.max(0.8, a.y);
-        bz = a.z;
-      }
-    }
-    if (best === Number.POSITIVE_INFINITY && state) {
-      for (let i = 0; i < v.ground.length; i++) {
-        const g = v.ground[i]!;
-        if (g.state !== state) continue;
-        const d = (g.x - x) ** 2 + (g.z - z) ** 2;
-        if (d < best) {
-          best = d;
-          bx = g.x;
-          by = 0.6;
-          bz = g.z;
-        }
-      }
-    }
-    f.sx = bx;
-    f.sy = by;
-    f.sz = bz;
-  };
-
   const heroX = () => lastView?.hero.x ?? 0;
   const heroZ = () => lastView?.hero.z ?? 0;
+  /** The Bell-Eater, as last drawn: boss events have no position of their own. */
+  let bossSeen = false;
+  let bossX = 0;
+  let bossZ = 0;
+  let lastTier = -1;
 
   const onEvent = (e: RunEvent) => {
     switch (e.type) {
@@ -551,7 +534,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         const state = chainState(e.from, e.to);
         const c = state ? STATE_RGB[state] : NEUTRAL.silver;
         const f = flash(F_CHAIN, e.x, 1.1, e.z, e.first ? 0.85 : 0.55, c, e.first ? 1.5 : 1, true);
-        chainSource(f, e.from, state, e.x, e.z);
+        // The rules say where the blow came from (the wheel, the slam, the toll, the hero).
+        f.sx = e.sx;
+        f.sy = 1.1;
+        f.sz = e.sz;
         f.burst = e.first ? 28 : 12;
         break;
       }
@@ -561,9 +547,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       case 'level': {
         // A thin shaft and one ring: the hero stays visible inside it.
-        flash(F_PILLAR, heroX(), 0, heroZ(), 0.9, NEUTRAL.silver, 1, true);
-        flash(F_RING, heroX(), 0.06, heroZ(), 0.7, NEUTRAL.silver, 2.6);
-        emit(pSilver, heroX(), 0.5, heroZ(), 24);
+        flash(F_PILLAR, heroX(), 0, heroZ(), 0.7, NEUTRAL.silver, 1, true);
+        flash(F_RING, heroX(), 0.06, heroZ(), 0.6, NEUTRAL.silver, 2.4);
+        emit(pSilver, heroX(), 0.5, heroZ(), 20);
         break;
       }
       case 'elite-rise': {
@@ -574,63 +560,57 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         break;
       }
       case 'shrine': {
-        if (e.kind === 'storm') {
-          for (let i = 0; i < 5; i++) {
-            const a = (i / 5) * TAU + hash01(i + Math.floor(time * 10)) * 0.8;
-            const f = flash(
-              F_STORM,
-              e.x + Math.sin(a) * 5,
-              1,
-              e.z + Math.cos(a) * 5,
-              0.45,
-              NEUTRAL.storm,
-              1,
-              i === 0,
-            );
-            f.sx = e.x;
-            f.sy = 2.2;
-            f.sz = e.z;
-          }
-          emit(pStorm, e.x, 1.5, e.z, 24);
-        } else if (e.kind === 'pyre') {
-          flash(F_COLUMN, e.x, 0, e.z, 0.9, NEUTRAL.ember, 1.2, true);
-          emit(pEmber, e.x, 0.5, e.z, 30);
-        } else {
-          flash(F_COLUMN, e.x, 0, e.z, 0.9, NEUTRAL.silver, 1, true);
-          emit(pSilver, e.x, 0.5, e.z, 24);
+        // The shrine answers where it stands: one short column and one ring. What it gives is
+        // drawn from the view (the font's light on the hero, the pyre's beam, the storm's arcs).
+        const c =
+          e.kind === 'pyre' ? NEUTRAL.ember : e.kind === 'storm' ? NEUTRAL.storm : NEUTRAL.silver;
+        flash(F_COLUMN, e.x, 0, e.z, 0.6, c, 1, true);
+        flash(F_RING, e.x, 0.06, e.z, 0.6, c, 2.6);
+        if (e.kind === 'storm') emit(pStorm, e.x, 1.5, e.z, 20);
+        else if (e.kind === 'pyre') emit(pEmber, e.x, 0.5, e.z, 24);
+        else {
+          // The font heals: its light rises through the Warden too.
+          emit(pSilver, e.x, 0.5, e.z, 16);
+          flash(F_PILLAR, heroX(), 0, heroZ(), 0.6, NEUTRAL.silver, 0.8);
+          emit(pSilver, heroX(), 0.4, heroZ(), 16);
         }
-        flash(
-          F_RING,
-          e.x,
-          0.06,
-          e.z,
-          0.7,
-          e.kind === 'pyre' ? NEUTRAL.ember : e.kind === 'storm' ? NEUTRAL.storm : NEUTRAL.silver,
-          3,
-        );
         break;
       }
       case 'grave-sealed': {
-        setStateColor('grave', 2.5);
-        emit(pRise, e.x, 0.2, e.z, 10);
-        emit(pDust, e.x, 0.2, e.z, 5);
+        // Earth closes over it: dust and one bone ring. (Not soul-green: nothing was marked.)
+        flash(F_RING, e.x, 0.06, e.z, 0.5, NEUTRAL.bone, 1.8);
+        emit(pBone, e.x, 0.3, e.z, 8);
+        emit(pDust, e.x, 0.2, e.z, 8);
         break;
       }
       case 'union':
       case 'vow': {
-        flash(F_PILLAR, heroX(), 0, heroZ(), 1.2, NEUTRAL.silver, 1.6, true);
-        flash(F_RING, heroX(), 0.06, heroZ(), 1.1, NEUTRAL.silver, 6);
-        flash(F_RING, heroX(), 0.06, heroZ(), 0.8, NEUTRAL.bone, 3.5);
-        emit(pSilver, heroX(), 0.6, heroZ(), 60);
+        flash(F_PILLAR, heroX(), 0, heroZ(), 0.9, NEUTRAL.silver, 1.4, true);
+        flash(F_RING, heroX(), 0.06, heroZ(), 0.9, NEUTRAL.silver, 4.5);
+        flash(F_RING, heroX(), 0.06, heroZ(), 0.7, NEUTRAL.bone, 3);
+        emit(pSilver, heroX(), 0.6, heroZ(), 40);
         break;
       }
       case 'boss': {
+        // Boss events carry no position: they happen where the Bell-Eater stands.
+        const x = bossSeen ? bossX : heroX();
+        const z = bossSeen ? bossZ : heroZ();
         if (e.phase === 'rise') {
-          flash(F_DARK_RING, heroX(), 0.04, heroZ(), 2.5, NEUTRAL.raven, 9);
-          flash(F_RING, heroX(), 0.06, heroZ(), 1.6, NEUTRAL.bone, 12);
+          flash(F_DARK_RING, x, 0.04, z, 2.0, NEUTRAL.raven, 6);
+          flash(F_RING, x, 0.06, z, 1.4, NEUTRAL.bone, 8);
+          emit(pDust, x, 0.4, z, 24);
+        } else if (e.phase === 'rage') {
+          // Below half life: soot bursts off it and two hot rings go out. From here on it smokes.
+          flash(F_DARK_RING, x, 0.04, z, 1.2, NEUTRAL.soot, 7);
+          flash(F_RING, x, 0.06, z, 0.9, NEUTRAL.danger, 9);
+          flash(F_RING, x, 0.06, z, 0.6, NEUTRAL.danger, 5);
+          flash(F_COLUMN, x, 0, z, 0.7, NEUTRAL.danger, 2.2, true);
+          emit(pSoot, x, 2.5, z, 60);
         } else {
-          flash(F_RING, heroX(), 0.06, heroZ(), 1.6, NEUTRAL.silver, 14);
-          emit(pSilver, heroX(), 1, heroZ(), 100);
+          flash(F_RING, x, 0.06, z, 1.4, NEUTRAL.silver, 10);
+          flash(F_PILLAR, x, 0, z, 1.2, NEUTRAL.silver, 2.4, true);
+          emit(pSilver, x, 2, z, 80);
+          emit(pBone, x, 2, z, 40);
         }
         break;
       }
@@ -791,30 +771,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           dark.bill(b, f.x, f.y + 0.5 * k, f.z, s, s);
           const r = (0.35 + 0.75 * Math.sqrt(k)) * f.size;
           glow
-            .color(f.r * 1.5, f.g * 1.5, f.b * 1.5, 0.75 * fade, 0.8)
-            .shape(SHAPE_RING, 0.09 / r, 0);
+            .color(f.r * 0.8, f.g * 0.8, f.b * 0.8, 0.4 * fade, 0.3)
+            .shape(SHAPE_RING, 0.07 / r, 0);
           glow.ground(f.x, 0.06, f.z, r, r, 0);
-          break;
-        }
-        case F_STORM: {
-          // A jagged bolt from the shrine to the target: three kinked beams, re-kinked often.
-          const seed = Math.floor(time * 24) + i * 7;
-          let px = f.sx;
-          let py = f.sy;
-          let pz = f.sz;
-          for (let s = 1; s <= 4; s++) {
-            const u = s / 4;
-            const j = s === 4 ? 0 : 0.7;
-            const qx = f.sx + (f.x - f.sx) * u + (hash01(seed + s) - 0.5) * j;
-            const qy = f.sy + (f.y - f.sy) * u + (hash01(seed + s + 50) - 0.5) * j;
-            const qz = f.sz + (f.z - f.sz) * u + (hash01(seed + s + 99) - 0.5) * j;
-            glow.color(f.r * 2.6, f.g * 2.6, f.b * 2.6, fade, 2.2).shape(SHAPE_BEAM, 1, 1, 1);
-            glow.beam(b, px, py, pz, qx, qy, qz, 0.14);
-            px = qx;
-            py = qy;
-            pz = qz;
-          }
-          if (f.light) addLight(f.sx, 2.5, f.sz, NEUTRAL.storm, 3 * fade, 8);
           break;
         }
       }
@@ -829,12 +788,18 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     const named = STATE_RGB.named;
     const candle = STATE_RGB.candlelight;
     const grave = STATE_RGB.grave;
+    bossSeen = false;
     for (let i = 0; i < e.count; i++) {
       const bits = e.states[i]!;
-      if (bits === 0) continue;
-      const phase = e.phase[i]!;
-      if (phase === 2) continue;
       const kind = e.kind[i]!;
+      const phase = e.phase[i]!;
+      if (kind === BOSS_KIND && phase !== 2) {
+        bossSeen = true;
+        bossX = e.x[i]!;
+        bossZ = e.z[i]!;
+      }
+      if (bits === 0) continue;
+      if (phase === 2) continue;
       const h = KIND_HEIGHT[kind] ?? 1.8;
       const rad = KIND_RADIUS[kind] ?? 0.5;
       const x = e.x[i]!;
@@ -966,23 +931,49 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           }
           break;
         }
-        case 'trench':
         case 'open-grave': {
-          const isTrench = g.kind === 'trench';
+          // A hole the dead climb out of until it is sealed. For this kind the rules put the
+          // fraction still open in `ttl` (1 open, 0 sealed): the pit closes and a bone arc runs
+          // round the standing ring as you seal it.
+          const open = clamp01(g.ttl);
+          const sealing = open < 0.999;
+          const pit = 0.45 + 0.55 * open;
+          dark.color(0.008, 0.006, 0.006, 0.95, 0).shape(SHAPE_DISC, 0.3);
+          dark.ground(g.x, 0.02, g.z, 0.7 * pit, 1.2 * pit, ph * TAU);
+          glow.rgb(NEUTRAL.ash, 0.9, 0.5, 0.15).shape(SHAPE_RING, 0.1, 0);
+          glow.ground(g.x, 0.04, g.z, 0.75 * pit, 1.25 * pit, ph * TAU);
+          // A cold breath out of the hole: this one is live.
+          const breath = 0.5 + 0.5 * Math.sin(time * 2.4 + ph * 9);
+          glow.rgb(NEUTRAL.ash, 0.7, (0.18 + 0.14 * breath) * open, 0.1).shape(SHAPE_BEAM, 0, 0);
+          glow.upright(b, g.x, 0, g.z, 0.9, 1.6 + 0.5 * breath);
+          // Where to stand to seal it (rules: within 1.4 m), and how far the sealing has got.
+          const sr = 1.4;
+          glow.rgb(NEUTRAL.bone, 0.9, sealing ? 0.5 : 0.28, 0.2).shape(SHAPE_RING, 0.05, 0);
+          glow.ground(g.x, 0.045, g.z, sr, sr, 0);
+          if (sealing) {
+            const half = Math.max(0.06, Math.PI * (1 - open));
+            glow.rgb(NEUTRAL.bone, 2, 0.95, 1.4).shape(SHAPE_ARC, 0.1, 0.8, half);
+            glow.ground(g.x, 0.05, g.z, sr + 0.12, sr + 0.12, half);
+            emit(pDust, g.x, 0.2, g.z, rate(4, 10, dtd));
+          }
+          mounds.color(1, 1, 1, 1, 0.03).put(g.x + 1.1, -0.1, g.z, ph * TAU, 0, 0, 0.7, 0.8, 0.6);
+          break;
+        }
+        case 'trench': {
           const hasEnd = g.x2 !== undefined && g.z2 !== undefined;
-          const halfW = isTrench ? Math.max(0.5, g.r * 0.35) : 0.55;
+          const halfW = Math.max(0.5, g.r * 0.35);
           if (hasEnd) {
             dark.color(0.01, 0.008, 0.008, 0.92 * fade, 0).shape(SHAPE_BEAM, 0);
             dark.strip(g.x, g.z, g.x2!, g.z2!, 0.02, halfW * 1.3);
           } else {
             dark.color(0.01, 0.008, 0.008, 0.92 * fade, 0).shape(SHAPE_DISC, 0.3);
-            dark.ground(g.x, 0.02, g.z, isTrench ? g.r : 0.65, isTrench ? g.r : 1.15, ph * TAU);
+            dark.ground(g.x, 0.02, g.z, g.r, g.r, ph * TAU);
           }
           const rc = sc ?? NEUTRAL.ash;
           const s = sc ? 1.4 : 0.9;
           glow
             .rgb(rc, s, 0.5 * fade, sc ? 0.7 : 0.15)
-            .shape(SHAPE_RING, 0.08 / Math.max(0.5, isTrench ? g.r : 1), 0);
+            .shape(SHAPE_RING, 0.08 / Math.max(0.5, g.r), 0);
           if (hasEnd) {
             glow.shape(SHAPE_BEAM, 0, 0);
             const dx = g.x2! - g.x;
@@ -993,10 +984,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             glow.strip(g.x + px, g.z + pz, g.x2! + px, g.z2! + pz, 0.04, 0.08);
             glow.strip(g.x - px, g.z - pz, g.x2! - px, g.z2! - pz, 0.04, 0.08);
           } else {
-            glow.ground(g.x, 0.04, g.z, isTrench ? g.r : 0.7, isTrench ? g.r : 1.2, ph * TAU);
-          }
-          if (!isTrench) {
-            mounds.color(1, 1, 1, 1, 0.03).put(g.x + 1.1, -0.1, g.z, ph * TAU, 0, 0, 0.7, 0.8, 0.6);
+            glow.ground(g.x, 0.04, g.z, g.r, g.r, ph * TAU);
           }
           break;
         }
@@ -1038,8 +1026,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     const sc = a.scale > 0 ? a.scale : 1;
     switch (kind) {
       case 'spade': {
-        // rules-core: scale is a multiple of the base reach (ARC.reach, 3.2 m); 'swing-half' is the
-        // rank-3 swing, 90 degrees each side instead of 60.
+        // scale is a multiple of the base reach (ARC.reach, 3.2 m); 'swing-half' is the rank-3
+        // swing, 90 degrees each side instead of 60. The blow lands on the whole sector as the
+        // swing starts, so the sector's edge shows at once and the spade then sweeps through it.
         const reach = 3.2 * (a.scale > 0 ? a.scale : 1);
         const half = a.part === 'swing-half' ? Math.PI / 2 : Math.PI / 3;
         const t = clamp01(a.t);
@@ -1056,6 +1045,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           .rgb(NEUTRAL.silver, 1.6, 0.7 * fade, 1)
           .shape(SHAPE_ARC, 0.3, 0.6, Math.max(0.05, swept));
         glow.ground(a.x, 0.06, a.z, reach, reach, mid);
+        glow.rgb(NEUTRAL.silver, 1, 0.5 * (1 - t), 0.4).shape(SHAPE_ARC, 0.03, 0, half);
+        glow.ground(a.x, 0.055, a.z, reach, reach, a.yaw);
         const slot = slotFor(spadeSlots, spadeTrail, a.id, time, 0.22);
         if (slot >= 0) {
           spadeSlots.last[slot] = time;
@@ -1080,18 +1071,11 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         );
         break;
       }
-      case 'nail-fall': {
-        // The nail rain: point down, a short streak above it, and where it will land on the ground.
-        const y = Math.max(a.y, 0.2);
-        nails.rgb(NEUTRAL.silver, 1, 1, 0.6).put(a.x, y, a.z, a.yaw, HALF_PI, 0, 1.4, 1.4, 1.3);
-        glow.rgb(NEUTRAL.silver, 1.1, 0.45, 0.8).shape(SHAPE_BEAM, 0.5, 0.5);
-        glow.beam(b, a.x, y + 1.6, a.z, a.x, y, a.z, 0.12);
-        glow.rgb(NEUTRAL.silver, 0.8, 0.5 * clamp01(a.t), 0.4).shape(SHAPE_RING, 0.2, 0);
-        glow.ground(a.x, 0.04, a.z, 0.35, 0.35, 0);
-        break;
-      }
       case 'wheel': {
-        const r = 0.75 * sc;
+        // y is the wheel's radius (the hub's height). 'wheel-leap' is the same wheel jumping to
+        // a pinned enemy: it burns hotter, in the same pale fire.
+        const r = a.y > 0 ? a.y : 0.9 * sc;
+        const leap = a.part === 'wheel-leap';
         const spin = -time * 9 - hash01(a.id) * TAU;
         wheels.color(1, 0.85, 0.8, 1, 0.6).put(a.x, r, a.z, a.yaw, 0, 0, r * 2, r * 2, r * 2);
         // Pale corpse-fire wreathing the rim (red would read as Named, orange as Candlelight).
@@ -1100,8 +1084,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const fx = a.x + Math.cos(a.yaw) * 0 + Math.sin(a.yaw) * Math.sin(q) * r * 0.9;
           const fz = a.z + Math.cos(a.yaw) * Math.sin(q) * r * 0.9;
           const fy = r + Math.cos(q) * r * 0.9;
-          glow.rgb(NEUTRAL.ember, 1.3, 0.85, 1.2).shape(SHAPE_FLAME, 0, 0.6);
-          glow.upright(b, fx, fy - 0.2, fz, 0.4 * sc, 0.8 * sc);
+          glow
+            .rgb(NEUTRAL.ember, leap ? 1.8 : 1.3, 0.85, leap ? 1.8 : 1.2)
+            .shape(SHAPE_FLAME, 0, 0.6);
+          glow.upright(b, fx, fy - 0.2, fz, 0.45 * r, 0.9 * r);
         }
         const slot = slotFor(fireSlots, fireTrail, a.id, time, 0.4);
         if (slot >= 0) {
@@ -1112,17 +1098,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         addLight(a.x, 1.2, a.z, NEUTRAL.ember, 2.5, 3);
         break;
       }
-      case 'candle': {
-        candles
-          .color(1, 1, 1, 1, 0.15)
-          .put(a.x, a.y, a.z, a.yaw, 0, 0, 1.4 * sc, 1.4 * sc, 1.4 * sc);
-        glow.rgb(STATE_RGB.candlelight, 2.2, 1, 2.2).shape(SHAPE_FLAME, 0, 0.9);
-        glow.upright(b, a.x, a.y + 0.74 * sc, a.z, 0.26 * sc, 0.6 * sc);
-        break;
-      }
       case 'bell': {
         const swing = Math.sin(a.t * TAU * 2) * 0.45 * (1 - a.t);
-        const y = a.y > 0 ? a.y : 2.8;
+        const y = a.y > 0 ? a.y : WARDEN_HEIGHT + 0.8;
         bells
           .color(0.9, 0.92, 1, 1, 0.5)
           .put(a.x, y, a.z, a.yaw, 0, swing, 0.9 * sc, 0.9 * sc, 0.9 * sc);
@@ -1132,7 +1110,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       case 'toll': {
         // The toll spreads outward: a bright leading ring and a faint echo behind it.
-        // t = radius / max radius, scale = the current radius (rules-core).
+        // t = radius / max radius, scale = the current radius.
         const t = clamp01(a.t);
         const r = Math.max(0.3, sc);
         const fade = 1 - t * t;
@@ -1208,15 +1186,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         if (t < 0.15) emit(pDust, a.x, 0.2, a.z, rate(3, 60, dtd));
         break;
       }
-      case 'hand': {
-        const t = clamp01(a.t);
-        const up = Math.min(1, t * 4);
-        const grip = Math.sin(time * 6 + a.id) * 0.15;
-        hands.color(1, 1, 1, 1, 0.1).put(a.x, -0.8 + 0.8 * up, a.z, a.yaw, grip, 0, sc, sc, sc);
-        break;
-      }
       case 'raven': {
-        const diving = a.part === 'dive' || (a.t >= 0.5 && a.t < 1);
+        const diving = a.t >= 0.5 && a.t < 1;
         const pitch = diving ? 0.7 : 0;
         const y = a.y > 0 ? a.y : 4;
         const flap = diving ? 0.9 : Math.sin(time * 14 + hash01(a.id) * 10) * 0.7;
@@ -1261,6 +1232,258 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     }
   };
 
+  /**
+   * One enemy warning, drawn as the rules describe it: the exact area, on soot so it reads on any
+   * ground, ash-white with a white-hot rim. The fill creeps from the attacker to the rim and the
+   * whole shape brightens as it fills: it lands when the fill is full.
+   */
+  const drawTelegraph = (tg: Telegraph, dtd: number) => {
+    const k = clamp01(tg.t);
+    const hot = 0.85 + 0.75 * k * k;
+    const d = NEUTRAL.danger;
+    switch (tg.kind) {
+      case 'cleave': {
+        dark.rgb(NEUTRAL.soot, 1, 0.62, 0).shape(SHAPE_SECTOR, 1, -1, tg.arc);
+        dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, tg.yaw);
+        glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_SECTOR, k, 0.9, tg.arc);
+        glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, tg.yaw);
+        break;
+      }
+      case 'slam': {
+        dark.rgb(NEUTRAL.soot, 1, 0.62, 0).shape(SHAPE_SECTOR, 1, -1, WHOLE);
+        dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
+        glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_SECTOR, k, 0.9, WHOLE);
+        glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, 0);
+        break;
+      }
+      case 'charge': {
+        const bx = tg.x + Math.sin(tg.yaw) * tg.len;
+        const bz = tg.z + Math.cos(tg.yaw) * tg.len;
+        const w = (2 * tg.r) / Math.max(0.1, tg.len);
+        dark.rgb(NEUTRAL.soot, 1, 0.62, 0).shape(SHAPE_LANE, 1, -1, w);
+        dark.strip(tg.x, tg.z, bx, bz, 0.025, tg.r);
+        glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_LANE, k, 0.9, w);
+        glow.strip(tg.x, tg.z, bx, bz, 0.05, tg.r);
+        break;
+      }
+      case 'toll': {
+        // Wound up, the whole circle it will cross shows and fills. Then the toll itself goes
+        // out: a hot band, as wide as the part that hurts, and the circle's rim stays so you can
+        // see where it stops.
+        const tolling = tg.t >= 1 && tg.grow > 0;
+        if (!tolling) {
+          dark.rgb(NEUTRAL.soot, 1, 0.28, 0).shape(SHAPE_SECTOR, 1, -1, WHOLE);
+          dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
+          glow.rgb(d, hot, 0.4, 0.5 * hot).shape(SHAPE_SECTOR, k, 0.9, WHOLE);
+          glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, 0);
+        } else {
+          const left = 1 - clamp01(tg.grow / Math.max(0.1, tg.r));
+          glow.rgb(d, 1, 0.3 + 0.4 * left, 0.4).shape(SHAPE_RING, 0.1 / tg.r, 0.2);
+          glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, 0);
+          const g = Math.max(0.3, tg.grow);
+          const band = Math.min(0.5, 0.45 / g);
+          dark.rgb(NEUTRAL.soot, 1, 0.5, 0).shape(SHAPE_RING, band, 0);
+          dark.ground(tg.x, 0.03, tg.z, g, g, 0);
+          glow.rgb(d, 1.5, 0.9, 1.1).shape(SHAPE_RING, band, 0.7);
+          glow.ground(tg.x, 0.06, tg.z, g, g, 0);
+        }
+        break;
+      }
+      case 'rise': {
+        // Not a blow: the earth where an elite is climbing out. A ring that tightens onto a dark
+        // patch (nothing fills, so it does not read as an attack), closed when it stands up.
+        dark.rgb(NEUTRAL.soot, 1, 0.75, 0).shape(SHAPE_DISC, 0.4);
+        dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
+        glow.rgb(NEUTRAL.bone, 1, 0.7, 0.5).shape(SHAPE_RING, 0.08 / tg.r, 0);
+        glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, 0);
+        const r2 = tg.r * (2.4 - 1.4 * k);
+        glow.rgb(NEUTRAL.bone, 1.4, 0.3 + 0.6 * k, 0.8).shape(SHAPE_RING, 0.09 / r2, 0.3);
+        glow.ground(tg.x, 0.05, tg.z, r2, r2, 0);
+        emit(pDust, tg.x, 0.2, tg.z, rate(5, 8, dtd));
+        break;
+      }
+    }
+  };
+
+  /** A jagged bolt from a to b: four kinked beams, re-kinked 24 times a second. */
+  const bolt = (
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    seed: number,
+    alpha: number,
+  ) => {
+    let px = ax;
+    let py = ay;
+    let pz = az;
+    for (let s = 1; s <= 4; s++) {
+      const u = s / 4;
+      const j = s === 4 ? 0 : 0.7;
+      const qx = ax + (bx - ax) * u + (hash01(seed + s) - 0.5) * j;
+      const qy = ay + (by - ay) * u + (hash01(seed + s + 50) - 0.5) * j;
+      const qz = az + (bz - az) * u + (hash01(seed + s + 99) - 0.5) * j;
+      glow.rgb(NEUTRAL.storm, 2.4, alpha, 2.2).shape(SHAPE_BEAM, 1, 1, 1);
+      glow.beam(b, px, py, pz, qx, qy, qz, 0.13);
+      px = qx;
+      py = qy;
+      pz = qz;
+    }
+  };
+
+  /**
+   * Shrines and what they give. A shrine that can be used carries a small standing light in its
+   * own neutral (font silver, pyre pale fire, storm cold white) and a ring at the distance you
+   * must step to; a spent one shows how far it has refilled. The pyre's beam and the storm's
+   * arcs come from the view, as does the time each has left on the hero.
+   */
+  const drawShrines = (view: RunView, dtd: number) => {
+    const hx = view.hero.x;
+    const hz = view.hero.z;
+    for (let i = 0; i < view.shrines.length; i++) {
+      const s = view.shrines[i]!;
+      const c =
+        s.kind === 'pyre' ? NEUTRAL.ember : s.kind === 'storm' ? NEUTRAL.storm : NEUTRAL.silver;
+      const ready = s.ready01 >= 1;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 2 + i * 2.1);
+      if (ready) {
+        glow.rgb(c, 1.2, 0.45 + 0.25 * pulse, 0.5).shape(SHAPE_RING, 0.06, 0);
+        glow.ground(s.x, 0.05, s.z, 1.5, 1.5, 0);
+        if (s.kind === 'pyre') {
+          const fl = 0.85 + 0.15 * Math.sin(time * 11 + i);
+          glow.rgb(c, 1.4, 0.9, 1.2).shape(SHAPE_FLAME, 0, 0.6);
+          glow.upright(b, s.x, 2.3, s.z, 0.6 * fl, 1.2 * fl);
+        } else if (s.kind === 'storm') {
+          glow.rgb(c, 1.8, 0.6 + 0.4 * pulse, 1.6).shape(SHAPE_STAR, 0, 1);
+          glow.bill(b, s.x, 2.9, s.z, 1.1, 1.1, time * 0.7);
+        } else {
+          glow.rgb(c, 1.1, 0.35 + 0.2 * pulse, 0.8).shape(SHAPE_BEAM, 0.2, 0.3);
+          glow.upright(b, s.x, 1.6, s.z, 0.5, 2.6);
+        }
+      } else {
+        // Spent: a dim arc that closes into the ring as the shrine refills.
+        const half = Math.max(0.05, Math.PI * clamp01(s.ready01));
+        glow.rgb(c, 0.7, 0.35, 0.1).shape(SHAPE_ARC, 0.06, 0, half);
+        glow.ground(s.x, 0.05, s.z, 1.5, 1.5, half);
+      }
+    }
+    for (let i = 0; i < view.shrineFx.length; i++) {
+      const f = view.shrineFx[i]!;
+      if (f.kind === 'beam') {
+        // The pyre burns an elite: one unbroken pale beam from the shrine's fire to its chest,
+        // thinning as its four seconds run out.
+        const fl = 0.85 + 0.15 * Math.sin(time * 31);
+        const w = (0.5 - 0.25 * clamp01(f.t)) * fl;
+        glow.rgb(NEUTRAL.ember, 1.5, 0.9, 1.8).shape(SHAPE_BEAM, 0.6, 1);
+        glow.beam(b, f.x, 2.6, f.z, f.x2, 1.6, f.z2, w);
+        glow.rgb(NEUTRAL.emberCore, 2, 0.9, 2).shape(SHAPE_STAR, 0, 1);
+        glow.bill(b, f.x2, 1.6, f.z2, 1.6 * fl, 1.6 * fl, time * 3);
+        emit(pEmber, f.x2, 1.4, f.z2, rate(6, 40, dtd));
+        addLight(f.x2, 1.8, f.z2, NEUTRAL.ember, 2.4 * fl, 5);
+      } else {
+        // The storm on the hero: an arc jumps from the Warden to one of the dead, and is gone.
+        const fade = 1 - clamp01(f.t);
+        bolt(
+          f.x,
+          WARDEN_HEIGHT * 0.65,
+          f.z,
+          f.x2,
+          1.1,
+          f.z2,
+          Math.floor(time * 24) + f.id * 7,
+          fade,
+        );
+        glow.rgb(NEUTRAL.storm, 2.2, fade, 2).shape(SHAPE_STAR, 0, 1);
+        glow.bill(b, f.x2, 1.1, f.z2, 1.2, 1.2, f.id);
+        if (f.t < 0.2) emitLow(pStorm, f.x2, 1.1, f.z2, 4);
+        addLight(f.x2, 1.5, f.z2, NEUTRAL.storm, 2 * fade, 4);
+      }
+    }
+    // What the hero is carrying from a shrine, and how long is left: an arc round the feet that
+    // runs down, in the shrine's colour, with the shrine's sign riding it.
+    if (view.stormT > 0) {
+      const left = clamp01(view.stormT / STORM_SECONDS);
+      const r = WARDEN_RADIUS + 0.75;
+      const half = Math.max(0.05, Math.PI * left);
+      glow.rgb(NEUTRAL.storm, 1.6, 0.85, 1).shape(SHAPE_ARC, 0.1, 0.5, half);
+      glow.ground(hx, 0.06, hz, r, r, half);
+      for (let k = 0; k < 2; k++) {
+        const a = time * 5 + k * Math.PI;
+        glow.rgb(NEUTRAL.storm, 2, 0.9, 1.8).shape(SHAPE_STAR, 0, 1);
+        glow.bill(b, hx + Math.sin(a) * r, WARDEN_HEIGHT * 0.65, hz + Math.cos(a) * r, 0.5, 0.5, a);
+      }
+    }
+    if (view.pyreT > 0) {
+      const left = clamp01(view.pyreT / PYRE_SECONDS);
+      const r = WARDEN_RADIUS + 1.0;
+      const half = Math.max(0.05, Math.PI * left);
+      glow.rgb(NEUTRAL.ember, 1.6, 0.85, 1).shape(SHAPE_ARC, 0.1, 0.5, half);
+      glow.ground(hx, 0.06, hz, r, r, half);
+    }
+  };
+
+  /**
+   * The Bell-Eater. Risen, a slow bone ring marks the ground it owns. Enraged (below half life)
+   * it smokes: soot pours off it, hot ash rises through the soot and a hard white ring beats at
+   * its feet twice as fast. The warnings stay the same shape, so what you learned still holds.
+   */
+  const drawBoss = (view: RunView, dtd: number) => {
+    if (!bossSeen || view.bossPhase <= 0) return;
+    const rad = KIND_RADIUS[BOSS_KIND] ?? 1.6;
+    const h = KIND_HEIGHT[BOSS_KIND] ?? 4.5;
+    const rage = view.bossPhase >= 2;
+    const beat = (time * (rage ? 2.2 : 0.8)) % 1;
+    const r = rad + 0.4 + beat * (rage ? 1.6 : 1.0);
+    glow
+      .rgb(
+        rage ? NEUTRAL.danger : NEUTRAL.bone,
+        rage ? 1.8 : 1,
+        (rage ? 0.9 : 0.45) * (1 - beat),
+        rage ? 1.4 : 0.3,
+      )
+      .shape(SHAPE_RING, (rage ? 0.14 : 0.08) / r, rage ? 0.6 : 0);
+    glow.ground(bossX, 0.05, bossZ, r, r, 0);
+    if (!rage) return;
+    for (let k = 0; k < 5; k++) {
+      // Soot billowing up its body: five puffs, each rising and thinning in turn.
+      const u = (time * 0.55 + k / 5) % 1;
+      const a = k * 2.4 + Math.floor(time * 0.55 + k / 5) * 1.7;
+      const s = 1.4 + 2.2 * u;
+      dark.rgb(NEUTRAL.soot, 1, 0.55 * (1 - u) * Math.min(1, u * 6), 0).shape(SHAPE_DISC, 0.95);
+      dark.bill(
+        b,
+        bossX + Math.sin(a) * rad * 0.7,
+        h * (0.35 + 0.95 * u),
+        bossZ + Math.cos(a) * rad * 0.7,
+        s,
+        s,
+      );
+    }
+    emit(pSoot, bossX, h * 0.5, bossZ, rate(7, 26, dtd));
+    addLight(bossX, h * 0.6, bossZ, NEUTRAL.danger, 1.6 + 0.5 * Math.sin(time * 13), 7);
+  };
+
+  /**
+   * The night's tier (each exit you stay past adds one). When it rises, one dark ring and one
+   * ash ring go out from the hero; after that ash falls round the hero, thicker with each tier.
+   */
+  const drawTier = (view: RunView, dtd: number) => {
+    if (lastTier >= 0 && view.tier > lastTier) {
+      flash(F_DARK_RING, view.hero.x, 0.04, view.hero.z, 1.6, NEUTRAL.soot, 9);
+      flash(F_RING, view.hero.x, 0.06, view.hero.z, 1.2, NEUTRAL.ash, 11);
+    }
+    lastTier = view.tier;
+    if (view.tier <= 0) return;
+    const n = rate(8, Math.min(3, view.tier) * 4, dtd);
+    for (let k = 0; k < n; k++) {
+      const a = hash01(Math.floor(time * 977) + k) * TAU;
+      const d = 3 + hash01(Math.floor(time * 613) + k * 5) * 9;
+      emitLow(pDust, view.hero.x + Math.sin(a) * d, 0.3, view.hero.z + Math.cos(a) * d, 1);
+    }
+  };
+
   const drawShards = (view: RunView) => {
     const s = view.shards;
     const hx = view.hero.x;
@@ -1270,9 +1493,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       const z = s.z[i]!;
       const ph = hash01(i * 7919 + Math.floor(x * 10));
       const y = 0.45 + Math.sin(time * 3 + ph * 20) * 0.08;
-      shards
-        .rgb(NEUTRAL.shard, 0.8, 1, 0.25)
-        .put(x, y, z, time * 2 + ph * TAU, 0, 0, 0.7, 0.7, 0.7);
+      shards.rgb(NEUTRAL.shard, 0.5, 1, 0.1).put(x, y, z, time * 2 + ph * TAU, 0, 0, 0.5, 0.5, 0.5);
       if (s.homing[i]) {
         // A streak behind it toward where it came from (away from the hero).
         const dx = x - hx;
@@ -1358,10 +1579,16 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       stats.chains = 0;
       stats.flashes = 0;
 
+      // Order sets who gets the six lights first: chains, then warnings' world (boss, shrines),
+      // then skills, then candles.
+      drawTier(view, dtd);
       drawFlashes();
+      for (let i = 0; i < view.telegraphs.length; i++) drawTelegraph(view.telegraphs[i]!, dtd);
+      drawEnemyMarks(view);
+      drawBoss(view, dtd);
+      drawShrines(view, dtd);
       drawGround(view, dtd);
       for (let i = 0; i < view.actors.length; i++) drawActor(view.actors[i]!, dtd);
-      drawEnemyMarks(view);
       drawShards(view);
       candleLights(view);
       applyLights(frame);
@@ -1413,6 +1640,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       for (let i = 0; i < FLASHES; i++) flashes[i]!.life = 0;
       lastView = null;
       lastCamera = null;
+      bossSeen = false;
+      lastTier = -1;
     },
   };
 }

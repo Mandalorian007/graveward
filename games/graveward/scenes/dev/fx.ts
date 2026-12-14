@@ -1,26 +1,46 @@
 /**
- * Dev gallery for the fx lane: `?scene=fx`. A fake run (no rules) under the night camera with
- * stand-in capsules for the dead, so every state mark, ground kind, skill actor and chain flash
- * can be seen and timed.
+ * Dev gallery for the fx lane: `?scene=fx`. Fx drawn over the real yard, crowd and Warden (art),
+ * from either a fake run (every mark, ground kind, actor, warning and flash on a loop) or the
+ * real rules played by the bot.
  *
- * URL: `mode=<all|states|ground|events|<skill id>>`, `n=<crowd size>` (default 300 in `all`, 80
- * in the one-skill modes; given, it sizes both). `at=<seconds>` pauses the fake run at that time
- * (repeatable screenshots). `fx=0` hides fx. `post=default` keeps the engine's default god rays
- * and floor mist, which this scene otherwise turns off: the rays smear every additive mark into
- * streaks and the mist hides the marks in the bottom third of the screen.
- * Keys: [ and ] cycle modes, C fires a chain flash, - and = shrink or grow the crowd, P pauses.
+ * URL:
+ * - `mode=<all|states|ground|events|danger|<skill id>>`: the fake run. `n=<crowd size>` (default
+ *   300 in `all`, 80 in the one-skill modes; given, it sizes both). `at=<seconds>` pauses it there.
+ * - `mode=sim&seed=<seed>&t=<seconds>`: the real rules (`rules/run.ts`) with the bot
+ *   (`rules/bot.ts`), fast-forwarded to `t` and paused there. `until=<cleave|slam|charge|toll|
+ *   rise|beam|arc|rage|sealing>` keeps going past `t` (four minutes at most) until that is on
+ *   screen. `god=0` lets the bot die (by default its life is topped up so any `t` is reachable).
+ *   `stay=<n>` stays past that many dawns (default 3). `live=1` does not pause at `t`.
+ * - `yard=0` draws stand-in capsules on a plain floor instead of the real art (also the fallback
+ *   if the art fails to build). `fx=0` hides fx.
+ * Keys: [ and ] cycle fake modes, C fires a chain flash, - and = shrink or grow the crowd,
+ * P pauses or resumes.
  * Dev only: the dev scene glob never ships.
  */
+
+import {
+  createWorldArt,
+  KIND_HEIGHT,
+  KIND_RADIUS,
+  WARDEN_HEIGHT,
+  WARDEN_RADIUS,
+  type WorldArt,
+} from '@game/art';
 import type { Scene } from '@thunderclap-engine/engine/core';
 import { capsule, plane } from '@thunderclap-engine/engine/geom';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { createStandardMaterial, Lights } from '@thunderclap-engine/engine/render';
 import { SolidBatch } from '../../fx/batch';
 import { createFakeRun, FAKE_MODES, type FakeMode } from '../../fx/fake-view';
-import { createFx } from '../../fx/index';
-import { KIND_HEIGHT, KIND_RADIUS } from '../../fx/palette';
+import { createFxOn } from '../../fx/index';
 import type { GwCtx } from '../../game/ctx';
-import type { RunEvent } from '../../rules/types';
+import { botChoice, botInput } from '../../rules/bot';
+import { createSim } from '../../rules/run';
+import type { RunEvent, RunInput, RunView } from '../../rules/types';
+
+const STEP = 1 / 60;
+/** Seconds of the fast-forward's tail that fx watches, so trails and flashes are mid-flight. */
+const WARM = 2;
 
 const CAM_DIST = 22;
 const CAM_PITCH = (52 * Math.PI) / 180;
@@ -28,14 +48,86 @@ const CAM_YAW = Math.PI / 4;
 
 export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   const q = new URLSearchParams(location.search);
+  const simMode = q.get('mode') === 'sim';
   const qm = q.get('mode') as FakeMode | null;
   let modeIndex = Math.max(0, qm ? FAKE_MODES.indexOf(qm) : 0);
   let crowd = Math.max(0, Math.min(500, Number(q.get('n') ?? 300) || 0));
   // The one-skill modes keep their small crowd unless the URL (or the - and = keys) sizes it.
   let skillCrowd = q.has('n') ? crowd : 80;
   const run = createFakeRun(FAKE_MODES[modeIndex], crowd, skillCrowd);
-  const fx = createFx(ctx);
+  const fx = createFxOn(ctx.renderer, ctx.particles);
   const r = ctx.renderer;
+  const events: RunEvent[] = [];
+
+  // ---- the real rules, played by the bot ----
+  const seed = q.get('seed') ?? '1';
+  const simTarget = Math.max(0, Number(q.get('t') ?? 60) || 0);
+  const until = q.get('until');
+  const god = q.get('god') !== '0';
+  const live = q.get('live') === '1';
+  let staysLeft = Math.max(0, Number(q.get('stay') ?? 3) || 0);
+  const sim = simMode ? createSim({ seed, classId: 'warden' }) : null;
+  const input: RunInput = { moveX: 0, moveZ: 0 };
+  let simT = 0;
+  let simDone = !simMode;
+  let simEnded = '';
+  const found = (v: RunView): boolean => {
+    if (!until) return true;
+    if (until === 'rage') return v.bossPhase >= 2;
+    if (until === 'beam' || until === 'arc') return v.shrineFx.some((f) => f.kind === until);
+    if (until === 'sealing') {
+      return v.ground.some((g) => g.kind === 'open-grave' && g.ttl < 0.8 && g.ttl > 0.2);
+    }
+    // A warning far enough along to read, near enough to be on screen.
+    return v.telegraphs.some(
+      (g) =>
+        g.kind === until &&
+        g.t > 0.45 &&
+        g.t < 0.9 &&
+        Math.hypot(g.x - v.hero.x, g.z - v.hero.z) < 9,
+    );
+  };
+  /** One fixed step of the real run. False once it cannot go on. */
+  const simStep = (watch: boolean): boolean => {
+    if (!sim) return false;
+    const run = sim.run;
+    for (let guard = 0; run.pending && guard < 16; guard++) {
+      const p = run.pending;
+      if (p.kind === 'ended') {
+        simEnded = p.result.won ? 'left at dawn' : 'the Warden fell';
+        return false;
+      }
+      if (p.kind === 'dawn' && staysLeft > 0) {
+        staysLeft--;
+        run.choose({ kind: 'stay' });
+        continue;
+      }
+      const c = botChoice(run);
+      if (!c) return false;
+      run.choose(c);
+    }
+    if (god) sim.w.hero.hp = sim.w.hero.hpMax;
+    run.step(botInput(run, input), STEP);
+    simT += STEP;
+    const n = run.drainEvents(events);
+    if (watch) {
+      fx.onEvents(events, n);
+      fx.update(STEP);
+    }
+    return true;
+  };
+
+  // ---- the real yard, crowd and Warden behind fx (plain floor if art cannot be built) ----
+  let art: WorldArt | null = null;
+  let artNote = '';
+  if (q.get('yard') !== '0') {
+    try {
+      art = createWorldArt(ctx);
+    } catch (err) {
+      art = null;
+      artNote = `  art failed (${String(err)}): plain floor`;
+    }
+  }
 
   const deadMat = createStandardMaterial(r, {
     label: 'fx-dev-dead',
@@ -59,7 +151,6 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   lights.ambient.set([0.05, 0.06, 0.09]);
   lights.sun.direction = [0.4, -1, 0.3];
   lights.sun.color = [0.1, 0.12, 0.2];
-  const events: RunEvent[] = [];
   const eye = new Float32Array(3);
   const at = new Float32Array(3);
   let paused = false;
@@ -68,7 +159,7 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   let stopAt = Number(q.get('at') ?? 0) || 0;
   // God rays and floor mist are the shell's settings; here they are only put aside while the
   // gallery is open, and put back on exit.
-  const plainPost = q.get('post') !== 'default';
+  const plainPost = !art && q.get('post') !== 'default';
   const hadRays = ctx.post.settings.godRays.enabled;
   const hadMist = ctx.post.settings.mist.enabled;
 
@@ -83,10 +174,19 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   let fxMs = 0;
   let fxMsSum = 0;
   r.timingEvery = 30;
+  const viewNow = (): RunView => (sim ? sim.run.view : run.view);
   const label = () => {
     const t = r.timing;
+    const v = viewNow();
+    const what = sim
+      ? `sim seed ${seed}  t ${simT.toFixed(1)} s${simDone ? '' : ` (going to ${simTarget})`}` +
+        `${simEnded ? `  ${simEnded}` : ''}  boss ${v.bossPhase}  tier ${v.tier}` +
+        `  warnings ${v.telegraphs.length}`
+      : `mode ${run.mode}`;
+    const st = fx.stats;
     overlay.textContent =
-      `fx gallery  mode ${run.mode}  dead ${run.view.enemies.count}  fps ${fps.toFixed(0)}` +
+      `fx gallery  ${what}  dead ${v.enemies.count}  fps ${fps.toFixed(0)}${artNote}\n` +
+      `inst ${st.instances}  lights ${st.lights}  draws ${r.stats.drawCalls}` +
       `  fx cpu ${fxMs.toFixed(2)} ms  frame cpu ${t.cpuMs.toFixed(2)} ms` +
       `  gpu ${t.gpuMs.toFixed(2)} ms (${t.source})` +
       `${paused ? '  paused' : ''}\n[ ] mode   C chain   - = crowd   P pause`;
@@ -95,7 +195,11 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     overlay.dataset.cpuMs = t.cpuMs.toFixed(3);
     overlay.dataset.gpuMs = t.gpuMs.toFixed(3);
     overlay.dataset.gpuSource = t.source;
-    overlay.dataset.mode = run.mode;
+    overlay.dataset.mode = sim ? 'sim' : run.mode;
+    overlay.dataset.ready = simDone ? '1' : '0';
+    overlay.dataset.simT = simT.toFixed(2);
+    overlay.dataset.paused = paused ? '1' : '0';
+    overlay.dataset.art = art ? '1' : '0';
     overlay.id = 'fx-dev';
   };
 
@@ -106,10 +210,11 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   };
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.code === 'BracketRight') setMode(modeIndex + 1);
+    if (e.code === 'KeyP') paused = !paused;
+    else if (sim) return;
+    else if (e.code === 'BracketRight') setMode(modeIndex + 1);
     else if (e.code === 'BracketLeft') setMode(modeIndex - 1);
     else if (e.code === 'KeyC') run.chainNow(true);
-    else if (e.code === 'KeyP') paused = !paused;
     else if (e.code === 'Equal') {
       crowd = Math.min(500, crowd + 50);
       skillCrowd = crowd;
@@ -141,12 +246,34 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       overlay.remove();
       if (plainPost) ctx.post.set({ godRays: { enabled: hadRays }, mist: { enabled: hadMist } });
       fx.dispose();
+      art?.dispose();
       dead.dispose();
       hero.dispose();
       floor.dispose();
     },
     update(dt) {
+      if (sim && !simDone) {
+        // Fast-forward in slices so the page stays alive; fx joins for the last two seconds.
+        const t0 = performance.now();
+        while (performance.now() - t0 < 24) {
+          const past = simT >= simTarget;
+          if ((past && found(sim.run.view)) || simT >= simTarget + 240) simDone = true;
+          else if (!simStep(simT >= simTarget - WARM)) simDone = true;
+          if (simDone) break;
+        }
+        if (simDone) {
+          paused = !live;
+          label();
+        }
+        return;
+      }
       if (paused) return;
+      if (sim) {
+        const t0 = performance.now();
+        simStep(true);
+        fxMsSum += performance.now() - t0;
+        return;
+      }
       run.step(dt);
       const n = run.drainEvents(events);
       const t0 = performance.now();
@@ -172,7 +299,7 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       }
       frame.clear(0.03, 0.035, 0.05);
       frame.lights = lights;
-      const v = run.view;
+      const v = viewNow();
       at[0] = v.hero.x;
       at[1] = 0;
       at[2] = v.hero.z;
@@ -182,6 +309,14 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       eye[2] = v.hero.z + flat * Math.cos(CAM_YAW);
       camera.lookAt(eye, at);
 
+      if (art) {
+        // Art sets the frame's lights; fx adds its own after.
+        art.draw(frame, camera, v, alpha, now / 1000);
+        const t1 = performance.now();
+        if (!fxOff && simDone) fx.draw(frame, camera, v, alpha);
+        fxMsSum += performance.now() - t1;
+        return;
+      }
       floor.begin();
       floor.color(1, 1, 1, 1, 0);
       floor.put(0, 0, 0, 0, 0, 0, 1, 1, 1);
@@ -191,8 +326,8 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       dead.color(1, 1, 1, 1, 0);
       for (let i = 0; i < e.count; i++) {
         const k = e.kind[i]!;
-        const h = KIND_HEIGHT[k]!;
-        const rad = KIND_RADIUS[k]!;
+        const h = KIND_HEIGHT[k] ?? 1.8;
+        const rad = KIND_RADIUS[k] ?? 0.5;
         // The capsule is 2 tall and 1 wide at scale 1, centred.
         dead.put(e.x[i]!, h * 0.5, e.z[i]!, e.yaw[i]!, 0, 0, rad * 2, h * 0.5, rad * 2);
       }
@@ -200,10 +335,20 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       hero.begin();
       // A pale stand-in, so the screen centre can be judged under bells, rings and lights.
       hero.color(1.6, 1.5, 1.3, 1, 0.12);
-      hero.put(v.hero.x, 0.9, v.hero.z, 0, 0, 0, 0.9, 0.9, 0.9);
+      hero.put(
+        v.hero.x,
+        WARDEN_HEIGHT * 0.5,
+        v.hero.z,
+        0,
+        0,
+        0,
+        WARDEN_RADIUS * 2,
+        WARDEN_HEIGHT * 0.5,
+        WARDEN_RADIUS * 2,
+      );
       hero.draw(frame);
       const t0 = performance.now();
-      if (!fxOff) fx.draw(frame, camera, v, alpha);
+      if (!fxOff && simDone) fx.draw(frame, camera, v, alpha);
       fxMsSum += performance.now() - t0;
     },
   };

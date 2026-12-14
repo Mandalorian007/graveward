@@ -114,7 +114,7 @@ export function openPlot(w: World, s: OwnedSkill, x: number, z: number): Ground 
     px = g.x;
     pz = g.z;
     r *= PLOT.graveRadius;
-    w.chain('the-graves-hold', 'gravediggers-arc', 'grasping-plot', px, pz);
+    w.chain('the-graves-hold', 'gravediggers-arc', 'grasping-plot', px, pz, w.hero.x, w.hero.z);
     w.ground.removeAt(grave);
   }
   const g = w.ground.add(
