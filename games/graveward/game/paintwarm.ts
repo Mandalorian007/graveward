@@ -168,10 +168,9 @@ export function splitSelectors(list: string): string[] {
 
 /** How long the warm-up stays painted (ms): a few frames for the browser to draw it. */
 const SHOW_MS = 400;
-const COLS = 12;
-const ROWS = 8;
-const CELL_W = 40;
-const CELL_H = 40;
+const CELL = 40;
+const SPECK = 2;
+const WARM_Z = 2147483647;
 
 let warmed = false;
 
@@ -222,8 +221,8 @@ export function warmPaint(doc: Document, force = false, debug = false): number {
   const host = doc.createElement('div');
   host.setAttribute('aria-hidden', 'true');
   host.style.cssText =
-    'position:fixed;left:0;top:0;width:480px;height:320px;overflow:hidden;contain:strict;' +
-    'transform-origin:0 0;transform:scale(0.03);pointer-events:none;z-index:2147483647;';
+    `position:fixed;left:0;top:0;width:${CELL}px;height:${CELL}px;overflow:hidden;contain:strict;` +
+    `transform-origin:0 0;transform:scale(${SPECK / CELL});pointer-events:none;z-index:${WARM_Z};`;
   const shadow = host.attachShadow({ mode: debug ? 'open' : 'closed' });
   const trees: WarmNode[] = [];
   const seen = new Set<string>();
@@ -247,12 +246,13 @@ export function warmPaint(doc: Document, force = false, debug = false): number {
   const box = doc.createElement('div');
   box.className = 'gw-root';
   box.style.cssText =
-    'position:relative;display:block;width:480px;height:320px;contain:strict;' +
+    `position:relative;display:block;width:${CELL}px;height:${CELL}px;contain:strict;` +
     '--c:#8fb4c8;--v:0.5;--cd:0.5;--p:50%;--a:0.5;--n:1;';
   for (let i = 0; i < trees.length; i++) {
-    // A grid of small cells; each holds a rule's fixed and absolute children inside itself.
+    // Every rule gets the same small cell, one on top of the next, and holds its fixed and
+    // absolute children inside itself.
     const cell = doc.createElement('div');
-    cell.style.cssText = `position:absolute;left:${(i % COLS) * CELL_W}px;top:${(Math.floor(i / COLS) % ROWS) * CELL_H}px;width:${CELL_W}px;height:${CELL_H}px;overflow:hidden;contain:strict;`;
+    cell.style.cssText = `position:absolute;left:0;top:0;width:${CELL}px;height:${CELL}px;overflow:hidden;contain:strict;`;
     cell.append(build(doc, trees[i], '0'));
     box.append(cell);
   }
