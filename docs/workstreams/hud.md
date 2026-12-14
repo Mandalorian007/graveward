@@ -48,3 +48,84 @@ rules-build is adding `content/cards.ts` with `cardText(card, build)` in paralle
 - Screenshots of the HUD and each panel at 1280×720 and 667×375, read cold: could a first-time player pick a card knowing why?
 
 ## Log
+
+### Wave 1 (ws/hud)
+
+**What landed** (all under `games/graveward/ui/`, plus `scenes/dev/hud.ts`):
+- `hud.ts`: own DOM HUD. Top left: keepsakes (4 chips, rank pips), gear (5 slot chips), rites. Top centre: "Dawn in mm:ss" (then "Past dawn +mm:ss") and the elite/boss plate (name + blood bar with a trail). Top right: slain count, optional 44 px pause button. Bottom: Life orb, Level N + six skill slots (glyph, rank pips, Oath mark, conic cooldown) + gold XP bar, Guard orb. Damage numbers through the engine `floats` (crits in `UI_GOLD`, bigger; at most 14 normal numbers a frame), hurt numbers + edge vignette, one centred line for "New chain / <name>" (first time only), "An elite rises", boss rise/fall, union, vow. Every write is cached (quantized fraction tables, a number-string cache); no per-frame allocation. The HUD dims while a modal panel is open.
+- `panels.ts`: level-up (cards say Leaves / Uses with state chips, gold "Chains with your X" line; Reroll R / Banish B with counts, banish mode = B then a number, Esc cancels), reliquary (gear with "Replaces your X" / "Fills your empty slot", union card, Salvage S), rite pick, dawn (Leave L/1, Stay S/2 only when another exit exists), end panel (stats, build, chains found, "Another night" / "Title").
+- `menus.ts`: title, pause (give up asks twice), settings (volume, music, sounds, shake, damage numbers, fewer flashes).
+- `glyphs.ts`: procedural SVG glyphs for every skill, keepsake, gear slot, rite and the four state marks (the only file that uses `STATE_COLOR`).
+- `copy.ts`: card copy adapter (see Requests), `clock()`, names.
+- `index.ts`: C11 `createHud` / `openChoice` with unchanged signatures, plus `showPanel` and re-exports.
+- Tests (happy-dom, per-file `// @vitest-environment happy-dom`): `copy.test.ts`, `panels.test.ts`, `menus.test.ts`, `hud.test.ts`, `index.test.ts` (real engine `PanelStack`). 35 tests.
+
+**Route:** `/?scene=hud` (dev only, through `main.ts`'s `import.meta.glob`). Keys when no panel is open: 1 level-up (new skills, chain line), 2 level-up (rank / Oath / keepsake), 3 reliquary + union, 4 rite, 5 dawn, 6 won, 7 fell, 8 title, 9 pause, 0 settings, C chain line, E elite plate, K boss, H hurt, N toggle damage numbers. Query: `&panel=<levelup|levelup2|reliquary|rite|dawn|won|fell|title|pause|settings>`, `&t=<seconds>`, `&low=1`, `&chain=1`, `&elite=1`.
+
+**Contracts (exact):**
+- C11 unchanged: `createHud(ctx: GwCtx): Hud`, `openChoice(ctx: GwCtx, pending: Pending, choose: (choice: Choice) => void): () => void`. `Hud` gained an optional `configure?(config: UiConfig): void`.
+- `configureUi(ctx: object, config: UiConfig): void` (patches). `UiConfig { sound?: (kind: UiSound) => void; onPause?: () => void; damageNumbers?: boolean; reducedFlashes?: boolean; onEnd?: (action: 'again' | 'title') => void; armMs?: number }`, `UiSound = 'hover' | 'pick' | 'reroll' | 'banish' | 'open' | 'close'`.
+- `resetUiNight(ctx: object): void` (`createHud` calls it).
+- `showPanel(ctx: PanelCtx, view: PanelView, opts: { label: string; armMs?: number; sound?: boolean }): () => void` (modal, `chrome: 'none'`, keys forwarded only while it is `stack.top`, taps and keys ignored for `armMs`, default 350; sets `data-gw-modal` on `<html>`).
+- `PanelView { readonly element: HTMLElement; key(code: string): boolean; readonly focus: HTMLElement | null }`.
+- `titlePanel(o: { onBegin; onSettings; version?: string; best?: { time; level; won } | null; doc? }): PanelView`
+- `pausePanel(o: { onResume; onSettings; onGiveUp; hud?: RunHud | null; doc? }): PanelView` (Esc / P resume)
+- `settingsPanel(o: { values: SettingsValues; persistent: boolean; onChange(patch: Partial<SettingsValues>); onBack; doc? }): PanelView`, `SettingsValues { master; music; sfx; shake (all 0..1); damageNumbers; reducedFlashes }` (Esc goes back)
+- `endPanel(doc: Document, o: { result: RunResult; chainNames?: ReadonlyMap<string, string>; onAgain?; onTitle? }): PanelView` (`openChoice` builds it for `ended` from `UiConfig.onEnd` and the chain names seen this night).
+
+**Verified:** all panels and the HUD at 1280×720 and 667×375 in headless Chromium (WebGPU), read cold. Keyboard picks, banish mode, counts after a same-tick reroll, arm delay, top-of-stack key routing (tests). `pnpm check` and `pnpm build` green.
+**Assumed:** gear ids (`long-spade`, `veiled-helm`, `mourning-plate`, `pallbearers-tread`, `bell-ringers-rope`), keepsake and rite names/text, union copy, rank fallback copy ("Hits harder.") where `content/skills.ts` has no rank text; elite name comes from `RunHud.boss` only.
+
+**Proposed decisions:**
+- Number keys pick cards everywhere; R / B / S / L are letters for reroll, banish, salvage and leave. Esc never picks.
+- Panels ignore input for 350 ms (900 ms on the end panel) so a held key can't choose blind.
+- The HUD dims to 28% (10% on short screens) under modal panels.
+
+**Open issues:**
+- Hurt numbers and the elite plate are screen-anchored: no hero / elite world position in `RunHud`.
+- Pad X / Y for reroll / banish are blocked by `main.ts` while a modal is open; pads still work by focus + A.
+- Vite's watcher ignores `**/.claude/**`, so a dev server started inside a worktree serves stale modules after edits; restart it.
+
+**Requests:**
+- rules-build: `content/cards.ts cardText` plus gear, keepsake and rite content; then swap `copy.ts` tables for it (one file).
+- shell: call `configureUi(ctx, { sound: Sound.ui, onPause, damageNumbers, reducedFlashes, onEnd })`; open title / pause / settings with `showPanel(ctx, titlePanel({...}), { label: 'Title' })`; set `--gw-font-display` / `--gw-font-body` on the root if it bundles fonts.
+- PM: `.gitignore`'s `build/` also hides `games/graveward/rules/build/`, which `rules/run.ts` imports, so a clean checkout fails typecheck. Use `/build/` and commit that folder. (I copied it locally, uncommitted.)
+- fx: keep the world state marks the same shapes as `glyphs.ts stateMark`.
+
+### 2026-12-14 Review pass
+
+Read every HUD state and panel cold at 1280×720 and 667×375 (headless Chromium, WebGPU), fixed what fell short, and shaped the copy for the rules-build swap.
+
+**Player-facing**
+- Level-up card: each state chip that connects to something you own is ringed gold and says which skill is on the other end: "Uses [Pinned] from your Coffin Nails", "Leaves [Candlelight] for your Passing Bell". The gold chain line now carries the real effect ("With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin."). The lede adds "Gold marks what works with your skills." when any card chains. Rank pips sit under the title; the kicker names the school.
+- Banish: rank and Oath cards cannot be banished (`canBanish`). In banish mode they dim and read "Cannot be banished"; the Banish button is disabled when nothing on offer can go. The hint says what Reroll and Banish do, and stays visible on short screens while banishing. Counts read "2 left".
+- Reliquary: the union card uses the same face as a level-up card (what it replaces, Leaves / Uses, chain line). Lede and button reworded ("Salvage: +1 reroll").
+- Rites: one bold rule line, then exactly what changes.
+- Pause: lists your build by name and explains the four marks, chains and Guard in one place. Fits 667×375.
+- Colour audit: focus and hover rings are bone, not gold. Crit numbers are white and larger, not gold. Reroll / Banish counts are parchment. Life, the hurt vignette and the elite bar moved to an orange-leaning blood red (hue about 5), away from Named. Gold is left for level / XP, owned ranks, the chain line, lit chips, "fills your empty slot" and the chains-found list.
+- The centre line ("New chain", "An elite rises") has a soft dark backing so it reads over a bright scene. Panel sheets lost the clipped-shadow halo. Settings checkboxes are drawn to match.
+
+**Bugs fixed (test names)**
+- `showPanel` left the HUD dimmed and its key listeners live when the stack was cleared underneath it: "undims the HUD and stops listening when the stack is cleared under it".
+- Ctrl/Cmd/Alt + R, B or a digit was taken as a pick and the browser shortcut swallowed: "leaves browser shortcuts alone".
+- An Enter or Space held from before a panel armed could click the focused card on release: "swallows an Enter held from before the panel armed".
+- The end panel could answer twice on a double tap: "answers the end panel once".
+- R and B at zero fell through to the page: "disables reroll and banish at zero".
+- The HUD rebuilt the rites row every frame when the model handed over a new array with the same ids: "rewrites the rites only when the ids change, not the array".
+- Each damage number allocated an options object: "spawns damage numbers, crits bigger, and names a first chain once" now asserts shared options and that no float uses a state hue or gold.
+- Banish gating: "will not banish a rank or an Oath, and says so", "disables Banish when no card on offer can be banished".
+
+**Copy adapter**
+- `ui/copy.ts` is a thin adapter. `cardCopy(card, build)` returns exactly `cardText`'s shape (`title, kicker, body, leaves, uses, chainLine`); `unionCopy`, `gearCopy`, `riteCopy` (`name, rule, detail`), `keepsakeText`, `canBanish` pass through. `buildOf(hud)` turns `RunHud` into the `BuildState` that `cardText` reads.
+- `ui/copy-stopgap.ts` stands in for the rules-build modules with the same names, signatures and words. Only `copy.ts` imports it.
+- **Integration (one edit):** replace the import block at the top of `ui/copy.ts` with the block in its header comment (`content/cards`, `content/gear`, `content/keepsakes`, `content/rites`, `content/skills`, `rules/build`) and delete `copy-stopgap.ts`.
+
+**Judged already good:** HUD layout and hierarchy, the no-write cache, the arm delay, top-of-stack key routing, same-tick reroll counts, the dawn and end panels, the title.
+
+**Not verified:** a real gamepad and a real touch screen (keyboard and pointer paths are tested; pads work by focus + A through the engine stack). Frame cost on an integrated GPU with a live horde (the dev scene has no enemies). The stopgap copy matches `ws/rules-build` as read on this date; it was not merged here.
+
+**Requests**
+- rules-build / PM: at integration, make the one-edit swap above. `RunHud` carries no endless ranks and no banished list, so `buildOf` reads both as none; endless card bodies would need them.
+- rules-build: gear `requires` / `touches` could light a gold "works with your X" line on reliquary gear the same way; the UI has the hook (`stateLinks`) but gear copy does not expose it yet.
+- shell: pad X / Y for reroll / banish are still blocked by `main.ts` while a modal is open.
+- PM (repeat): `.gitignore`'s `build/` hides `games/graveward/rules/build/`.
