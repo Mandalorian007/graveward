@@ -67,7 +67,15 @@ const MARKS: readonly NightMarkKind[] = [
 ];
 const MARK_LEVEL = 0;
 
-const ATTACKS: readonly HurtAttack[] = ['touch', 'cleave', 'slam', 'charge', 'toll'];
+const ATTACKS: readonly HurtAttack[] = [
+  'touch',
+  'cleave',
+  'slam',
+  'charge',
+  'toll',
+  'stone',
+  'earth',
+];
 
 export class Tally {
   /** Index 0 is "no skill" (shrines); `1 + k` is `TALLY_SKILLS[k]`. */
