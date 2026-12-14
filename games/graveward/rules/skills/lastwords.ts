@@ -176,8 +176,7 @@ export function createLastWords(): SkillRuntime {
       if (timer.tick(dt, cd)) {
         // A free name goes to the strongest; with every name given, the carve cuts a Named
         // again, so the skill never sits idle while its mark lives.
-        let done =
-          named < max ? name(w, s, h.x, h.z, LAST_WORDS.range, 1, true) : recarve(w, s, 1);
+        let done = named < max ? name(w, s, h.x, h.z, LAST_WORDS.range, 1, true) : recarve(w, s, 1);
         // Roll Call: the carve cuts every Named in reach.
         if (oath === 'awakened' && cutAll(w, s)) done = true;
         if (done) {

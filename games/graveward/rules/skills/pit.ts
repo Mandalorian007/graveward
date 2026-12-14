@@ -95,8 +95,7 @@ export function createPit(): SkillRuntime {
       rt.cooldown01 = timer.frac(cd);
 
       const below = rank >= 4 ? PIT.swallowDeep : PIT.swallowBelow;
-      const dmg =
-        PIT.damage * harder(s, RANK_DAMAGE) * w.power(['ground'], endlessOf(s));
+      const dmg = PIT.damage * harder(s, RANK_DAMAGE) * w.power(['ground'], endlessOf(s));
       for (let k = 0; k < PITS; k++) {
         if (age[k]! >= LIFE) continue;
         age[k]! += dt;

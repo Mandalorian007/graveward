@@ -44,6 +44,7 @@ import {
 import { createFxMeshes } from './meshes';
 import { NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
 import { actorDraw } from './parts';
+import { createVowFx } from './vows';
 
 export { EXPECTED_PARTS } from './parts';
 
@@ -714,6 +715,12 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
 
   // ------------------------------------------------------------- draw pieces ----
   const b = basis;
+  const vows = createVowFx({
+    glow,
+    dark,
+    basis,
+    dust: (x, y, z, perSecond, dt) => emit(pDust, x, y, z, rate(15, perSecond, dt)),
+  });
 
   const addLight = (
     x: number,
@@ -1377,6 +1384,12 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         glow.bill(b, a.x, 2.1 * sc + bob, a.z, 0.5, 0.5, time);
         break;
       }
+      case 'pit':
+        vows.pit(a, time, dtd);
+        break;
+      case 'swarm':
+        vows.swarm(a, time);
+        break;
       default: {
         // An unknown part still shows: a glowing shape at the actor.
         const y = a.y > 0 ? a.y : 1;

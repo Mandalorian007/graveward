@@ -46,7 +46,6 @@ import {
   SLOT_NAME,
   skillMaxRank,
   skillName,
-  VOW_SKILL,
 } from './copy';
 import { el, flag, fractionTable, numStr, quantize } from './dom';
 import { emptyGlyph, gearGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';

@@ -189,7 +189,7 @@ export function cardText(card: Card, build: BuildState): CardText {
           title: s.name,
           kicker: 'Vow earned · Takes no skill slot',
           body: `${sentence(s.blurb)}${choir && chainLine === null ? ' You own no Candle skills yet.' : ''}${
-            deed ? ` Earned by: ${deed.toLowerCase()}.` : ''
+            deed ? ` Earned by ${deed.charAt(0).toLowerCase()}${deed.slice(1)}.` : ''
           } You can hold one vow.`,
           ...base,
           chainLine,

@@ -152,8 +152,10 @@ export function createRavens(): SkillRuntime {
       }
       const want = Math.min(
         MAX,
-        Math.min(RAVENS.max, RAVENS.count + (rank >= 3 ? RAVENS.countMore : 0) + w.mods.extraSummons) +
-          (feasting ? called : 0),
+        Math.min(
+          RAVENS.max,
+          RAVENS.count + (rank >= 3 ? RAVENS.countMore : 0) + w.mods.extraSummons,
+        ) + (feasting ? called : 0),
       );
       while (n < want) {
         id[n] = w.uid();

@@ -383,7 +383,7 @@ export interface Card {
 export type Pending =
   | { kind: 'level-up'; cards: Card[] }
   | { kind: 'reliquary'; items: GearId[]; union: SkillId | null }
-  | { kind: 'rite'; rites: RiteId[]; /** The second pick, at midnight. */ midnight?: boolean }
+  | { kind: 'rite'; rites: RiteId[] /** The second pick, at midnight. */; midnight?: boolean }
   | { kind: 'dawn'; nextExitAt: number | null }
   | { kind: 'ended'; result: RunResult };
 

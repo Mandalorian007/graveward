@@ -363,6 +363,78 @@ export const BANK = {
     2,
   ),
 
+  /** Carrion Verdict: the whole flock at once, over a low knell. */
+  'cast.verdict': sfx(
+    spec(0.9, [
+      ...caw(0, 0.7, 610, 401),
+      ...caw(0.08, 0.6, 560, 402),
+      ...caw(0.18, 0.55, 680, 403),
+      { source: sine(D3 / 2), env: env(0.01, 0.7), gain: 0.35 },
+      {
+        source: noise('pink', 404),
+        env: env(0.02, 0.45),
+        filter: lp(1200),
+        tremolo: { rate: 11, depth: 0.9 },
+        gain: 0.35,
+      },
+    ]),
+    GATE.cast,
+    2,
+    0.4,
+    1.2,
+    3,
+  ),
+  /** Breaking Wheel: the wheel's rumble, and a spray of nails off it. */
+  'cast.breaking': sfx(
+    spec(0.7, [
+      { source: noise('brown', 411), env: env(0.05, 0.5), filter: lp(320), gain: 0.8 },
+      { source: sine(70, { freqEnd: 55 }), env: env(0.04, 0.45), gain: 0.4 },
+      { source: noise('white', 412), env: pluck(0.03), start: 0.1, filter: bp(4200, 3), gain: 0.3 },
+      {
+        source: noise('white', 413),
+        env: pluck(0.03),
+        start: 0.19,
+        filter: bp(3800, 3),
+        gain: 0.25,
+      },
+    ]),
+    GATE.cast,
+    2,
+    0.5,
+    1,
+  ),
+  /** Unmarked Grave: the ground gives way, earth falling into the dark. */
+  'cast.pit': sfx(
+    spec(1.1, [
+      { source: sine(80, { freqEnd: 32 }), env: env(0.02, 0.9), gain: 0.7 },
+      { source: noise('brown', 421), env: env(0.08, 0.8), filter: lp(260), gain: 0.9 },
+      {
+        source: noise('pink', 422),
+        env: env(0.2, 0.5),
+        start: 0.15,
+        filter: bp(700, 0.8),
+        gain: 0.25,
+      },
+    ]),
+    { minGap: 0.4 },
+    2,
+    0.55,
+    0.8,
+    2,
+  ),
+  /** Deathwatch: one dry tick of the beetle's clock. It comes faster as its elite weakens. */
+  'cast.deathwatch': sfx(
+    spec(0.08, [
+      { source: noise('white', 431), env: pluck(0.012), filter: bp(3200, 4), gain: 0.9 },
+      { source: sine(1100, { freqEnd: 700 }), env: pluck(0.02), gain: 0.35 },
+    ]),
+    { minGap: 0.07 },
+    2,
+    0.42,
+    0.4,
+    3,
+  ),
+
   // ---- skills: hit ----------------------------------------------------------
   'hit.arc': sfx(
     spec(0.26, [

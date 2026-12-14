@@ -54,7 +54,7 @@ describe('skills content', () => {
     }
   });
 
-  it('every dealt skill has four rank lines and an Oath; Awakened only on Arc, Candles, Bearers', () => {
+  it('every dealt skill has four rank lines, an Oath and an Awakened Oath', () => {
     for (const id of DEALT_SKILLS) {
       const s = SKILLS[id];
       expect(s.ranks).toHaveLength(4);
@@ -66,11 +66,13 @@ describe('skills content', () => {
       }
       expect(maxRank(id)).toBe(6);
     }
-    expect(ALL_SKILLS.filter((id) => SKILLS[id].awakened)).toEqual([
-      'gravediggers-arc',
-      'vigil-candles',
-      'pallbearers',
-    ]);
+    expect(ALL_SKILLS.filter((id) => SKILLS[id].awakened)).toEqual(DEALT_SKILLS);
+    for (const id of DEALT_SKILLS) {
+      const a = SKILLS[id].awakened!;
+      expect(a.text, id).toMatch(/\.$/);
+      expect(a.text, id).not.toMatch(VAGUE);
+      expect(a.text, id).not.toMatch(JARGON);
+    }
     expect(SKILLS['ossuary-choir'].ranks).toHaveLength(4);
     expect(maxRank('ossuary-choir')).toBe(5);
     expect(maxRank('funeral-march')).toBe(6);
@@ -129,8 +131,8 @@ describe('keepsakes, gear and rites content', () => {
     }
   });
 
-  it('three rites, each with a rule, detail and flag', () => {
-    expect(DEALT_RITES).toEqual(['salt', 'open-gate', 'mourning']);
+  it('five rites, each with a rule, detail and flag', () => {
+    expect(DEALT_RITES).toEqual(['salt', 'open-gate', 'mourning', 'quiet-hour', 'bound-dead']);
     for (const id of DEALT_RITES) {
       expect(RITES[id].id).toBe(id);
       expect(RITES[id].flag).toBe(`rite:${id}`);
@@ -156,14 +158,16 @@ describe('cardText', () => {
       leaves: [],
       uses: ['pinned'],
       chainLine:
-        'With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin.',
+        'With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin. Both at rank 6 merge into Breaking Wheel.',
     });
   });
 
   it('the gold line reads from the owner when the card is the one that leaves', () => {
     expect(skillChainLine('coffin-nails', ['hearse-wheel'])).toBe(
-      'With your Hearse Wheel: The wheel hits the Pinned three times as hard and breaks the pin.',
+      'With your Hearse Wheel: The wheel hits the Pinned three times as hard and breaks the pin. Both at rank 6 merge into Breaking Wheel.',
     );
+    // A union part with no chain to its partner still lights gold, with the merge.
+    expect(skillChainLine('last-words', ['murder-of-ravens'])).toMatch(/Carrion Verdict/);
     expect(skillChainLine('pallbearers', ['coffin-nails', 'vigil-candles'])).toBe(
       'Works with your Coffin Nails and Vigil Candles.',
     );
@@ -191,14 +195,14 @@ describe('cardText', () => {
     expect(cardText(vow, emptyBuild(['pallbearers', 'grasping-plot']))).toEqual({
       title: 'Ossuary Choir',
       kicker: 'Vow earned · Takes no skill slot',
-      body: 'Two skeletal choristers stand behind you. Each repeats your Candle skills a beat later, at half strength. You own no Candle skills yet.',
+      body: 'Two skeletal choristers stand behind you. Each repeats your Candle skills a beat later, at half strength. You own no Candle skills yet. Earned by two Bone skills at rank 6. You can hold one vow.',
       leaves: [],
       uses: [],
       chainLine: null,
     });
     const withBell = cardText(vow, emptyBuild(['pallbearers', 'passing-bell', 'last-words']));
     expect(withBell.body).toBe(
-      'Two skeletal choristers stand behind you. Each repeats your Candle skills a beat later, at half strength.',
+      'Two skeletal choristers stand behind you. Each repeats your Candle skills a beat later, at half strength. Earned by two Bone skills at rank 6. You can hold one vow.',
     );
     expect(withBell.chainLine).toBe('Repeats your Passing Bell and Last Words.');
   });

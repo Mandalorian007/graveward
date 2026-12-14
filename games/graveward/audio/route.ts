@@ -49,11 +49,11 @@ export const SKILL_SOUND: Readonly<Record<SkillId, { cast: SoundName; hit: Sound
   // The coffin carries the bell: every slam tolls (the toll is added in `routeEvent`).
   'funeral-march': { cast: 'cast.coffin', hit: 'hit.coffin' },
   'ossuary-choir': { cast: 'cast.choir', hit: 'hit.candle' },
-  'carrion-verdict': { cast: 'cast.ravens', hit: 'hit.ravens' },
-  'breaking-wheel': { cast: 'cast.wheel', hit: 'hit.wheel' },
-  'unmarked-grave': { cast: 'cast.plot', hit: 'hit.plot' },
+  'carrion-verdict': { cast: 'cast.verdict', hit: 'hit.ravens' },
+  'breaking-wheel': { cast: 'cast.breaking', hit: 'hit.wheel' },
+  'unmarked-grave': { cast: 'cast.pit', hit: 'hit.plot' },
   // Each bite is a cast: the deathwatch's tick, faster as its elite weakens.
-  deathwatch: { cast: 'hit.nails', hit: 'hit.nails' },
+  deathwatch: { cast: 'cast.deathwatch', hit: 'hit.nails' },
 };
 
 export const KILL_SOUND: Readonly<Record<EnemyKind, SoundName>> = {

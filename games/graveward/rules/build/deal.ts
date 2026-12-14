@@ -86,6 +86,12 @@ export function advances(card: Card): boolean {
   );
 }
 
+/** True if a and b are only linked as the two halves of one union (no chain between them). */
+function partners(a: SkillId, b: SkillId): boolean {
+  const u = unionOf(a);
+  return u !== null && u === unionOf(b) && !chains(a, b);
+}
+
 /** Owned skills this skill chains with (the gold line on its card). */
 export function skillChainsWith(id: SkillId, build: BuildState): SkillId[] {
   const out: SkillId[] = [];
@@ -189,8 +195,14 @@ export function candidates(
 ): { pool: Candidate[]; vow: Card | null; vows: Card[] } {
   const banned = new Set(build.banished);
   const pool: Candidate[] = [];
+  // A union partner lights the gold line but is not a chain: only real chains (and the choir's
+  // Candle link) weigh the deal, so the new unions do not tilt it.
+  const chained = (c: Card) =>
+    c.kind === 'keepsake' || c.kind === 'keepsake-rank'
+      ? c.chainsWith.length > 0
+      : c.chainsWith.some((o) => !c.skill || !partners(c.skill, o));
   const chainK = (c: Card) =>
-    (c.chainsWith.length > 0 ? WEIGHT.chain : 1) *
+    (chained(c) ? WEIGHT.chain : 1) *
     (c.skill && towardUnion(c.skill, build) ? WEIGHT.union : 1) *
     (c.skill && c.kind !== 'skill' && towardVow(c.skill, build) ? WEIGHT.vow : 1);
   const owned = new Set(build.skills.map((s) => s.id));
@@ -406,10 +418,13 @@ export function rerollCards(
   const old = hand.map((c) => c.id);
   const next = fillHand(build, level, rng, [], old);
   if (next.length === hand.length && next.every((c) => old.includes(c.id))) {
-    // The draw landed on the same three: swap the last card that is not a vow for a new one.
+    // The draw landed on the same three: swap the last card that is not a vow (nor the hand's
+    // only card that advances the build, unless the new card advances too) for a new one.
+    const advancing = next.filter(advances).length;
     for (let i = next.length - 1; i >= 0; i--) {
       const c = next[i]!;
-      if (!(c.kind === 'skill' && c.skill && isVowSkill(c.skill))) {
+      const lastAdvance = advances(c) && advancing === 1 && !advances(outside);
+      if (!(c.kind === 'skill' && c.skill && isVowSkill(c.skill)) && !lastAdvance) {
         next[i] = outside;
         break;
       }

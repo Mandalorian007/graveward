@@ -319,7 +319,8 @@ export const SKILLS: Record<SkillId, SkillData> = {
     awakened: null,
     special: 'union',
     useText: {
-      named: 'The whole flock dives at the Named together. When it dies, the next is Named at once.',
+      named:
+        'The whole flock dives at the Named together. When it dies, the next is Named at once.',
       pinned: 'The ravens hit the Pinned three times as hard.',
     },
   },
