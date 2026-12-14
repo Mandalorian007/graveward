@@ -43,7 +43,7 @@ test('a seeded night: a rite, a level-up by keyboard, chains, an elite, and an e
   expect((await gw(page)).levelUps).toBe(1);
   await shot(page, 'shell/level-up-1280');
   await tap(page, 'Digit1');
-  await expect.poll(pending(page)).not.toBe('level-up');
+  // The next level can be a second or two of play behind this one, so ask the level, not the panel.
   await expect.poll(async () => (await gw(page)).level).toBeGreaterThanOrEqual(2);
 
   // The rest of the night's choices go to the rules bot.
@@ -123,7 +123,7 @@ test('reroll and banish answer R and B, and each spends one', async ({ page }) =
   expect((await gw(page)).levelUps).toBe(1);
 
   await tap(page, 'Digit1');
-  await expect.poll(pending(page)).not.toBe('level-up');
+  await expect.poll(async () => (await gw(page)).level).toBeGreaterThanOrEqual(2);
 });
 
 test('Esc pauses the night and Esc resumes it, without opening the menu again', async ({
@@ -211,7 +211,8 @@ test('giving up from the pause menu asks once, then ends the night', async ({ pa
 
 test('the night, a choice, pause and the end fit a phone held sideways', async ({ page }) => {
   await page.setViewportSize({ width: 667, height: 375 });
-  await boot(page, night('seed=1&bot=walk&speed=16'));
+  // Slow enough that the levels after the first are a second apart, so the pause finds a free night.
+  await boot(page, night('seed=1&bot=walk&speed=2'));
   const rite = await armed(page, 'rite');
   for (const b of await rite.getByRole('button').all()) {
     await expect(b).toBeInViewport({ ratio: 1 });
@@ -224,6 +225,7 @@ test('the night, a choice, pause and the end fit a phone held sideways', async (
   }
   await shot(page, 'shell/level-up-667');
   await tap(page, 'Digit1');
+  await autoPick(page);
   await expect.poll(pending(page)).toBe(null);
   await shot(page, 'shell/night-667');
   await tap(page, 'Escape');

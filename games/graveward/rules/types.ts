@@ -407,6 +407,11 @@ export interface RunOptions {
   classId: ClassId;
   /** Practice yard: start with this build, no rewards. */
   practice?: Partial<BuildState>;
+  /**
+   * The rite sworn before the night (one of `ritesFor(seed)` in rules/run.ts). When given, the
+   * night starts with it applied and no `rite` choice opens at 0:00.
+   */
+  rite?: RiteId;
 }
 
 /**

@@ -85,21 +85,37 @@ export function moveHero(w: World, input: RunInput, dt: number): void {
   if (!Number.isFinite(mx)) mx = 0;
   if (!Number.isFinite(mz)) mz = 0;
   const len = Math.hypot(mx, mz);
-  h.moving = len > 0.05;
+  const pushing = len > 0.05;
   const speed = HERO.speed * w.mods.moveSpeed;
-  if (h.moving) {
-    const k = (speed * dt) / Math.max(1, len);
-    h.x += mx * k;
-    h.z += mz * k;
-    h.yaw = Math.atan2(mx, mz);
+  // Walking velocity eases toward the stick: a few frames to full speed, fewer to stop.
+  const k = pushing ? speed / Math.max(1, len) : 0;
+  // (Integrated exactly, so one long step and many short ones walk the same distance.)
+  const tau = pushing ? HERO.accel : HERO.decel;
+  const ease = 1 - Math.exp(-dt / tau);
+  const tx = mx * k;
+  const tz = mz * k;
+  const x0 = h.x;
+  const z0 = h.z;
+  tmp.x = h.x + tx * dt + (h.vx - tx) * tau * ease;
+  tmp.z = h.z + tz * dt + (h.vz - tz) * tau * ease;
+  h.vx += (tx - h.vx) * ease;
+  h.vz += (tz - h.vz) * ease;
+  if (pushing) h.yaw = Math.atan2(mx, mz);
+  const meant = Math.hypot(tmp.x - x0, tmp.z - z0);
+  collide(tmp, HERO.r, ARENA_RADIUS - 0.5);
+  // `moving` is what the feet did, not what the stick asked: pushing a wall is standing.
+  const walked = dt > 0 ? Math.hypot(tmp.x - x0, tmp.z - z0) / dt : 0;
+  h.moving = pushing && walked > speed * 0.2;
+  if (dt > 0 && walked * dt < meant * 0.98) {
+    // A wall took some of the step: keep only the speed that was really made.
+    h.vx = (tmp.x - x0) / dt;
+    h.vz = (tmp.z - z0) / dt;
   }
-  h.x += h.kx * dt;
-  h.z += h.kz * dt;
+  tmp.x += h.kx * dt;
+  tmp.z += h.kz * dt;
   const decay = Math.exp(-8 * dt);
   h.kx *= decay;
   h.kz *= decay;
-  tmp.x = h.x;
-  tmp.z = h.z;
   collide(tmp, HERO.r, ARENA_RADIUS - 0.5);
   h.x = tmp.x;
   h.z = tmp.z;

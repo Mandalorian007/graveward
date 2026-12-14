@@ -2,7 +2,7 @@
  * C17: the yard's fixed layout, shared by rules (collision) and art (drawing). PM-owned; propose
  * changes. Metres, world XZ, the hero starts at the origin. The fence is a circle.
  */
-export const ARENA_RADIUS = 30;
+export const ARENA_RADIUS = 40;
 
 export interface YardObstacle {
   kind: 'crypt' | 'tree' | 'monument' | 'brazier';
@@ -27,4 +27,13 @@ export const YARD_OBSTACLES: readonly YardObstacle[] = [
   { kind: 'brazier', x: 20, z: -4, r: 0.6, yaw: 0 },
   { kind: 'brazier', x: -21, z: -2, r: 0.6, yaw: 0 },
   { kind: 'brazier', x: 6, z: 21, r: 0.6, yaw: 0 },
+  // The outer yard (the fence moved out from 30 m to 40 m).
+  { kind: 'tree', x: 26, z: -20, r: 1.2, yaw: 1.3 },
+  { kind: 'tree', x: -27, z: -19, r: 1.2, yaw: 3.3 },
+  { kind: 'tree', x: -31, z: 13, r: 1.2, yaw: 0.9 },
+  { kind: 'tree', x: 24, z: 27, r: 1.2, yaw: 5.0 },
+  { kind: 'monument', x: -10, z: 31, r: 1.6, yaw: 2.4 },
+  { kind: 'monument', x: 32, z: 4, r: 1.6, yaw: 4.1 },
+  { kind: 'brazier', x: -30, z: -4, r: 0.6, yaw: 0 },
+  { kind: 'brazier', x: 12, z: 32, r: 0.6, yaw: 0 },
 ];

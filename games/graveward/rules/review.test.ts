@@ -341,16 +341,19 @@ describe('the first minute', () => {
     for (let n = 1; n <= 12; n++) expect(stand(n, 30), `seed ${n}`).toBe(-1);
   });
 
-  it('standing still does kill you, on most nights inside a minute and a half', () => {
+  it('standing still does kill you, on most nights inside three minutes', () => {
+    // The first dead are fodder (weak, slow, soft-handed) and there are many of them, so the
+    // safe stretch is longer than it was when the yard started empty. Measured: 7 of 10 dead
+    // between 1:42 and 2:40, the other three still standing at 3:20.
     let dead = 0;
-    for (let n = 1; n <= 10; n++) if (stand(n, 90) >= 30) dead++;
+    for (let n = 1; n <= 10; n++) if (stand(n, 180) >= 30) dead++;
     expect(dead).toBeGreaterThanOrEqual(6);
   });
 
-  it('the first of the dead hit softly, and by 0:50 they hit in full', () => {
+  it('the first of the dead hit softly, and by 1:30 they hit in full', () => {
     expect(NIGHT.softStart).toBeLessThan(0.5);
     expect(NIGHT.softUntil).toBeGreaterThanOrEqual(30);
-    expect(NIGHT.softUntil).toBeLessThanOrEqual(60);
+    expect(NIGHT.softUntil).toBeLessThanOrEqual(90);
   });
 });
 
