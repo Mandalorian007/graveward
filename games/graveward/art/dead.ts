@@ -204,6 +204,7 @@ export function createCrowd(renderer: Renderer): Crowd {
         let dissolve = 0;
         let gait = tGait[s];
         let grow = 1;
+        let bossRise = 0;
         // Struck: it snaps back from the blow and straightens again.
         let flinch = 0;
         if (hit < FLINCH) {
@@ -237,14 +238,18 @@ export function createCrowd(renderer: Renderer): Crowd {
           } else {
             // The Bell-Eater: horns and claws break the ground and hold; it drags the hump up
             // bent double; then it rears to its full height and past it, and settles.
-            const a = smooth01(r / 0.28);
-            const b = smooth01((r - 0.28) / 0.42);
-            const c = smooth01((r - 0.7) / 0.3);
-            y = -h * (0.96 - 0.3 * a - 0.58 * b - 0.08 * c);
-            pitch = 0.5 * a * (1 - b) + 0.35 * b * (1 - c) - 0.22 * Math.sin(c * Math.PI);
-            reach = a * (1 - c);
-            grow = 1 + 0.1 * Math.sin(c * Math.PI);
-            yaw += Math.sin(t * 23) * 0.04 * b * (1 - c);
+            const a = smooth01(r / 0.18);
+            const b = smooth01((r - 0.15) / 0.3);
+            const c = smooth01((r - 0.42) / 0.58);
+            const rear = Math.sin(c * Math.PI);
+            y = -h * (0.96 - 0.34 * a - 0.56 * b - 0.06 * c);
+            pitch = 0.5 * a * (1 - b) + 0.3 * b * (1 - c) - 0.34 * rear;
+            reach = a * (1 - c * c);
+            // It rears to well over its height, arms wide and the bell blazing, and it owns the
+            // screen for that second; then it comes down to its knuckles.
+            grow = 1 + 0.4 * rear * b;
+            bossRise = Math.max(bossRise, Math.max(rear, 0.4 * b * (1 - c)));
+            yaw += Math.sin(t * 23) * 0.05 * b * (1 - c);
             rising[1] = Math.max(rising[1], Math.sin(r * Math.PI));
           }
         } else if (ph === 2) {
@@ -257,12 +262,12 @@ export function createCrowd(renderer: Renderer): Crowd {
             dissolve = Math.min(1, Math.max(0, (d - 0.25) / 0.75));
           } else {
             // Thrown back off its feet by the blow that killed it, and ash before it lands.
-            const fall = d * d;
+            const fall = 1 - (1 - d) * (1 - d);
             pitch = -1.25 * fall - 0.2 * Math.min(1, d * 6);
             roll += (h1 - 0.5) * 1.1 * fall;
-            y = -0.22 * h * fall;
+            y = -0.3 * h * fall;
             flinch = Math.max(flinch, Math.min(1, d * 5));
-            dissolve = Math.min(1, 0.04 + Math.max(0, (d - 0.18) / 0.82));
+            dissolve = Math.min(1, 0.04 + Math.max(0, (d - 0.38) / 0.62));
           }
           gait *= 1 - d;
         } else {
@@ -278,7 +283,7 @@ export function createCrowd(renderer: Renderer): Crowd {
             reach = Math.max(reach, 0.35 + 0.15 * Math.sin(time * 9 + id));
             yaw += Math.sin(time * 13 + id * 1.7) * 0.05;
           }
-          pitch -= flinch * (big ? 0.06 : 0.22);
+          pitch -= flinch * (big ? 0.16 : 0.42);
           if (k === BOSS && rage > 0) {
             // Enraged it cannot stand still: it stamps on the spot, sways and heaves.
             tPhase[s] = (tPhase[s] + dt * 5.5 * rage) % 6283.185;
@@ -291,13 +296,15 @@ export function createCrowd(renderer: Renderer): Crowd {
         if (k === 1) y += 0.2 + 0.1 * Math.sin(time * 2.2 + id); // wraiths float
         const sy = (1 + (h1 - 0.5) * 0.2 * vary) * grow;
         const sx = (1 + (h2 - 0.5) * 0.14 * vary) * grow;
-        trs(x, y, z, pitch, yaw, roll, sx, sy, sx, m);
+        // A blow shoves it back half a step along the way it faces, and it recovers.
+        const kb = flinch * (big ? 0.12 : 0.3);
+        trs(x - Math.sin(yaw) * kb, y, z - Math.cos(yaw) * kb, pitch, yaw, roll, sx, sy, sx, m);
         pose[0] = tPhase[s];
         pose[1] = gait;
         pose[2] = dissolve;
         pose[3] = reach;
         uv[0] = (id * 0.754877) % 1;
-        uv[1] = k === BOSS ? rage : 0;
+        uv[1] = k === BOSS ? Math.max(rage, bossRise) : 0;
         uv[2] = ph === 1 ? states & 15 : 0;
         uv[3] = flinch;
         // Wear: each a shade of its own, and the hurt fade toward ash-grey. Never a state hue.

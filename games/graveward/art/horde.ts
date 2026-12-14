@@ -122,10 +122,14 @@ export function createHorde(cap = 400, seed = 7): Horde {
   const query = import.meta.env?.DEV ? (globalThis.location?.search ?? '') : '';
   const lineup = /[?&]lineup=(\w+)/.exec(query)?.[1];
   const walking = /[?&]walk=1/.test(query);
+  // `&act=rise|hit|die` plays that moment on every body in the line-up, slowed, when
+  // `globalThis.__actGo` is set true.
+  const act = /[?&]act=(\w+)/.exec(query)?.[1];
   const orbit = /[?&]cam=orbit/.test(query);
   const solo = /[?&]solo=(\d)/.exec(query)?.[1];
   let placed = false;
-  const lineUp = (dt: number): void => {
+  const lineUp = (step: number): void => {
+    let dt = step;
     // Under the orbit camera the Warden stands off the sheet; under the game camera it stands
     // in it, for scale.
     hero.x = orbit ? 200 : 0;
@@ -171,9 +175,24 @@ export function createHorde(cap = 400, seed = 7): Horde {
         for (let n = 0; n < 4; n++) put(k, (n - 1.5) * gap, gap * 0.9, 0.35, 1 << n);
       }
     }
+    let fire = false;
+    if (act !== undefined) {
+      // Slowed, so a slow screenshot loop still sees a frame every tenth of a second.
+      dt *= 0.12;
+      const g = globalThis as { __actGo?: boolean };
+      fire = g.__actGo === true;
+      g.__actGo = false;
+    }
     for (let i = 0; i < e.count; i++) {
       e.phaseT[i] += dt;
       e.hitT[i] += dt;
+      if (fire) {
+        if (act === 'hit') e.hitT[i] = 0;
+        else {
+          e.phase[i] = act === 'rise' ? 0 : 2;
+          e.phaseT[i] = 0;
+        }
+      }
       if (walking) {
         e.x[i] += KIND_STATS[e.kind[i]].speed * dt;
         if (e.x[i] > 7) e.x[i] -= 14;

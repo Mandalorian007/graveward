@@ -296,25 +296,34 @@ fn dead_fogged(c: vec3f, wp: vec3f) -> vec3f {
       let torso = 1.0 - smoothstep(1.4, 1.6, joint);
       let dark = 1.0 - smoothstep(0.03, 0.22, max(base.r, max(base.g, base.b)));
       let beat = 0.8 + 0.2 * sin(globals.time * 2.6 + in.worldPos.x + in.worldPos.z);
-      // Veined, not flat: it runs through the body like light through a leaf.
-      let vein = 0.35 + 0.65 * smoothstep(0.3, 0.7, dead_noise(lp * 4.0 / max(1.0, rig.shape.x * 0.5)));
-      let k = band * torso * beat * vein;
-      lit = mix(lit, S_GRAVE * 0.42, k * (0.4 + 0.45 * dark));
-      glow += S_GRAVE * k * (0.06 + 0.16 * dark);
+      // Veins, not a fill: thin bright lines that branch over the chest, and a faint light
+      // under the skin between them.
+      let vn = dead_noise(lp * 1.4);
+      let line = pow(1.0 - saturate(abs(vn - 0.5) * 7.0), 2.0);
+      let k = band * torso * beat;
+      let under = k * (0.03 + 0.06 * dark) * ndv;
+      lit = mix(lit, S_GRAVE * 0.5, saturate(k * line * 0.9 + under));
+      glow += S_GRAVE * k * (line * 0.3 + under * 0.25);
       // Through the gaps of the ribs it is all light.
       if (tag == 10 && !front) { glow += S_GRAVE * beat * 0.9; }
     }
     if ((bits & 8u) != 0u) {
       // Named: the head is marked crimson, and it looks back with crimson eyes.
       let k = smoothstep(1.5, 1.9, joint) * (1.0 - smoothstep(2.1, 2.5, joint));
-      lit = mix(lit, S_NAMED * (0.07 + 0.32 * fres) + lit * S_NAMED * 0.4, k * 0.8);
-      glow += S_NAMED * k * 0.12 * fres * fres;
-      if (gv > 0.0 && gv < 9.5) { glowC = mix(glowC, S_NAMED * 1.3, k); }
+      // A stain and a rim, not a fill: the skull keeps its shading, so sockets and jaw stay.
+      let lum = dot(lit, vec3f(0.3, 0.55, 0.15));
+      // Planes: up-facing bone is brightest, the under-jaw and the turned-away sides go dark.
+      let plane = (0.25 + 0.75 * saturate(n.y * 0.6 + 0.5)) * (0.3 + 0.7 * ndv);
+      let stain = S_NAMED * (min(lum * lum * 2.4, 0.5) + 0.03) * plane * 1.4
+        + S_NAMED * 0.3 * pow(fres, 4.0);
+      lit = mix(lit, stain, k * 0.92);
+      glow += S_NAMED * k * 0.07 * pow(fres, 3.0);
+      if (gv > 0.0 && gv < 9.5) { glowC = mix(glowC, S_NAMED * 1.6, k); }
     }
     if ((bits & 4u) != 0u) {
       // Candlelight: the flame it carries lights its head and shoulders from above.
-      let k = smoothstep(mix(rig.bands.y, rig.bands.z, 0.6), rig.bands.w, lp.y) * saturate(n.y * 0.8 + 0.35);
-      lit += dead_fogged(S_CANDLE * (base + 0.03) * k * 1.1, in.worldPos);
+      let k = smoothstep(mix(rig.bands.y, rig.bands.z, 0.6), rig.bands.w, lp.y) * saturate(n.y * 0.9 + 0.12);
+      lit += dead_fogged(S_CANDLE * (base + 0.03) * k * 0.95, in.worldPos);
       glow += S_CANDLE * k * fres * 0.06;
     }
     // Hit flash: the body turns pale ash for a moment. A colour, not light, so a crowd struck
