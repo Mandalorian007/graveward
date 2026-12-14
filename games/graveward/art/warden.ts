@@ -29,8 +29,8 @@ import { createGhostMaterial, createRigMaterial } from './rig';
 
 /** Seconds the Warden's hurt flash and flinch last. */
 const HURT_FLASH = 0.25;
-/** Alpha of one layer of his hidden shape (a solid part shows as two). */
-const GHOST_ALPHA = 0.34;
+/** Strength of the outline of his hidden shape (a solid part shows as two layers). */
+const GHOST_ALPHA = 0.5;
 /** The ring under him: metres across, and how far above the ground it is drawn. */
 const HALO_SIZE = 3.0;
 const HALO_Y = 0.05;
@@ -79,7 +79,13 @@ export function createWarden(renderer: Renderer): Warden {
     { ...body.look, ghost: GHOST_ALPHA },
     body.joints,
   );
-  const ghost = renderer.createInstanceList(mesh, ghostMat, 1);
+  // The outline is drawn where the surface turns from the eye, which wants round normals: the
+  // same body, built without its flat facets.
+  const ghostMesh = renderer.createMesh({
+    ...wardenBody(true).geometry,
+    label: 'gw-warden-ghost',
+  });
+  const ghost = renderer.createInstanceList(ghostMesh, ghostMat, 1);
   ghost.castShadow = false;
   ghost.order = WARDEN_GHOST_ORDER;
   const haloMesh = renderer.createMesh({ ...plane({ size: 1 }), label: 'gw-warden-halo' });
@@ -164,6 +170,7 @@ export function createWarden(renderer: Renderer): Warden {
       ghost.destroy();
       halo.destroy();
       mesh.destroy();
+      ghostMesh.destroy();
       haloMesh.destroy();
       mat.destroy();
       ghostMat.destroy();

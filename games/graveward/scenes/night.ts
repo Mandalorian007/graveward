@@ -30,6 +30,7 @@ import { botChoice, botInput } from '../rules/bot';
 import { createRun } from '../rules/run';
 import type { Choice, Pending, RunEvent, RunHud, RunInput, RunResult } from '../rules/types';
 import { createHud, openChoice, type UiConfig } from '../ui';
+import { bandsFor } from '../ui/bands';
 
 /** Isometric camera: 45 degrees round, looking down ~52 degrees, this far from its focus. */
 const CAM_DIST = 22;
@@ -46,6 +47,15 @@ const BOSS_LOOK_M = 7;
 const BOSS_LEAN = 0.18;
 const BOSS_LEAN_M = 3.5;
 const CAM_DIST_RISE = 28;
+/** The rise may pull back this many times further to fit a far Bell-Eater. */
+const RISE_REACH = 1.3;
+/** How much of the free band the framed pair may fill, and the room kept under their feet (m). */
+const FRAME_FILL = 0.86;
+const FRAME_FEET = 0.7;
+/** Heights framed (m): the Bell-Eater to the tips of its horns, the warden to his plume. */
+const BELL_TALL = 7;
+const WARDEN_TALL = 2.4;
+const TAN_HALF_FOV = Math.tan((20 * Math.PI) / 180);
 const BELL_KIND = 4;
 /** How fast the camera moves between the two distances (1/s). */
 const ZOOM_EASE = 1.2;
@@ -136,8 +146,19 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   let bossX = 0;
   let bossZ = 0;
 
+  /**
+   * Dev builds only: where the warden and the camera's focus are, for the scripts that measure
+   * how much of him is in view (`window.__gwCam`). Nothing reads it in a production build.
+   */
+  const devCam = import.meta.env.DEV
+    ? { x: 0, z: 0, fx: 0, fz: 0, dist: CAM_DIST, warden: art.warden }
+    : null;
+  if (devCam) (window as unknown as { __gwCam?: typeof devCam }).__gwCam = devCam;
+
+  let viewH = 0;
   const resize = () => {
     const { width, height } = ctx.surface.backbuffer;
+    viewH = typeof window === 'undefined' ? 0 : window.innerHeight;
     ctx.camera.setPerspective((40 * Math.PI) / 180, width / Math.max(1, height), 0.5, 160);
   };
 
@@ -231,6 +252,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     let offX = 0;
     let offZ = 0;
     let rise = 0;
+    let riseDist = CAM_DIST_RISE;
     if (bossUp) {
       // The turn to it: in over the first second, held, and out over the last.
       const u = bossT / BOSS_LOOK_S;
@@ -238,13 +260,38 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       const dx = bossX - h.x;
       const dz = bossZ - h.z;
       const d = Math.hypot(dx, dz);
-      if (d > 1e-3) {
-        const lean = Math.min(d * BOSS_LEAN, BOSS_LEAN_M);
-        const look = Math.min(d * 0.5, BOSS_LOOK_M);
-        const m = (lean + (look - lean) * rise) / d;
-        offX = dx * m;
-        offZ = dz * m;
-      }
+      // The lean it keeps afterwards.
+      const lean = d > 1e-3 ? Math.min(d * BOSS_LEAN, BOSS_LEAN_M) / d : 0;
+      // The rise frames the pair: the whole Bell-Eater, crown to feet, and the warden, both in
+      // the part of the frame the HUD leaves free (under the banner, over the skill bar). Up the
+      // screen is world (+x, -z); heights are measured on the view plane.
+      const up = (dx - dz) * Math.SQRT1_2;
+      const right = (dx + dz) * Math.SQRT1_2;
+      const sinP = Math.sin(CAM_PITCH);
+      const cosP = Math.cos(CAM_PITCH);
+      const top = Math.max(WARDEN_TALL * cosP, up * sinP + BELL_TALL * cosP);
+      const bottom = Math.min(0, up * sinP) - FRAME_FEET;
+      const b = bandsFor(viewH);
+      const free = b.bottom - b.bannerBottom;
+      // Half the frame's height in metres at the focus, so the pair fills most of the free band.
+      const halfMin = CAM_DIST_RISE * TAN_HALF_FOV;
+      const half = Math.min(
+        Math.max((top - bottom) / (2 * free * FRAME_FILL), halfMin),
+        halfMin * RISE_REACH,
+      );
+      riseDist = half / TAN_HALF_FOV;
+      // The free band's middle sits this far under the frame's.
+      const drop = (b.bannerBottom + b.bottom - 1) * half;
+      let fu = ((top + bottom) * 0.5 + drop) / sinP;
+      // The warden never leaves the free band, whatever the Bell-Eater does.
+      const reach = (free * half - WARDEN_TALL * cosP * 0.5 - FRAME_FEET) / sinP;
+      const mid = drop / sinP;
+      fu = Math.min(Math.max(fu, mid - reach), mid + reach);
+      const fr = Math.min(Math.max(right * 0.5, -BOSS_LOOK_M), BOSS_LOOK_M);
+      const lookX = (fu + fr) * Math.SQRT1_2;
+      const lookZ = (fr - fu) * Math.SQRT1_2;
+      offX = dx * lean + (lookX - dx * lean) * rise;
+      offZ = dz * lean + (lookZ - dz * lean) * rise;
     }
     const kf = 1 - Math.exp(-FOLLOW * dt);
     camX += (h.x + leadX * (1 - rise) + offX - camX) * kf;
@@ -252,7 +299,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     trauma = Math.max(0, trauma - SHAKE_DECAY * dt);
     prevCamDist = camDist;
     const base = run.view.bossPhase > 0 ? CAM_DIST_BOSS : CAM_DIST;
-    const want = base + (CAM_DIST_RISE - base) * rise;
+    const want = base + (riseDist - base) * rise;
     camDist += (want - camDist) * (1 - Math.exp(-ZOOM_EASE * (1 + rise) * dt));
   };
 
@@ -317,6 +364,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       unResize = null;
       closeChoice?.();
       closeChoice = null;
+      if (devCam) (window as unknown as { __gwCam?: typeof devCam }).__gwCam = undefined;
       art.dispose();
       fx.dispose();
       hud.dispose();
@@ -390,6 +438,13 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       eye[1] = dist * Math.sin(CAM_PITCH);
       eye[2] = at[2] + flat * Math.cos(CAM_YAW);
       camera.lookAt(eye, at);
+      if (devCam) {
+        devCam.x = run.view.hero.x;
+        devCam.z = run.view.hero.z;
+        devCam.fx = at[0];
+        devCam.fz = at[2];
+        devCam.dist = dist;
+      }
       art.draw(frame, camera, run.view, alpha, time);
       setDawnLook(ctx, art.dawn);
       fx.draw(frame, camera, run.view, alpha);

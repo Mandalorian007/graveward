@@ -161,7 +161,10 @@ fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   for (var k = 0; k < 4; k++) {
     if (j < 0 || j >= ${MAX_JOINTS}) { break; }
     let J = rig.joints[j];
-    let s = sin(walk * J.c.w + J.b.y);
+    var s = sin(walk * J.c.w + J.b.y);
+    // The legs sweep at an even rate, so a planted foot keeps pace with the ground under it
+    // through the whole step (a sine runs half again too fast at mid-step and slides).
+    if (j == 5 || j == 6) { s = mix(s, asin(clamp(s, -1.0, 1.0)) * 0.6366, 0.8); }
     let ax = J.b.w + J.b.x * s * gait + J.c.z * sin(t * 1.7 + J.b.y + seed * 6.28) * (1.0 - gait)
       + J.b.z * reach;
     let az = J.c.y + J.c.x * s * gait;
@@ -169,7 +172,9 @@ fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
     n = rig_rotate(n, ax, az);
     j = i32(J.a.w);
   }
-  w.pos = p;
+  // The see-through outline is drawn a little inside his surface, so that in plain view no
+  // violet fringe shows round the lit body's edge.
+  w.pos = p - n * (0.035 * step(0.001, rig.mode.w));
   w.normal = n;
   var o = engine_vertex(w);
   // The rest position drives the dissolve noise, so the pattern sticks to the body.
@@ -205,7 +210,7 @@ fn rig_cut(in: VSOut) -> bool {
   if (rig_cut(in)) { discard; }
 }
 
-// The Warden's shape in his own violet, with no depth test. It is drawn after the world and
+// The Warden's outline in his own violet, with no depth test. It is drawn after the world and
 // before his lit body (warden.ts orders the two), so the body paints over it wherever he is
 // in plain view and it shows only where something stands in front of him: a headstone, a tree,
 // a press of the dead. It never tints the lit body. Both faces of every part draw (cloth has
@@ -214,10 +219,17 @@ fn rig_cut(in: VSOut) -> bool {
   var n = normalize(in.normal);
   if (!front) { n = -n; }
   let v = normalize(camera.camera_pos.xyz - in.worldPos);
-  let fres = pow(1.0 - saturate(dot(n, v)), 2.0);
-  let a = rig.mode.w * (0.6 + 0.4 * fres);
+  // An outline, not a fill: the shape is drawn where its surface turns away from the eye, so
+  // what hides him still shows through the middle of it. Cloth is one thin sheet with no edge
+  // of its own to turn, so it keeps a faint wash.
+  let fres = 1.0 - saturate(dot(n, v));
+  let edge = smoothstep(0.42, 0.8, fres);
+  let hi = max(in.color.r, max(in.color.g, in.color.b));
+  let lo = min(in.color.r, min(in.color.g, in.color.b));
+  let cloth = smoothstep(0.3, 0.5, (hi - lo) / max(hi, 1e-4));
+  let a = rig.mode.w * max(edge * 1.7, cloth * 0.45);
   var o: FragOut;
-  o.color = vec4f(RIG_GHOST * 1.5, a);
+  o.color = vec4f(RIG_GHOST * 1.7, saturate(a));
   o.emissive = vec4f(0.0);
   return o;
 }
@@ -228,10 +240,40 @@ fn rig_cut(in: VSOut) -> bool {
   if (!front) { n = -n; }
   let v = normalize(camera.camera_pos.xyz - in.worldPos);
   let base = in.color.rgb;
+  var metal = rig.surf.y;
+  var rough = rig.surf.x;
+  var plate = 0.0;
+  if (rig.mode.x > 0.5) {
+    // The Warden: his steel is grey and his cloth is not, so the colour itself says which is
+    // plate. Plate is polished; cloth and leather are matt.
+    let hi = max(base.r, max(base.g, base.b));
+    let lo = min(base.r, min(base.g, base.b));
+    plate = 1.0 - smoothstep(0.14, 0.3, (hi - lo) / max(hi, 1e-4));
+    metal *= plate;
+    rough = mix(0.9, rough, plate);
+  }
   var lit = engine_pbr_layers(
-    base, rig.surf.y, rig.surf.x, n, v, in.worldPos, 1.0, vec3f(0.0),
+    base, metal, rough, n, v, in.worldPos, 1.0, vec3f(0.0),
     engine_instance_layers(in.flags),
   );
+  if (plate > 0.0) {
+    // Polished plate mirrors the night: a facet turned to the sky shows the moonlit sky, one
+    // turned to the ground shows the dark earth. Each plane of his armour takes its own value,
+    // so the edges between them are hard lines. A colour, not light: it never blooms.
+    let r = reflect(-v, n);
+    let sky = smoothstep(-0.25, 0.75, r.y);
+    let mirror = mix(vec3f(0.012, 0.013, 0.018), vec3f(0.5, 0.56, 0.7), sky * sky);
+    let fres = pow(1.0 - saturate(dot(n, v)), 4.0);
+    let env = mirror * mix(base * 2.2, vec3f(1.0), fres * 0.6) * rig.surf.y * plate;
+    lit += engine_fog(env, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos);
+  }
+  if (rig.mode.x > 0.5 && plate < 1.0) {
+    // His violet is his alone and it is how he is found, so it holds its hue in any light: a
+    // fire's amber brightens his cloak and does not turn it pink.
+    let luma = vec3f(0.2126, 0.7152, 0.0722);
+    let held = base * (dot(lit, luma) / max(dot(base, luma), 1e-4));
+    lit = mix(lit, held, 0.8 * (1.0 - plate));
+  }
   // Darker toward the ground: a body's legs sit in the shadow of the crowd, its head in the moon.
   let floorK = rig.mode.y;
   lit *= mix(1.0 - floorK, 1.0, smoothstep(0.0, rig.shape.x * 0.55, in.worldPos.y));

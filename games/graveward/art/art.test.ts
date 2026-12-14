@@ -3,7 +3,7 @@ import { countAllocs, createFakeDevice, fakeRendererGpu } from '@thunderclap-eng
 import { describe, expect, it } from 'vitest';
 import { ENEMY_KINDS } from '../rules/types';
 import { YARD_OBSTACLES } from '../rules/yard';
-import { deadBodies } from './bodies';
+import { deadKinds } from './dead-bodies';
 import { createHorde, emptyRunView } from './horde';
 import {
   ART_POINT_LIGHTS,
@@ -23,7 +23,7 @@ function setup() {
 
 describe('body sizes for fx', () => {
   it('exports a height and a radius for every kind, matching the bodies drawn', () => {
-    const bodies = deadBodies();
+    const bodies = deadKinds();
     expect(KIND_HEIGHT.length).toBe(ENEMY_KINDS.length);
     expect(KIND_RADIUS.length).toBe(ENEMY_KINDS.length);
     for (let k = 0; k < ENEMY_KINDS.length; k++) {
@@ -161,7 +161,7 @@ describe('the ground bake', () => {
 
 describe('the Bell-Eater', () => {
   it('has a second outline for its rage, on the same joints', () => {
-    const boss = deadBodies()[4];
+    const boss = deadKinds()[4];
     expect(boss.chargedJoints?.length).toBe(boss.joints.length);
     expect(boss.look.chargeGlow).toBeGreaterThan(0);
   });
