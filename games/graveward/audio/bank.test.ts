@@ -1,6 +1,17 @@
 import { validateSpec } from '@thunderclap-engine/engine/audio';
 import { describe, expect, it } from 'vitest';
-import { BANK, LOOP_NAMES, SOUND_INDEX, SOUND_NAMES, SOUND_SECONDS, STATE_VOICE } from './bank';
+import {
+  BANK,
+  LOOP_NAMES,
+  SOUND_INDEX,
+  SOUND_NAMES,
+  SOUND_SECONDS,
+  SOUND_TIER,
+  type SoundName,
+  STATE_VOICE,
+  TIER,
+  TIER_COUNT,
+} from './bank';
 import { crowdBoost } from './limit';
 
 /** Every FM ratio and every oscillator's wave and start pitch in a sound. */
@@ -58,7 +69,55 @@ describe('sound bank', () => {
   });
 
   it('loops are the ambience and the music beds', () => {
-    expect([...LOOP_NAMES].sort()).toEqual(['amb.wind', 'mx.dawn', 'mx.dread', 'mx.drone']);
+    expect([...LOOP_NAMES].sort()).toEqual([
+      'amb.wind',
+      'crowd.bones',
+      'crowd.fray',
+      'mx.dawn',
+      'mx.dread',
+      'mx.drone',
+    ]);
+  });
+
+  it('what the player must hear is in the top tier, and the crowd is below the casts', () => {
+    const tier = (n: SoundName) => SOUND_TIER[SOUND_INDEX[n]];
+    for (const n of [
+      'hurt',
+      'warn.lunge',
+      'warn.heavy',
+      'warn.toll',
+      'low.life',
+      'level',
+      'boss.rise',
+      'boss.rage',
+      'boss.glance',
+      'boss.dead',
+      'chain.grave.first',
+      'dusk',
+      'dawn',
+      'death',
+    ] as SoundName[]) {
+      expect(tier(n), n).toBe(TIER.must);
+    }
+    expect(SOUND_TIER.length).toBe(SOUND_NAMES.length);
+    expect(tier('chain.pinned')).toBe(TIER.payoff);
+    expect(tier('chain.pinned.small')).toBe(TIER.payoff);
+    expect(tier('cast.arc')).toBe(TIER.cast);
+    expect(tier('kill.bones')).toBe(TIER.kill);
+    expect(tier('hit.arc')).toBe(TIER.hit);
+    expect(tier('state.pinned')).toBe(TIER.state);
+    expect(tier('shard')).toBe(TIER.shard);
+    for (const t of SOUND_TIER) expect(t).toBeLessThan(TIER_COUNT);
+  });
+
+  it('a chain has three sizes, each shorter than the last', () => {
+    for (const s of ['grave', 'pinned', 'candle', 'named']) {
+      const small = BANK[`chain.${s}.small` as SoundName].spec.duration;
+      const mid = BANK[`chain.${s}` as SoundName].spec.duration;
+      const first = BANK[`chain.${s}.first` as SoundName].spec.duration;
+      expect(small, s).toBeLessThan(mid * 0.6);
+      expect(mid, s).toBeLessThan(first * 0.6);
+    }
   });
 
   it('each state has one voice, in its tick and both its stingers', () => {

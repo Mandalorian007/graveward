@@ -789,6 +789,8 @@ export interface EndPanelOptions {
   gaveUp?: boolean;
   /** Which of the player's bests this night beat (from the save), said in one gold line. */
   newBests?: readonly EndBest[];
+  /** One more plain line under the bests (the Ossuary's remembrance). */
+  note?: string;
   onAgain?: () => void;
   onTitle?: () => void;
 }
@@ -851,6 +853,7 @@ export function endPanel(doc: Document, o: EndPanelOptions): PanelView {
   if (words.tip) sheet.append(el(doc, 'p', 'gw-hint gw-tip', words.tip));
   const best = bestLine(o.newBests);
   if (best) sheet.append(el(doc, 'p', 'gw-best', best));
+  if (o.note) sheet.append(el(doc, 'p', 'gw-lede gw-end-note', o.note));
   const stats = el(doc, 'div', 'gw-stats');
   const stat = (v: string, label: string) => {
     const s = el(doc, 'div', 'gw-stat');

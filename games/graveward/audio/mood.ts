@@ -34,15 +34,31 @@ export class GameClock {
   }
 }
 
+/** Real seconds without a step of the run before the mix is held (a panel is up). */
+export const HOLD_AFTER = 0.25;
+
+/**
+ * Should the mix be held: the music down to a low bed, the crowd silent, no combat sounds?
+ * Yes while the engine is paused (the pause menu, a hidden tab), and during a night whenever the
+ * run has stopped stepping (`sinceStep` real seconds ago): a level-up, the dusk rite, the dawn
+ * choice. Outside a night (title, the end screens) nothing is held.
+ */
+export function holdWanted(paused: boolean, inNight: boolean, sinceStep: number): boolean {
+  return paused || (inNight && sinceStep > HOLD_AFTER);
+}
+
 /**
  * The music's mood. The scene sets the base (`setScene`); while that is `night`, the run's
  * events move it: an elite rising (until its kill, or `ELITE_HOLD` game seconds), the boss
- * (rise to dead), dawn and death. Every `now` is game time, so a pause never ends a mood.
+ * (rise to dead), dawn (until the night `resume`s for a warden who stays) and death. Every
+ * `now` is game time, so a pause never ends a mood.
  */
 export class NightMood {
   private scene: MusicMood = 'silent';
   private boss = false;
   private ended = false;
+  /** Dawn has come: the dawn music, until the scene moves on or the night `resume`s. */
+  dawned = false;
   private readonly elites = new Int32Array(MAX_ELITES);
   private n = 0;
   private eliteUntil = 0;
@@ -52,8 +68,14 @@ export class NightMood {
     if (mood === 'night' || mood === 'title') {
       this.boss = false;
       this.ended = false;
+      this.dawned = false;
       this.n = 0;
     }
+  }
+
+  /** The warden stayed past dawn and the dead keep coming: back to the night's music. */
+  resume(): void {
+    this.dawned = false;
   }
 
   /** Feed every run event. True when the mood may have changed. */
@@ -75,7 +97,8 @@ export class NightMood {
         if (e.phase !== 'rage') this.boss = e.phase === 'rise';
         return true;
       case 'dawn':
-        this.scene = 'dawn';
+        this.dawned = true;
+        this.boss = false;
         return true;
       case 'death':
         this.ended = true;
@@ -95,6 +118,7 @@ export class NightMood {
   mood(now: number): MusicMood {
     if (this.scene !== 'night') return this.scene;
     if (this.ended) return 'silent';
+    if (this.dawned) return 'dawn';
     if (this.boss) return 'boss';
     if (this.n > 0 && now < this.eliteUntil) return 'elite';
     return 'night';

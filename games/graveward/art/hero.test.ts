@@ -2,7 +2,7 @@
  * The Warden must be found at a glance from every side. The night's camera looks down on him at
  * 52 degrees, so when he walks up the screen it sees his back: once that was a cloak and nothing
  * else, and he was lost. This draws his model from the game camera at eight facings (a small
- * software rasteriser, no GPU) and counts what is in view: bright steel, his violet, and glow.
+ * software rasteriser, no GPU) and counts what is in view: bright steel, his violet, and anything that glows (nothing may).
  */
 import { describe, expect, it } from 'vitest';
 import { wardenBody } from './bodies';
@@ -99,7 +99,7 @@ describe('the Warden from the game camera', () => {
   const seen = facings.map((deg) => look((deg * Math.PI) / 180));
 
   it.each(facings.map((deg, i) => [deg, i] as const))(
-    'facing %i: steel, violet and blade are all in view',
+    'facing %i: steel and violet are in view, and nothing on him glows',
     (_deg, i) => {
       const s = seen[i];
       expect(s.total).toBeGreaterThan(400);
@@ -108,8 +108,8 @@ describe('the Warden from the game camera', () => {
       // His violet is in view from every side, and never the whole of him.
       expect(s.violet / s.total).toBeGreaterThan(0.08);
       expect(s.violet / s.total).toBeLessThan(0.55);
-      // The lit blade shows.
-      expect(s.glow).toBeGreaterThan(8);
+      // Nothing on him is a light: no part of his body feeds the bloom.
+      expect(s.glow).toBe(0);
     },
   );
 

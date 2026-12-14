@@ -387,7 +387,7 @@ describe('fx on the real rules', () => {
       rage: false,
     };
     // The whole night is stepped; the frames from the first elite on are drawn.
-    play(2, 700, 140, seen);
+    play(1, 700, 140, seen);
     // Every part the rules put in the view has a renderer of its own: nothing falls to the default.
     expect(seen.parts.size).toBeGreaterThan(3);
     for (const sp of seen.parts) {
@@ -486,8 +486,11 @@ describe('warnings, shrines and the boss', () => {
     };
     frameOf(s, base, [chain], lights, 0);
     expect(s.fx.stats.chains).toBe(1);
-    // Twelve arc segments, the head, the ring where the arc leaves, and the shaft where it lands.
-    expect(s.fx.stats.instances).toBe(15);
+    // Whole from its first frame: twelve link segments, the ring where the link leaves, the
+    // ring at the target, and the spent mark there (Pinned: a nail through a ring, two quads).
+    expect(s.fx.stats.instances).toBe(16);
+    // The first chain of the night is the one the night holds still for.
+    expect(s.fx.feel.hold(1 / 60)).toBe(true);
     s.fx.dispose();
   });
 });

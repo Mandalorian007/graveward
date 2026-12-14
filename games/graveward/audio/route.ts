@@ -3,7 +3,8 @@
  * allocation-free: `routeEvent` writes into cues the caller owns.
  */
 import { SKILLS } from '../content/skills';
-import type { EnemyKind, RunEvent, Shrine, SkillId, StateId } from '../rules/types';
+import { LUNGE } from '../rules/lunge';
+import type { EnemyKind, RunEvent, Shrine, SkillId, StateId, Telegraph } from '../rules/types';
 import type { SoundName } from './bank';
 
 export interface Cue {
@@ -16,6 +17,11 @@ export interface Cue {
   x: number;
   z: number;
   spatial: boolean;
+  /**
+   * With `spatial`: the position only pans the sound, it never makes it quieter. For what
+   * happens to the hero (a blow from the left is heard on the left, at full level).
+   */
+  full: boolean;
 }
 
 export const newCues = (n = 3): Cue[] =>
@@ -26,6 +32,7 @@ export const newCues = (n = 3): Cue[] =>
     x: 0,
     z: 0,
     spatial: false,
+    full: false,
   }));
 
 /** Each skill's voice: cast and hit sounds share the stem. */
@@ -68,12 +75,64 @@ export const SHRINE_SOUND: Readonly<Record<Shrine['kind'], SoundName>> = {
 /** Semitones a streak of shards climbs: a pentatonic scale, an octave at most. */
 const SHARD_STEPS: readonly number[] = [0, 2, 4, 7, 9, 12];
 
-const CHAIN_SOUND: Readonly<Record<StateId, [SoundName, SoundName]>> = {
-  grave: ['chain.grave', 'chain.grave.first'],
-  pinned: ['chain.pinned', 'chain.pinned.first'],
-  candlelight: ['chain.candle', 'chain.candle.first'],
-  named: ['chain.named', 'chain.named.first'],
+/**
+ * How big a chain is, as `fx` draws it: the first time a chain fires tonight is the big one; a
+ * chain not seen for a while is news again; a repeat within seconds is routine.
+ */
+export const CHAIN_SMALL = 0;
+export const CHAIN_FRESH = 1;
+export const CHAIN_FIRST = 2;
+export type ChainSize = typeof CHAIN_SMALL | typeof CHAIN_FRESH | typeof CHAIN_FIRST;
+
+/** Each state's stingers, by `ChainSize`. */
+const CHAIN_SOUND: Readonly<Record<StateId, readonly [SoundName, SoundName, SoundName]>> = {
+  grave: ['chain.grave.small', 'chain.grave', 'chain.grave.first'],
+  pinned: ['chain.pinned.small', 'chain.pinned', 'chain.pinned.first'],
+  candlelight: ['chain.candle.small', 'chain.candle', 'chain.candle.first'],
+  named: ['chain.named.small', 'chain.named', 'chain.named.first'],
 };
+
+/** Game seconds a chain must be unseen to be news again (`fx` uses the same number). */
+export const CHAIN_FRESH_AFTER = 8;
+
+/**
+ * Remembers when each chain last fired, to size the next one. Chains are few (pairs of
+ * skills), so the map stops growing within a night; `clear` for a new night.
+ */
+export class ChainSizer {
+  private readonly seen = new Map<string, number>();
+
+  size(chainId: string, first: boolean, now: number): ChainSize {
+    const last = this.seen.get(chainId);
+    this.seen.set(chainId, now);
+    if (first) return CHAIN_FIRST;
+    return last === undefined || now - last > CHAIN_FRESH_AFTER || now < last
+      ? CHAIN_FRESH
+      : CHAIN_SMALL;
+  }
+
+  clear(): void {
+    this.seen.clear();
+  }
+}
+
+/** The warning each windup gives. `rise` has none: the elite's own rising is its sound. */
+export const TELEGRAPH_SOUND: Readonly<Record<Telegraph['kind'], SoundName | null>> = {
+  cleave: 'warn.heavy',
+  slam: 'warn.heavy',
+  charge: 'warn.heavy',
+  toll: 'warn.toll',
+  rise: null,
+};
+
+/**
+ * The sound of a windup that has just begun, or null. A wraith's lunge is a `charge` of the
+ * lunge's own length (`rules/lunge.ts`); every other charge is a heavy one.
+ */
+export function telegraphSound(t: Telegraph): SoundName | null {
+  if (t.kind === 'charge' && t.len === LUNGE.len && t.r === LUNGE.halfWidth) return 'warn.lunge';
+  return TELEGRAPH_SOUND[t.kind];
+}
 
 /**
  * The state a chain runs through: what `from` leaves that `to` uses. (A chain with no such
@@ -104,13 +163,20 @@ function set(
   c.x = x;
   c.z = z;
   c.spatial = sp;
+  c.full = false;
 }
 
 /**
  * Fill `out` with the sounds `e` makes and return how many (0..3). `out` needs 3 cues.
- * `shardStreak` is how many shards were picked up in a row (it lifts the shard's pitch).
+ * `shardStreak` is how many shards were picked up in a row (it lifts the shard's pitch);
+ * `chainSize` is which of a chain's three stingers to play (default: from `first` alone).
  */
-export function routeEvent(e: RunEvent, out: Cue[], shardStreak = 0): number {
+export function routeEvent(
+  e: RunEvent,
+  out: Cue[],
+  shardStreak = 0,
+  chainSize: ChainSize | -1 = -1,
+): number {
   const a = out[0] as Cue;
   const b = out[1] as Cue;
   switch (e.type) {
@@ -138,12 +204,14 @@ export function routeEvent(e: RunEvent, out: Cue[], shardStreak = 0): number {
       set(a, STATE_SOUND[e.state], 1, 1, e.x, e.z, true);
       return 1;
     case 'chain': {
-      const pair = CHAIN_SOUND[chainState(e.from, e.to)];
-      set(a, e.first ? pair[1] : pair[0], 1, 1, e.x, e.z, true);
+      const size: number = chainSize >= 0 ? chainSize : e.first ? CHAIN_FIRST : CHAIN_FRESH;
+      set(a, CHAIN_SOUND[chainState(e.from, e.to)][size] as SoundName, 1, 1, e.x, e.z, true);
       return 1;
     }
     case 'hurt':
-      set(a, 'hurt', Math.min(1, 0.6 + e.amount / 40), 1, 0, 0, false);
+      // Heard from the side the blow came from, never quieter for it.
+      set(a, 'hurt', Math.min(1, 0.6 + e.amount / 40), 1, e.x, e.z, true);
+      a.full = true;
       return 1;
     case 'shard': {
       // A pentatonic climb, an octave at most, so a sweep of shards sings.
@@ -170,9 +238,15 @@ export function routeEvent(e: RunEvent, out: Cue[], shardStreak = 0): number {
       set(a, 'vow', 1, 1, 0, 0, false);
       return 1;
     case 'boss':
-      // The rage has no cue of its own yet: it borrows the rising, pitched up.
-      if (e.phase === 'dead') set(a, 'boss.dead', 1, 1, 0, 0, false);
-      else set(a, 'boss.rise', 1, e.phase === 'rage' ? 1.25 : 1, 0, 0, false);
+      set(
+        a,
+        e.phase === 'dead' ? 'boss.dead' : e.phase === 'rage' ? 'boss.rage' : 'boss.rise',
+        1,
+        1,
+        0,
+        0,
+        false,
+      );
       return 1;
     case 'dawn':
       set(a, 'dawn', 1, 1, 0, 0, false);

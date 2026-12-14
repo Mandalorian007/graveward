@@ -268,3 +268,76 @@ Instances rose (a line ring is 24 to 44 strips) while shaded area fell about six
 - Shell: a short shake or hitstop on the boss slam and on a chain's first link, behind the existing settings.
 - Crowd art: body-level state tint, since most marks are now small.
 - Rules: Vigil Candles place overlapping circles; fewer, or spaced, would read better than dimming.
+
+## Wave 3, round 2 (2026-12-14): weight, the Warden kept clear, chains (branch ws/w3-fx2)
+
+**What the player sees**
+- **Weight** (`fx/weight.ts`, pure). Each event is sized in one table (`WEIGHT`): a hit-stop (the night is not stepped for a few frames) and a one-way camera kick along the blow that is back in a third of a second. Chip damage and routine chains: nothing. A burst of seven kills: a small kick. A chain's first firing: 0.06 s; the first chain of the night: 0.1 s; a lunge or cleave on the Warden: 0.1 s; the Bell-Eater's blow on him: 0.13 s and the full kick (0.5 m of camera focus); its blow landing on empty ground: a kick only. Small holds fire at most every 0.6 s, so a crowd chewing on the Warden does not stutter. The shake setting scales kick and hold (0 = neither); "reduced flashes" halves both, and halves fx's lights.
+- **Nothing hides the Warden** (`fx/hero.ts`). Every glow quad placed over a box round him (drawn on top, or standing nearer the camera) is dimmed by how much of the box it would fill; fx's point lights are capped where they would bleach him, and together may throw at most 1.3 on his chest. The causes found in play were fixed at the source: the hearse wheel was a glowing white hoop (now dark iron lit by its own fire, which burns low near him); the passing bell was a pale glowing ball on his head (now pewter, hung higher, a thin halo); shards flying home piled into a white blob (they shrink and cool as they arrive); the pallbearers' slam star and ring are smaller; the chain's landing star, light and burst no longer sit on him.
+- **Chains.** The comet is gone. The link is whole from its first frame, in the spent state's colour, with a bright pulse that runs to the target in 0.12 s; then the line lets go of the source and thins. At the target the mark that paid for the blow breaks: the state's own glyph (wisp, nail through its hoop, flame, epitaph) lifts off the body, large for the first chain of the night and small for routine ones. Everything stays inside the state's hue (the earlier ones bleached to white).
+- **Hurt.** The arc at the Warden's feet stays; the attacker now gets a tight ring closing on it at any distance past 0.4 m (it was 1.2 m, so a crush had no owner) and, from close by, a short streak to the Warden's edge, with soot thrown from the attacker.
+- **Pinned crowds.** Fx no longer plants a post on every body. A pinned body carries a short blue staple across its feet; about one in fourteen in a crowd (and the Bell-Eater) also carries the tall nail and an arc. Plot rims are fainter.
+- **Kills.** A white crack, a grey cloud of matter (alpha, not glow), bone thrown away from the Warden, and a pale smear of ash left on the ground for a second and a half, so a mown crowd leaves a texture behind it.
+
+**Tests added**
+- `fx/hero.test.ts`: real bot nights (seeds 1 and 4, 545 to 570 s and through the Bell-Eater's rise), a 5 x 9 grid of rays through the box round the Warden, the glow shader's shapes evaluated on the CPU. Fails if more than a quarter of the box is washed out or blacked out on any frame, more than 3% on average, or fx's lights sum past 1.4 on his chest. Plus unit tests of the guard and the probe.
+- `fx/weight.test.ts`: the ordering of the table, hold lengths, the kick's size and return, no stutter under constant bites, the settings.
+- `fx/cost.test.ts`: a new case at the density cap (480 dead in the gallery crowd).
+
+**Measured**
+
+Fx cost, fake GPU, ten-second means (`FX_LOG=1`); budget 0.8 screens mean, 1,800 instances:
+
+| | dead | instances mean (peak), before | after | cover mean (peak), before | after |
+|---|---|---|---|---|---|
+| seed 1, 300 s | 129 | 668 (878) | 702 (919) | 0.32 (0.50) | 0.38 (0.62) |
+| seed 1, 560 s | 295 | 958 (1128) | 993 (1171) | 0.55 (0.80) | 0.65 (0.89) |
+| seed 4, 300 s | 121 | 339 (516) | 377 (547) | 0.29 (0.55) | 0.35 (0.63) |
+| seed 4, 560 s | 296 | 876 (1068) | 907 (1113) | 0.45 (0.72) | 0.53 (0.81) |
+| gallery, 480 dead | 480 | not taken | 547 (617) | not taken | 0.42 (0.74) |
+
+Cost rose by about a fifth (ash smears, the staple under each pinned body, the glyphs). Bot nights reach about 300 dead, so the 480 row is the gallery crowd, not a real night.
+
+The Warden on screen, real browser, 80 frames 100 ms apart, pixels in a box round him (violet = his cape and plume; white = near-white pixels):
+
+| | frames where his violet fell below 40% of its median, before | after | most of the box white, before | after | frames over 12% white, before | after |
+|---|---|---|---|---|---|---|
+| seed 4, from 540 s | 6 | 0 | 34.6% | 16.7% | 21 | 3 |
+| seed 4, Bell-Eater rises | 15 | 4 (0 on a second run) | 60.2% | 26.4% (15.1%) | 30 | 12 (10) |
+| seed 1, from 290 s | 2 | 3 | 38.1% | 21.0% | 20 | 19 |
+
+The browser runs are not frame-exact between captures (the windows start a few tenths of a second apart), which is why two boss runs differ. Seed 1 at 290 s did not improve in frame count, only in the peak.
+
+Probe (the new test), after: worst frame 18% of the box (seed 1), mean 1.2 to 2.3%. With the guard off the same night gives the same worst frame and light 6.28 against 1.30: the effects themselves no longer cover him, and the guard's remaining work is the lights and whatever is added later.
+
+**Seen** (`docs/design/screens/local/w3-fx2/`, `before-*` against `final-*`): seed 4 at 60, 300, 560 s and the boss at 1280x720; frozen 100 ms sequences of a first chain (41 s), a routine chain (560 s), a contact hurt (527 s) and the Bell-Eater's rise.
+
+**Not verified**
+- Hit-stop and kick at real speed. They are unit-tested and the scene runs with them, but stills cannot show how they feel, and nobody has played it by hand.
+- Frame rate on a real GPU; cover is an estimate.
+- The Bell-Eater's blow on the Warden: the bot was never struck in the captures, so that hold, kick and mark were not seen on a real night.
+- The reduced-motion path in a browser (unit-tested only).
+- The probe sees glow quads only. Solid meshes (wheel, bell, coffins, shards) and particles are not in it; the pixel measure above covers those, on three windows.
+- Whether a first-timer reads the link and the glyph in under half a second: no person and no video. Most links are short (the blow lands on the marked body), so the glyph carries it.
+- The first chain of the night on seed 4 fires at 18 s under the "Move" hint panel and the skill bar.
+
+**Still wrong, worst first**
+1. Hurt marks are the same white as warnings. Late at night, among lunge lanes and bell rings, the arc and the attacker's ring do not stand out as "you were hit".
+2. During the Bell-Eater's rise the camera frames the boss and the Warden sits at the bottom edge behind the skill bar (scene camera, not fx).
+3. A crowd pinned at the boss still shows a blue nail head on every body: that nail is the crowd art's (`art/dead-bodies.ts`), not fx's.
+4. Several chains landing in one frame (the wheel through a pinned crowd) still stack toward white for two or three frames.
+5. The Warden's own dark wheel passes over him as it launches.
+6. Seed 1 at 290 s: as many frames over 12% white as before (candles and warnings near him, mostly not fx flashes).
+
+**Out-of-lane edits** (`scenes/night.ts`, for the perf lane's merge)
+- Removed the scene's own shake: the `SHAKE_M` / `SHAKE_DECAY` constants, `trauma`, `shakeScale()`, the trauma lines in `onEvents` (the `probe.elites++` line stays) and the decay in `followCamera`.
+- `update`: one line after `if (ended) return;`: `if (speed === 1 && !choosing && fx.feel.hold(dt)) return;`. The tick is skipped whole; nothing is rescaled. With one sim step per frame this line stays as it is, before the step.
+- `render`: the parameter is renamed `loopAlpha`; `alpha` is 1 while `fx.feel.holding`; the camera offset is `fx.feel.x` / `fx.feel.z`.
+- `Fx` (C10) gained `readonly feel: Feel`; nothing else in the contract changed.
+
+**Requests**
+- Scene: keep the Warden clear of the bottom HUD while the camera frames the Bell-Eater.
+- Crowd art: show the nail on a pinned body only when few are pinned, or shorten it; the body tint already says "held".
+- Palette (PM): a hue for "you were hit" that is not a state hue and not the warnings' white, if one can be spared.
+- ui: the "Move" hint should not sit where the first chain lands.
+- Settings: there is no separate reduced-motion switch; fx reads `shake` and `reducedFlashes`.
