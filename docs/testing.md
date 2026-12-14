@@ -16,4 +16,61 @@
 - Wait on state (`expect.poll` on `window.__gw` or `data-*` attributes), never on sleeps or frame counts. Hold keys across two frames.
 - A fixture fails any test on a console error or a layout overflow.
 - **One browser run at a time on this machine:** specs take the e2e lock (shell lane builds it). If the lock is held, wait; never kill another lane's browser.
-- Browser e2e is local-only. CI runs `check` and `build` (software WebGPU on CI runners timed out for both sibling games).
+- Browser e2e is local-only. CI runs `check` and `build` (software WebGPU on CI runners timed out for both sibling games). `.github/workflows/e2e.yml` runs the suite by hand only, for spot checks.
+
+## The e2e lock
+`scripts/e2e-lock.mjs` holds one browser run at a time across every checkout on the machine.
+`playwright.config.ts` takes it when it loads, before the build and the servers start, so a
+second run waits in the queue (and says who it is waiting for every 30 s). The lock lives at
+`<tmpdir>/graveward-e2e.lock`. A dead holder, a lock older than 45 minutes or a half-written file
+is taken over. The lock is released when the run exits.
+
+- `node scripts/e2e-lock.mjs status`: who holds it, and for how long.
+- `node scripts/e2e-lock.mjs run -- <cmd>`: wait for a turn, run `<cmd>` inside it.
+- `E2E_NO_LOCK=1` skips it (CI only). `E2E_LOCK_WAIT_MINUTES` / `E2E_LOCK_STALE_MINUTES` tune it.
+
+## The gate
+`pnpm gate` is everything a branch must pass before it merges: `pnpm build` (typecheck, vite
+build, `scripts/check-dist.mjs`), then `pnpm check`, then the Playwright suite against that
+build inside the lock. It stops at the first failure and prints a summary. Extra arguments go to
+Playwright (`pnpm gate tests/e2e/boot.spec.ts`).
+
+`scripts/check-dist.mjs` (also `pnpm check:dist`, and the last step of `pnpm build`) fails a
+build that keeps dev-only code (the `__gw` handle, dev route query reads, dev scene paths), leaves
+a build-time global such as `__APP_VERSION__` unreplaced, or fetches fonts from the network.
+
+## Servers and ports
+Two web servers per run: `vite preview` of the production build (what players get) and the dev
+server with `NODE_ENV=development` (dev routes). Ports come from `tests/e2e/ports.ts`: base
+5300 (preview) and 5301 (dev), plus an offset that is 0 for the main checkout and a stable hash
+of the path for a worktree, moved on to the first free pair. `E2E_PORT_OFFSET` forces one.
+`E2E_SKIP_BUILD=1` reuses `dist/`. Run e2e from a shell with the machine's default env: the
+config sets `NODE_ENV=development` for the dev server only, and a dev-mode `pnpm build` would
+not be the build players get.
+
+## The kit (`tests/e2e/fixtures.ts`, `tests/e2e/helpers.ts`)
+- `test` from `fixtures.ts` fails a test on any console error, page error, `[layout]` warning or
+  `window.__gwOverflows()` hit (an element that spills out of its box).
+- `boot(page, query?, { dev })` opens the preview build, or the dev server with `dev: true`, and
+  waits for `#app[data-ready="true"]`.
+- `gw(page)` reads `window.__gw.state()` (dev only): scene, paused, seed, time, level, kills,
+  hp, pending kind.
+- `screen(page)` is `#app[data-scene]` (`title`, `night`, `end`, `dev:<name>`); `action(page, id)`
+  is the `[data-action="<id>"]` button; `panel(page, cls)` is an open `.tc-panel.<cls>`.
+- `tap(page, key)` holds a key across two frames. `shot(page, name)` writes
+  `docs/design/screens/local/<name>.png` (git-ignored) for reading cold.
+
+## Dev routes (dev server only; inert in production)
+- `?seed=<n>`: the night's seed. `?bot=1`: the bot plays and picks. `?speed=<1..64>`: rules
+  steps per frame. `?scene=night` opens straight into a night.
+- `?scene=<name>`: loads `games/graveward/scenes/dev/<name>.ts` (owned by its lane) and marks
+  `#app[data-scene="dev:<name>"]`. `dev-scenes.spec.ts` opens every file there with no errors.
+- `?nogpu=1`: forces the "no WebGPU" message.
+- `window.__gw`: `{ state(), ctx, begin(seed?), pause(), toTitle(), choose(choice), botPick() }`. `__gw.choose(__gw.botPick())` answers an open choice panel.
+
+## Shell specs
+| Spec | Server | Covers |
+|---|---|---|
+| `boot.spec.ts` | preview | title boots with a version stamp and no dev handle; dev routes inert; settings opens and closes (Done, Esc); Enter begins; the title and settings fit 667x375 |
+| `night.spec.ts` | dev | a seeded bot night at speed reaches the end, and the end answers the keyboard; Esc and P pause and resume with time frozen; give up asks first, then ends; night, pause and end fit 667x375 |
+| `dev-scenes.spec.ts` | dev | each `scenes/dev/*.ts` opens with no errors |

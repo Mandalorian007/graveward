@@ -184,6 +184,8 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
       begin: (seed) => flow.begin(seed),
       pause,
       toTitle: () => flow.toTitle(),
+      choose: (choice) => night?.choose(choice) ?? false,
+      botPick: () => night?.botPick() ?? null,
     };
     exposeDev(handle);
   }

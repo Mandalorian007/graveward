@@ -1,0 +1,41 @@
+# Playwright WebGPU tests (tests/e2e). Run by hand only; not a merge gate, and Pages does not
+# wait for it. The suite is the local gate on macOS (Metal). On GitHub's runners headless WebGPU
+# falls back to SwiftShader, which is slow, so this job is for spot checks.
+# No secrets are used or needed.
+# Keep the container tag in lockstep with the @playwright/test version in pnpm-lock.yaml.
+name: E2E (WebGPU)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
+      options: --ipc=host
+    env:
+      # The runner is the run's own: no cross-agent lock.
+      E2E_NO_LOCK: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - run: pnpm install --frozen-lockfile
+      # GitHub sets CI=true: one worker, retries off, the HTML report on (playwright.config.ts).
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

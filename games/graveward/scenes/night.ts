@@ -22,7 +22,7 @@ import type { NightProbe } from '../game/dev';
 import { CAM_YAW, screenToWorld } from '../game/input';
 import { botChoice, botInput } from '../rules/bot';
 import { createRun } from '../rules/run';
-import type { Pending, RunEvent, RunInput, RunResult } from '../rules/types';
+import type { Choice, Pending, RunEvent, RunInput, RunResult } from '../rules/types';
 import { createHud, openChoice } from '../ui';
 
 /** Isometric camera: 45 degrees round, looking down ~52 degrees, this far from its focus. */
@@ -50,6 +50,10 @@ export interface NightOptions {
 export interface NightScene extends Scene<unknown, Frame, Camera> {
   /** The night as it stands, ended by the player (pause > Give up). */
   giveUpResult(): RunResult;
+  /** Dev: answer the open choice as if picked in its panel. False when none is open. */
+  choose(choice: Choice): boolean;
+  /** Dev: what the rules bot would pick for the open choice, or null. */
+  botPick(): Choice | null;
 }
 
 export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
@@ -183,6 +187,19 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         probe.levelUps = 0;
         probe.reliquaries = 0;
       }
+    },
+    choose(choice) {
+      const p = run.pending;
+      if (!p || p.kind === 'ended') return false;
+      closeChoice?.();
+      closeChoice = null;
+      choosing = false;
+      run.choose(choice);
+      return true;
+    },
+    botPick() {
+      const p = run.pending;
+      return p && p.kind !== 'ended' ? botChoice(run) : null;
     },
     exit() {
       unResize?.();

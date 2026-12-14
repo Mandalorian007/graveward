@@ -1,11 +1,12 @@
 /**
  * What the tests can see. Every build: `window.__gwOverflows()` (the layout regions that
  * overflow; expected none). Dev builds only: `window.__gw` with `state()`, the flow, the ctx and
- * a few levers (`begin(seed)`, `pause()`).
+ * a few levers (`begin(seed)`, `pause()`, `toTitle()`, `choose(choice)`, `botPick()`).
  *
  * The night writes its numbers into a `NightProbe` (plain fields, no allocation per step); in a
  * production build nothing reads it.
  */
+import type { Choice } from '../rules/types';
 import type { GwCtx } from './ctx';
 import type { SceneName } from './flow';
 
@@ -46,6 +47,10 @@ export interface DevHandle {
   begin(seed?: number): void;
   pause(): void;
   toTitle(): void;
+  /** Answer the night's open choice (false when there is none). */
+  choose(choice: Choice): boolean;
+  /** What the rules bot would pick for the open choice, or null. */
+  botPick(): Choice | null;
 }
 
 /** The layout check the e2e guard reads, in every build. */
