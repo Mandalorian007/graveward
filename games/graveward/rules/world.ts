@@ -114,15 +114,13 @@ export const HERO = {
   guardPerEnemy: 0.03,
   guardCapPerIron: 0.15,
   guardCapMax: 0.45,
-  /** Life per second, always (the night is long and fonts are few). */
-  regen: 1.2,
   /**
-   * Second wind: under `windBelow` of full life the warden mends `windTimes` as fast. A crowd
-   * that is slowly winning holds you low and frightened instead of grinding you out; a burst
-   * still kills.
+   * Mending: life per second at the edge of death, falling in a straight line to nothing at full
+   * life. A flat trickle paid back every scratch of the middle of the night, so a walking warden
+   * sat at full life for eight minutes; this way hits add up and the last of your life comes
+   * back fast. Steady harm settles you at a level you can read; a burst still kills.
    */
-  windBelow: 0.4,
-  windTimes: 3,
+  mend: 2.4,
 };
 
 export interface HeroState {

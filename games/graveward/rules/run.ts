@@ -453,8 +453,7 @@ export function createSim(opts: RunOptions): {
     if (w.lifeDirty) syncLife();
 
     if (w.hero.hp > 0) {
-      const low = w.hero.hp < w.hero.hpMax * HERO.windBelow;
-      w.heal(HERO.regen * (low ? HERO.windTimes : 1) * dt);
+      w.heal(HERO.mend * (1 - w.hero.hp / w.hero.hpMax) * dt);
     }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
     if (w.hero.hp <= 0) {

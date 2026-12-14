@@ -310,3 +310,137 @@ Design: `docs/design/ossuary.md` (proposal). Mine: `content/ossuary.ts`, `rules/
 - A real gamepad. The panel uses the engine's pad walk like Settings; no pad was plugged in.
 - The casket, the Candle and Bone hands and the start keepsakes in the browser. They are unit tested in the rules only.
 - A human night with the choice niches. The sims use bots that do not reroll or banish with intent.
+# Round 3 (w3-pace3): danger
+
+Branch `ws/w3-pace3`, from merged main (6031678). Danger only: no yard, map, loop or timing files were touched.
+
+## Why a crowd in contact did no harm at 8:00, and what drained life at 4:00 to 6:40
+
+Measured on merged main, kiter, seeds 1 to 8, median per minute (`w.hurt` and `w.heal` wrapped; life per minute):
+
+| Minute | Shambler touch | Wraith touch | Brute touch | Lunge | Cleave | Hits | Regen paid back | Bodies in contact per frame | Lowest life |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 12 | 0 | 0 | 0 | 0 | 11 | 12 | 0.12 | 99% |
+| 2 | 11 | 8 | 0 | 0 | 0 | 21 | 25 | 0.21 | 99% |
+| 3 | 13 | 10 | 0 | 0 | 0 | 16 | 27 | 0.18 | 98% |
+| 4 | 6 | 18 | 0 | 0 | 0 | 10 | 28 | 0.13 | 95% |
+| 5 | 13 | 29 | 0 | 0 | 0 | 12 | 37 | 0.20 | 95% |
+| 6 | 11 | 8 | 0 | 0 | 0 | 3 | 10 | 0.03 | 96% |
+| 7 | 0 | 12 | 0 | 0 | 0 | 2 | 12 | 0.01 | 95% |
+| 8 | 0 | 6 | 0 | 0 | 0 | 1 | 0.5 | 0.01 | 95% |
+| 9 | 0 | 0 | 0 | 0 | 0 | 2 | 4 | 0.01 | 85% |
+| 10 | 0 | 10 | 67 | 0 | 0 | 4 | 25 | 0.01 | 80% |
+
+**The crowd at 8:00 is not in contact.** For a build that is alive at 8:00 the median count of bodies touching the warden is 0.01 a frame (0.1 to 0.3 within 3 m). The dead pressed against the Warden in the still are bodies already dying, or pinned. The night raised 1,400 to 1,800 a minute and the build killed all of them before they arrived. None of the suspects is the cause: guard averaged 0.01 to 0.07 (it needs Iron skills), 0 to 3 hits a minute were blocked (shroud, helm, pallbearers), pinned bodies in contact were about 0, stunned 0, and no knockback rule spares you. One real cap exists and stays: mercy is global, 0.9 s after any touch, so a crowd of any size lands one touch per 0.9 s (seed 2, minute 8, a weak build: 3.6 bodies touching, 14 within 3 m, about 140 life a minute).
+
+**The drain at 4:00 to 6:40 was many small hits under a heal that hid them.** The soft start ran to 6:00, so each touch was 1 to 3 life, 10 to 21 of them a minute: nothing that reads as a hit. Regeneration returned 72 life a minute always and 216 under 40% (second wind). A weak build took 100 to 230 life a minute from shambler and wraith touches and was healed 140 to 250, so its bar hovered, then the first brutes tipped it and it died in seconds. Fonts and the Rosary were small before 7:00 (Rosary 60 to 127 a minute only late). So yes: regeneration made the middle of the night free for a good build and silent for a bad one.
+
+**Why the deaths clustered.** Builds split tenfold. Dying kiters held 3 skills at level 13 to 16 and had dealt 26k to 70k by death; survivors held 5 to 7 at level 26 and dealt 615k to 860k, with Grasping Plot at rank 6 and Potter's Field doing 41 to 58% of it. The card picker went deep before wide, and Potter's Field fed itself (each death a grave, each grave a wider plot). The night is a cliff: a build either kills everything before it arrives or is overrun within a minute.
+
+## What changed, as the player sees it
+
+1. **Life no longer refills itself.** Mending is 2.4 life a second at the edge of death and falls to nothing at full life (it was a flat 1.2, and 3.6 under 40%). Hits add up through a minute; your bar rests where the night is holding you.
+2. **Touches are fewer of a size you notice sooner.** The soft start is 30% at dusk and over by 4:00 (it was 20% and 6:00).
+3. **The late night comes in pieces you saw rise.** The crowd's life follows a table, a number a minute (×1.8 at 4:00, ×4.2 at 6:00, ×9.5 at 8:00, ×17 at dawn), and what a pack raises is tougher again (×3.2 at 6:00, ×7.1 at 8:30), a ring a little. The trickle between is what any build cuts down; the brute pack at 7:30 and the wraith pack at 8:30 are what reach you.
+4. **Potter's Field** leaves one grave at most every 0.7 s.
+5. **The picker** (bot, kiter, and the keyboard harness) takes a fourth and fifth skill before going deep.
+
+Knights and the Bell-Eater keep their old life curve.
+
+## Measured after (kiter, sixteen seeds; life per minute, median of seeds 1 to 8 / 9 to 16)
+
+| Minute | Shambler touch | Wraith touch | Brute touch | Lunge | Hits | Mended | Rosary | Lowest life |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 18 / 11 | 0 / 0 | 0 / 0 | 0 / 0 | 11 / 7 | 7 / 5 | 0 / 0 | 91 / 94% |
+| 2 | 21 / 23 | 18 / 13 | 0 / 0 | 12 / 0 | 22 / 22 | 23 / 25 | 0 / 0 | 72 / 78% |
+| 3 | 17 / 27 | 12 / 16 | 0 / 0 | 0 / 0 | 12 / 19 | 30 / 32 | 0 / 0 | 62 / 69% |
+| 4 | 21 / 24 | 15 / 24 | 0 / 0 | 0 / 0 | 7 / 11 | 19 / 22 | 0 / 0 | 78 / 83% |
+| 5 | 12 / 12 | 39 / 25 | 0 / 0 | 0 / 0 | 12 / 12 | 32 / 31 | 0 / 0 | 74 / 64% |
+| 6 | 11 / 19 | 22 / 21 | 0 / 14 | 0 / 0 | 5 / 8 | 17 / 42 | 0 / 0 | 82 / 63% |
+| 7 | 0 / 6 | 11 / 18 | 0 / 15 | 0 / 0 | 3 / 4 | 16 / 44 | 16 / 0 | 88 / 63% |
+| 8 | 0 / 0 | 19 / 13 | 13 / 50 | 0 / 0 | 4 / 6 | 3 / 42 | 28 / 0 | 86 / 51% |
+| 9 | 8 / 8 | 20 / 43 | 19 / 24 | 0 / 0 | 7 / 9 | 17 / 63 | 37 / 0 | 74 / 36% |
+| 10 | 10 / 14 | 22 / 51 | 82 / 54 | 0 / 21 | 15 / 12 | 24 / 21 | 123 / 0 | 39 / 49% |
+
+## The targets, plainly
+
+| Target | Result |
+|---|---|
+| Lowest life each minute 55 to 85% from minute 2, median | Held on sixteen seeds: 74, 62, 78, 74, 73, 71, 82, 69, 56%. On seeds 1 to 8 alone minutes 7 and 8 are 88 and 86% |
+| Two dips under 50% in minutes 7 to 10 | **Not met.** One on the median night; 3 of 16 nights have two |
+| Deaths spread across minutes 4 to 10 | Partly: 3:36, 4:39, 4:53, 5:24, 8:11, 8:21, 9:39, 9:44. Two groups, none from 5:30 to 8:00 |
+| Kiter sees dawn 50 to 65% | 8 of 16 |
+| Standing still dead before 2:00 | 1:08 to 1:17 on eight seeds |
+
+The honest reading: part of the "lowest life" band comes from life not refilling, not from more hits. Late in the night the median kiter still takes only 3 to 9 hits a minute; they are bigger (a brute touch at 8:00 is about 20 life) and they stay on the bar. The cliff is lower but it is still a cliff: every sweep that moved the win rate did it by moving which builds fall off, and one seed's outcome flips on a 5% change. Eight seeds could not tell two tunings apart, so the test uses sixteen.
+
+What was tried and dropped: a single steeper curve for life (deaths bunch at 3:10 to 5:16, survivors untouched after); shorter global mercy (7 of 8 dead by 6:49); tougher wraiths and brutes everywhere (3 of 16 see dawn even with shamblers at 40% of the table: wraiths are what kills); heavier late damage and stronger mending (no change to who dies).
+
+## Every death has a cause the player saw: what the view does now
+
+- `World.hurt` emits `hurt` with the source's position and kind for every hit, touch included.
+- fx (`fx/index.ts`, `case 'hurt'`) draws the hurt mark toward the source for touch too, at most one per 0.14 s. The HUD shows the number and, for a telegraphed blow, its name. The end panel says what killed you (`ui/copy.ts`).
+- So the arc does fire for contact damage. What the view does not carry: which body in a crowd of a hundred it was, and that a set-piece pack is tougher than the dead around it. See Requests.
+
+## Sustain
+
+Regeneration was the free middle of the night (above). Fonts heal half your life every 70 s but the kiter never walks to one, and for the bot they were small in every minute measured. The Rosary of Teeth is the one strong late heal (123 life in minute 10 on the median night that holds it); left as is, it is gear you chose. Level-ups do not heal.
+
+## Nights in the real browser (1280x720, WebGPU, real time)
+
+**Three keyboard nights, seeds 3, 6, 11.** Real key presses walking a fixed loop of eight headings that does not look at the dead; cards by the game's picker. This is a clumsy player, not a competent one, and all three died early:
+
+| Seed | Minute 1 | Minute 2 | Minute 3 | Minute 4 | Death |
+|---|---|---|---|---|---|
+| 3 | low 78%, 21 hits | low 21%, 47 hits, biggest 13% | dead | | 2:46, a Wraith's charge |
+| 6 | low 69%, 33 hits | low 37%, 43 hits | low 10%, 50 hits | dead | 3:45, a Brute's touch |
+| 11 | low 71%, 34 hits | low 48%, 40 hits | low 11%, 50 hits | dead | 3:11, a Brute's touch |
+
+In the stills the Warden is walked against the churchyard fence with the crowd behind him. The same loop in the headless rules dies at 3:13 to 6:10 on seven of eight seeds; on merged main it died at 5:27 to 9:35. **This round took about two minutes off a clumsy player's night**: 40 to 50 small touches a minute are no longer healed away. A softer start (20%) or a small constant mend (0.5 a second) were tried and move this by under 20 s while pushing the kiter back above 85%.
+
+**Three nights with the rules bot walking (`?bot=walk`), same seeds, panels open, picker choosing.** Lowest life each minute:
+
+| Seed | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | End |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 3 | 95 | 71 | 69 | 41 | 33 | 31 | 44 | dead | | | 7:48, a Brute's touch |
+| 6 | 97 | 83 | 70 | 56 | 88 | 96 | 92 | 100 | 88 | 45 | 10:09, the Bell-Eater's charge |
+| 11 | 100 | 85 | 51 | 29 | 28 | 70 | 78 | 53 | 32 | dead | 9:23, a Brute's touch |
+
+Seeds 3 and 11 read as a night should: life is worn down, comes part of the way back, and a brute ends it, named on the end panel. **Seed 6 is the picture this round was meant to remove**: at 8:00 the Warden stands at 182 of 182 life inside a ring of pinned brutes and takes no hit in the whole minute. A build that pins everything is still untouchable from 5:00 to 9:00. At 9:00 on seed 11 the middle of the screen is one white bloom and the Warden cannot be seen (fx lane).
+
+
+## Edits outside the lane
+
+- `games/graveward/fx/fx.test.ts`: the night it draws is seed 1, not seed 2 (one character). The test wants to see a `slam`; on seed 2 the bot now ends the Bell-Eater in 35 s without once standing within 4.5 m of it. Seeds 1, 3 and 4 all show slams. The fx lane may prefer to make that test stand next to the boss instead of trusting a seed.
+
+## Requests
+
+- **fx / art: mark the body that hit you.** A short flash on the one enemy whose touch landed (the `hurt` event carries `x`, `z` and `by`). In a crush the arc points into a wall of bodies.
+- **fx / art: show that a set piece is tougher.** Packs and rings from 6:00 on have 3 to 10 times the life of the trickle around them and look the same. They need a mark of their own (size, a darker shroud, a rim; not a state colour). The rules can put a flag on the enemy view if asked: that is a contract change, so it is a proposal for `rules/types.ts`.
+- **HUD: the bar should show mending.** Life no longer refills; a player needs to see that it creeps back faster when low (a faint lead on the bar), and that fonts are the way to full.
+- **DECISIONS (PM):** (a) flat regeneration and second wind are replaced by mending that scales with missing life; (b) the dead's life is a table in `content/night.ts`, and set pieces are tougher than the trickle; (c) the bot is expected to see dawn on 5 to 13 of 20 nights, not 13 or more.
+
+## Tests
+
+`rules/pace.test.ts`, "the danger of the night" (sixteen kiter nights): lowest life 55 to 90% in minutes 2 to 10 and under 70% in the last; 7 to 11 see dawn; no death before 3:00, no minute with more than three, at least four different minutes and both halves of the night; at least one dip under half after 6:00 on the median night; standing still dies between 0:30 and 2:00 on eight seeds. The old "costs the kiter life" test is replaced by these. Changed: `sim.test.ts` (bot dawn 5 to 13 of 20; Bell-Eater seen on 5 or more), `promise.test.ts` (Rosary: the gain is within 0.02 of 1, since mending slows as life rises), the minute-1 lull floor (worst seed 18, was 20; measured 19).
+
+## Gate
+
+`NODE_ENV=development pnpm check`: pass (33 files, 578 unit tests). `pnpm build`: pass, check-dist ok. `pnpm test:e2e`: 24 passed, `hero.spec.ts` included.
+
+## Still wrong, worst first
+
+1. **The night is still a cliff, and a strong build is still untouched** (seed 6 in the browser: full life at 8:00 in a ring of pinned brutes). A build kills everything before it arrives or is overrun in under a minute. Danger that grades smoothly needs harm that does not depend on the kill rate, and the drivers dodge every telegraph, so no bot number can show it. This wants a design decision (ranged dead, or ground that hurts), not more tuning.
+2. **Two dips in minutes 7 to 10 is not met** (one).
+3. **No deaths between 5:30 and 8:00**: weak builds die by 5:30, the rest last to the 8:00 pieces.
+4. **Tuned on sixteen seeds with one picker.** A player who picks differently is off this map; outcomes flip on small changes.
+5. **Set pieces look like the trickle** (Requests).
+6. **A clumsy player dies two minutes sooner** (about 3:10 to 4:30 walking blind).
+7. **The bot wins less than the kiter** (7 of 20): it turns back for fonts and graves into the crowd.
+
+## Not verified
+
+- No human hand played this. The keyboard nights walk blind and ended by 3:45; the nights that reached minute 8 to 10 in the browser had the rules bot walking.
+- Frame rate was not measured this round (perf lane); set pieces are tougher, so more bodies are alive late.
+- Only the picker's builds were measured. Touch input, other viewport sizes and the practice yard were not looked at.
+- The fx hurt mark for contact was confirmed by reading `fx/index.ts` and `ui/hud.ts`, not by a still that isolates it.

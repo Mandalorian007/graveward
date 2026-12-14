@@ -11,8 +11,7 @@ Every number the night runs on, as the rules use it today. The source of truth i
 | Life | 100 × `Modifiers.maxLife`, +10% per elite killed under the Rite of Mourning |
 | Body radius | 0.5 |
 | Mercy after a hit | 0.9 s, no contact damage |
-| Regeneration | 1.2 life per second, always |
-| Second wind | under 40% life regeneration is ×3 (3.6 a second): a crowd that is slowly winning holds you low instead of grinding you out; a burst still kills |
+| Mending (`mend`) | 2.4 life per second at the edge of death, falling in a straight line to nothing at full life. Hits add up: steady harm settles you at a level you can read on the bar, and the last of your life comes back fastest. It was a flat 1.2 a second (three times that under 40%), which paid back every hit of the middle of the night |
 | Guard reach | 2.4 m |
 | Guard per nearby enemy | 3% per Iron skill owned |
 | Guard cap | 15% per Iron skill, 45% at most |
@@ -78,7 +77,7 @@ The night is ten one-minute stages. Each has a name, a count of the dead it keep
 
 **The floor (`NightStage.screen`, `LULL_SCREEN`).** The count alive is not what the player sees, so the night also holds a number of the dead inside the camera's frame: 50 in the first minute, 58, 66, 76, 88, 96, 104, 122, 146 and 175 after. In a lull the floor falls to 80% of that: a lull is fewer, not none. When the frame is short of its floor (a burst of kills, a fast walk) the dead rise four times as fast as usual (`floorHaste`) and climb out just inside the rim of the frame (`rimDepth`), in sight, as a ring does. The floor is counted in the camera's frame (hero plus the camera's lead) and never looks at the size of the yard. Measured on eight seeds, the fewest in frame during a lull after 0:20 (worst seed / median seed, kiter): 23 / 30 in minute 1, 24 / 34, 27 / 41, 37 / 41, 48 / 53 in minute 5, 82 / 93 in minute 9. Round 1 had 6 / 14 in minute 1 and 5 / 17 in minute 5.
 
-Safety at dusk comes from what the dead are, not from an empty yard: ten shamblers are already climbing out in a ring round you at 0:00, they fall to one blow, they walk at 2.1 m/s against your 5, and their touch starts at 20% (`softStart`) and reaches full at 6:00 on a square curve (`softUntil`; it was 1:30, and there are now twice as many of them to be touched by). Standing still lives past 0:30 on every seed tested and dies between 1:10 and 1:34 on all ten: the first wraiths arrive at 1:00 and lunge at a warden who does not move.
+Safety at dusk comes from what the dead are, not from an empty yard: ten shamblers are already climbing out in a ring round you at 0:00, they fall to one blow, they walk at 2.1 m/s against your 5, and their touch starts at 30% (`softStart`) and reaches full at 4:00 on a square curve (`softUntil`). Standing still lives past 0:30 on every seed tested and dies between 1:08 and 1:17 on all eight: the first wraiths arrive at 1:00 and lunge at a warden who does not move.
 
 ### The curve (`NIGHT_STAGES`, `NIGHT_EVENTS`; held by `rules/pace.test.ts`)
 
@@ -105,6 +104,18 @@ About 55 to 70% of the dead alive are on screen for a player who keeps moving; t
 - **A pack** rises together in a wedge just past one edge of the screen and walks in as a body.
 - **The cap** (`NIGHT.aliveCap`, 480): the most the night keeps alive at once, whatever the minute, rite or tier. It is the one number to turn if frames run short. A plain night peaks near 400 (340 in the last minute plus its set piece); the Open Gate reaches the cap. The store holds 640.
 
+### Danger (round 3; held by `rules/pace.test.ts`, "the danger of the night")
+
+The measure is the kiter (a warden who walks and keeps the dead behind them) over sixteen seeds.
+
+| | Target | Measured |
+|---|---|---|
+| Dawn | 50 to 65% | 8 of 16 |
+| Deaths | spread over minutes 4 to 10 | 3:36, 4:39, 4:53, 5:24, 8:11, 8:21, 9:39, 9:44 (none from 5:30 to 8:00) |
+| Lowest life, minutes 2 to 10, median of those still up | 55 to 85% | 74, 62, 78, 74, 73, 71, 82, 69, 56% |
+| Times under half life from 7:00 | two | one on the median night |
+| Standing still | dead before 2:00 | dead at 1:08 to 1:17 on eight seeds |
+
 ### Where the dead rise (`rules/view.ts`)
 
 The rules mirror the night camera (distance 22 m, pitch 52°, field of view 40°, 16:9) and know its footprint on the ground: from your feet the screen ends 7.9 m toward the camera, 14.2 m away from it and 23 m out at the far corners. 667×375 is the same 16:9 shape, so the same footprint. The crowd rises 0.8 to 3.2 m past that edge (`edgeMin`, `edgeMax`), on every side, weighted by how much edge each side has. A walking warden meets 60% of them ahead, within 1.5 rad of the way they are going (`aheadShare`, `aheadArc`), so running does not outpace the night. The crowd rises out of sight unless the frame is short of its floor: then they climb out up to 4.4 m inside the rim, never at your feet. Nothing rises far off: the common dead left more than 5 m past the edge, unhurt and unmarked, sink and rise again at the edge (`strayPast`).
@@ -115,8 +126,10 @@ The rules mirror the night camera (distance 22 m, pitch 52°, field of view 40°
 |---|---|
 | Dawn (the Bell-Eater rises) | 600 s |
 | Rises per second | half the shortfall, clamped to 2 at least and 40 at most |
-| Life scale | (1 + 13 × (t/600)^3.6) × (1 + 0.6 × tier): ×1.04 at 2:00, ×2.1 at 5:00, ×6.8 at 8:00, ×14 at 10:00 |
-| Damage scale | (1 + 1.3 × (t/600)^3) × (1 + 0.25 × tier) × the soft start: ×1.16 at 5:00 (times 0.76 soft), ×1.7 at 8:00, ×2.3 at 10:00 |
+| Life of the crowd | a table, one number a minute (`NightStage.life`), straight lines between: ×1, 1.05, 1.2, 1.4, 1.8, 2.6, 4.2, 6.5, 9.5, 13, and ×17 at dawn (`dawnLife`); times (1 + 0.6 × tier). One power curve could not follow a build that leaps when its Oaths arrive |
+| Life of a set piece | what a pack raises is tougher again than the table: × (1 + 10 × (t/600)³) (`heavy`: ×1.3 at 3:00, ×3.2 at 6:00, ×7.1 at 8:30, ×9.6 at 9:30); a ring × (1 + 3 × (t/600)³) (`heavyRing`). The trickle between is what any build cuts down; the harm of the late night comes in pieces you saw rise |
+| Life of knights and the Bell-Eater | (1 + 13 × (t/600)^3.6) × (1 + 0.6 × tier), as before (`eliteRamp`, `eliteCurve`): ×14 at 10:00 |
+| Damage scale | (1 + 1.3 × (t/600)^3) × (1 + 0.25 × tier) × the soft start (30% at dusk, full from 4:00): ×1.16 at 5:00, ×1.7 at 8:00, ×2.3 at 10:00 |
 | Walking speed of the common dead | +30% by dawn (`speedRamp`): wraiths pass your speed at about 2:50 |
 | First Grave Knight | 2:30 |
 | Then | every 90 s ± 10 s; none in the 20 s before the Bell-Eater; never a second while one still stands before dawn (the next comes 14 s after it falls) |
@@ -204,7 +217,7 @@ Every skill casts itself. Damage is the base × the rank multipliers × `Modifie
 | Bell | **Death Knell:** any enemy under 15% life when the toll reaches it dies outright. Elites and the Bell-Eater take a heavy blow (250) instead | – |
 | Last Words | **Here Lies:** when the Named dies it bursts within 4 m for a quarter of its full life. Elites and the Bell-Eater take at most the heavy blow | – |
 | Pallbearers | **Honor Guard:** the coffins shove the dead aside (shove 7, 4 damage), and every 6 s the bearers catch one blow meant for you | **Procession** (Black Ribbon): the coffins march to the nearest elite within 22 m at 7 m/s, slamming every 0.8 s, then come back |
-| Plot | **Potter's Field:** anything that dies on a plot leaves a fresh grave | – |
+| Plot | **Potter's Field:** anything that dies on a plot leaves a fresh grave, one at most every 0.7 s (`fieldEvery`; uncapped, the field fed itself and did half of all harm in the night) | – |
 | Ravens | **Unkindness:** the flock leaves you and circles the Named (within 26 m), diving at it with a 0.3 s pause until it dies. With no Named it behaves as before | – |
 
 If a Last Words carve itself kills, the name goes to the next strongest at once, at any rank, so a cast is never wasted.
@@ -291,10 +304,12 @@ Telegraph kinds: `cleave`, `slam`, `charge`, `toll`, `rise`. A `charge` now also
 
 - It moves by summing repulsion from the dead nearby and a hard push out of telegraphs. It drifts toward shards, goes to a font below 50% life, and seals open graves when calm. It steers clear of obstacles, and the pull back from the fence grows with the square of how close it is, so a crowd cannot pin it on the rail.
 - **The kiter** (`kiteInput`) is what a player does without thinking: it runs a lap of the yard at half its radius, leans away from whatever is within 6 m, steps out of telegraphs, and never turns back for a shard or a font. It turns in from the last 7 m before the fence, as a player does. The pacing tests hold the night to what it gets.
-- **Cards:** it goes deep before wide: ranks and Oaths on what it owns, a new skill when one chains with what it has or a slot would otherwise sit empty.
+- **Cards:** it goes wide first: a new skill until it holds five, then ranks and Oaths. Going deep on three left some nights with a tenth of the harm of others by 6:00.
 - **Other choices:** the Rite of Mourning, then any union, then the first gear (or salvage), and it leaves at dawn.
 
 ## Fun on paper (forty bot nights, the real build system)
+
+This table is from before round 3 and has not been run again. After round 3 the bot sees dawn on 7 of 20 nights (5 of 16 on the danger seeds), against the kiter's 8 of 16.
 
 | | Sensible bot | Careless (a blind card each level, salvages all gear) |
 |---|---|---|
@@ -305,7 +320,7 @@ Telegraph kinds: `cleave`, `slam`, `charge`, `toll`, `rise`. A `charge` now also
 | Bell-Eater fight, median | 79 s | 97 s |
 | Nights with the vow / the union | 5 / 0 | 0 / 0 |
 
-Every one of the nine skills is in winning builds. Damage per second while owned (sensible bot): Bell 590, Plot 460, Nails 320, Wheel 300, Candles 280, Last Words 210, Ravens 185, Pallbearers 135, Arc 90. The Arc and the Pallbearers are low on their own and earn their slot through graves, guard and the coffin's chains. `rules/sim.test.ts` holds the floor: 13 of 20 nights won, a first chain inside three minutes on 18 of 20, and a median level of 19 to 26.
+Every one of the nine skills is in winning builds. Damage per second while owned (sensible bot): Bell 590, Plot 460, Nails 320, Wheel 300, Candles 280, Last Words 210, Ravens 185, Pallbearers 135, Arc 90. The Arc and the Pallbearers are low on their own and earn their slot through graves, guard and the coffin's chains. `rules/sim.test.ts` holds the band: 5 to 13 of 20 nights won, a first chain inside three minutes on 18 of 20, and a median level of 19 to 26.
 
 ## Open worries for the PM
 

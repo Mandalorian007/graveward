@@ -387,7 +387,7 @@ describe('fx on the real rules', () => {
       rage: false,
     };
     // The whole night is stepped; the frames from the first elite on are drawn.
-    play(2, 700, 140, seen);
+    play(1, 700, 140, seen);
     // Every part the rules put in the view has a renderer of its own: nothing falls to the default.
     expect(seen.parts.size).toBeGreaterThan(3);
     for (const sp of seen.parts) {
