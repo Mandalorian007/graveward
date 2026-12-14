@@ -22,7 +22,6 @@ import {
   emptyModifiers,
   rerollCards,
   rollReliquary,
-  salvageReliquary,
   VOW_SKILL,
 } from './build';
 import { Director, NIGHT } from './director';
@@ -314,6 +313,7 @@ export function createSim(opts: RunOptions): {
     level: 1,
     xp01: 0,
     kills: 0,
+    chainsFired: 0,
     hp01: 1,
     hp: HERO.life,
     hpMax: HERO.life,
@@ -478,6 +478,9 @@ export function createSim(opts: RunOptions): {
       hud.level = level;
       hud.xp01 = Math.min(1, xpInto / xpToNext(level));
       hud.kills = w.kills;
+      let fired = 0;
+      for (let k = 0; k < w.chainCount.length; k++) fired += w.chainCount[k]!;
+      hud.chainsFired = fired;
       hud.hp01 = h.hpMax > 0 ? h.hp / h.hpMax : 0;
       hud.hp = h.hp;
       hud.hpMax = h.hpMax;
@@ -571,8 +574,6 @@ export function createSim(opts: RunOptions): {
         case 'reliquary': {
           if (choice.kind === 'gear' && p.items.includes(choice.gearId)) {
             applyGear(build, choice.gearId);
-          } else if (choice.kind === 'salvage') {
-            salvageReliquary(build);
           } else if (choice.kind === 'union' && p.union) {
             applyUnion(build, p.union);
             w.emit({ type: 'union', skill: p.union });

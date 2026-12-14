@@ -49,6 +49,7 @@ describe('pause legend', () => {
         level: 4,
         xp01: 0,
         kills: 10,
+        chainsFired: 0,
         hp: 100,
         hpMax: 100,
         hp01: 1,

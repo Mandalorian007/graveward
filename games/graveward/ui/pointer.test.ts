@@ -1,0 +1,109 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest';
+import { HUD_BANDS, HUD_BANDS_COMPACT, inBands } from './bands';
+import {
+  createPointer,
+  nearestObjective,
+  type PointerPlace,
+  placePointer,
+  pointerMetres,
+} from './pointer';
+
+/** A flat camera: 80 m across and 45 m down the frame, +x right, +z down the screen. */
+const M = new Float32Array(16);
+M[0] = 1 / 40;
+M[9] = -1 / 22.5;
+M[15] = 1;
+const ASPECT = 16 / 9;
+
+function place(tx: number, tz: number, shown = false, bands = HUD_BANDS): PointerPlace {
+  const out: PointerPlace = {
+    show: false,
+    x01: 0,
+    y01: 0,
+    angle: 0,
+    dist: 0,
+    banner: false,
+  };
+  return placePointer(out, M, ASPECT, 0, 0, tx, tz, bands, shown);
+}
+
+describe('the off-screen pointer', () => {
+  it('stays hidden while the thing is in view, or under your feet', () => {
+    expect(place(20, 10).show).toBe(false);
+    expect(place(3, 0).show).toBe(false);
+  });
+
+  it('sits at the edge on the side to walk to, with the distance', () => {
+    const east = place(100, 0);
+    expect(east.show).toBe(true);
+    expect(east.x01).toBeCloseTo(0.94, 2);
+    expect(east.y01).toBeCloseTo(0.5, 2);
+    expect(east.angle).toBeCloseTo(0, 3);
+    expect(east.dist).toBe(100);
+    const west = place(-100, 0);
+    expect(west.x01).toBeCloseTo(0.06, 2);
+    expect(Math.abs(west.angle)).toBeCloseTo(Math.PI, 3);
+    // Up the screen: under the top band, never in it.
+    const north = place(0, -100);
+    expect(north.y01).toBeGreaterThan(HUD_BANDS.top);
+    expect(north.angle).toBeCloseTo(-Math.PI / 2, 3);
+  });
+
+  it('keeps out of the top, bottom and toast bands and off the chain name, at any bearing, on either frame', () => {
+    for (const bands of [HUD_BANDS, HUD_BANDS_COMPACT]) {
+      for (let a = 0; a < 360; a += 3) {
+        const r = (a * Math.PI) / 180;
+        const p = place(Math.sin(r) * 150, -Math.cos(r) * 150, false, bands);
+        expect(p.show).toBe(true);
+        // The banner band is the HUD's own: the mark may sit there, clear of the chain name.
+        if (p.banner) expect(Math.abs(p.x01 - 0.5)).toBeGreaterThanOrEqual(0.14 - 1e-9);
+        else expect(inBands(p.x01, p.y01, bands), `bearing ${a}`).toBe(false);
+        expect(p.y01, `bearing ${a}`).toBeGreaterThan(bands.top);
+        expect(p.x01).toBeGreaterThanOrEqual(0.06 - 1e-9);
+        expect(p.x01).toBeLessThanOrEqual(0.94 + 1e-9);
+      }
+    }
+  });
+
+  it('does not flicker at the edge of the view', () => {
+    // Just outside the frame: shown. Once shown, it stays until the thing is well inside.
+    expect(place(41, 0).show).toBe(true);
+    expect(place(39.5, 0, false).show).toBe(false);
+    expect(place(39.5, 0, true).show).toBe(true);
+    expect(place(30, 0, true).show).toBe(false);
+  });
+
+  it('points at the nearest thing that is ready', () => {
+    const list = [
+      { kind: 'pyre', x: 10, z: 0, ready01: 0.3 },
+      { kind: 'font', x: 50, z: 0, ready01: 1 },
+      { kind: 'storm', x: -30, z: 0 },
+    ];
+    expect(nearestObjective(list, 0, 0)?.kind).toBe('storm');
+    expect(nearestObjective(list, 40, 0)?.kind).toBe('font');
+    expect(nearestObjective([list[0]!], 0, 0)).toBeNull();
+    expect(pointerMetres(17.4)).toBe(17);
+    expect(pointerMetres(62)).toBe(60);
+  });
+
+  it('writes the mark: a name, metres, a side, and nothing while hidden', () => {
+    const p = createPointer(document);
+    p.update(1, { hero: { x: 0, z: 0 }, shrines: [] }, M, HUD_BANDS);
+    expect(p.root.hidden).toBe(true);
+    const view = { hero: { x: 0, z: 0 }, objectives: [{ kind: 'font', x: 100, z: 0 }] };
+    p.update(1, view, M, HUD_BANDS);
+    expect(p.root.hidden).toBe(false);
+    expect(p.root.textContent).toBe('Font100 m');
+    expect(p.root.dataset.side).toBe('right');
+    expect(p.root.style.left).toBe('94%');
+    // Too soon to place again: nothing is read or written.
+    view.objectives[0]!.x = -100;
+    p.update(0.01, view, M, HUD_BANDS);
+    expect(p.root.dataset.side).toBe('right');
+    p.update(1, view, M, HUD_BANDS);
+    expect(p.root.dataset.side).toBe('left');
+    p.update(1, undefined, M, HUD_BANDS);
+    expect(p.root.hidden).toBe(true);
+  });
+});
