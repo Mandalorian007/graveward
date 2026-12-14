@@ -238,6 +238,72 @@ three repeats in fresh browsers at load 6 to 9 had none.
    frame of catch-up steps) while the machine was loaded.
 6. `art/art.test.ts` "the ground bake" is red on main (radius 30 against 40): the map lane's.
 
+### 2026-12-14, round 3 (`ws/w3-perf3`, main 838731e merged in)
+
+Headed Chromium, 1920x1080 at device pixel ratio 2 (backbuffer 2560x1440), seed 1, `bot=1`.
+Other lanes kept the load average between 14 and 44 for the whole round, so frame counts over
+33 ms are mostly the machine, and GPU tables use the least of several still windows.
+
+#### The dead's surface paint
+
+The paint noise in `fs_dead` was two `engine_noise` fbm calls per fragment. It is now read from
+a 512x512 tiling sheet baked once on the CPU (`paintDeadNoise` in `art/dead-rig.ts`, one
+texture per renderer, `linear-repeat`), with the same two scales in R and G. Tests check that
+it is deterministic, opaque and seamless.
+
+| 480 dead, still, 3 s windows x 8, twice each | scene pass (least / median) | GPU p95 (least / median) |
+|---|---|---|
+| main (fbm paint) | 6.26-6.52 / 6.45-7.08 ms | 9.99-11.61 / 10.55-15.24 ms |
+| branch (sheet) | 5.35-5.57 / 5.63-5.91 ms | 7.68-10.10 / 9.38-11.17 ms |
+| no paint at all (round 2, same scene) | 4.95 ms | |
+
+The paint now costs about 0.5 ms of scene pass at 480 dead, down from about 1.3. At play distance
+(`close-kind-0.png`) the dead read as before with no visible tiling; a near close-up of one
+body was not taken this round.
+
+#### The dusk speck
+
+The warm-up host is now 2x2 CSS pixels (40 px cells scaled by 0.05) in the top-left corner,
+for 400 ms. Measured: 18 device pixels differ from the backdrop while it shows, and none after.
+It cannot go to zero: an off-screen host (left -16 px) is not painted and the stalls return
+(real looks 51-217 ms); zero opacity and an opaque lid skip the paint too. This is the
+smallest size that still compiles every look in three runs of 16 rounds.
+
+#### Governor floor
+
+`MIN_SCALE` is 0.7 (two steps: 0.85, 0.7). Forced steps switched with no frame over 20 ms
+beyond the usual 32 ms of load; a third step clamps at 0.7 and remakes nothing. The pretend
+late test stepped 1 to 0.85 to 0.7 and back at 20 s and 40 s. At 0.7 the close-up is a little
+soft, with no stair-stepping on limbs or blades (`governor-step-2-close.png`).
+
+#### The Bell-Eater's rise
+
+The rise is at 600 s (dawn), not 560. `scripts/perf-rise.mjs` runs fresh browsers to 588 s at
+speed 12 and then watches 12 s at real speed. In 10 runs no pipeline, texture or buffer was
+made within seconds of the rise, and a 12 s CPU profile of the boss fight had no long task
+(JS about 7% busy). 8 of 10 rises were clean (no frame over 50 ms from 0.5 s before to 2.5 s
+after); the two misses (51 ms, and 100 ms with a 65 ms long task at load 38) sit among
+long frames at the same rate in 592-597 s and 605-612 s. The round-2 hitch is not a rise
+cost on this build; what remains is the machine's load. Ten in a row needs a quiet machine.
+
+#### Full night, seed 1
+
+| | main 838731e | branch |
+|---|---|---|
+| load (min / mean / max) | 14.8 / 20.2 / 25.9 | 14.1 / 27.6 / 44.2 |
+| frames | 37,794 | 37,707 |
+| p50 / p95 / p99 | 16.7 / 18.4 / 20.5 ms | 16.7 / 18.4 / 20.1 ms |
+| worst | 1967 ms (end screen) | 4833 ms (start, long task at load 44) |
+| over 20 / 33 / 50 ms | 396 / 195 / 85 | 379 / 231 / 123 |
+| dead on the field (mean / max) | 158 / 344 | 158 / 344 |
+| render scale min | 1 | 0.85 (shed at 595 s under load) |
+
+The bot dies to the Bell-Eater at about 637 s in both. Frames over 50 ms by cause: night setup
+(two long tasks, 0.5 to 4.6 s, the first scene build); the end screen (984 to 1967 ms: it
+builds a whole new yard, ground bake and every material); one fx pipeline made late
+(`trail-additive` at 160 s); the rest have no GPU object made and under 2 ms of game work,
+which is the load. The branch ran at a higher load, so its over-33 count is not a regression.
+
 ## Requests
 - **HUD lane:** consider a lower cap on live damage numbers (now up to 64, 14 new a frame).
 - **Rules lane:** `moveEnemies` and `stepShards` make about 36 kB of boxed numbers a step
@@ -246,7 +312,12 @@ three repeats in fresh browsers at load 6 to 9 had none.
 - **PM:** `Settings.adaptive` is a new saved field (default on, repaired on load).
 - **HUD lane:** a look that appears only mid-animation (a keyframe with a filter or blend the
   resting rule lacks) is not warmed. Put such looks in a rule of their own.
-- **PM:** decide the governor's floor: 0.55 as now, or 0.7.
+- ~~**PM:** decide the governor's floor~~: 0.7, done in round 3.
+- **Shell / art lane:** the end screen builds a second yard (ground bake and every material),
+  a 1 to 2 s freeze when the night ends. Reuse the night's world or build it ahead.
+- **Fx lane:** `fx/hero.test.ts` "would catch it: with the rule off" fails on main 838731e
+  (3 against 3), the same on this branch; `pnpm check` is red on it alone.
+- **Fx lane:** `trail-additive` is made at first use (about 160 s); add it to the warm list.
 
 ## Upstream asks
 - The loop should pace from the frame callback's timestamp, or `createGame` should expose

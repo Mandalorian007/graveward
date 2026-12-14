@@ -11,11 +11,14 @@
  *
  * So when the first night is made (the dusk rite is up: a still screen), this builds one small
  * element for every rule in the page's stylesheets, in a closed shadow tree with a copy of
- * those stylesheets, shows it for a moment shrunk to a speck in the corner (about 14 by 10
- * pixels), and removes it. The browser builds its programs then. (Hiding it with opacity does
- * not work: a look painted inside a see-through group is a different program from the same look
- * painted plainly, and the real one still stalls. Measured with scripts/perf-paint.mjs.) Nothing in the page can see inside (a closed shadow tree: no selector, no
- * test, no screen reader reaches it), and nothing in it can be clicked.
+ * those stylesheets, every one in the same small cell, shows the stack for 400 ms shrunk to
+ * a 2 by 2 pixel spot in the top-left corner of the dark dusk screen, and removes it. The
+ * browser builds its programs then. What does not work, measured with scripts/perf-paint.mjs:
+ * hiding it with opacity (a look painted inside a see-through group is a different program
+ * from the same look painted plainly, and the real one still stalls), an opaque lid over it,
+ * and putting it off-screen (the browser does not paint what is outside the window). Nothing
+ * in the page can see inside (a closed shadow tree: no selector, no test, no screen reader
+ * reaches it), and nothing in it can be clicked.
  *
  * It follows the stylesheets, so a rule another lane adds is covered without a change here.
  * What it cannot reach: looks that exist only part-way through a keyframe animation.
@@ -168,6 +171,7 @@ export function splitSelectors(list: string): string[] {
 
 /** How long the warm-up stays painted (ms): a few frames for the browser to draw it. */
 const SHOW_MS = 400;
+/** Each rule's cell (CSS px), and the size it is shown at: a spot no one sees on the dark dusk. */
 const CELL = 40;
 const SPECK = 2;
 const WARM_Z = 2147483647;

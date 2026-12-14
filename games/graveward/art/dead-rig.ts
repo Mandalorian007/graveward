@@ -542,7 +542,8 @@ export function paintDeadNoise(): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(n * n * 4);
   // A lattice value for cell (x, y) of layer `l`, wrapped at `cells`.
   const at = (x: number, y: number, cells: number, l: number): number => {
-    let h = (((x % cells) + cells) % cells) * 374761393 + (((y % cells) + cells) % cells) * 668265263;
+    let h =
+      (((x % cells) + cells) % cells) * 374761393 + (((y % cells) + cells) % cells) * 668265263;
     h = Math.imul(h ^ (l * 1274126177), 1103515245);
     h = Math.imul(h ^ (h >>> 13), 1274126177);
     return ((h ^ (h >>> 16)) >>> 0) / 4294967296;

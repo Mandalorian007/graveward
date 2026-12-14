@@ -126,7 +126,10 @@ for (const size of sizes) {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate });
       // --shed N: hold the picture N governor steps down (what each step buys on this GPU).
       // --shed 0 pins full detail: the governor off, so two builds are compared like for like.
-      if (shed === 0) await page.evaluate(() => { window.__gw.quality.adaptive = false; });
+      if (shed === 0)
+        await page.evaluate(() => {
+          window.__gw.quality.adaptive = false;
+        });
       else if (shed > 0) await page.evaluate((n) => window.__gw.quality.governor.set(n), shed);
       await sleep(1500);
       await page.evaluate(() => window.__gw.perf.reset());
