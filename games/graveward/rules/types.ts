@@ -332,6 +332,8 @@ export interface RunHud {
   kills: number;
   /** Every chain that has fired so far tonight (what `RunResult.chainsFired` will say). */
   chainsFired: number;
+  /** Practice yard with "can't die": blows that would have ended you so far (additive). */
+  falls?: number;
   hp01: number;
   /** Life in whole numbers, for the orb's figure. */
   hp: number;
@@ -401,6 +403,8 @@ export interface RunResult {
   bossSlain?: boolean;
   /** What this night showed you, for the codex. Absent on results built outside the rules. */
   codex?: NightCodex;
+  /** Practice yard with "can't die": how many times you would have fallen (additive, modes lane). */
+  falls?: number;
 }
 
 /**
@@ -447,6 +451,37 @@ export interface RunOptions {
    * an empty object, is the plain night exactly. Ignored in the practice yard.
    */
   unlocks?: RunUnlocks;
+  /**
+   * Which kind of night this is (additive, modes lane). `'night'` (the default) and `'daily'`
+   * play as written; `'practice'` is set up by `yard`. The rules read `yard` and `rule`, not this.
+   */
+  mode?: RunMode;
+  /**
+   * The practice yard as the player set it up (additive, modes lane): a real night from
+   * `startAt` with this build, no Ossuary, and optionally no death and no level-up cards. Unlike
+   * `practice` (the tests' steady yard), the director plays the night's own table from `startAt`.
+   */
+  yard?: YardSetup;
+  /** The daily night's special rule (content/daily.ts). Leaving it out is the plain night. */
+  rule?: NightRuleId;
+}
+
+/** What kind of night: the plain one, the practice yard, or the daily night. */
+export type RunMode = 'night' | 'practice' | 'daily';
+
+/** One rule that bends a daily night (content/daily.ts holds the numbers and the copy). */
+export type NightRuleId = 'dry-fonts' | 'quick-dead' | 'two-reliquaries' | 'crowded' | 'early-knight';
+
+/** The practice yard's setup (`RunOptions.yard`). */
+export interface YardSetup {
+  /** Skills (with ranks and Oaths), keepsakes, gear and rites to start with. */
+  build: Pick<BuildState, 'skills' | 'keepsakes' | 'gear' | 'rites'>;
+  /** Seconds into the night to start at (whole minutes from the setup screen), before dawn. */
+  startAt: number;
+  /** A blow that would end you leaves you standing at full life instead (counted in `falls`). */
+  cantDie: boolean;
+  /** Shards still level you up and deal cards. Off: the build stays as it was set. */
+  cards: boolean;
 }
 
 /**
