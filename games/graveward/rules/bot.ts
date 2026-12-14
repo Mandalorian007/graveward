@@ -151,9 +151,11 @@ export function scoreCard(run: Run, c: Card): number {
     case 'oath':
       return 12;
     case 'rank':
-      return 6 + chains * 1.5 + (c.rank ?? 0) * 0.2;
+      // Deep before wide: a skill near its Oath is worth more than a new one that chains with
+      // nothing.
+      return 6.5 + chains * 1.5 + (c.rank ?? 0) * 0.3;
     case 'skill':
-      return (owned < 5 ? 8 : 3) + chains * 2.5;
+      return (owned < 3 ? 9 : 4) + chains * 2.5;
     case 'keepsake':
       return 5 + chains;
     case 'keepsake-rank':

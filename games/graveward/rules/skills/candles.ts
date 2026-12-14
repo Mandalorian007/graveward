@@ -171,7 +171,7 @@ function lightGraves(w: World, s: OwnedSkill): void {
   // Candles are pushed on the end of `live` as we go: only look at what was there to begin with.
   for (let gi = live.length - 1; gi >= 0; gi--) {
     const g = live[gi];
-    if (!g || g.kind !== 'grave' || g.used & USED_BY_CANDLE) continue;
+    if (g?.kind !== 'grave' || g.used & USED_BY_CANDLE) continue;
     if ((g.x - h.x) ** 2 + (g.z - h.z) ** 2 > reach2) continue;
     g.used |= USED_BY_CANDLE;
     w.chain('a-light-for-the-dead', 'gravediggers-arc', 'vigil-candles', g.x, g.z);

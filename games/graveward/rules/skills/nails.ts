@@ -12,7 +12,7 @@ import type { World } from '../world';
 import { aimFromHero, endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './common';
 
 export const NAILS = {
-  damage: 9,
+  damage: 11,
   cooldown: 1.25,
   count: 3,
   countWide: 5,

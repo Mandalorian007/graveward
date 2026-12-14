@@ -18,7 +18,7 @@ import { RING, Rings, type TollOpts } from './rings';
 export const BELL = {
   damage: 12,
   cooldown: 3.8,
-  radius: 7,
+  radius: 5.5,
   /** Rank 3: the toll spreads this many times as far. */
   radiusWide: 1.5,
   /** Rank 4: seconds the toll stuns. */

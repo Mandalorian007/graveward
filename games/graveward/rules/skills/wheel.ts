@@ -24,8 +24,8 @@ import {
 } from './common';
 
 export const WHEEL = {
-  damage: 20,
-  cooldown: 3.2,
+  damage: 11,
+  cooldown: 3.6,
   range: 9,
   /** Rank 4: rolls this many times as far. */
   rangeLong: 1.5,

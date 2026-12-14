@@ -19,7 +19,7 @@ import { HEAVY_BLOW, type World } from '../world';
 import { endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './common';
 
 export const LAST_WORDS = {
-  damage: 24,
+  damage: 40,
   cooldown: 4.5,
   range: 12,
   /** Extra damage the Named take from everything (rank 4 doubles it). */
@@ -33,6 +33,8 @@ export const LAST_WORDS = {
   /** The name passes within this range. */
   passRange: 10,
   carveTime: 0.5,
+  /** With every name given, the carve cuts a Named again if one is this near. */
+  recarveRange: 16,
 } as const;
 
 const RANK_DAMAGE = [[2, 1.5]] as const;
@@ -46,6 +48,16 @@ export function createLastWords(): SkillRuntime {
   ];
   let next = 0;
   let max = 1;
+
+  /** The epitaph that hangs over a carved enemy for a moment. */
+  const showCarve = (w: World, enemyId: number, x: number, z: number): void => {
+    const c = carves[next++ % carves.length]!;
+    c.id = w.uid();
+    c.t = 0;
+    c.enemyId = enemyId;
+    c.x = x;
+    c.z = z;
+  };
 
   /** The one to name: an elite first with the Epitaph Mask, otherwise the strongest in range. */
   const pick = (w: World, x: number, z: number, range: number): number => {
@@ -76,19 +88,36 @@ export function createLastWords(): SkillRuntime {
     // a Named always lives long enough to be cashed in.
     const dmg =
       LAST_WORDS.damage * strength * harder(s, RANK_DAMAGE) * w.power(['mark'], endlessOf(s));
-    if (w.hit(i, dmg, 'last-words')) {
+    if (dmg > 0 && w.hit(i, dmg, 'last-words')) {
       i = pick(w, x, z, range);
       if (i < 0) return true;
     }
     if (!mark) return true;
     v.states[i]! |= STATE_BIT.named;
     w.state('named', v.id[i]!, v.x[i]!, v.z[i]!);
-    const c = carves[next++ % carves.length]!;
-    c.id = w.uid();
-    c.t = 0;
-    c.enemyId = v.id[i]!;
-    c.x = v.x[i]!;
-    c.z = v.z[i]!;
+    showCarve(w, v.id[i]!, v.x[i]!, v.z[i]!);
+    return true;
+  };
+
+  /** Carves the Named nearest you again (no new name). False when none is in reach. */
+  const recarve = (w: World, s: OwnedSkill, strength: number): boolean => {
+    const v = w.en.view;
+    const h = w.hero;
+    let best = -1;
+    let bestD = LAST_WORDS.recarveRange * LAST_WORDS.recarveRange;
+    for (let i = 0; i < v.count; i++) {
+      if (!(v.states[i]! & STATE_BIT.named) || !w.en.alive(i)) continue;
+      const d = (v.x[i]! - h.x) ** 2 + (v.z[i]! - h.z) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    if (best < 0) return false;
+    const dmg =
+      LAST_WORDS.damage * strength * harder(s, RANK_DAMAGE) * w.power(['mark'], endlessOf(s));
+    showCarve(w, v.id[best]!, v.x[best]!, v.z[best]!);
+    w.hit(best, dmg, 'last-words');
     return true;
   };
 
@@ -127,19 +156,19 @@ export function createLastWords(): SkillRuntime {
       let named = 0;
       for (let i = 0; i < v.count; i++) if (v.states[i]! & STATE_BIT.named) named++;
       const cd = LAST_WORDS.cooldown * w.cdMul;
-      if (named < max) {
-        if (timer.tick(dt, cd)) {
-          if (name(w, s, h.x, h.z, LAST_WORDS.range, 1, true)) {
-            w.cast('last-words', h.x, h.z, h.yaw);
-            w.noteCandleCast('last-words', h.x, h.z, h.yaw);
-          } else {
-            timer.t = 0.3; // nobody in reach: look again soon
-          }
+      if (timer.tick(dt, cd)) {
+        // A free name goes to the strongest; with every name given, the carve cuts a Named
+        // again, so the skill never sits idle while its mark lives.
+        const done =
+          named < max ? name(w, s, h.x, h.z, LAST_WORDS.range, 1, true) : recarve(w, s, 1);
+        if (done) {
+          w.cast('last-words', h.x, h.z, h.yaw);
+          w.noteCandleCast('last-words', h.x, h.z, h.yaw);
+        } else {
+          timer.t = 0.3; // nobody in reach: look again soon
         }
-      } else if (timer.t > 0) {
-        timer.t = Math.max(0, timer.t - dt);
       }
-      rt.cooldown01 = named >= max ? 1 : timer.frac(cd);
+      rt.cooldown01 = timer.frac(cd);
 
       for (const c of carves) {
         if (c.t >= 1) continue;
@@ -158,7 +187,8 @@ export function createLastWords(): SkillRuntime {
       const v = w.en.view;
       let named = 0;
       for (let i = 0; i < v.count; i++) if (v.states[i]! & STATE_BIT.named) named++;
-      name(w, s, x, z, LAST_WORDS.range, strength, named < max);
+      if (named < max) name(w, s, x, z, LAST_WORDS.range, strength, true);
+      else recarve(w, s, strength);
     },
     dispose(w: World) {
       const v = w.en.view;

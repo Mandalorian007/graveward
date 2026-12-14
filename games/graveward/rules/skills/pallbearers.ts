@@ -22,7 +22,7 @@ import { endlessOf, harder, knock, oathOf, rankOf, type SkillRuntime } from './c
 import { PLAIN_TOLL, Rings } from './rings';
 
 export const PALL = {
-  damage: 30,
+  damage: 44,
   cooldown: 2.8,
   cooldownFast: 0.75,
   radius: 2.0,

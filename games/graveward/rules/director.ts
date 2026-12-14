@@ -51,9 +51,11 @@ export const NIGHT = {
   wraithsFrom: 45,
   brutesFrom: 150,
   /** Life and damage ramp over the night, and per tier past dawn. */
-  hpRamp: 4,
+  hpRamp: 7,
+  /** Life ramps on this curve: gently to the middle of the night, steeply to dawn. */
+  hpCurve: 1.3,
   hpTier: 0.6,
-  dmgRamp: 0.4,
+  dmgRamp: 0.6,
   dmgTier: 0.25,
   /** Rises happen this far from you. */
   ringMin: 14,
@@ -101,7 +103,7 @@ export class Director {
   hpScale(): number {
     // The practice yard holds the dead at their 5:00 toughness, so states and chains show.
     const t = this.practice ? NIGHT.practiceAt : Math.min(1, this.w.time / NIGHT.dawn);
-    return (1 + NIGHT.hpRamp * t) * (1 + NIGHT.hpTier * this.w.tier);
+    return (1 + NIGHT.hpRamp * t ** NIGHT.hpCurve) * (1 + NIGHT.hpTier * this.w.tier);
   }
 
   dmgScale(): number {

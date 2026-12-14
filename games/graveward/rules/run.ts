@@ -90,7 +90,7 @@ export function deathText(by: EnemyKind, attack: HurtAttack): string {
 export const XP = {
   base: 5,
   linear: 3,
-  square: 0.38,
+  square: 0.55,
   /** Shards fly home at this acceleration once inside pickup range, and are taken this close. */
   homeAccel: 40,
   collect: 0.6,
