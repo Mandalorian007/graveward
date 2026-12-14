@@ -734,3 +734,47 @@ The yard is now seven districts joined round the chapel court, about 32,800 m² 
 - Avenue yews are large dark masses; the cut-away keeps the hero visible, but they hide the dead behind them.
 - The bell field is plain by design; it may want a few more low features at the rim.
 - **Hero lane / PM:** `tests/e2e/hero.spec.ts` (steel is not tinted, ratio > 0.85) fails under load. The Warden's breathing alone swings its pale-pixel count by about 20% over 2.5 s (546 to 734 at `at=9,10`, the same on the old yard), so two shots twelve slow frames apart can differ by more than the threshold. It failed once and passed once here with no change between. Pause the pose for the pair of shots.
+
+### Map round 2 (2026-12-14): reasons to roam, a fence you can walk through
+
+Three merges of `main` in (pacing rounds 3 and 4, modes, perf 3, summary 2). Main's pacing values are kept as they are.
+
+- **Shrines spread out.** The court keeps main's four (two fonts, a pyre, a storm). Each outer district adds a font and a power: 12 more, so every district has a reason to go there. The pointer leads to the nearest ready one.
+- **The fence was shutting the ways through.** The old fence kept the hero inside one district disc at a time, shrunk by his radius. Every neck narrower than about 2 m was shut, even though the ground drew openings 13 to 17 m wide:
+
+  | Neck | Clear width |
+  |---|---|
+  | court–rows | 0.9 m |
+  | court–mere | 0.9 m |
+  | gate–vaults | 0.8 m |
+  | rows–wood | 0.6 m |
+  | wood–mere | 0.5 m |
+
+  Five of eight walk directions dead-stopped at the court rail. `yardDepth` and `clampToYard` now use the true distance to the union's edge, counting the exposed arcs and the corners where two rims cross. Every drawn way through is now as wide as it looks; a test checks each overlapping pair.
+- **Wall slide.** A walker held against a rail slides along it toward the nearer way through (`fenceSlide`, probing up to 20 m), and goes round the corner post.
+- One standing stone moved 0.4 of a step, off the court road's edge.
+- **Kiter bot:** it laps at 22 m and keeps 7 m off the true rail.
+
+**Measured** (browser, dev server, the bot picking cards):
+
+| Check | Result |
+|---|---|
+| Seeds 1, 2, 3, all eight directions held for 30 s | All 24 walks reach the outer fence, 107 to 117 m from the centre (before: 3 of 8 directions left the court) |
+| Seed 5 tour | All seven districts reached |
+
+Captures: `screens/local/w3-map2/tour-s5-*.png` and `s{1,2,3}-*.png`. The Warden reads in all of them; in the vaults crowd under a skill flash he is the hardest to see.
+
+**Edits outside this lane** (minimal, for the non-circular map):
+- `rules/bot.ts`: kiter lap and rail rule; district-aware shrine seeking.
+- `rules/motion.ts`: the slide.
+- `rules/pace.test.ts`: the "stopped by the fence" test starts on the court's long wall.
+- `rules/run.ts`: `fenceShare` measures closeness to the fence by the district the hero stands in.
+- `ui/report.ts`: an `OBSTACLE_PLACE` phrase for every obstacle kind.
+- `rules/shrines.ts`: merge conflict resolved (main's font heal, plus this lane's pyre position).
+
+**Not verified:** frame rate on a real GPU; a full hand-played night roaming districts.
+
+#### Requests
+- **Pacing:** the "last minute costs a walking warden life" test turns on a median of a few nights; it is 0.47 on main and moved to 0.75 from one stone or a lap change. It needs more nights or a margin.
+- **Fx:** `fx/hero.test.ts` sits near SHARE_MAX on some seeds (0.27 on seed 4 at one point; main failed seeds 2 and 3 with six seeds). The on-top skill shapes (ring, beam, arc, sector, lane) are not covered by the hero guard.
+- **HUD / summary:** there is no minimap; the pointer carries finding. `placeWords` could name the district ("in the mere").

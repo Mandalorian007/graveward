@@ -124,17 +124,16 @@ export function moveHero(w: World, input: RunInput, dt: number): void {
   if (pushing) h.yaw = Math.atan2(mx, mz);
   const meant = Math.hypot(tmp.x - x0, tmp.z - z0);
   collide(tmp, HERO.r, w.yardRadius - 0.5);
-  // Walked straight into the rail between two districts: slide along it to the nearer way
-  // through, so a held direction is never a dead stop a few strides from an opening.
+  // Walked into the rail between two districts (it ate more than half the step): slide along it
+  // to the nearer way through instead, so a held direction is never a dead stop a few strides
+  // from an opening.
   if (pushing && dt > 0 && w.yardRadius <= ARENA_RADIUS) {
     const got = Math.hypot(tmp.x - x0, tmp.z - z0) / dt;
     if (got < speed * 0.5 && yardDepth(tmp.x, tmp.z) < HERO.r + 0.8) {
       fenceSlide(tmp.x, tmp.z, HERO.r + 0.5, slide);
-      // Only a push straight into the rail: one that leans along it already slides on its own.
-      const along = (mx * slide.x + mz * slide.z) / len;
-      if ((slide.x !== 0 || slide.z !== 0) && along < 0.35 && along > -0.35) {
-        tmp.x += slide.x * speed * SLIDE_SPEED * dt;
-        tmp.z += slide.z * speed * SLIDE_SPEED * dt;
+      if (slide.x !== 0 || slide.z !== 0) {
+        tmp.x = x0 + slide.x * speed * SLIDE_SPEED * dt;
+        tmp.z = z0 + slide.z * speed * SLIDE_SPEED * dt;
         collide(tmp, HERO.r, w.yardRadius - 0.5);
       }
     }

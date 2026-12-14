@@ -249,6 +249,18 @@ export function fenceSlide(
         // The tangent at the walker, turned toward that side.
         out.x = -sa * side;
         out.z = ca * side;
+        // At the corner of the way through, go round the post, not into it.
+        nearestFence(x, z);
+        if (near.k < 0 && near.d < inset + 1) {
+          const cx = x - near.cx;
+          const cz = z - near.cz;
+          const cl = Math.sqrt(cx * cx + cz * cz) || 1e-6;
+          const tx = -cz / cl;
+          const tz = cx / cl;
+          const sign = tx * out.x + tz * out.z >= 0 ? 1 : -1;
+          out.x = tx * sign;
+          out.z = tz * sign;
+        }
         return;
       }
     }
