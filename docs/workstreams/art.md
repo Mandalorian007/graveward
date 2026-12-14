@@ -333,3 +333,11 @@ A second look at the whole lane against the pitch scene, after the PM judged the
 - His steel is very pale and even at game distance: form shows at 9 m, less at 22 m.
 - In a dense press his lower body is the lilac shape only; that is by design, but it is flat.
 - The Bell-Eater's shoulder plates are still domes under their spurs.
+
+### Later the same day
+- Warden steel repainted darker (0.4 of its value) with near-black mail and plate edges and a
+  stronger baked top-light, so the plates separate at 22 m. Cloth is left out of the bake.
+- Not merged with main: `git merge main` into this branch was refused by the permission
+  check. This branch still has the old dead, and its `art/bodies.ts` Knight and Bell-Eater
+  will conflict with the crowd lane's `art/dead-bodies.ts`; keep that lane's and take only
+  `wardenBody`, `warden.ts`, the rig shader changes and the camera from here.

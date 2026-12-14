@@ -204,7 +204,9 @@ function bake(g: Geometry, height: number, sky = 0.2, feet = 0.12): Geometry {
     const up = v[i + 4];
     const low = 1 - Math.min(1, Math.max(0, v[i + 1] / (height * 0.5)));
     // Faces turned down are in their own shadow: they take the full darkening, twice over.
-    const k = (1 + sky * (up > 0 ? up * 0.5 : up * 2)) * (1 - feet * low);
+    // Cloth is thin and lit from both sides: it takes the feet term only.
+    const shade = v[i + 7] < 0 ? 1 : Math.max(0.35, 1 + sky * (up > 0 ? up * 0.5 : up * 2));
+    const k = shade * (1 - feet * low);
     v[i + 8] *= k;
     v[i + 9] *= k;
     v[i + 10] *= k;
@@ -1067,9 +1069,9 @@ export function wardenBody(): Body {
   const p = new Parts(true);
   // He carries a strong light of his own, so his steel is painted at two thirds of its value:
   // under that light it comes up pale, with room left above it for the form to show.
-  const S = mul(lin(SURFACE.steel), 0.62);
-  const Sd = mul(lin(SURFACE.steelDark), 0.62);
-  const M = mul(lin(SURFACE.mail), 0.7);
+  const S = mul(lin(SURFACE.steel), 0.4);
+  const Sd = mul(lin(SURFACE.steelDark), 0.36);
+  const M = mul(lin(SURFACE.mail), 0.4);
   const dark = lin(SURFACE.pitch);
   const leather = lin(SURFACE.leather);
   const cloak = HERO.cloak;
@@ -1399,7 +1401,7 @@ export function wardenBody(): Body {
   const k = WARDEN_HEIGHT / 1.9;
   return {
     name: 'warden',
-    geometry: scaled(bake(p.build(), 1.9, 0.3, 0.1), joints, k),
+    geometry: scaled(bake(p.build(), 1.9, 0.55, 0.22), joints, k),
     joints,
     look: {
       glow: GLOW.sword,
@@ -1412,7 +1414,7 @@ export function wardenBody(): Body {
       cloth: [0.05 * k, 0.34 * k, 0.035 * k, 0.12 * k],
       hero: true,
       ground: 0.12,
-      fill: 0.22,
+      fill: 0.14,
     },
     height: WARDEN_HEIGHT,
     // Two steps to a stride, each as long as the leg's swing carries the foot along the ground.
