@@ -462,6 +462,21 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     }
     const ru = (T % 6) / 1.6;
     if (ru < 1) tel('rise', -1, 8, 0, ru).r = 1.35;
+    // A Brute's thrown headstone (1 s in the air, 1.4 s lying) and the grasping earth (1 s of
+    // warning, 0.9 s of hands), from rules/hazards.ts.
+    const stoneU = T % 5;
+    if (stoneU < 2.4) {
+      const st = tel('stone', hx - 1.5, hz + 2, 0.6, Math.min(1, stoneU));
+      st.r = 1.4;
+      st.len = 7;
+      st.grow = Math.max(0, stoneU - 1);
+    }
+    const earthU = (T % 4) - 1;
+    if (earthU >= 0 && earthU < 1.9) {
+      const ea = tel('earth', hx + 1.6, hz + 0.8, 0, Math.min(1, earthU));
+      ea.r = 1.3;
+      ea.grow = Math.max(0, earthU - 1);
+    }
     // The pyre burns the knight for 4 s in every 8; the storm rides the hero for 6 in every 9.
     const pu = T % 8;
     view.pyreT = pu < 4 ? 4 - pu : 0;

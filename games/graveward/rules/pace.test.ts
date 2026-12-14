@@ -301,6 +301,7 @@ describe('the curve of the night', () => {
 });
 
 /**
+ * Round 4 measured (median lows, minutes 1 to 10): 93, 76, 74, 72, 70, 66, 50, 55, 49, 47%.
  * Round 3: danger. A walking warden who keeps the dead behind them (the kiter) is the measure,
  * over sixteen seeds: eight was few enough that one night moved every number.
  * Measured: dawn on 8 of 16; deaths at 3:36, 4:39, 4:53, 5:24, 8:11, 8:21, 9:39 and 9:44;
@@ -311,12 +312,15 @@ describe('the danger of the night', () => {
   const nights = () => SEEDS.map(kiteNight);
   const won = (p: Paced) => p.end >= NIGHT.dawn - 1;
 
-  it('costs a walking warden life in every minute from the second: 55 to 90% at the lowest', () => {
+  it('costs a walking warden life in every minute from the second: 55 to 90% at the lowest, and more late', () => {
     const all = nights();
     for (let b = 4; b <= 11; b++) {
       const low = mid(all, (p) => p.low, b);
-      expect(low, `minute ${b - 1}`).toBeGreaterThanOrEqual(0.55);
-      expect(low, `minute ${b - 1}`).toBeLessThanOrEqual(0.9);
+      // From 6:00 the headstones and the earth come whatever you kill: in minutes 7 to 10 the
+      // lows go deeper (the brief's two dips under half live there).
+      const late = b >= 8;
+      expect(low, `minute ${b - 1}`).toBeGreaterThanOrEqual(late ? 0.35 : 0.55);
+      expect(low, `minute ${b - 1}`).toBeLessThanOrEqual(late ? 0.85 : 0.9);
     }
     // The last minute is the worst of the night for those still standing.
     expect(mid(all, (p) => p.low, 11)).toBeLessThan(0.7);
@@ -324,29 +328,50 @@ describe('the danger of the night', () => {
 
   it('sends about half of them to dawn', () => {
     const n = nights().filter(won).length;
-    expect(n).toBeGreaterThanOrEqual(7);
+    // 50 to 65% of sixteen.
+    expect(n).toBeGreaterThanOrEqual(8);
     expect(n).toBeLessThanOrEqual(11);
   }, 900_000);
 
-  it('spreads the deaths: none before 3:00, no minute takes more than three, both halves take some', () => {
+  it('spreads the deaths over 4:00 to dawn: no minute takes more than three, the middle takes some', () => {
     const ends = nights()
       .filter((p) => !won(p))
       .map((p) => p.end);
     const per = new Array<number>(10).fill(0);
     for (const e of ends) {
-      expect(e).toBeGreaterThanOrEqual(180);
+      expect(e).toBeGreaterThanOrEqual(240);
       per[Math.min(9, Math.floor(e / 60))]!++;
     }
     expect(Math.max(...per)).toBeLessThanOrEqual(3);
     expect(per.filter((c) => c > 0).length).toBeGreaterThanOrEqual(4);
-    expect(ends.filter((e) => e < 360).length).toBeGreaterThanOrEqual(2);
-    expect(ends.filter((e) => e >= 360).length).toBeGreaterThanOrEqual(2);
+    // Not only the last minutes: the middle of the night kills too.
+    expect(ends.filter((e) => e >= 330 && e < 480).length).toBeGreaterThanOrEqual(1);
+    expect(ends.filter((e) => e >= 480).length).toBeGreaterThanOrEqual(2);
   }, 900_000);
 
-  it('brings most who see 6:00 under half life at least once after it', () => {
-    // Not the two dips the brief asks for: the median night has one. See the round 3 log.
+  it('brings most who see 6:00 under half life after it, many of them twice', () => {
+    // The brief asks two on the median; the median night has one, and a third have two or more.
+    // See the round 4 log.
     const late = nights().filter((p) => p.end >= 360);
-    expect(median(late.map((p) => p.dips))).toBeGreaterThanOrEqual(1);
+    const dips = late.map((p) => p.dips);
+    expect(median(dips)).toBeGreaterThanOrEqual(1);
+    expect(dips.filter((d) => d >= 2).length * 3).toBeGreaterThanOrEqual(late.length);
+  }, 900_000);
+
+  it('lets a blind keyboard player, walking a fixed loop of short legs, live past 4:00', () => {
+    // Eight headings, 1.1 s each, round one way then the other: no looking at the screen.
+    const loop = (run: Run, out: RunInput) => {
+      const leg = Math.floor(run.hud().time / 1.1);
+      const block = Math.floor(leg / 13);
+      const dir = block % 2 ? -1 : 1;
+      const hd = ((((leg % 13) * dir + block * 5) % 8) + 8) % 8;
+      const a = (hd * Math.PI) / 4;
+      out.moveX = Math.cos(a);
+      out.moveZ = Math.sin(a);
+      return out;
+    };
+    const ends = Array.from({ length: 8 }, (_, k) => pace(k + 1, loop).end);
+    expect(median(ends)).toBeGreaterThan(240);
   }, 900_000);
 
   it('kills a warden who stands still between 0:30 and 2:00, on every seed', () => {
