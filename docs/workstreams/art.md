@@ -158,3 +158,68 @@ The code reference is `~/repos/thunderclap-engine/demos/arpg/`:
 5. **PM:** the `ws/art` base (`3e73e46`) has no `rules/build` (it was git-ignored until main's
    `e9ffd38`). `run.ts` fails typecheck on this branch without it. I gated with a local,
    uncommitted stub. Merging onto main, which has `rules/build/`, resolves it.
+
+### Review pass (2026-12-14)
+
+A second look at the whole lane against the pitch scene, after the PM judged the horde shot
+"functional but not yet good". Nothing in the C9 signature changed.
+
+**What changed**
+- **The Warden can be found.** He is the only violet thing in the night: cloak, mantle, shield
+  and a standard on his back that rises above the crowd (about 3.6 m). He carries a steady
+  pale light on its own light layer (`HERO_LAYER` = 2) that reaches only him and the ground,
+  so he stands in a pale pool and the dead beside him do not wash out. His hurt flash is
+  halved so he keeps his colour while it shows.
+- **The crowd is five shapes, not noise.** All five bodies were rebuilt with fewer, bigger
+  parts and a narrower value range (see the table in `docs/design/art-direction.md`). The
+  brute's loose plates and feet are gone: boots are part of the leg.
+- **No state-hue collisions.** Witchfire violet, the blue-grey plate and the plum tints are
+  gone. Every surface, light and glow is near-grey; only the fires and the Warden's cloak have
+  colour. The sky, moon and fog were pulled almost neutral, because a slightly blue fill turned
+  shadows and dark iron navy. `palette.test.ts` now holds a chroma and saturation ceiling for
+  the world, a 45° gap for the cloak and an 18° gap for the fire.
+- **The yard is a place.** The ground is now shaded in WGSL (no texture, sharp up close):
+  moonlit earth and turf, cobbled paths to the gate, crypt, cross and south brazier, a ring
+  walk, and a flagstone dais. A low stone wall with pale coping carries the railings, so the
+  edge of the yard shows on the game camera. Headstones are bigger. Ambient and moon were
+  rebalanced so shadows are dark grey, not black.
+- **Hit flash no longer blooms.** The flash, the rim light and the dissolve edge go into the
+  lit colour, which is capped below the bloom threshold. Only eyes, blades, the bell, the
+  sword and the fires write emissive.
+- **For fx:** `KIND_HEIGHT`, `KIND_RADIUS`, `WARDEN_HEIGHT`, `WARDEN_RADIUS` exported from
+  `art/index.ts`.
+- **Dev scene:** `?at=x,z` stands the Warden at a spot. The fake horde now keeps bodies apart
+  (it used to stack 300 bodies on one point, which no real crowd does).
+- `art/noise.ts` is deleted (the painted ground texture was its only user).
+
+**Numbers** (headless Chromium, software-paced; the fps there is not a real measure)
+- Horde of 300: 11 draw calls, about 227k triangles (was 376k), `art.draw` 0.2 to 0.4 ms CPU.
+- Empty yard: 5 draw calls, 37k triangles. One kind alone: 7 draw calls.
+- Light budget unchanged: 5 braziers + 1 Warden + 2 grave-lights = 8 of art's 10; 6 for fx.
+- The fake-GPU tests still prove zero allocations in `art.draw` and the draw budget.
+
+**Still short of the pitch scene**
+- The Warden reads by colour and by his standard more than by a fine silhouette. From behind
+  he is a violet cone with a block above it.
+- In the very centre of a 300-strong press the kinds overlap into texture. Shape reads at the
+  edges and in thinner crowds; the centre relies on value (pale skulls, grey cones, black
+  knights).
+- Grave mounds are flat dark ovals. Trees are plain black silhouettes.
+- The pitch scene has more depth in its fog and light pools than this does. The braziers here
+  light little beyond their stands.
+- Not tested on a real integrated GPU. The ground shader does more per pixel than the old
+  texture (two fbm calls, three noise calls and one voronoi lookup).
+
+**Requests**
+1. **fx:** use `KIND_HEIGHT` / `KIND_RADIUS` for marks and rings. Keep impact flashes small
+   and short: the bodies no longer bloom on hit, so any white-out now comes from fx alone.
+   Leave point lights on the default layers. Do not use violet (about 250° to 300°): it is the
+   Warden's.
+2. **PM:** the cloak's violet (270°) sits between Pinned (220°) and Named (340°), 50° and 70°
+   away. It is the widest free gap that is not green or gold. If it still reads too close to
+   Named in play, the other free gap is a yellow-green near 95°; say so and I will swap it
+   (two hex values in `HERO_HEX`).
+3. **PM / UI:** if `UI_GOLD` or a state colour changes, `palette.test.ts` will say whether the
+   cloak and fire still clear it.
+4. **rules:** the real crowd should keep bodies at least `KIND_RADIUS` apart, or the kinds
+   cannot be told apart at the centre.

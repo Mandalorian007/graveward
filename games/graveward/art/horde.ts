@@ -6,12 +6,13 @@
 import { createRandom } from '../rules/rng';
 import type { EnemyView, RunView } from '../rules/types';
 import { YARD_OBSTACLES } from '../rules/yard';
+import { KIND_RADIUS } from './bodies';
 import { DIE_TIME, RISE_TIME } from './dead';
 
 /** Walk speed (m/s) per kind, in `ENEMY_KINDS` order. */
 const SPEED = [1.1, 1.7, 1.0, 1.3, 0.8];
 /** How close each kind stops from the Warden. */
-const STOP = [1.0, 1.0, 1.4, 1.6, 2.8];
+const STOP = [1.1, 1.2, 1.6, 1.6, 2.6];
 
 export interface Horde {
   readonly view: RunView;
@@ -89,7 +90,7 @@ export function createHorde(cap = 400, seed = 7): Horde {
   const pickKind = (h: Horde): number => {
     for (let n = 0; n < 16; n++) {
       const roll = rng.next();
-      const k = roll < 0.55 ? 0 : roll < 0.78 ? 1 : roll < 0.97 ? 2 : 3;
+      const k = roll < 0.66 ? 0 : roll < 0.87 ? 1 : roll < 0.975 ? 2 : 3;
       if (h.kinds & (1 << k)) return k;
     }
     for (let k = 0; k < 5; k++) if (h.kinds & (1 << k)) return k;
@@ -174,6 +175,25 @@ export function createHorde(cap = 400, seed = 7): Horde {
             e.phase[i] = 2;
             e.phaseT[i] = 0;
           }
+        }
+      }
+      // Keep them off each other, as the real crowd will be: no body stands inside another.
+      for (let i = 0; i < e.count; i++) {
+        if (e.phase[i] === 2) continue;
+        const ri = KIND_RADIUS[e.kind[i]];
+        for (let j = i + 1; j < e.count; j++) {
+          if (e.phase[j] === 2) continue;
+          const dx = e.x[j] - e.x[i];
+          const dz = e.z[j] - e.z[i];
+          const min = ri + KIND_RADIUS[e.kind[j]];
+          const d2 = dx * dx + dz * dz;
+          if (d2 >= min * min || d2 < 1e-6) continue;
+          const d = Math.sqrt(d2);
+          const push = ((min - d) * 0.5) / d;
+          e.x[i] -= dx * push;
+          e.z[i] -= dz * push;
+          e.x[j] += dx * push;
+          e.z[j] += dz * push;
         }
       }
       // Trim down to a lowered target.

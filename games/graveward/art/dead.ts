@@ -16,13 +16,14 @@ import type {
 import type { EnemyView, HeroView } from '../rules/types';
 import { type Body, deadBodies, wardenBody } from './bodies';
 import { trs } from './geo';
+import { HERO_LAYER } from './lights';
 import { createRigMaterial } from './rig';
 
 /** Seconds a dead thing takes to climb out of the ground (phase 0). An assumption: see the Log. */
 export const RISE_TIME = 0.9;
 /** Seconds the dissolve takes (phase 2). An assumption: see the Log. */
 export const DIE_TIME = 0.7;
-/** Seconds the white hit flash lasts. */
+/** Seconds the hit flash lasts (the body turns pale ash; a colour, not bloom). */
 const HIT_FLASH = 0.15;
 /** Seconds the Warden's hurt flash lasts. */
 const HURT_FLASH = 0.25;
@@ -209,6 +210,8 @@ export function createWarden(renderer: Renderer): Warden {
   const mat = createRigMaterial(renderer, 'gw-warden', body.look, body.joints);
   const list = renderer.createInstanceList(mesh, mat, 1);
   list.castShadow = true;
+  // He alone (with the ground) is in the layer his own light reaches.
+  list.layerBits = 1 | HERO_LAYER;
   const m = new Float32Array(12);
   const pose = new Float32Array(4);
   const uv = new Float32Array([0.37, 0, 1, 1]);
@@ -238,7 +241,7 @@ export function createWarden(renderer: Renderer): Warden {
       pose[1] = gait;
       pose[2] = 0;
       pose[3] = 0;
-      inst.emissive = hero.hurtT < HURT_FLASH ? (1 - hero.hurtT / HURT_FLASH) * 0.9 : 0;
+      inst.emissive = hero.hurtT < HURT_FLASH ? (1 - hero.hurtT / HURT_FLASH) * 0.45 : 0;
       list.set(0, m, inst);
       frame.list(list);
       // The blade rides the right (-x) hand, forward of the body.

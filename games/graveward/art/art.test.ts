@@ -1,9 +1,17 @@
 import { Renderer } from '@thunderclap-engine/engine/render';
 import { countAllocs, createFakeDevice, fakeRendererGpu } from '@thunderclap-engine/engine/testing';
 import { describe, expect, it } from 'vitest';
+import { ENEMY_KINDS } from '../rules/types';
 import { YARD_OBSTACLES } from '../rules/yard';
+import { deadBodies } from './bodies';
 import { createHorde, emptyRunView } from './horde';
-import { ART_POINT_LIGHTS, createWorldArtFor, FX_POINT_LIGHTS } from './index';
+import {
+  ART_POINT_LIGHTS,
+  createWorldArtFor,
+  FX_POINT_LIGHTS,
+  KIND_HEIGHT,
+  KIND_RADIUS,
+} from './index';
 
 function setup() {
   const fake = createFakeDevice();
@@ -11,6 +19,20 @@ function setup() {
   const art = createWorldArtFor(renderer);
   return { fake, renderer, art };
 }
+
+describe('body sizes for fx', () => {
+  it('exports a height and a radius for every kind, matching the bodies drawn', () => {
+    const bodies = deadBodies();
+    expect(KIND_HEIGHT.length).toBe(ENEMY_KINDS.length);
+    expect(KIND_RADIUS.length).toBe(ENEMY_KINDS.length);
+    for (let k = 0; k < ENEMY_KINDS.length; k++) {
+      expect(bodies[k].name).toBe(ENEMY_KINDS[k]);
+      expect(bodies[k].height).toBe(KIND_HEIGHT[k]);
+      expect(KIND_RADIUS[k]).toBeGreaterThan(0);
+      expect(KIND_RADIUS[k]).toBeLessThan(KIND_HEIGHT[k]);
+    }
+  });
+});
 
 describe('createWorldArt', () => {
   it('builds and draws an empty night with no validation errors', () => {

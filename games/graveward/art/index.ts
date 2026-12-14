@@ -13,10 +13,18 @@ import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { GwCtx } from '../game/ctx';
 import type { RunView } from '../rules/types';
 import { type Crowd, createCrowd, createWarden, type Warden } from './dead';
-import { ART_POINT_LIGHTS, createNightLights, NIGHT_POST, type NightLights } from './lights';
-import { GLOW } from './palette';
+import {
+  ART_POINT_LIGHTS,
+  BRAZIER_POWER,
+  createNightLights,
+  GRAVE_LIGHT_POWER,
+  NIGHT_POST,
+  type NightLights,
+} from './lights';
+import { FIRE, GLOW } from './palette';
 import { BRAZIER_FIRE_Y, createYard, type Yard } from './yard';
 
+export { KIND_HEIGHT, KIND_RADIUS, WARDEN_HEIGHT, WARDEN_RADIUS } from './bodies';
 export { ART_POINT_LIGHTS, FX_POINT_LIGHTS, NIGHT_POST } from './lights';
 
 export interface WorldArt {
@@ -50,7 +58,7 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
   const crowd = createCrowd(renderer);
   const warden = createWarden(renderer);
   const night = createNightLights(yard.braziers.length);
-  const { lights, braziers, sword, witch } = night;
+  const { lights, braziers, hero: heroLight, grave } = night;
   for (let i = 0; i < braziers.length; i++) {
     const o = yard.braziers[i];
     const p = braziers[i].position as Float32Array;
@@ -59,8 +67,8 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
     p[2] = o.z;
   }
   const brazierCol = braziers.map((b) => b.color as Float32Array);
-  const witchCol = witch.map((w) => w.color as Float32Array);
-  const swordPos = sword.position as Float32Array;
+  const graveCol = grave.map((w) => w.color as Float32Array);
+  const heroPos = heroLight.position as Float32Array;
   let lastTime = Number.NaN;
 
   const art: WorldArtParts = {
@@ -83,9 +91,9 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
           0.14 * Math.sin(time * 5.3 + s) +
           0.08 * Math.sin(time * 13.7 + s * 1.7) * Math.sin(time * 3.1 + s);
         const c = brazierCol[i];
-        c[0] = GLOW.brazier[0] * 1.4 * f;
-        c[1] = GLOW.brazier[1] * 1.4 * f;
-        c[2] = GLOW.brazier[2] * 1.4 * f;
+        c[0] = FIRE.brazier[0] * BRAZIER_POWER * f;
+        c[1] = FIRE.brazier[1] * BRAZIER_POWER * f;
+        c[2] = FIRE.brazier[2] * BRAZIER_POWER * f;
         if (lights.points.length < ART_POINT_LIGHTS) lights.points.push(braziers[i]);
       }
 
@@ -94,16 +102,18 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
       const hero = view.hero;
       if (art.showHero) {
         warden.draw(frame, hero, dt);
-        swordPos[0] = warden.sword[0];
-        swordPos[1] = warden.sword[1];
-        swordPos[2] = warden.sword[2];
-        lights.points.push(sword);
+        // His light hangs over him, a little toward the camera, so it falls on the side the
+        // player sees and pools on the ground at his feet. It never flickers.
+        heroPos[0] = hero.x - 0.7;
+        heroPos[1] = 2.9;
+        heroPos[2] = hero.z + 0.7;
+        lights.points.push(heroLight);
       }
 
       const e = view.enemies;
       crowd.draw(frame, e, hero.x, hero.z, dt, time);
 
-      // Witchfire: the Bell-Eater, and the Grave Knight nearest the Warden.
+      // Grave-light: the Bell-Eater, and the Grave Knight nearest the Warden.
       let bell = -1;
       let knight = -1;
       let best = Number.POSITIVE_INFINITY;
@@ -121,26 +131,26 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
       }
       const pulse = 0.8 + 0.2 * Math.sin(time * 2.4);
       if (knight >= 0) {
-        const p = witch[0].position as Float32Array;
+        const p = grave[0].position as Float32Array;
         p[0] = e.x[knight];
         p[1] = 2.6;
         p[2] = e.z[knight];
-        const c = witchCol[0];
-        c[0] = GLOW.witch[0] * 1.2 * pulse;
-        c[1] = GLOW.witch[1] * 1.2 * pulse;
-        c[2] = GLOW.witch[2] * 1.2 * pulse;
-        lights.points.push(witch[0]);
+        const c = graveCol[0];
+        c[0] = GLOW.graveLight[0] * GRAVE_LIGHT_POWER[0] * pulse;
+        c[1] = GLOW.graveLight[1] * GRAVE_LIGHT_POWER[0] * pulse;
+        c[2] = GLOW.graveLight[2] * GRAVE_LIGHT_POWER[0] * pulse;
+        lights.points.push(grave[0]);
       }
       if (bell >= 0) {
-        const p = witch[1].position as Float32Array;
+        const p = grave[1].position as Float32Array;
         p[0] = e.x[bell];
         p[1] = 3.4;
         p[2] = e.z[bell];
-        const c = witchCol[1];
-        c[0] = GLOW.witch[0] * 1.6 * pulse;
-        c[1] = GLOW.witch[1] * 1.6 * pulse;
-        c[2] = GLOW.witch[2] * 1.6 * pulse;
-        lights.points.push(witch[1]);
+        const c = graveCol[1];
+        c[0] = GLOW.graveLight[0] * GRAVE_LIGHT_POWER[1] * pulse;
+        c[1] = GLOW.graveLight[1] * GRAVE_LIGHT_POWER[1] * pulse;
+        c[2] = GLOW.graveLight[2] * GRAVE_LIGHT_POWER[1] * pulse;
+        lights.points.push(grave[1]);
       }
     },
     dispose() {

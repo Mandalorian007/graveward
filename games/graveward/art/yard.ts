@@ -1,11 +1,12 @@
 /**
  * The yard: everything in the night that does not move. Built once; drawn in five calls.
  *
- * - ground: a 1024² procedural texture (soil, moss, turf, a flagstone dais and two worn paths)
- *   on one big plane, so the fog and not the clear colour meets the edge of the screen;
- * - stone: every headstone, grave mound, the crypt, the monuments, the trees and the grass,
- *   merged into one vertex-coloured mesh;
- * - iron: the fence, its gate and the brazier stands, one metallic mesh;
+ * - ground: one big plane shaded in WGSL (earth, turf and moss; cobbled paths from the dais to
+ *   the gate, the crypt, the cross and the south brazier, joined by a ring walk; a flagstone
+ *   dais), sharp at any zoom, so the fog and not the clear colour meets the edge of the screen;
+ * - stone: every headstone, grave mound, the crypt, the monuments, the low wall, the trees and
+ *   the grass, merged into one vertex-coloured mesh;
+ * - iron: the railings on the wall, the gate and the brazier stands, one metallic mesh;
  * - flames: the brazier fires, an `InstanceList` re-posed every frame for the flicker;
  * - mist: a few large additive cards drifting low over the ground.
  *
@@ -32,16 +33,16 @@ import {
   type Mesh,
   type Renderer,
   Transform,
+  WGSL_PBR,
 } from '@thunderclap-engine/engine/render';
 import { createRandom, type Random } from '../rules/rng';
 import { ARENA_RADIUS, YARD_OBSTACLES, type YardObstacle } from '../rules/yard';
 import { limb, Parts, shade, trs } from './geo';
-import { cell, fbm2, noise2 } from './noise';
-import { GLOW, lin, mul, type Rgb, SURFACE } from './palette';
+import { HERO_LAYER } from './lights';
+import { FIRE, lin, mul, type Rgb, SURFACE } from './palette';
 
-/** Ground plane size (metres); the texture covers all of it. */
-const GROUND_SIZE = 140;
-const GROUND_TEX = 1024;
+/** Ground plane size (metres). */
+const GROUND_SIZE = 160;
 /** Where the fence gate stands: the far side of the yard from the default camera. */
 export const GATE_ANGLE = -Math.PI / 4;
 /** Height of a brazier's fire above the ground. */
@@ -79,85 +80,140 @@ function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: n
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 }
 
-/** The worn paths: centre to the gate, centre to the crypt door. 0 off a path, 1 on it. */
+/**
+ * The cobbled paths, as spokes from the dais: `[x, z, half width]` of each far end. They give
+ * the player bearings: any path leads back to the middle, and each ends at a landmark (the gate,
+ * the crypt door, the ringed cross, the south brazier).
+ */
+const PATH_ENDS: readonly (readonly [number, number, number])[] = [
+  [Math.cos(GATE_ANGLE) * (ARENA_RADIUS + 3), Math.sin(GATE_ANGLE) * (ARENA_RADIUS + 3), 1.7],
+  [0, -12.4, 1.5],
+  [-16.6, 9.2, 1.2],
+  [5.4, 19.6, 1.2],
+];
+/** The ring walk inside the fence: radius and half width. */
+const RING_WALK = [22.5, 1.0] as const;
+/** Radius of the flagstone dais at the centre. */
+const DAIS_RADIUS = 5.2;
+
+/** 0 off a path, 1 on it. The shader draws the same shapes (`GROUND_WGSL`), with a wobble. */
 export function pathAt(x: number, z: number): number {
-  const gx = Math.cos(GATE_ANGLE) * (ARENA_RADIUS + 2);
-  const gz = Math.sin(GATE_ANGLE) * (ARENA_RADIUS + 2);
-  const wobble = (noise2(x * 0.3, z * 0.3, 5) - 0.5) * 0.8;
-  const a = segDist(x, z, 0, 0, gx, gz) + wobble;
-  const b = segDist(x, z, 0, 0, 0, -12.5) + wobble;
-  return 1 - smooth(1.0, 1.6, Math.min(a, b));
+  let m = 0;
+  for (const [bx, bz, w] of PATH_ENDS)
+    m = Math.max(m, 1 - smooth(w, w + 0.9, segDist(x, z, 0, 0, bx, bz)));
+  const ring = Math.abs(Math.hypot(x, z) - RING_WALK[0]);
+  return Math.max(m, 1 - smooth(RING_WALK[1], RING_WALK[1] + 0.9, ring));
 }
 
-function paintGround(): Uint8Array<ArrayBuffer> {
-  const N = GROUND_TEX;
-  const px = new Uint8Array(N * N * 4);
-  const soil = [0x40, 0x3d, 0x35];
-  const dark = [0x2b, 0x29, 0x24];
-  const moss = [0x3d, 0x3f, 0x33];
-  const turf = [0x4b, 0x4a, 0x3c];
-  const stone = [0x5c, 0x5b, 0x53];
-  const grout = [0x2a, 0x29, 0x25];
-  const out = [0x28, 0x2a, 0x25];
-  const c = [0, 0, 0];
-  const mix = (a: number[], t: number): void => {
-    c[0] += (a[0] - c[0]) * t;
-    c[1] += (a[1] - c[1]) * t;
-    c[2] += (a[2] - c[2]) * t;
-  };
-  for (let j = 0; j < N; j++) {
-    for (let i = 0; i < N; i++) {
-      const x = ((i + 0.5) / N - 0.5) * GROUND_SIZE;
-      const z = ((j + 0.5) / N - 0.5) * GROUND_SIZE;
-      const r = Math.hypot(x, z);
-      c[0] = soil[0];
-      c[1] = soil[1];
-      c[2] = soil[2];
-      const n1 = fbm2(x * 0.12, z * 0.12, 4, 1);
-      const n2 = fbm2(x * 0.6, z * 0.6, 3, 2);
-      const grain = noise2(x * 6, z * 6, 3);
-      mix(moss, smooth(0.45, 0.7, n1));
-      mix(turf, smooth(0.55, 0.8, fbm2(x * 0.25 + 9, z * 0.25, 3, 4)) * 0.8);
-      mix(dark, smooth(0.5, 0.75, n2) * 0.5);
-      // Dry grass strokes.
-      const stroke = noise2(x * 2.5, z * 14, 6) * noise2(x * 14, z * 2.5, 7);
-      mix(turf, smooth(0.35, 0.6, stroke) * 0.5);
-      // Paths: packed earth with a few sunk stones.
-      const p = pathAt(x, z);
-      if (p > 0) {
-        mix([0x4a, 0x47, 0x3f], p * 0.8);
-        const s = noise2(x * 1.7, z * 1.7, 11);
-        mix(stone, smooth(0.62, 0.68, s) * p * 0.8);
-      }
-      // The dais: a ring of flagstones round the middle.
-      if (r < 5.2) {
-        const ang = Math.atan2(z, x);
-        const ring = Math.floor(r / 1.3);
-        const seg = Math.floor(((ang + PI) / (2 * PI)) * (6 + ring * 6));
-        const h = cell(ring, seg, 21);
-        const fr = (r / 1.3) % 1;
-        const fa = (((ang + PI) / (2 * PI)) * (6 + ring * 6)) % 1;
-        const edge = Math.min(fr, 1 - fr, fa * (1 + ring), (1 - fa) * (1 + ring));
-        const inner = r < 1.0;
-        const wear = smooth(4.6, 5.2, r + (n2 - 0.5) * 1.2);
-        mix(stone, (1 - wear) * 0.95);
-        c[0] *= 0.85 + h * 0.3;
-        c[1] *= 0.85 + h * 0.3;
-        c[2] *= 0.85 + h * 0.28;
-        if (!inner) mix(grout, (1 - smooth(0.02, 0.07, edge)) * (1 - wear) * 0.9);
-      }
-      // Beyond the fence: wild, darker.
-      mix(out, smooth(ARENA_RADIUS + 0.5, ARENA_RADIUS + 4, r) * 0.7);
-      const k = 0.95 + grain * 0.1;
-      const o = (j * N + i) * 4;
-      px[o] = Math.min(255, c[0] * k);
-      px[o + 1] = Math.min(255, c[1] * k);
-      px[o + 2] = Math.min(255, c[2] * k);
-      px[o + 3] = 255;
+function v3(c: Rgb): string {
+  return `vec3f(${c[0].toFixed(5)}, ${c[1].toFixed(5)}, ${c[2].toFixed(5)})`;
+}
+
+/**
+ * The ground is painted in the fragment shader from world position, so it is sharp at any zoom
+ * and costs no texture: earth and turf in broad patches, round cobbles on the paths (thinning to
+ * scattered stones at their edges), ringed flagstones on the dais, darker wild ground outside
+ * the fence. Colours come from the palette; nothing here is saturated.
+ */
+const GROUND_WGSL = /* wgsl */ `
+${WGSL_PBR}
+
+fn gw_seg(p: vec2f, b: vec2f) -> f32 {
+  let t = saturate(dot(p, b) / dot(b, b));
+  return length(p - b * t);
+}
+
+fn gw_path(p: vec2f) -> f32 {
+  let wob = (engine_noise(p * 0.35 + vec2f(5.0, 9.0)) - 0.5) * 1.1;
+  var m = 0.0;
+${PATH_ENDS.map(
+  ([x, z, w]) =>
+    `  m = max(m, 1.0 - smoothstep(${w.toFixed(2)}, ${(w + 0.9).toFixed(2)}, gw_seg(p, vec2f(${x.toFixed(3)}, ${z.toFixed(3)})) + wob));`,
+).join('\n')}
+  let ring = abs(length(p) - ${RING_WALK[0].toFixed(2)}) + wob;
+  return max(m, 1.0 - smoothstep(${RING_WALK[1].toFixed(2)}, ${(RING_WALK[1] + 0.9).toFixed(2)}, ring));
+}
+
+// Rounded stones: x the distance to the nearest joint, y and z two hashes of the stone.
+fn gw_stones(p: vec2f) -> vec3f {
+  let ip = floor(p);
+  let fp = fract(p);
+  var f1 = 8.0;
+  var f2 = 8.0;
+  var id = vec2f(0.0);
+  for (var j = -1; j <= 1; j++) {
+    for (var i = -1; i <= 1; i++) {
+      let g = vec2f(f32(i), f32(j));
+      let o = engine_hash22(ip + g) * 0.7 + 0.15;
+      let d = length(g + o - fp);
+      if (d < f1) { f2 = f1; f1 = d; id = ip + g; } else if (d < f2) { f2 = d; }
     }
   }
-  return px;
+  return vec3f(f2 - f1, engine_hash21(id + 3.7), engine_hash21(id * 1.7 + 11.3));
 }
+
+@fragment fn fs_ground(in: VSOut) -> FragOut {
+  let p = in.worldPos.xz;
+  let r = length(p);
+  // Earth, turf and moss in broad soft patches, with fine dry-grass strokes on top.
+  let n1 = engine_fbm(p * 0.11, 4);
+  let n2 = engine_fbm(p * 0.42 + vec2f(17.0, 3.0), 3);
+  var c = mix(${v3(lin(SURFACE.soil))}, ${v3(lin(SURFACE.turf))}, smoothstep(0.36, 0.62, n1));
+  c = mix(c, ${v3(lin(SURFACE.moss))}, smoothstep(0.5, 0.78, n2) * 0.75);
+  let q = vec2f(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6);
+  let blades = engine_noise(q * 7.0) * engine_noise(q * 2.3 + 31.0);
+  c *= 0.9 + 0.3 * blades;
+
+  // Cobbles on the paths: packed earth below, stones thinning out toward the verge.
+  let path = gw_path(p);
+  let st = gw_stones(p * 2.1);
+  let fine = engine_noise(p * 11.0);
+  c = mix(c, ${v3(lin(SURFACE.grout))}, path * 0.7);
+  let present = step(st.z, path * 1.5 - 0.12);
+  let stone = smoothstep(0.03, 0.12, st.x) * present;
+  var sc = mix(${v3(lin(SURFACE.cobbleDark))}, ${v3(lin(SURFACE.cobble))}, st.y);
+  sc *= (0.8 + 0.3 * smoothstep(0.05, 0.4, st.x)) * (0.92 + 0.16 * fine);
+  c = mix(c, sc, stone);
+
+  // The dais: rings of flagstones round the middle, their outer edge worn into the earth.
+  let dais = ${DAIS_RADIUS.toFixed(2)};
+  if (r < dais + 0.6) {
+    let wear = smoothstep(dais - 0.12, dais + 0.12, r + (n2 - 0.5) * 0.9);
+    let ringI = floor(r / 1.3);
+    let segs = 6.0 + ringI * 6.0;
+    let ang = (atan2(p.y, p.x) + ENGINE_PI) / (2.0 * ENGINE_PI) * segs + ringI * 0.37;
+    let h = engine_hash21(vec2f(ringI, floor(ang) % segs) + 21.0);
+    let fr = fract(r / 1.3);
+    let fa = fract(ang);
+    let arc = r * 2.0 * ENGINE_PI / segs;
+    let edge = min(min(fr, 1.0 - fr) * 1.3, min(fa, 1.0 - fa) * arc);
+    var fc = ${v3(lin(SURFACE.flag))} * (0.8 + 0.26 * h) * (0.94 + 0.12 * fine);
+    if (r > 1.3) {
+      fc = mix(${v3(lin(SURFACE.grout))}, fc, smoothstep(0.015, 0.05, edge));
+    } else {
+      // The hub: one round stone with a carved ring.
+      fc = ${v3(lin(SURFACE.flag))} * (0.9 + 0.1 * fine);
+      fc = mix(fc, ${v3(lin(SURFACE.grout))}, (1.0 - smoothstep(0.03, 0.08, abs(r - 1.25))) * 0.9);
+      fc = mix(fc, ${v3(lin(SURFACE.cobbleDark))}, (1.0 - smoothstep(0.02, 0.06, abs(r - 0.7))) * 0.8);
+    }
+    c = mix(fc, c, wear);
+  }
+
+  // Beyond the fence: wild and darker, so the yard reads as the lit place.
+  c = mix(c, ${v3(lin(SURFACE.wild))} * (0.8 + 0.4 * blades), smoothstep(${(ARENA_RADIUS + 0.3).toFixed(1)}, ${(ARENA_RADIUS + 3.5).toFixed(1)}, r) * 0.85);
+
+  let v = normalize(camera.camera_pos.xyz - in.worldPos);
+  let lit = engine_pbr_layers(
+    c, 0.0, 0.96, vec3f(0.0, 1.0, 0.0), v, in.worldPos, 1.0, vec3f(0.0),
+    engine_instance_layers(in.flags),
+  );
+  var o: FragOut;
+  o.color = vec4f(lit, 1.0);
+  o.emissive = vec4f(0.0, 0.0, 0.0, 1.0);
+  engine_write_aux(&o, vec2f(0.96, 0.0), engine_velocity(in));
+  return o;
+}
+`;
 
 // ---------------------------------------------------------------- headstones --
 
@@ -174,7 +230,7 @@ function headstone(p: Parts, rng: Random, x: number, z: number, yaw: number): vo
   const roll = rng.range(-0.1, 0.1);
   const c = stoneColor(rng);
   const shape = rng.int(0, 9);
-  const s = rng.range(0.85, 1.2);
+  const s = rng.range(1.15, 1.55);
   const parts: Geometry[] = [];
   if (shape <= 3) {
     // A slab with a rounded top.
@@ -227,8 +283,8 @@ function headstone(p: Parts, rng: Random, x: number, z: number, yaw: number): vo
   const fx = Math.sin(yaw) * 1.0;
   const fz = Math.cos(yaw) * 1.0;
   const mound = icosphere({ radius: 1, subdivisions: 1 });
-  const mc = rng.chance(0.5) ? lin(SURFACE.soilDark) : lin(SURFACE.moss);
-  p.add(mound, mc, trs(x + fx, -0.05, z + fz, 0, yaw, 0, 0.42, 0.16, 0.95));
+  const mc = rng.chance(0.5) ? lin(SURFACE.mound) : lin(SURFACE.soil);
+  p.add(mound, mc, trs(x + fx, -0.06, z + fz, 0, yaw, 0, 0.5, 0.14, 1.0));
 }
 
 function placed(g: Geometry, x: number, y: number, z: number, pitch = 0, yaw = 0): Geometry {
@@ -446,39 +502,85 @@ function grass(p: Parts, rng: Random): void {
 
 // -------------------------------------------------------------- fence, iron --
 
+/** Chords of the fence circle between stone piers, and the pier spacing in chords. */
+const FENCE_CHORDS = 96;
+const PIER_EVERY = 6;
+const WALL_H = 0.75;
+const GATE_HALF = 2.2 / ARENA_RADIUS; // radians either side of the gate centre
+
+function inGate(a: number): boolean {
+  const d = Math.atan2(Math.sin(a - GATE_ANGLE), Math.cos(a - GATE_ANGLE));
+  return Math.abs(d) < GATE_HALF;
+}
+
+/**
+ * The yard's edge in stone: a low wall with a pale coping and a pier every few paces. From the
+ * night camera a thin iron fence is a black line on dark ground; the wall top catches the moon,
+ * so the edge of the yard reads as a pale band.
+ */
+function wall(p: Parts): void {
+  const st = lin(SURFACE.stone);
+  const sl = lin(SURFACE.stoneLight);
+  const sd = lin(SURFACE.stoneDark);
+  const R = ARENA_RADIUS;
+  for (let i = 0; i < FENCE_CHORDS; i++) {
+    const a0 = (i / FENCE_CHORDS) * PI * 2;
+    const a1 = ((i + 1) / FENCE_CHORDS) * PI * 2;
+    const am = (a0 + a1) / 2;
+    if (!inGate(am)) {
+      const len = 2 * R * Math.sin(PI / FENCE_CHORDS) + 0.06;
+      const x = Math.cos(am) * R;
+      const z = Math.sin(am) * R;
+      // The chord runs along the tangent; a box's length is its z.
+      const yaw = Math.atan2(-Math.sin(am), Math.cos(am));
+      const body = box({ size: [0.5, WALL_H, len] });
+      p.add(body, i % 2 ? st : sd, trs(x, WALL_H / 2, z, 0, yaw, 0));
+      shade(body, 0, WALL_H, 0.6, i);
+      p.add(box({ size: [0.66, 0.12, len] }), sl, trs(x, WALL_H + 0.06, z, 0, yaw, 0));
+    }
+    if (i % PIER_EVERY === 0 && !inGate(a0)) {
+      const x = Math.cos(a0) * R;
+      const z = Math.sin(a0) * R;
+      const pier = box({ size: [0.8, 2.5, 0.8] });
+      p.add(pier, st, trs(x, 1.25, z, 0, -a0, 0));
+      shade(pier, 0, 2.5, 0.6, i);
+      p.add(box({ size: [1.0, 0.2, 1.0] }), sl, trs(x, 2.6, z, 0, -a0, 0));
+      p.add(
+        cylinder({ radius: [0, 0.5], height: 0.45, segments: [4, 1] }),
+        sl,
+        trs(x, 2.92, z, 0, -a0 + PI / 4, 0),
+      );
+    }
+  }
+}
+
 function fence(p: Parts): void {
   const iron = lin(SURFACE.iron);
   const worn = lin(SURFACE.ironWorn);
   const R = ARENA_RADIUS;
-  const gateHalf = 1.9 / R; // radians either side of the gate centre
-  const inGate = (a: number): boolean => {
-    let d = a - GATE_ANGLE;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    return Math.abs(d) < gateHalf;
-  };
-  const posts = Math.round((2 * PI * R) / 0.42);
+  const gateHalf = GATE_HALF;
+  // Railings stand on the wall: stout bars with spear heads.
+  const posts = Math.round((2 * PI * R) / 0.62);
   for (let i = 0; i < posts; i++) {
     const a = (i / posts) * PI * 2;
     if (inGate(a)) continue;
     const x = Math.cos(a) * R;
     const z = Math.sin(a) * R;
     const lean = Math.sin(i * 12.9898) * 0.03;
-    p.add(box({ size: [0.045, 1.95, 0.045] }), iron, trs(x, 1.27, z, lean, -a, 0));
+    p.add(box({ size: [0.07, 1.45, 0.07] }), iron, trs(x, WALL_H + 0.72, z, lean, -a, 0));
     p.add(
-      cylinder({ radius: [0, 0.055], height: 0.2, segments: [4, 1] }),
+      cylinder({ radius: [0, 0.09], height: 0.26, segments: [4, 1] }),
       worn,
-      trs(x, 2.33, z, lean, -a + PI / 4, 0),
+      trs(x, WALL_H + 1.57, z, lean, -a + PI / 4, 0),
     );
   }
-  // Rails, in chords between pillars.
-  const chords = 96;
-  for (let i = 0; i < chords; i++) {
-    const a0 = (i / chords) * PI * 2;
-    const a1 = ((i + 1) / chords) * PI * 2;
-    if (inGate(a0) || inGate(a1)) continue;
-    for (const y of [0.62, 1.95]) {
+  for (let i = 0; i < FENCE_CHORDS; i++) {
+    const a0 = (i / FENCE_CHORDS) * PI * 2;
+    const a1 = ((i + 1) / FENCE_CHORDS) * PI * 2;
+    if (inGate((a0 + a1) / 2)) continue;
+    for (const y of [WALL_H + 0.3, WALL_H + 1.3]) {
       p.add(
-        cylinder({ radius: 0.028, height: 1, segments: [4, 1], caps: false }),
+        cylinder({ radius: 0.04, height: 1, segments: [4, 1], caps: false }),
         worn,
         limb(Math.cos(a0) * R, y, Math.sin(a0) * R, Math.cos(a1) * R, y, Math.sin(a1) * R),
       );
@@ -498,13 +600,13 @@ function fence(p: Parts): void {
     const sw = 0.55;
     const lx = tx * Math.cos(sw) + inx * Math.sin(sw);
     const lz = tz * Math.cos(sw) + inz * Math.sin(sw);
-    const w = 1.75;
+    const w = 2.0;
     for (let b = 0; b <= 6; b++) {
       const f = (b / 6) * w;
       const bx = hx + lx * f;
       const bz = hz + lz * f;
       const h = 2.3 + Math.sin((b / 6) * PI) * 0.35;
-      p.add(box({ size: [0.04, h, 0.04] }), iron, trs(bx, h / 2 + 0.05, bz));
+      p.add(box({ size: [0.07, h, 0.07] }), iron, trs(bx, h / 2 + 0.05, bz));
       p.add(
         cylinder({ radius: [0, 0.05], height: 0.18, segments: [4, 1] }),
         worn,
@@ -513,7 +615,7 @@ function fence(p: Parts): void {
     }
     for (const y of [0.5, 1.4, 2.1]) {
       p.add(
-        cylinder({ radius: 0.03, height: 1, segments: [4, 1], caps: false }),
+        cylinder({ radius: 0.045, height: 1, segments: [4, 1], caps: false }),
         worn,
         limb(hx, y, hz, hx + lx * w, y, hz + lz * w),
       );
@@ -525,15 +627,15 @@ function gatePillars(p: Parts): void {
   const st = lin(SURFACE.stone);
   const sl = lin(SURFACE.stoneLight);
   const R = ARENA_RADIUS;
-  const gateHalf = 1.9 / R;
+  const gateHalf = GATE_HALF;
   for (const side of [-1, 1]) {
     const a = GATE_ANGLE + side * (gateHalf + 0.012);
     const x = Math.cos(a) * R;
     const z = Math.sin(a) * R;
     const parts = [
-      placed(box({ size: [0.75, 3.1, 0.75] }), 0, 1.55, 0),
-      placed(box({ size: [0.95, 0.22, 0.95] }), 0, 3.18, 0),
-      placed(icosphere({ radius: 0.32, subdivisions: 1 }), 0, 3.6, 0),
+      placed(box({ size: [1.1, 3.6, 1.1] }), 0, 1.8, 0),
+      placed(box({ size: [1.35, 0.26, 1.35] }), 0, 3.72, 0),
+      placed(icosphere({ radius: 0.45, subdivisions: 1 }), 0, 4.25, 0),
     ];
     const m = trs(x, 0, z, 0, -a, 0);
     for (let i = 0; i < parts.length; i++) {
@@ -595,21 +697,18 @@ const MIST_CARDS = 14;
 
 // -------------------------------------------------------------------- build --
 
+/** Draw options, built once. The ground also takes the Warden's own light (`HERO_LAYER`). */
+const GROUND_DRAW = { castShadow: false, layers: 1 | HERO_LAYER } as const;
+const PROP_DRAW = { castShadow: true } as const;
+
 export function createYard(renderer: Renderer): Yard {
   const rng = createRandom('graveward-yard');
   // Ground.
-  const groundTex = renderer.textureFromPixels({
-    width: GROUND_TEX,
-    height: GROUND_TEX,
-    data: paintGround(),
-    format: 'rgba8unorm-srgb',
+  const groundMat = renderer.createMaterial({
     label: 'gw-ground',
-  });
-  const groundMat = createStandardMaterial(renderer, {
-    label: 'gw-ground',
-    baseColor: groundTex,
-    roughness: 0.95,
-    metallic: 0,
+    wgsl: GROUND_WGSL,
+    fragmentEntry: 'fs_ground',
+    aux: true,
   });
   const groundGeo = plane({ size: GROUND_SIZE, segments: 1 });
   const groundMesh = renderer.createMesh({ ...groundGeo, label: 'gw-ground' });
@@ -625,6 +724,7 @@ export function createYard(renderer: Renderer): Yard {
   }
   const headstones = scatterHeadstones(stone, rng.fork('headstones'));
   gatePillars(stone);
+  wall(stone);
   grass(stone, rng.fork('grass'));
   const stoneMesh = renderer.createMesh({ ...stone.build(), label: 'gw-stone' });
   const stoneMat = createStandardMaterial(renderer, {
@@ -662,9 +762,9 @@ export function createYard(renderer: Renderer): Yard {
   );
   flames.castShadow = false;
   const flameM = new Float32Array(12);
-  const fireTint = new Float32Array([...GLOW.brazier, 1]);
-  const coreTint = new Float32Array([...GLOW.brazierCore, 1]);
-  const coalTint = new Float32Array([...mul(GLOW.brazier, 0.6), 1]);
+  const fireTint = new Float32Array([...FIRE.brazier, 1]);
+  const coreTint = new Float32Array([...FIRE.brazierCore, 1]);
+  const coalTint = new Float32Array([...mul(FIRE.brazier, 0.6), 1]);
   const flameParams = { tint: fireTint as ArrayLike<number>, emissive: 5, castShadow: false };
 
   // Mist.
@@ -698,10 +798,10 @@ export function createYard(renderer: Renderer): Yard {
     draw(frame, time) {
       const on = yard.layers;
       if (on & YARD_LAYER.ground) {
-        frame.mesh(groundMesh, groundMat, groundT, { castShadow: false });
+        frame.mesh(groundMesh, groundMat, groundT, GROUND_DRAW);
       }
-      if (on & YARD_LAYER.stone) frame.mesh(stoneMesh, stoneMat, groundT, { castShadow: true });
-      if (on & YARD_LAYER.iron) frame.mesh(ironMesh, ironMat, groundT, { castShadow: true });
+      if (on & YARD_LAYER.stone) frame.mesh(stoneMesh, stoneMat, groundT, PROP_DRAW);
+      if (on & YARD_LAYER.iron) frame.mesh(ironMesh, ironMat, groundT, PROP_DRAW);
       // Fire: three tongues and a bed of coals per brazier, each flickering on its own.
       let n = 0;
       for (let b = 0; b < braziers.length; b++) {
@@ -757,7 +857,6 @@ export function createYard(renderer: Renderer): Yard {
       mist.destroy();
       for (const m of [groundMesh, stoneMesh, ironMesh, flameMesh, mistMesh]) m.destroy();
       for (const m of [groundMat, stoneMat, ironMat, flameMat, mistMat]) m.destroy();
-      groundTex.destroy();
     },
   };
   return yard;

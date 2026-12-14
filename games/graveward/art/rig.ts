@@ -11,11 +11,11 @@
  *
  * So the whole crowd of one kind is one `InstanceList` and one draw, posed on the GPU, with no
  * per-frame allocation and no skinning palette. The fragment does the dissolve (with an ash
- * edge), the glow (eyes, blades, the bell) and a rim light for wraiths, then shades through the
- * engine's PBR and fog like the standard material.
+ * edge), the glow (eyes, blades, the bell), a rim light and the hit flash, then shades through
+ * the engine's PBR and fog like the standard material. Only the glow reaches the bloom target.
  */
 import { type Material, type Renderer, WGSL_PBR } from '@thunderclap-engine/engine/render';
-import type { Rgb } from './palette';
+import { GLOW, type Rgb } from './palette';
 
 /** Most joints one body may have. */
 export const MAX_JOINTS = 12;
@@ -59,8 +59,10 @@ export interface RigLook {
   metallic?: number;
   /** Body height, for the dissolve's top-down bias. */
   height: number;
-  /** Rim light strength (wraiths), in the glow colour. */
+  /** Rim light strength (wraiths, the Warden), in the glow colour. Lit colour, never bloom. */
   rim?: number;
+  /** Ceiling on the lit colour, 0..1 (default 0.6). Only the Warden goes higher. */
+  cap?: number;
   /** Cloth flutter amplitude in metres (wraith robes). */
   flutter?: number;
   /** Tattered hem: vertices below this height are cut by noise (wraiths). 0: none. */
@@ -79,10 +81,11 @@ struct Rig {
   glow: vec4f,  // rgb, unused
   edge: vec4f,  // rgb, width
   surf: vec4f,  // roughness, metallic, rim, flutter
-  shape: vec4f, // height, hem, joint count, unused
+  shape: vec4f, // height, hem, joint count, lit colour ceiling
   joints: array<RigJoint, ${MAX_JOINTS}>,
 };
 @group(1) @binding(0) var<uniform> rig: Rig;
+const RIG_FLASH = vec3f(${GLOW.flash.map((c) => c.toFixed(4)).join(', ')});
 
 fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   let cx = cos(ax);
@@ -164,16 +167,28 @@ fn rig_cut(in: VSOut) -> bool {
   if (!front) { n = -n; }
   let v = normalize(camera.camera_pos.xyz - in.worldPos);
   let base = in.color.rgb;
-  let lit = engine_pbr_layers(
+  var lit = engine_pbr_layers(
     base, rig.surf.y, rig.surf.x, n, v, in.worldPos, 1.0, vec3f(0.0),
     engine_instance_layers(in.flags),
   );
+  // Rim light, in the lit colour and not the bloom target: an edge, never a halo.
   let rim = pow(1.0 - saturate(dot(n, v)), 2.5) * rig.surf.z;
-  var glow = rig.glow.rgb * (in.local.y + rim) + (base + vec3f(0.3)) * in.emissive;
+  lit += engine_fog(rig.glow.rgb * rim, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos);
+  // A ceiling on the lit colour (hue kept): no specular glitter, and nothing but true glow
+  // (eyes, blades, the bell) ever crosses the bloom threshold.
+  let cap = rig.shape.w;
+  let peak = max(lit.r, max(lit.g, lit.b));
+  if (peak > cap) { lit *= cap / peak; }
+  // Hit flash: the body turns pale ash for a moment. It is a colour, not light, so a crowd
+  // struck at once shows as pale bodies and never stacks into a white bloom.
+  lit = mix(lit, RIG_FLASH, saturate(in.emissive) * 0.7);
+  var glow = rig.glow.rgb * in.local.y;
   let da = in.params.z;
   if (da > 0.0) {
     let dv = rig_dissolve_value(in.tangent.xyz);
-    glow += rig.edge.rgb * (1.0 - smoothstep(da * 1.05, da * 1.05 + rig.edge.w, dv)) * 1.2;
+    let e = 1.0 - smoothstep(da * 1.05, da * 1.05 + rig.edge.w, dv);
+    lit = mix(lit, rig.edge.rgb * 0.8, e);
+    glow += rig.edge.rgb * e * 0.25;
   }
   let fogged = engine_fog(glow, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos);
   var o: FragOut;
@@ -198,6 +213,7 @@ export function packRig(look: RigLook, joints: readonly Joint[]): Float32Array<A
   u[12] = look.height;
   u[13] = look.hem ?? 0;
   u[14] = joints.length;
+  u[15] = look.cap ?? 0.6;
   for (let i = 0; i < joints.length; i++) {
     const j = joints[i];
     const o = (HEADER_ROWS + i * JOINT_ROWS) * 4;

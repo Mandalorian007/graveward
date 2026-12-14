@@ -49,6 +49,13 @@ export default function artScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   // ?layers= takes a YARD_LAYER bitmask (ground 1, stone 2, iron 4, fire 8, mist 16).
   if (q.has('layers')) art.yard.layers = Number(q.get('layers')) & YARD_LAYER.all;
   if (q.get('mist') === '0') art.yard.layers &= ~YARD_LAYER.mist;
+  // ?at=x,z stands the Warden still at a spot, to look at the wall, the gate or the crypt.
+  if (q.has('at')) {
+    const [ax, az] = (q.get('at') ?? '').split(',').map(Number);
+    horde.heroWalks = false;
+    horde.view.hero.x = ax || 0;
+    horde.view.hero.z = az || 0;
+  }
   let mode: Mode = MODES.find((m) => m === q.get('mode')) ?? 'horde';
   let kind = Number(q.get('kind') ?? 0) % ENEMY_KINDS.length;
   let gameCam = q.get('cam') !== 'orbit';
