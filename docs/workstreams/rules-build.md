@@ -223,3 +223,39 @@ L25:
     New skill · Candle | Last Words: Carves an epitaph on the strongest enemy nearby. It is Named until it dies.
 End: Coffin Nails 6 (oath), Pallbearers 6 (oath), Vigil Candles 6 (oath), Hearse Wheel 5, Grasping Plot 2. Keepsakes: . Gear: rosary-of-teeth, veiled-helm, restless-boots, mourning-plate.
 ```
+
+### 2026-12-14 · Review pass · rules-build
+
+A second pair of eyes on the lane: correctness, copy read as a first-time player, and the PM's decisions.
+
+**PM decisions put in**
+- **The vow has its own slot.** Ossuary Choir no longer needs a free skill slot. Once earned it is the first card of every hand (rerolls too) until taken or banished. It is stored as the last entry of `build.skills`, so `build.skills.length` can be 7. New exports: `skillSlotsUsed(build)` (the six), `vowSkill(build)`, `VOW_SKILL`. No contract type changed.
+- **Union copy.** New `unionText(union, build)` in `content/cards.ts` for the reliquary offer. It says the union replaces both parts, frees a slot and gives up both Oaths, by name.
+- Endless per skill, banish only new things, and Whetstone boosting `mark` were already so; the design doc now lists them as decided.
+
+**Bugs fixed (each has a test in `rules/build/build.test.ts`)**
+- The vow needed a free slot, so most builds never saw it. Tests: "the vow needs no free slot…", "the vow does not use a slot…", "the vow is earned and taken on some random nights…".
+- `applyCard` trusted the card. It now refuses an Awakened Oath without its keepsake or on a skill without one, a second Oath, the union's skill by card, the vow before it is earned, Passing Bell or Pallbearers after the merge, a seventh slotted skill and unknown ids. Tests: "applyCard refuses illegal cards".
+- `computeModifiersInto` allocated (`for…in`, `for…of`, clearing and refilling `flags`), and flag order followed the order gear was picked up. Now indexed loops, flags written in place, fixed order. Test: "computeModifiersInto raises flags in slot order and leaves an unchanged list alone".
+- A reroll in endless could hand back the same endless cards. Test: "a reroll in endless avoids the hand it threw away".
+- A banish moved the two kept cards to the front of the hand. The new card now takes the banished card's place. Checked in the random-night property test, which also rerolls straight after a banish.
+- Short hands: "deals fewer than three only when fewer legal cards exist, and never a duplicate".
+
+**Copy**
+- Numbers instead of "half again", "steps" instead of "paces", "the choir repeats" instead of "echoes", "Boosts" instead of "Lifts".
+- Last Words and Ossuary Choir now state their base effect (25% more damage; two choristers at half strength) so their later ranks make sense.
+- Kickers say what the card needs: "Oath · Vigil Candles rank 6", "Awakened Oath · Vigil Candles rank 6 · needs Tallow", "Vow earned · Takes no skill slot".
+- Card bodies all end with a full stop. The gold line keeps its full sentence when every match does the same thing.
+- A test pins the pitch's rank and Oath lines for the Arc, Candles and Pallbearers word for word, and another bans the retired words.
+
+**Dev tool**
+- `deal-print.ts`: the stand-in picker now takes a keepsake fairly often, and the End line prints keepsake and gear names. `pnpm exec tsx games/graveward/rules/build/deal-print.ts <seed> <levels>`.
+
+**Requests**
+- **PM:** the comment on `BuildState.skills` in `rules/types.ts` could say "six slots plus the vow, always last" (or give the vow its own field). The C5 comment still says `endless:<stat>`. Decide whether Tallow should lengthen fresh graves (the Arc has no `ground` trait today) and whether Death Knell spares the Caretaker.
+- **rules-core:** count slots with `skillSlotsUsed`, not `build.skills.length`. Call `rerollCards`, `banishCard`, `salvageReliquary` and `applyRite` from `choose`. Call `computeModifiersInto` when the build changes, not per frame. A hand may hold one or two cards in rare builds. After the union the Choir stops repeating the bell (Funeral March is Bone). New numbers in copy: "50% farther/bigger/wider" is × 1.5; the Bell's rank 5 is a 3 m knockback.
+- **hud:** draw the vow in its own slot beside the six (`vowSkill`). Use `unionText` for the reliquary's union offer. Lay out hands of one or two cards. Grey out the banish with `canBanish`. A reroll with three or fewer legal cards returns the same hand and still costs a reroll; the button could be disabled when the pool is that small (not exposed yet; ask if wanted).
+
+**Checks**
+- `NODE_ENV=development pnpm check` and `pnpm build` pass. Because this branch's `.gitignore` still hides `rules/build/` from Biome and the boundary script, I also ran Biome on that folder with the ignore file off, and main's `check-boundaries.mjs` against this tree; both pass.
+- Not run: `pnpm test:e2e` (nothing in this lane is on screen yet).
