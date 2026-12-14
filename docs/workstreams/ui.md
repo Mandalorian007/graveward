@@ -155,7 +155,7 @@ Round 3: `NODE_ENV=development pnpm check`: 34 files, 581 tests pass. `pnpm buil
 - UI: `ui/modes.ts` (pure `yardFrom` / `setYardPick` with tests). The game reads local dates in `game/today.ts`.
 - E2E: `tests/e2e/modes.spec.ts` covers a practice night from 8:00 with the union to its end, a daily night to death, and both sheets plus the title at 1366x768 and 390x844.
 
-**Shared files touched (additive).** `rules/types.ts`, `rules/run.ts`, `rules/director.ts`, `rules/world.ts`, `rules/shrines.ts`, `game/save.ts` (+test), `game/codex-save.test.ts` (version assert relaxed to `>= 2`), `game/flow.ts`, `game/shell.ts`, `game/dev.ts` (`saveData()`, `mode()`), `scenes/night.ts` (`run`, `onFall`), `scenes/title.ts`, `ui/menus.ts`, `scenes/end.ts` (`modeLines`, a function appended at the end).
+**Shared files touched (additive).** `rules/types.ts`, `rules/run.ts`, `rules/director.ts`, `rules/world.ts`, `rules/shrines.ts`, `game/save.ts` (+test), `game/codex-save.test.ts` (version assert relaxed to `>= 2`), `game/flow.ts`, `game/shell.ts`, `game/dev.ts` (`saveData()`, `mode()`), `scenes/night.ts` (`run`, `onFall`), `scenes/title.ts`, `ui/menus.ts`, `scenes/end.ts` (`modeLines`, a function appended at the end). `ui/style.ts` (title buttons wrap on a short screen, since five did not fit 667x375), `tests/e2e/codex.spec.ts` (the walk down from Begin passes the two new buttons).
 
 **Proposed DECISIONS text (for the PM).** "Two more modes. The practice yard plays any build from any minute and keeps nothing (no remembrance, codex, bests or daily). The daily night is one seed per local calendar date, hashed from the date with no network. It starts with one dealt skill and one rule from `content/daily.ts`, ignores Ossuary gifts so everyone starts alike, pays remembrance and records the codex, and keeps a best per date and a streak (save version 3)."
 
@@ -165,3 +165,9 @@ Round 3: `NODE_ENV=development pnpm check`: 34 files, 581 tests pass. `pnpm buil
 - The end-report rewrite (`scenes/end.ts`) needs to keep `modeLines` or carry its two lines: practice "nothing was kept" / falls, and daily "Today's best".
 
 **Not verified.** No real pad or phone; pad arrows on sliders were only exercised through keyboard arrows. The first-time Awakened slider was tested in unit tests only. Frame time with a late start was not measured. The title wordmark clips at 390 wide; it looks like the pre-existing 16:9 letterbox noted above, not checked against main.
+
+**Gate.** `pnpm check`: typecheck, lint, boundaries and public all pass. Unit tests: 759 of 761 pass. Two fail, and they fail the same way at main b366bbc without this branch:
+- `rules/codex.test.ts` "counts the slain by kind" (665 vs 660 shamblers)
+- `fx/hero.test.ts` "with the rule off" (3 > 3)
+
+`rules/codex.test.ts` "is in the result…" and `build.test.ts` "the vow…" timed out once, under load from other worktrees. `pnpm build` passes. `pnpm test:e2e`: 37 of 37 pass, with none skipped.
