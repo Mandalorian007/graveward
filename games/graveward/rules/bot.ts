@@ -176,6 +176,12 @@ export function kiteInput(run: Run, out: RunInput): RunInput {
     fx += (dx / d) * w;
     fz += (dz / d) * w;
   }
+  // Nobody runs along the rail with the dead behind them: near the fence, turn back in.
+  const rail = r - (v.arenaRadius - 7);
+  if (rail > 0 && r > 0.5) {
+    fx -= (h.x / r) * rail * 1.2;
+    fz -= (h.z / r) * rail * 1.2;
+  }
   for (let k = 0; k < v.telegraphs.length; k++) {
     const t = v.telegraphs[k]!;
     if (t.kind === 'rise') continue;

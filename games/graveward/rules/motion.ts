@@ -14,8 +14,8 @@ import {
 } from './enemies';
 import type { RunInput } from './types';
 import { STATE_BIT } from './types';
-import { HERO, type World } from './world';
-import { ARENA_RADIUS, YARD_OBSTACLES } from './yard';
+import { HERO, PIN, type World } from './world';
+import { YARD_OBSTACLES } from './yard';
 
 /** Seconds between one enemy's contact hits on the hero. */
 export const CONTACT_COOLDOWN = 1.0;
@@ -102,7 +102,7 @@ export function moveHero(w: World, input: RunInput, dt: number): void {
   h.vz += (tz - h.vz) * ease;
   if (pushing) h.yaw = Math.atan2(mx, mz);
   const meant = Math.hypot(tmp.x - x0, tmp.z - z0);
-  collide(tmp, HERO.r, ARENA_RADIUS - 0.5);
+  collide(tmp, HERO.r, w.yardRadius - 0.5);
   // `moving` is what the feet did, not what the stick asked: pushing a wall is standing.
   const walked = dt > 0 ? Math.hypot(tmp.x - x0, tmp.z - z0) / dt : 0;
   h.moving = pushing && walked > speed * 0.2;
@@ -116,7 +116,7 @@ export function moveHero(w: World, input: RunInput, dt: number): void {
   const decay = Math.exp(-8 * dt);
   h.kx *= decay;
   h.kz *= decay;
-  collide(tmp, HERO.r, ARENA_RADIUS - 0.5);
+  collide(tmp, HERO.r, w.yardRadius - 0.5);
   h.x = tmp.x;
   h.z = tmp.z;
   h.hurtT += dt;
@@ -163,10 +163,15 @@ export function moveEnemies(w: World, dt: number): void {
     }
     if (en.pinT[i]! > 0) {
       en.pinT[i]! -= dt;
+      en.pinAge[i]! += dt;
       if (en.pinT[i]! <= 0) {
         en.pinT[i] = 0;
+        en.pinAge[i] = 0;
+        en.pinRest[i] = PIN.rest;
         v.states[i]! &= ~STATE_BIT.pinned;
       }
+    } else if (en.pinRest[i]! > 0) {
+      en.pinRest[i]! -= dt;
     }
     en.atkCd[i]! -= dt;
     const x = v.x[i]!;
@@ -250,7 +255,7 @@ export function moveEnemies(w: World, dt: number): void {
     }
     tmp.x = nx;
     tmp.z = nz;
-    collide(tmp, ri, ARENA_RADIUS);
+    collide(tmp, ri, w.yardRadius);
     v.x[i] = tmp.x;
     v.z[i] = tmp.z;
 

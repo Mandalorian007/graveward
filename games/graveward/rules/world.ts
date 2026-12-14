@@ -24,6 +24,7 @@ import type {
   Trait,
 } from './types';
 import { ENEMY_KINDS, STATE_BIT } from './types';
+import { ARENA_RADIUS } from './yard';
 
 type EventOf<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>;
 
@@ -54,6 +55,13 @@ class EventPool<E> {
 
 /** Fresh graves open at once. Past this the oldest closes, so the floor stays readable. */
 export const GRAVE_CAP = 14;
+
+/**
+ * Pinned is a hold, not a wall: the longest anything stays pinned at a stretch, and how long it
+ * then walks free before it can be pinned again. Without this a ring of the pinned dead shuts
+ * the rest of the night out and the middle of the yard is safe for good.
+ */
+export const PIN = { most: 3.5, rest: 2 } as const;
 
 /** A hit meant to kill outright lands on an elite or the Bell-Eater as at most this much. */
 export const HEAVY_BLOW = 250;
@@ -313,6 +321,11 @@ export class World {
   dt = 1 / 60;
   readonly en = new Enemies();
   readonly grid = new Grid();
+  /**
+   * How far the fence stands from the middle of the yard. The rules read the yard's size from
+   * here and nowhere else, so a test (or a larger map) can change it.
+   */
+  yardRadius: number = ARENA_RADIUS;
   readonly ground = new GroundPool();
   readonly actors = new ActorPool();
   readonly shards = new Shards();
@@ -469,7 +482,8 @@ export class World {
 
   /** The hero's full life right now: the build's, and the Rite of Mourning's share per elite. */
   fullLife(): number {
-    return HERO.life * this.mods.maxLife * (1 + P.mourningLife * this.mourningStacks);
+    // Whole numbers, so the HUD never shows more life than there is.
+    return Math.round(HERO.life * this.mods.maxLife * (1 + P.mourningLife * this.mourningStacks));
   }
 
   /** Hands the events of the last steps to the scene; pooled ones are reused after the next call. */
@@ -726,7 +740,11 @@ export class World {
     const en = this.en;
     const v = en.view;
     if (v.phase[i] === PHASE_DYING) return;
-    const d = dur * KIND_STATS[v.kind[i]!]!.pinMul;
+    // A pin does not hold for ever: one that has just broken free cannot be pinned again at
+    // once, and nothing is held past `PIN.most` seconds at a stretch however often it is struck.
+    if (en.pinRest[i]! > 0) return;
+    const d = Math.min(dur * KIND_STATS[v.kind[i]!]!.pinMul, PIN.most - en.pinAge[i]!);
+    if (d <= 0) return;
     const was = en.pinT[i]! > 0;
     if (d > en.pinT[i]!) en.pinT[i] = d;
     en.pinBy[i] = skillIndex(skill);
@@ -738,7 +756,9 @@ export class World {
 
   /** Breaks a pin (the Wheel shatters it). */
   unpin(i: number): void {
+    if (this.en.pinT[i]! > 0) this.en.pinRest[i] = PIN.rest;
     this.en.pinT[i] = 0;
+    this.en.pinAge[i] = 0;
     this.en.view.states[i]! &= ~STATE_BIT.pinned;
   }
 
