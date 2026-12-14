@@ -40,6 +40,7 @@ const CSS = `
 }
 .gw-root *, .gw-root *::before, .gw-root *::after { box-sizing: border-box; }
 .gw-root svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.gw-glyph { display: block; width: 100%; height: 100%; }
 
 /* ---------------------------------------------------------------- HUD */
 .gw-hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 2px 6px #000, 0 0 2px #000; }
@@ -105,14 +106,19 @@ const CSS = `
   gap: calc(22 * var(--gw-u)); padding: 0 calc(12 * var(--gw-u)) calc(12 * var(--gw-u)); }
 .gw-orbwrap { display: flex; flex-direction: column; align-items: center; gap: calc(4 * var(--gw-u)); flex: none; }
 .gw-orbwrap small { font: 600 var(--gw-t-xs) var(--gw-display); letter-spacing: .16em; color: var(--gw-parch); text-transform: uppercase; }
-.gw-orbwrap .tc-orb { --tc-orb-size: max(56px, calc(100 * var(--gw-u))); }
-.gw-orbwrap .tc-orb-well { border: 3px solid var(--gw-bronze); box-shadow: 0 0 0 2px #0b0c10, 0 0 0 3px var(--gw-bronze-dim),
-  0 6px 18px #000, inset 0 0 18px #000; background: radial-gradient(circle at 50% 60%, #15171d, #07080a); }
-.gw-orbwrap .tc-orb-trail { background: #f3d8c866; }
-.gw-orbwrap[data-kind="life"] .tc-orb { --tc-orb-color: #b3191f; }
-.gw-orbwrap[data-kind="guard"] .tc-orb { --tc-orb-color: #8d939d; }
-.gw-orbwrap[data-low] .tc-orb-well { animation: gw-low 1.1s ease-in-out infinite; }
-@keyframes gw-low { 50% { box-shadow: 0 0 0 2px #0b0c10, 0 0 0 3px #7a1a1a, 0 0 22px #b3191f, inset 0 0 18px #000; } }
+.gw-orb { position: relative; width: max(56px, calc(100 * var(--gw-u))); height: max(56px, calc(100 * var(--gw-u)));
+  border-radius: 50%; overflow: hidden; border: 3px solid var(--gw-bronze);
+  background: radial-gradient(circle at 50% 60%, #15171d, #07080a);
+  box-shadow: 0 0 0 2px #0b0c10, 0 0 0 3px var(--gw-bronze-dim), 0 6px 18px #000; }
+.gw-orb > i { position: absolute; inset: 0; transform-origin: center bottom; transform: scaleY(var(--v, 1)); }
+.gw-orb > .gw-orb-trail { background: #f3d8c855; transition: transform .6s linear .3s; }
+.gw-orb > .gw-orb-fill { transition: transform .12s ease-out; }
+.gw-orbwrap[data-kind="life"] .gw-orb-fill { background: radial-gradient(circle at 40% 30%, #e2463c, #b3191f 45%, #5e0a0e); }
+.gw-orbwrap[data-kind="guard"] .gw-orb-fill { background: radial-gradient(circle at 40% 30%, #e3e6ea, #9aa0a9 45%, #4a4f57); }
+.gw-orb > .gw-orb-gloss { transform: none; border-radius: 50%; box-shadow: inset 0 0 16px #000, inset 0 -6px 14px #0008;
+  background: radial-gradient(ellipse 42% 26% at 38% 22%, #ffffff40, transparent 70%); }
+.gw-orbwrap[data-low] .gw-orb { animation: gw-low 1.1s ease-in-out infinite; }
+@keyframes gw-low { 50% { box-shadow: 0 0 0 2px #0b0c10, 0 0 0 3px #7a1a1a, 0 0 22px #b3191f; } }
 
 .gw-mid { display: flex; flex-direction: column; align-items: center; gap: calc(6 * var(--gw-u)); min-width: 0; }
 .gw-level { font: 700 var(--gw-t-s) var(--gw-display); letter-spacing: .18em; color: var(--gw-gold); text-transform: uppercase; }
@@ -124,7 +130,7 @@ const CSS = `
   color: var(--gw-bone); }
 .gw-slot[data-filled] { border-color: var(--gw-bronze); }
 .gw-slot[data-oath] { border-color: color-mix(in srgb, var(--gw-gold) 70%, var(--gw-bronze)); }
-.gw-slot > .gw-glyph { position: absolute; inset: 17%; }
+.gw-slot > .gw-glyph { position: absolute; inset: 17%; width: auto; height: auto; }
 .gw-slot[data-school="iron"] { color: #cfd3da; }
 .gw-slot[data-school="candle"] { color: #efe3c4; }
 .gw-slot[data-school="bone"] { color: #e4d8c0; }
