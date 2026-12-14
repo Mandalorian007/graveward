@@ -12,13 +12,14 @@
  * leaves level-up panels open for a second before the bot picks, as a player would.
  */
 import { writeFileSync } from 'node:fs';
+import { loadavg } from 'node:os';
 import { chromium } from '@playwright/test';
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 && process.argv[i + 1] !== undefined ? process.argv[i + 1] : fallback;
 };
-const url = arg('url', 'http://127.0.0.1:5610');
+const url = arg('url', 'http://localhost:5610');
 const seed = arg('seed', '1');
 const [w, h] = arg('size', '1440x900').split('x').map(Number);
 const dpr = Number(arg('dpr', '2'));
@@ -117,6 +118,8 @@ await page.addInitScript((over) => {
         t.hitches.push({
           at: ts,
           ms: d,
+          // How late the callback ran after the display's own time for the frame.
+          lag: performance.now() - ts,
           time: s?.time ?? -1,
           dead: s?.enemies ?? s?.dead ?? -1,
           scene: s?.scene,
@@ -142,6 +145,8 @@ console.log(`# hitch hunt seed ${seed} ${w}x${h} @${dpr}x, frames over ${limit} 
 let state = await page.evaluate(() => window.__gw.state());
 const stateKeys = Object.keys(state).join(',');
 const worstWork = [];
+// The machine's one-minute load average, by page time: a hitch under load is not the game's.
+const loads = [];
 let panels = 0;
 while (state.scene === 'night' && state.time < until) {
   // With --hold, panels open as they do for a player and are answered after `hold` seconds.
@@ -163,12 +168,18 @@ while (state.scene === 'night' && state.time < until) {
   });
   for (const wf of rep.worst) if (wf.interval > limit) worstWork.push(wf);
   state = await page.evaluate(() => window.__gw.state());
+  loads.push([await page.evaluate(() => performance.now()), loadavg()[0]]);
 }
 const t = await page.evaluate(() => window.__hitch);
 await browser.close();
 
 const near = (list, at, before, after) =>
   list.filter((e) => e[0] >= at - before && e[0] <= at + after);
+const loadAt = (at) => {
+  let best = loads[0];
+  for (const l of loads) if (Math.abs(l[0] - at) < Math.abs(best[0] - at)) best = l;
+  return best ? best[1].toFixed(1) : '?';
+};
 const playHitches = t.hitches.filter((x) => x.at > t0);
 console.log(`state keys: ${stateKeys}`);
 if (hold > 0) console.log(`panels answered: ${panels}`);
@@ -189,7 +200,7 @@ for (const x of t.hitches) {
   const g = near(t.gpu, x.at, x.ms + 250, 0);
   const tasks = near(t.tasks, x.at, x.ms + 100, 0);
   console.log(
-    `  +${((x.at - t0) / 1000).toFixed(1)}s night ${Number(x.time).toFixed(1)}s ${x.ms.toFixed(0)} ms dead ${x.dead} ${x.visible}` +
+    `  +${((x.at - t0) / 1000).toFixed(1)}s night ${Number(x.time).toFixed(1)}s ${x.ms.toFixed(0)} ms (callback ${x.lag.toFixed(0)} ms late) dead ${x.dead} load ${loadAt(x.at)} ${x.visible}` +
       ` | long tasks ${tasks.map((e) => e[1].toFixed(0)).join(',') || 'none'}` +
       ` | gpu made ${g.length ? [...new Set(g.map((e) => `${e[1]} ${e[2]}`))].slice(0, 6).join('; ') : 'none'}` +
       (x.panel ? ` | panel ${x.panel}` : ''),
@@ -209,4 +220,10 @@ for (const x of playHitches) {
 console.log(
   `20 s windows with a frame over ${limit} ms: ${windows.size} -> ${[...windows].map(([k, v]) => `${k}s:${v.toFixed(0)}`).join(' ')}`,
 );
-if (out) writeFileSync(out, JSON.stringify({ seed, w, h, dpr, t0, ...t, worstWork }, null, 1));
+const ls = loads.map((l) => l[1]);
+if (ls.length)
+  console.log(
+    `load average over the run: min ${Math.min(...ls).toFixed(1)} mean ${(ls.reduce((a, b) => a + b, 0) / ls.length).toFixed(1)} max ${Math.max(...ls).toFixed(1)}`,
+  );
+if (out)
+  writeFileSync(out, JSON.stringify({ seed, w, h, dpr, t0, ...t, worstWork, loads }, null, 1));

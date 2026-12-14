@@ -25,6 +25,7 @@ import { createFx } from '../fx';
 import type { GwCtx } from '../game/ctx';
 import type { NightProbe } from '../game/dev';
 import { CAM_YAW, screenToWorld } from '../game/input';
+import { warmPaint } from '../game/paintwarm';
 import { type Perf, SEC } from '../game/perf';
 import { applyNightLook, setDawnLook } from '../game/post';
 import { createSmooth } from '../game/smooth';
@@ -347,6 +348,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       resize();
       if (dusk) hud.hide();
       else hud.show();
+      // The first night: paint every look the HUD and panels can take while the screen is still.
+      warmPaint(document);
       sound.setMood('night');
       if (probe) {
         probe.seed = opts.seed;
@@ -486,7 +489,24 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       perf?.begin();
       hud.update(run.hud(), camera, run.view);
       perf?.end(SEC.ui);
-      perf?.dead(run.view.enemies.count);
+      if (perf) {
+        const e = view.enemies;
+        perf.dead(e.count);
+        const some = e.count > 0;
+        const mid = e.count >> 1;
+        perf.drawn(
+          alpha,
+          view.hero.x,
+          view.hero.z,
+          at[0] - sx,
+          at[2] - sz,
+          dist,
+          some ? e.id[mid] : -1,
+          some ? e.x[mid] : 0,
+          some ? e.z[mid] : 0,
+          ctx.loop.time.tick,
+        );
+      }
     },
   };
   return scene;

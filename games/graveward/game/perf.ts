@@ -83,6 +83,24 @@ export interface Perf {
   tick(): void;
   /** How many dead the view holds this frame. */
   dead(n: number): void;
+  /**
+   * Where things were drawn this frame (the blend check, scripts/perf-blend.mjs): the blend
+   * factor, the Warden, the camera's focus and distance, and one of the dead (its id and place).
+   */
+  drawn(
+    alpha: number,
+    hx: number,
+    hz: number,
+    fx: number,
+    fz: number,
+    dist: number,
+    id: number,
+    ex: number,
+    ez: number,
+    tick: number,
+  ): void;
+  /** The last frames given to `drawn`, oldest first: `[ms, ...the ten values]` each. */
+  motion(): number[][];
   reset(): void;
   report(): PerfReport;
   /** Show or hide the overlay. */
@@ -105,6 +123,10 @@ function quantiles(ring: Float32Array, n: number): Quantiles {
     max: r(s[n - 1]),
   };
 }
+
+/** Frames of `drawn` kept, and the numbers in each. */
+const DRAWN = 512;
+const DRAWN_W = 11;
 
 type Memory = { usedJSHeapSize: number };
 
@@ -133,6 +155,8 @@ export function createPerf(ctx: GwCtx): Perf {
   let pendingInterval = 0;
   let ticks = 0;
   let dead = 0;
+  const drawnRing = new Float64Array(DRAWN * DRAWN_W);
+  let drawnHead = 0;
   let deadMax = 0;
   let heapLast = 0;
   let heapGrown = 0;
@@ -247,6 +271,29 @@ export function createPerf(ctx: GwCtx): Perf {
     dead(count) {
       dead = count;
       if (count > deadMax) deadMax = count;
+    },
+    drawn(alpha, hx, hz, fx, fz, dist, id, ex, ez, tick) {
+      const o = (drawnHead % DRAWN) * DRAWN_W;
+      drawnRing[o] = performance.now();
+      drawnRing[o + 1] = alpha;
+      drawnRing[o + 2] = hx;
+      drawnRing[o + 3] = hz;
+      drawnRing[o + 4] = fx;
+      drawnRing[o + 5] = fz;
+      drawnRing[o + 6] = dist;
+      drawnRing[o + 7] = id;
+      drawnRing[o + 8] = ex;
+      drawnRing[o + 9] = ez;
+      drawnRing[o + 10] = tick;
+      drawnHead++;
+    },
+    motion() {
+      const rows: number[][] = [];
+      for (let i = Math.max(0, drawnHead - DRAWN); i < drawnHead; i++) {
+        const o = (i % DRAWN) * DRAWN_W;
+        rows.push(Array.from(drawnRing.subarray(o, o + DRAWN_W)));
+      }
+      return rows;
     },
     reset() {
       n = 0;

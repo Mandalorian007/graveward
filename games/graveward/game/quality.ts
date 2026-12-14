@@ -37,6 +37,11 @@ export interface Quality {
   /** One line for the dev overlay. */
   readonly line: string;
   readonly governor: Governor;
+  /**
+   * Dev (scripts/perf-governor.mjs): frames to report in place of the real ones, to watch the
+   * governor work on a machine that is never slow. Null (always, outside that script) is real.
+   */
+  pretend: { intervalMs: number; gpuMs: number } | null;
   /** Once per displayed frame: the time (ms), the interval since the last, main-thread ms. */
   frame(now: number, intervalMs: number, cpuMs: number): void;
 }
@@ -80,8 +85,14 @@ export function createQuality(renderer: QualityRenderer, adaptive: boolean): Qua
       return on ? governor.line : 'governor: off (full detail)';
     },
     governor,
+    pretend: null,
     frame(now, intervalMs, cpuMs) {
       if (!on) return;
+      const p = quality.pretend;
+      if (p) {
+        governor.frame(now, p.intervalMs, cpuMs, p.gpuMs, p.gpuMs);
+        return;
+      }
       const t = renderer.timing;
       if (t.samples === 0) governor.frame(now, intervalMs, cpuMs, null, null);
       // The GPU's own time doubles as the latency: a late frame in a window where the GPU had

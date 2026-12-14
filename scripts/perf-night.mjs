@@ -11,6 +11,7 @@
  *   node scripts/perf-night.mjs --url http://127.0.0.1:5610 --label baseline
  *     --seeds 1,2,3 --sizes 1440x900,1920x1080 --dpr 2 --throttle 4
  *     --at 30,150,300,450,560 --window 8 --out <file.json> --shots <dir> --query "x=1" --shed <0..3> --alloc
+ *     --rite open-gate
  *
  * Output: one JSON file (every report) and a table on stdout.
  */
@@ -22,7 +23,7 @@ const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 && process.argv[i + 1] !== undefined ? process.argv[i + 1] : fallback;
 };
-const url = arg('url', 'http://127.0.0.1:5610');
+const url = arg('url', 'http://localhost:5610');
 const label = arg('label', 'run');
 const seeds = arg('seeds', '1,2,3').split(',').map(Number);
 const sizes = arg('sizes', '1440x900,1920x1080').split(',');
@@ -34,6 +35,9 @@ const out = arg('out', `perf-${label}.json`);
 const shots = arg('shots', '');
 const extraQuery = arg('query', '');
 const fast = Number(arg('fast', '16'));
+// --rite open-gate: take that rite at dusk (twice the dead: the way to the alive cap); the bot
+// answers every other choice.
+const rite = arg('rite', '');
 
 const browser = await chromium.launch({
   headless: false,
@@ -104,10 +108,19 @@ for (const size of sizes) {
       if (m.type() === 'error' && !/404/.test(m.text())) errors.push(m.text());
     });
     const cdp = await context.newCDPSession(page);
-    const q = `scene=night&seed=${seed}&bot=1&perf=1${extraQuery ? `&${extraQuery}` : ''}`;
+    const q = `scene=night&seed=${seed}&bot=${rite ? 'walk' : '1'}&perf=1${extraQuery ? `&${extraQuery}` : ''}`;
     await page.goto(`${url}/?${q}`);
     await page.waitForSelector('#app[data-ready="true"]', { timeout: 60000 });
     await page.bringToFront();
+    if (rite)
+      await page.evaluate((id) => {
+        setInterval(() => {
+          const gw = window.__gw;
+          const pick = gw.botPick();
+          if (!pick) return;
+          gw.choose(pick.kind === 'rite' ? { kind: 'rite', rite: id } : pick);
+        }, 50);
+      }, rite);
     const state = () => page.evaluate(() => window.__gw.state());
     const measure = async (at, rate) => {
       await cdp.send('Emulation.setCPUThrottlingRate', { rate });

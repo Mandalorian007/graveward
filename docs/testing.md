@@ -107,7 +107,24 @@ window. Nothing here runs in the gate; run it before and after any change that c
 - **The hitch hunt** (`scripts/perf-hitch.mjs`): `node scripts/perf-hitch.mjs --seed 1` plays a
   whole night at real speed and prints every frame over 50 ms with the game's work in it, the
   browser's long tasks, and every GPU object made just before it. The bar is no frame over
-  50 ms in any 20 s of the night.
+  50 ms in any 20 s of the night. It prints the machine's load average beside each one and how
+  late the frame callback itself was: a late frame with no game work, on a loaded machine, is
+  the machine's.
+- **The alive cap**: `node scripts/perf-night.mjs --rite open-gate --seeds 1 --sizes 1920x1080
+  --at 60,150,300,400,450,500,560` takes the Open Gate rite at dusk (twice the dead).
+- **The blend check** (`scripts/perf-blend.mjs <seconds|boss> [vsync]`): runs the night with the
+  frame rate uncapped, so there are many drawn frames per step, and reads what was drawn
+  (`perf.motion()`): the Warden, the camera focus and distance, and one of the dead should each
+  move at an even speed from frame to frame, and the Warden should not saw back and forth
+  against the camera.
+- **The detail governor** (`scripts/perf-governor.mjs <shots dir> <WxH>`): forces every step
+  both ways and times the frames around each switch, then pretends the GPU is late
+  (`__gw.quality.pretend = { intervalMs, gpuMs }`) to watch it step down and climb back, and
+  shoots each step.
+- **The paint warm-up** (`scripts/perf-paint.mjs`): the browser stops for 80 to 180 ms the
+  first time it paints a new kind of DOM look, once per machine, so the game's own looks cannot
+  show it twice. The script makes up looks no page has used and checks that `warmPaint`
+  (`game/paintwarm.ts`) takes the stall and the real use afterwards is free.
 - Keep the window in front and unoccluded, and do not edit game files while it runs (Vite
   reloads the page). Other programs on the same GPU show up as late frames with no game work
   in them; the meter's `worst` list tells the two apart.
