@@ -53,3 +53,108 @@ The code reference is `~/repos/thunderclap-engine/demos/arpg/`:
 - The measured fps is in your log.
 
 ## Log
+
+### What landed (branch `ws/art`)
+- `art/` builds the world art:
+  - the yard: ground, stone, iron, fire and mist, 5 draws in all;
+  - the rig shader and the six bodies: five dead plus the Warden;
+  - the crowd and the Warden;
+  - the night lights and the `NIGHT_POST` patch;
+  - the palette;
+  - the `horde.ts` fake `RunView`;
+  - the tests `art.test.ts` and `palette.test.ts`.
+- `createWorldArt(ctx)` keeps the C9 shape (`draw`, `dispose`) and returns the parts too
+  (`yard`, `crowd`, `warden`, `night`, `showHero`).
+- Dev scene `/?scene=art`:
+  - `mode=horde|empty|kind`, `kind=0..4`, `count=N`, `cam=game|orbit`;
+  - `layers=<mask>` (ground 1, stone 2, iron 4, fire 8, mist 16), `mist=0`;
+  - keys 1/2/3 for the mode, k for the next kind, g for the camera, h for walking, p for
+    pause, [ ] for the count, the arrows and w/s to orbit;
+  - `window.__gwArt` for stats.
+  - It is not in the production bundle.
+- `docs/design/art-direction.md`.
+
+### Light budget
+16 point lights in all:
+
+| Count | Owner | What |
+|---|---|---|
+| 5 | art | braziers |
+| 1 | art | sword |
+| 2 | art | witchfire (the nearest Grave Knight and the Bell-Eater) |
+| 2 | spare | held back |
+| 6 | fx | skill flashes |
+
+`ART_POINT_LIGHTS` = 10 and `FX_POINT_LIGHTS` = 6 are exported from `art/`.
+
+### Performance (measured)
+- 300 dead in the dev scene draw in 11 draw calls (about 377k triangles). `art.draw` takes
+  **0.13–0.22 ms of CPU** a frame. The empty yard takes 5 draws and 0.03–0.08 ms.
+- **Headless Chromium on this machine, vsync on: 12–31 fps.** This number does not measure the
+  art:
+  - The empty yard (5 draws) scored the same or lower in the same runs.
+  - It changes with machine load (load average about 6, with other agents' browsers running).
+- **Headless with the frame cap off** (`--disable-frame-rate-limit --disable-gpu-vsync`):
+
+  | Scene | fps | Frame time |
+  |---|---|---|
+  | 300 dead | 374–434 | 2.3–2.7 ms |
+  | Empty yard | 841–869 | 1.2 ms |
+
+  The GPU in these runs is Apple silicon, not an integrated Intel part.
+- **Not yet measured:** 60 fps in a headed browser on an integrated GPU. That needs a human
+  run of `/?scene=art`, with the frame time read from the overlay.
+- **Allocation.** The fake-GPU test wraps `art.draw` over frames: 0 ArrayBuffers. The only
+  typed arrays are the fake device's own `writeBuffer` views, one per dirty list.
+
+### Screenshots (`docs/design/screens/local/art/`, git-ignored)
+- `art-empty-1280.png`, `art-empty-667.png`: the empty yard on the game camera.
+- `art-horde-1280.png`, `art-horde-667.png`: 300 dead with an elite and the boss.
+- `art-title-orbit-1280.png`: the empty yard from the orbit camera.
+- `game-seed1-1280.png`, `game-seed1-667.png`: `/?seed=1` through the shell's night scene.
+- `k1.png`, `k2.png`, `k3.png`, `k4.png`, `d-kind0.png`: one kind at a time.
+
+### Read cold
+- The yard reads:
+  - the dais under the Warden;
+  - the paths to the gate and the crypt;
+  - headstones on mounds;
+  - three red braziers that light only their stands;
+  - the crypt and the dead trees at the edges.
+- In the crowd, shamblers (white bone), wraiths (violet-grey hoods with no legs), brutes (dark
+  rusted bulk), knights (violet slit and blade) and the Bell-Eater (huge, violet glow in its
+  ribs) are told apart by shape first.
+- No state hue appears anywhere in the world.
+
+### Verified vs assumed
+- **Verified in screenshots:** body rigging, the rise, the dissolve, the hit flash, the hurt
+  flash, the lights, the post and the palette.
+- **Assumed:**
+  - Rising lasts 0.9 s (`RISE_TIME`) and dying 0.7 s (`DIE_TIME`). These need the rules to
+    keep enemies in the view for that long.
+  - The real night camera matches the constants in `night.ts` (22 m, 52°, yaw π/4).
+
+### Open issues
+- The brute's legs are thin next to its feet and plates, and at gameplay zoom its feet can
+  read as loose grey squares. It needs a pass.
+- The ground texture is a little blocky up close (1024² over 140 m).
+- The fence shows only at the frame edges on the game camera.
+- The hit and hurt flashes still bloom hard when many land at once. That is fine for
+  readability; turn them down if fx adds its own.
+
+### Requests
+1. **Shell (`night.ts`, `backdrop.ts`):**
+   - Let `art.draw` own `frame.lights`. Both scenes now build their own `Lights` and set them
+     before `art.draw`. Art replaces them, so drop them, or set them after only on purpose.
+   - The backdrop should hide the Warden: `(art as WorldArtParts).showHero = false`, or the PM
+     adds `showHero` to C9.
+2. **Shell / post:** `createWorldArt` applies `NIGHT_POST` (`art/lights.ts`) to
+   `ctx.renderer.post` when that is a `PostStack`. The engine's default cinematic preset turns
+   on god rays and a heavy floor mist, which look wrong here. If the shell owns post, apply
+   `NIGHT_POST` there instead and I will drop the call.
+3. **fx:** push at most `FX_POINT_LIGHTS` (6) points after `art.draw` each frame.
+4. **rules:** keep rising enemies in `phase 0` for at least 0.9 s and dying ones in `phase 2`
+   for at least 0.7 s, or tell me the real times.
+5. **PM:** the `ws/art` base (`3e73e46`) has no `rules/build` (it was git-ignored until main's
+   `e9ffd38`). `run.ts` fails typecheck on this branch without it. I gated with a local,
+   uncommitted stub. Merging onto main, which has `rules/build/`, resolves it.
