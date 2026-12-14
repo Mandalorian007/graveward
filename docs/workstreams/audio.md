@@ -179,3 +179,49 @@ Behaviour the other lanes should know:
 - PM / repo: anchor the ignore (`/build/`), or rename the folder, so that `games/graveward/rules/build/` is tracked.
 - Shell: call `ctx.audio.pause()` and `unpause()` on the pause menu, and wire the settings sliders to the `music`, `sfx` and `ui` bus volumes. Optionally call `defineSounds(ctx.audio)` at boot (it is idempotent) so the sounds render while the title is up and not when the first night starts. Call `setMood('title')` on the title screen.
 - UI: call `sound.ui('hover' | 'pick' | 'reroll' | 'banish' | 'open' | 'close')` from the choice panel and menus. The `Sound` instance belongs to the night scene today. If the UI needs it outside the night, the shell should hold one `Sound` for the session.
+
+### 2026-12-14 · review pass · audio
+
+A check of the wave 1 work against the contract, the hot path, the limiter and the four-state rule. Where this entry disagrees with the one above, this one is current.
+
+**Found and fixed:**
+- **Elite mood on the wall clock.** The 45 s hold and the shard streak used `performance.now()`, so a card choice or a pause ran them out. They now use a game clock (`GameClock` in `audio/mood.ts`): it adds the time between `setIntensity` calls, at most 0.1 s a call. The night scene only calls `setIntensity` while the run steps, so a frozen run adds nothing. C12's signature is unchanged. The mood logic moved out of `index.ts` into a pure `NightMood` class so it can be tested in Node.
+- **Limiter on the wrong clock.** The gate and the pool counted on the wall clock while voices live on the audio clock. The engine suspends the context when the tab is hidden, so on return the pool thought every voice had ended while they were all still to play. Both now read `audio.context.currentTime` (the wall clock stands in before a context exists).
+- **Time going backwards** (a restarted context, or the switch from wall to audio clock) would hold a sound's gate shut until time caught up, and leave pool slots taken for as long. `RateGate.allow` now forgets a key whose last play is in the future, and `VoicePool` treats a slot that started in the future as free.
+- **Allocations in `onEvents`:** the shard's scale was an array literal per shard event; `routeEvent` destructured the cue array per event; an elite's kill used `splice`. All three are gone (a module constant, indexed reads, a swap-remove in a fixed `Int32Array`). The duck timer's callback is now created once.
+- **Shrine routing** was a ternary that would have sent any new shrine kind to the storm sound. It is now a `Record<Shrine['kind'], SoundName>` (`SHRINE_SOUND`), so a new kind fails to typecheck.
+- **State voices that collided.** Each state now has one voice in its tick and both stingers, written down as `STATE_VOICE` in `bank.ts`:
+  - grave: a low hollow D that holds its pitch, on earth. `state.grave` was on G2 (98 Hz); it is now D2 with a quiet D3, the stinger's first note.
+  - pinned: struck iron, FM at ratio 3.01 on A and E. `state.pinned` was FM at ratio 1.6 on unrelated pitches; it is now 3.01 on E6.
+  - candlelight: a warm D major on triangles under a breath of flame. `state.candle`'s D4 was a sine; it is now a triangle.
+  - named: a glint, FM at ratio √2 on D and its tritone, with a high hiss. `state.named` was a plain falling sine; it is now FM √2 on G♯6. Its gate and level now match the other three ticks (`GATE.state`, 0.24).
+  - `hit.bell` used FM at ratio 1.41, which is Named's glint. It is now three plain sines on the bell's own partials (prime, minor tierce, quint).
+  - `ui.pick` played A5 then E6, the two notes of the Pinned stinger. It is now F5 then C6.
+  - `ui.open` was a low-pass bloom of pink noise over D4, the recipe of the Candlelight tick. It is now band-passed air over a low A.
+- **Horde level.** The crowd boost reached 2× (+6 dB), which put a folded hit at 0.9 against stingers at 0.42 to 0.6. It is now `1 + 0.125·log2(count)`, capped at 1.5×. Hits allow 8 per 0.5 s (was 10) and kills 7 (was 9). `hit.arc` and `hit.coffin` went from 0.45 to 0.38 and `kill.brute` from 0.45 to 0.4.
+
+**Tests added** (79 in all, 63 of them audio):
+- `mood.test.ts` (new, 12): `GameClock` ("counts the time between calls", "a pause adds one step at most, however long it was", "never runs backwards") and `NightMood` ("an elite holds its mood until its own kill", "two elites hold the mood until both are dead", "an elite never seen to die lets go after the hold, in game time", "a long pause does not end the elite mood", "more elites than it follows still hold the mood by the timer", "the boss outranks an elite, and its death hands back", "dawn and death end the night music, and a new night clears them", and two more).
+- `limit.test.ts` (+5): "a key is not held shut by plays from the old clock", "a restart on one key leaves the others alone", "a first stinger outlives a horde that fills the pool", "every slot comes free once its voice has ended", "a clock that restarts does not leave slots stuck".
+- `route.test.ts` (+4): "a chain stinger is always a state the first skill leaves and the second uses", "a state tick and a chain through that state share the state, and no two states share", "every shrine kind has its own sound", "the boss rising and falling are different sounds".
+- `bank.test.ts` (+3): "each state has one voice, in its tick and both its stingers", "nothing else speaks in a state voice", "a horde at full crowd boost is no louder than a chain stinger".
+
+**Checked and found fine:**
+- Every `RunEvent` variant makes a sound; none is silent. `routeEvent`'s `default` branch assigns the event to `never`, so a new variant fails `tsc`. No sound says something the rules do not: kills key on `kind`, stingers on the state the two skills share, the boss on its phase.
+- The pool never lets a lower priority cut a higher one, and frees every slot by time. A stolen voice is stopped before its slot is reused.
+- `place`, `flush`, `fire` and the batch allocate nothing of their own. One options object per `audio.play` remains; the engine allocates a voice per play anyway, and the gates cap the plays.
+- The gallery in headless Chromium after these changes: it unlocks, the horde burst gave 15 sfx voices and the stream 27, the voices drained afterwards, every mood switched, and there were no audio errors.
+
+**Not verified:**
+- I could not listen. The state voices and the levels were checked by reading the specs and by the tests above, which look at pitch, wave and FM ratio, not at how a sound is heard. All of it needs a listen on speakers, the new state ticks first.
+- Left alone for a listener to judge: `hit.crit` (a bright crack with a high FM ping) may sit near Named's glint; the `dawn` stinger and the `mx.dawn` bed are warm D major triangles like Candlelight; `level` and the shrine chimes are FM bells in the same register as Pinned's iron (at other ratios).
+- Engine `audio.pause()` was not exercised. If it holds voices without stopping the context clock, the pool frees their slots early. That is bounded by each sound's `maxVoices`.
+
+**Still open:**
+- When the pool has no slot for a sound, that sound's gate has already counted the play, so it stays quiet for one more gap (35 to 250 ms). Harmless while the pool is full.
+- `NightMood` follows 8 elites by id. More than 8 at once hold the mood by the 45 s timer alone.
+
+**Requests:**
+- PM (C12, optional): the game clock is inferred from `setIntensity` being called once per stepped frame. If the scene ever calls it while the run is frozen, or the run gains slow motion, pass game seconds in (for example a third argument to `setIntensity`) so the hold is exact.
+- Shell: keep calling `setIntensity` only while the run steps (as `scenes/night.ts` does today).
+- The earlier requests to the shell and the UI lane still stand.
