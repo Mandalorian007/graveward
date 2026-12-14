@@ -50,3 +50,73 @@
 - The fps at 300 dead with all states shown is in your log.
 
 ## Log
+
+### 2026-12-14: fx lane, first pass (branch ws/fx)
+
+**What landed**
+- `fx/index.ts`: `createFx(ctx)` returns the fx renderer. `draw(frame, view, camera)` draws:
+  - the state marks on the dead: Fresh grave (green wisp and ground disc), Pinned (blue rings and nails), Candlelight (orange pool and foot flames), Named (crimson sigil and ring, plus the thread to its namer).
+  - ground marks: graves, candle pools and wheel fire.
+  - skill actors, table-driven by skill and part, with a default.
+  - events: hit sparks, kill bursts, the chain arc with its name, level, shrine, elite-rise and grave-sealed.
+  - pooled particles through `ctx.particles`, and up to 6 point lights.
+- Supporting files:
+  - `fx/glow.ts`: one custom glow material in three batches (additive, on-top and dark). Shapes: disc, ring, beam, sigil, flame, star and arc.
+  - `fx/batch.ts`: instanced glow and solid batches. `fx/meshes.ts`: procedural nail, coffin, bell, wheel, spade and hand meshes.
+  - `fx/palette.ts`: state RGB from `STATE_COLOR`, plus the neutral fx colours. `fx/parts.ts`: the part table. `fx/chain.ts`: the state a chain leaves.
+- `fx/fake-view.ts`: a deterministic fake run with one mode per skill, plus all, states, ground and events. It is used by the gallery and the tests.
+- `?scene=fx` (dev only, `scenes/dev/fx.ts`): the gallery.
+  - Params: `mode=<id>`, `n=<dead>` (default 300), `fx=0` (fx off, as a baseline), `at=<s>` (freeze at a time).
+  - Keys: `[` and `]` change the mode, C fires a chain, `-` and `=` change the crowd, P pauses.
+  - The overlay shows fps, fx CPU ms, frame CPU ms and GPU ms. The same values are in `#fx-dev` dataset for e2e.
+- `fx/fx.test.ts` runs on the fake GPU. It checks:
+  - every mode for 150 frames: no GPU errors, at most 16 lights, and **at most 20 draws for fx at full load**.
+  - the scene's own light stays at index 0.
+  - every expected part maps, and an unknown part draws the default.
+  - every skill has parts, and the chain state is right.
+
+**Expected parts.** Values are `SkillActor` fields as fx reads them. The table is `EXPECTED_PARTS` in `fx/parts.ts`; an unknown part draws a neutral default mote, so nothing is invisible. Names are reconciled with ws/rules-core (a648acb):
+- gravediggers-arc:
+  - `swing` (60° each side) and `swing-half` (90°, rank 3+).
+  - x,z = the hero, yaw = the swing centre, t = 0..1, scale = reach as a multiple of 3.2 m.
+- coffin-nails:
+  - `nail`: in flight, yaw = heading, t = dist/range.
+  - `nail-fall`: the rain, y = height, t = 0..1 of the fall.
+- hearse-wheel: `wheel`. x,y,z, yaw = heading, scale = size.
+- vigil-candles: `candle`. Assumed, because rules-core does not put actors for it yet.
+- passing-bell:
+  - `ring`, `echo` and `knell`, all drawn as a toll. t = radius/max, scale = the current radius.
+  - `bell`: t = 0..1 of a swing.
+- last-words: `epitaph` (alias `carve`). y = epitaph height, t = 0..1 of the carving.
+- pallbearers and funeral-march: `coffin`, `bearer` (t = lift) and `slam` (scale = radius). funeral-march also uses `bell`, `ring`, `echo` and `knell`.
+- grasping-plot: `hand`. Assumed, because rules-core does not put actors for it yet.
+- murder-of-ravens: `raven`. t: 0 circling, 0.5 diving, 1 climbing. `dive` is an alias.
+- ossuary-choir: `chorister`.
+
+**Verified** (gallery screenshots in `docs/design/screens/local/fx/`, 1280×720, read cold):
+- Each skill has `<skill>.png` and `<skill>-at.png`.
+- `all.png` shows every state in a 300-dead crowd. `states.png`, `ground.png` and `events.png` cover the rest; `events.png` includes the chain arc and an unknown part.
+
+**Assumed** (no rules-core output yet):
+- the parts for vigil-candles and grasping-plot.
+- that the event payloads match `rules/types.ts` as written.
+
+**Timing** at 300 dead with all four states shown (mode `all`), Apple GPU on this Mac:
+- fx CPU is 0.27–0.35 ms a frame, frame CPU is 0.3–0.6 ms, and GPU is 2.3–3.5 ms (timestamp queries).
+- fx draws stay at 20 or fewer (test-enforced).
+- Headless rAF fps reads 11–38 whatever the load (the headless compositor throttles it, and `fx=0` gives the same), so it is not a measure. A real-window fps check on an integrated GPU is still to do.
+
+**Deviations from the brief**
+- Ground marks use instanced glow quads, not `Decals`. That is one draw, and the marks fade and pulse per instance.
+- Fire (the wheel's trail) is a pale corpse-fire, bone-white. Red would read as Named and orange as Candlelight.
+
+**Requests**
+- Shell (`main.ts` post settings): the engine defaults turn on `godRays` (centre top) and `mist`. godRays smears every additive state glow into rays that converge at the top of the screen, which makes the states harder to read. Please disable godRays or tone it down hard. Mist is fine, but it hides marks on the bottom third.
+- Art:
+  - Do not draw `ctx.particles`; fx owns and draws it.
+  - Please export the enemy heights per kind. fx uses `KIND_HEIGHT` and `KIND_RADIUS` in `fx/palette.ts` until then.
+- Lights: fx uses at most 6 of the 16 point lights. The scene's own lights must be pushed before `fx.draw`.
+- PM:
+  - on this branch's base (3e73e46), `rules/run.ts` imports `./build`, which the old `build/` ignore rule kept out of git. The gates ran with an untracked local copy (not committed). main e9ffd38 fixes the ignore.
+  - `vite.config.ts` ignores `**/.claude/**` in watch, so HMR is dead in every agent worktree. Restart the dev server after each edit, or narrow the ignore.
+- rules-core: please put actors for vigil-candles (`candle`) and grasping-plot (`hand`), or tell me your names. Unknown names still draw the default.
