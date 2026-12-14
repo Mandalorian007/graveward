@@ -1,6 +1,6 @@
 /**
  * The fx palette. The four state colours come from `STATE_COLOR` and are used for states only;
- * everything else fx draws is a neutral of the graveyard (bone, silver, ash, deep ember, storm
+ * everything else fx draws is a neutral of the graveyard (bone, silver, ash, pale corpse-fire, storm
  * violet), chosen so no effect can be mistaken for a state. Pale gold is UI only (D-004).
  */
 import { hex, type RGBA } from '@thunderclap-engine/engine/render';
@@ -28,9 +28,12 @@ export const NEUTRAL = {
   /** Dark iron of the bell, the wheel rim, nail shafts off-state. */
   iron: hex('#4a4d55'),
   wood: hex('#4b3626'),
-  /** The hearse wheel's fire: white-hot core over a deep ember red (not candle orange). */
-  emberCore: hex('#fff2e6'),
-  ember: hex('#c8281a'),
+  /**
+   * Corpse-fire (the hearse wheel, pyres, fire walls): a pale, nearly white flame. Red would sit
+   * next to Named crimson and orange is Candlelight, so the fire in this game burns pale.
+   */
+  emberCore: hex('#fffaf4'),
+  ember: hex('#e9ddd2'),
   /** Storm shrine lightning, raven eyes. */
   storm: hex('#c9b8ff'),
   /** Soul shards on the ground: pale blue-white, far paler than Pinned. */

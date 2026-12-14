@@ -184,14 +184,14 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     width: 0.9,
     widthCurve: [1, 0.1],
     colorCurve: [
-      NEUTRAL.emberCore[0] * 2,
-      NEUTRAL.emberCore[1] * 2,
-      NEUTRAL.emberCore[2] * 2,
-      0.9,
-      NEUTRAL.ember[0] * 2,
-      NEUTRAL.ember[1] * 2,
-      NEUTRAL.ember[2] * 2,
-      0.5,
+      NEUTRAL.emberCore[0] * 1.3,
+      NEUTRAL.emberCore[1] * 1.3,
+      NEUTRAL.emberCore[2] * 1.3,
+      0.6,
+      NEUTRAL.ember[0] * 0.8,
+      NEUTRAL.ember[1] * 0.8,
+      NEUTRAL.ember[2] * 0.8,
+      0.25,
     ],
     lifetime: 0.4,
     minDistance: 0.08,
@@ -922,8 +922,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         const swept = t * half;
         const mid = a.yaw - half + swept;
         glow
-          .rgb(NEUTRAL.silver, 1.8, 0.8 * fade, 1.5)
-          .shape(SHAPE_ARC, 0.22, 0.7, Math.max(0.05, swept));
+          .rgb(NEUTRAL.silver, 3, 0.9 * fade, 1.5)
+          .shape(SHAPE_ARC, 0.3, 0.8, Math.max(0.05, swept));
         glow.ground(a.x, 0.06, a.z, reach, reach, mid);
         const slot = slotFor(spadeSlots, spadeTrail, a.id, time, 0.22);
         if (slot >= 0) {
@@ -953,16 +953,16 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         const r = 0.75 * sc;
         const spin = -time * 9 - hash01(a.id) * TAU;
         wheels.color(1, 0.85, 0.8, 1, 0.6).put(a.x, r, a.z, a.yaw, 0, 0, r * 2, r * 2, r * 2);
-        // Fire wreathing the rim: a white-hot core over deep ember red.
+        // Pale corpse-fire wreathing the rim (red would read as Named, orange as Candlelight).
         for (let k = 0; k < 5; k++) {
           const q = spin + (k / 5) * TAU;
           const fx = a.x + Math.cos(a.yaw) * 0 + Math.sin(a.yaw) * Math.sin(q) * r * 0.9;
           const fz = a.z + Math.cos(a.yaw) * Math.sin(q) * r * 0.9;
           const fy = r + Math.cos(q) * r * 0.9;
-          glow.rgb(NEUTRAL.ember, 3, 0.9, 2.5).shape(SHAPE_FLAME, 0, 0.9);
+          glow.rgb(NEUTRAL.ember, 2, 0.9, 2).shape(SHAPE_FLAME, 0, 0.9);
           glow.upright(b, fx, fy - 0.2, fz, 0.45 * sc, 0.9 * sc);
         }
-        glow.rgb(NEUTRAL.ember, 1.4, 0.6, 1).shape(SHAPE_DISC, 0.7);
+        glow.rgb(NEUTRAL.ember, 0.7, 0.5, 0.6).shape(SHAPE_DISC, 0.7);
         glow.ground(a.x, 0.05, a.z, 1.4 * sc, 1.4 * sc, 0);
         const slot = slotFor(fireSlots, fireTrail, a.id, time, 0.4);
         if (slot >= 0) {
@@ -970,7 +970,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           fireTrail.push(slot, a.x, 0.08, a.z);
         }
         emit(pEmber, a.x, r, a.z, rate(2, 50, dtd));
-        addLight(a.x, 1.2, a.z, NEUTRAL.ember, 6, 6);
+        addLight(a.x, 1.2, a.z, NEUTRAL.ember, 6, 2.5);
         break;
       }
       case 'candle': {
@@ -1078,6 +1078,18 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         wings.color(1, 1, 1, 1, 0).put(a.x, y + 0.03, a.z, a.yaw, pitch, -flap, -s, s, s);
         dark.color(0, 0, 0, 0.35, 0).shape(SHAPE_DISC, 0.7);
         dark.ground(a.x, 0.02, a.z, 0.35 * s, 0.5 * s, a.yaw);
+        // Black birds at night: a faint moonlit halo behind and a pale eye keep them readable.
+        glow.rgb(NEUTRAL.bone, 0.22, 0.45, 0.15).shape(SHAPE_DISC, 0.5);
+        glow.bill(b, a.x, y, a.z, 2.2 * s, 1.4 * s);
+        glow.rgb(NEUTRAL.bone, 2.5, 1, 1.5).shape(SHAPE_STAR, 0, 1);
+        glow.bill(
+          b,
+          a.x + Math.sin(a.yaw) * 0.3 * s,
+          y + 0.1,
+          a.z + Math.cos(a.yaw) * 0.3 * s,
+          0.25,
+          0.25,
+        );
         break;
       }
       case 'chorister': {
@@ -1110,7 +1122,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       const z = s.z[i]!;
       const ph = hash01(i * 7919 + Math.floor(x * 10));
       const y = 0.45 + Math.sin(time * 3 + ph * 20) * 0.08;
-      shards.rgb(NEUTRAL.shard, 1, 1, 1.6).put(x, y, z, time * 2 + ph * TAU, 0, 0, 1, 1, 1);
+      shards.rgb(NEUTRAL.shard, 1, 1, 0.6).put(x, y, z, time * 2 + ph * TAU, 0, 0, 1, 1, 1);
       if (s.homing[i]) {
         // A streak behind it toward where it came from (away from the hero).
         const dx = x - hx;

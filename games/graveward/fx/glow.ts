@@ -108,7 +108,8 @@ fn gw_tablet(p: vec2f) -> f32 {
   let rgb = mix(in.color.rgb, vec3f(1.0, 0.97, 0.94) * max(1.0, max(in.color.r, max(in.color.g, in.color.b))), hot);
   var o: FragOut;
   o.color = vec4f(rgb, a);
-  o.emissive = vec4f(rgb * in.emissive, a);
+  // One gain for the whole lane's bloom: the per-instance emissive values are relative.
+  o.emissive = vec4f(rgb * in.emissive * 0.3, a);
   return o;
 }
 `;

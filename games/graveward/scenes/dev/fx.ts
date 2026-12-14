@@ -4,6 +4,7 @@
  * can be seen and timed.
  *
  * URL: `mode=<all|states|ground|events|<skill id>>`, `n=<crowd size>` (all mode, default 300).
+ * `at=<seconds>` pauses the fake run at that time (repeatable screenshots).
  * Keys: [ and ] cycle modes, C fires a chain flash, - and = shrink or grow the crowd, P pauses.
  * Dev only: the dev scene glob never ships.
  */
@@ -43,7 +44,7 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     metallic: 0,
     baseColorFactor: [0.09, 0.085, 0.08, 1],
   });
-  const body = r.createMesh({ ...capsule({ radius: 0.5, height: 1 }), label: 'fx-dev-capsule' });
+  const body = r.createMesh({ ...capsule({ radius: 0.5, height: 2 }), label: 'fx-dev-capsule' });
   const ground = r.createMesh({ ...plane({ size: 90 }), label: 'fx-dev-ground' });
   const dead = new SolidBatch(r, body, deadMat, 520);
   const hero = new SolidBatch(r, body, deadMat, 1);
@@ -57,6 +58,9 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   const eye = new Float32Array(3);
   const at = new Float32Array(3);
   let paused = false;
+  const fxOff = q.get('fx') === '0';
+  // `at=<s>`: pause the fake run at that time, for repeatable screenshots.
+  let stopAt = Number(q.get('at') ?? 0) || 0;
 
   const overlay = document.createElement('div');
   overlay.style.cssText =
@@ -65,11 +69,22 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   let fpsFrames = 0;
   let fpsT0 = performance.now();
   let fps = 0;
+  // Fx CPU time (events, update, draw) averaged over the last second, and the renderer's own.
+  let fxMs = 0;
+  let fxMsSum = 0;
+  r.timingEvery = 30;
   const label = () => {
+    const t = r.timing;
     overlay.textContent =
       `fx gallery  mode ${run.mode}  dead ${run.view.enemies.count}  fps ${fps.toFixed(0)}` +
+      `  fx cpu ${fxMs.toFixed(2)} ms  frame cpu ${t.cpuMs.toFixed(2)} ms` +
+      `  gpu ${t.gpuMs.toFixed(2)} ms (${t.source})` +
       `${paused ? '  paused' : ''}\n[ ] mode   C chain   - = crowd   P pause`;
     overlay.dataset.fps = fps.toFixed(1);
+    overlay.dataset.fxMs = fxMs.toFixed(3);
+    overlay.dataset.cpuMs = t.cpuMs.toFixed(3);
+    overlay.dataset.gpuMs = t.gpuMs.toFixed(3);
+    overlay.dataset.gpuSource = t.source;
     overlay.dataset.mode = run.mode;
     overlay.id = 'fx-dev';
   };
@@ -120,14 +135,23 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       if (paused) return;
       run.step(dt);
       const n = run.drainEvents(events);
+      const t0 = performance.now();
       fx.onEvents(events, n);
       fx.update(dt);
+      fxMsSum += performance.now() - t0;
+      if (stopAt > 0 && run.time >= stopAt) {
+        stopAt = 0;
+        paused = true;
+        label();
+      }
     },
     render(frame, camera, alpha) {
       fpsFrames++;
       const now = performance.now();
       if (now - fpsT0 >= 1000) {
         fps = (fpsFrames * 1000) / (now - fpsT0);
+        fxMs = fxMsSum / Math.max(1, fpsFrames);
+        fxMsSum = 0;
         fpsFrames = 0;
         fpsT0 = now;
         label();
@@ -155,15 +179,17 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
         const k = e.kind[i]!;
         const h = KIND_HEIGHT[k]!;
         const rad = KIND_RADIUS[k]!;
-        // Capsule is 2 units tall (1 + 2 * 0.5) and 1 wide at scale 1.
+        // The capsule is 2 tall and 1 wide at scale 1, centred.
         dead.put(e.x[i]!, h * 0.5, e.z[i]!, e.yaw[i]!, 0, 0, rad * 2, h * 0.5, rad * 2);
       }
       dead.draw(frame);
       hero.begin();
-      hero.color(0.25, 0.28, 0.34, 1, 0);
+      hero.color(0.6, 0.56, 0.5, 1, 0);
       hero.put(v.hero.x, 0.9, v.hero.z, 0, 0, 0, 0.9, 0.9, 0.9);
       hero.draw(frame);
-      fx.draw(frame, camera, v, alpha);
+      const t0 = performance.now();
+      if (!fxOff) fx.draw(frame, camera, v, alpha);
+      fxMsSum += performance.now() - t0;
     },
   };
 }
