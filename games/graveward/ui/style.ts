@@ -359,6 +359,9 @@ const CSS = `
 .gw-title-word { font: 800 max(34px, calc(78 * var(--gw-u))) var(--gw-display); letter-spacing: .12em; color: var(--gw-bone); text-transform: uppercase;
   text-shadow: 0 0 30px #0008, 0 4px 10px #000; line-height: 1; margin: 0; text-align: center; }
 .gw-version { font-size: var(--gw-t-xs); color: var(--gw-faint); }
+/* A night that was won ends in daylight: the veil thins so the dawn behind the panel shows. */
+.tc-panel-host:has(.gw-panel[data-panel="end"][data-won="true"]) .tc-backdrop { background: #04050847; }
+.gw-panel[data-panel="end"][data-won="true"] .gw-sheet { background: linear-gradient(180deg, #161a21e0, #0c0e12e6); }
 /* The title is lettering over the yard, not a dialog: no box, a light veil, the name high and the
    menu low so the Warden shows between them. */
 .tc-panel-host:has(.gw-panel[data-panel="title"]) .tc-backdrop {

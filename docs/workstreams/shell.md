@@ -192,3 +192,61 @@
    standing still on seed 3 kills in 19 s.
 9. **upstream ask (engine):** a `Draw with a vertex count of 0 is unusual` console warning
    on the first frames of a night (an empty instanced draw). Harmless; not an error.
+
+## Wave 2 integration (2026-12-14)
+
+The four wave-2 lanes (ui, shell, fx, art) joined on `ws/w2-join`. Gate: `pnpm check` 27 files /
+509 tests, `pnpm build` clean, `pnpm test:e2e` 22 specs green twice.
+
+### What was reconciled
+- **End screen (ui + shell).** One panel. The shell shim (`data-shell-note`) is gone;
+  `openChoice` takes `{ gaveUp, newBests }` and the ui panel writes the cause, the given-up
+  line and the new bests. A night given up never says the dead took you (e2e).
+- **Dawn (art + shell).** `setDawnLook` in `game/post.ts` eases `grade.exposure` by up to +0.15
+  with `art.dawn`. A won end screen shows the yard at dawn with the Warden in it, under a
+  thinner veil.
+- **Contracts.** `SlotView.endless` (endless rank per slot) and `ShardView.xp` are in
+  `rules/types.ts` and `docs/architecture.md` (C3, C5).
+- **Level-up lede** names the level reached (the HUD is refreshed before the panel opens).
+- **Title (ui).** Lettering over the yard, no box; the Warden stands in it. The best-night line
+  and the move hint show at 667x375 (e2e).
+- **Pause button** is for touch only (`any-pointer: coarse`); two e2e cases.
+- **Pad glyphs.** Reroll and banish show X and Y once a pad button is pressed, and go back to
+  R and B on a key or a click.
+- **Warden (art).** A see-through ghost pass and a soft halo drawn after the bodies, so the
+  Warden reads through a crowd and behind trees. The art draw budget went from 12 to 14.
+- **Braziers (art).** Fires are pale tallow, far from Candlelight and Named in hue and chroma
+  (the palette test now holds this), and dimmer, so they no longer tint the dead.
+- **fx.** Materials were checked against the opaque bodies (all additive or alpha, depth
+  tested): no change. fx draws no ward, so nothing doubled with art.
+- **Rules and clutter.** See the proposals below. Shards at 600 s went from 1200 to about 160,
+  graves from 36 to at most 14.
+
+### Proposed for DECISIONS (PM to write)
+1. **Boss hide.** The Bell-Eater takes at most 3.5% of its life a second (1.5 s of burst
+   saved up), and has 9000 life, not 12000. Boss fights with a sensible build: 28 to 308 s,
+   median 56 s (was 11 to 139 s).
+2. **Soft start.** The first 50 s spawn at a quarter rate easing up. Standing still no longer
+   dies before 30 s (60 seeds: 42 s soonest, 80 s median).
+3. **Shards gather.** Past 90 loose shards the oldest merge into worth-more shards; hard
+   ceiling 220. Worth shows as size and glow.
+4. **The dealer leans to unions and vows** (weights 2.5 and 3; parents get a lean), and a
+   union's reliquary is owed at once. Union offered in 8 of 40 sensible nights (all 8 that
+   held both parents); vow taken in 26 of 40.
+
+### What is left, by lane
+- **ui:** damage numbers and the "Bell-Eater wakes" banner draw over the top HUD rows and
+  the boss bar in a crowd. Card numbers on a pad show no glyph (only reroll and banish do).
+- **fx:** past the boss hide a hit shows no number; the view has no field that says the hide
+  is full, so the player cannot see why the bar slows. Late-night rings (Pinned blue) cover
+  most of the screen at 560 s; the chain name tag is small beside them.
+- **art:** the Bell-Eater is hard to pick out of the crowd when it rises; it needs the same
+  kind of lift the Warden got.
+- **rules:** about 30% of standing-still nights last past 150 s. The slowest boss fights
+  (300 s) are weak builds held by the hide.
+- **shell:** nothing open.
+- **Not verified:** audio by ear, a real gamepad, frame rate on a real integrated GPU.
+
+### Upstream ask (engine)
+- A panel cannot be larger than 90% of the view; the title overrides `.tc-panel` size with
+  `:has()`. A per-panel `fullscreen` option would remove the override.
