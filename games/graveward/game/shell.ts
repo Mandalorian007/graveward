@@ -20,6 +20,7 @@ import { createNightScene, type NightScene } from '../scenes/night';
 import { createPauseScene, type PauseScene } from '../scenes/pause';
 import { createTitleScene } from '../scenes/title';
 import { configureUi } from '../ui';
+import { openOssuary } from '../ui/ossuary';
 import type { Action, GwCtx } from './ctx';
 import { createProbe, type DevHandle, exposeDev, exposeOverflows } from './dev';
 import { Flow, type SceneName } from './flow';
@@ -122,6 +123,25 @@ export function startShell(
   let swallowPause = false;
 
   const showSettings = () => openSettings(ctx, settings, save.persistent);
+  const showOssuary = () =>
+    openOssuary(
+      ctx,
+      {
+        get: () => save.get().ossuary,
+        set: (next) => {
+          save.update((d) => {
+            d.ossuary = next;
+            return d;
+          });
+        },
+      },
+      () => {
+        save.flush();
+        // The title's door shows what is left to spend.
+        const count = ui.root.querySelector('[data-ossuary-count]');
+        if (count) count.textContent = `${save.get().ossuary.remembrance} remembrance`;
+      },
+    );
 
   const flow: Flow<GwScene> = new Flow<GwScene>(
     { clear: () => stack.clear(), push: (s) => void stack.push(s) },
@@ -135,11 +155,17 @@ export function startShell(
           sound: sound(),
           onBegin: () => flow.begin(dev?.seed),
           onSettings: showSettings,
+          // The door shows once there has been a night: before that there is nothing to spend.
+          ossuary:
+            save.get().best.nights > 0 || save.get().ossuary.earned > 0
+              ? { remembrance: save.get().ossuary.remembrance, onOpen: showOssuary }
+              : undefined,
         });
       },
-      night: ({ seed }) => {
+      night: ({ seed, unlocks }) => {
         night = createNightScene(ctx, {
           seed,
+          unlocks,
           sound: sound(),
           probe,
           perf,

@@ -256,3 +256,57 @@ What it tells me. A night walked without dodging dies in the same 5:20 to 6:40 w
 - The yard at radius 40 was not shot; that passed to the map lane.
 - Screens other than 16:9: the floor counts a 16:9 frame.
 - The far larger yard only as a number in the rules (2.75 times the radius); no non-round yard exists to test against.
+
+---
+
+# Wave 4: the Ossuary (2026-12-14, `ws/w4-ossuary`)
+
+Design: `docs/design/ossuary.md` (proposal). Mine: `content/ossuary.ts`, `rules/ossuary.ts`, `ui/ossuary.ts`, their tests, `game/ossuary.test.ts`, `tests/e2e/ossuary.spec.ts`.
+
+## What the player sees
+
+- The end screen has one more line: "+31 remembrance. 31 to spend in the Ossuary."
+- The title has "The Ossuary" with the purse beside it, once a night has been played.
+- The vault: four shelves, nineteen niches, the price or "Yours" on each, what a niche changes in numbers, and one sentence for what the next night starts with. "Take it all back" is free.
+- The next night starts with what was chosen.
+
+## Shared files touched (all additive)
+
+- `rules/types.ts`: `RunOptions.unlocks?`, new `RunUnlocks`, `RunResult.elitesSlain?`, `RunResult.bossSlain?`.
+- `rules/run.ts`: unlocks cleaned and applied after `createBuild` (start skill and keepsake, rerolls, banishes); life and reach added in `rebuild()`; `level` and `levelsOwed` start from `headStart`; one reliquary owed for the casket; the result carries `elitesSlain` and `bossSlain`.
+- `rules/world.ts` (**not on my authorised list**, three lines): an `elitesSlain` counter beside `reliquariesOwed++`. The pay needs elites killed and nothing counted them. Say if it should live elsewhere.
+- `game/save.ts`: `SaveData.ossuary`, in `defaultSave` and `repairSave` (one line each, plus the import). Version stays 1.
+- `game/flow.ts`: `EndInfo.remembrance`; `FlowScenes.night` gets `unlocks`; `begin` sends `unlocksFor(save)`; `end` pays through `afterNight`.
+- `game/shell.ts` (not on my list; wiring only): opens the Ossuary panel over the title, passes `ossuary` to the title and `unlocks` to the night.
+- `scenes/night.ts`: `NightOptions.unlocks?`, passed to `createRun`.
+- `scenes/title.ts`: `TitleOptions.ossuary?`, passed through.
+- `scenes/end.ts`: one hook, `note: remembranceLine(...)` in the end extras.
+- `ui/menus.ts`: `TitleOptions.ossuary?` and one button between Begin and Settings.
+- `ui/panels.ts`: `EndPanelOptions.note?` and one `<p class="gw-lede gw-end-note">` after the best line.
+- `ui/index.ts`: `EndExtras.note?`, passed through.
+
+## Proposed for DECISIONS.md (PM writes)
+
+> **Meta-progression is the Ossuary.** Every night pays remembrance (time survived, elites, the boss, dawn, the gate). It buys niches that reach the night only through `RunOptions.unlocks`, clamped in `createRun` (`UNLOCK_CAPS`: 3 rerolls, 2 banishes, 15 life, 0.5 m reach, one level of head start). Most niches add a choice (start skill, start keepsake, rerolls, banishes); stat niches stay inside the caps. Respec is free. Practice nights neither pay nor use unlocks. A night with no unlocks is bit-identical to a night before the Ossuary.
+
+## Measured
+
+- Same seed, no unlocks: fingerprint of seeds 1 to 4 (bot and kiter, 240 s) identical before and after the rules edit.
+- 12 seeds, full nights. No unlocks: kiter 6/12, bot 6/12, mean pay 59 and 62. Every unlock with the Ember lit: kiter 6/12, bot 5/12. Every unlock, Ember cold: 6/12 and 6/12.
+- Pay: lost nights 16 to 45, won nights 85 to 88 (no bot stayed for the gate). 1,685 to fill the vault, about 29 nights.
+
+## Requests
+
+- Level-up panel (HUD lane): when the Ember's card opens at dusk, the banner could say "The Ember" so the player knows why a card came at 0:00. Today it reads "Level 2. Choose one."
+- End screen (whoever rebuilds `scenes/end.ts`): keep the `note` line or give remembrance a proper row; `EndInfo.remembrance.lines` has the breakdown (time, elites, boss, dawn, gate) and is not shown yet.
+- Codex lane: both of us add a field to `SaveData`; the two edits are one line each in `defaultSave` and `repairSave` and should merge by hand without trouble.
+
+## Gate (Wave 4)
+
+`NODE_ENV=development pnpm check` green (42 files, 653 tests). `pnpm build` green. `pnpm test:e2e` green, 28 of 28, three of them new (`tests/e2e/ossuary.spec.ts`).
+
+## Not verified (Wave 4)
+
+- A real gamepad. The panel uses the engine's pad walk like Settings; no pad was plugged in.
+- The casket, the Candle and Bone hands and the start keepsakes in the browser. They are unit tested in the rules only.
+- A human night with the choice niches. The sims use bots that do not reroll or banish with intent.

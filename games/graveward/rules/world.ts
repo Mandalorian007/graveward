@@ -347,6 +347,8 @@ export class World {
   plateHit = false;
   /** Elites killed under the Rite of Mourning: each one makes you stronger. */
   mourningStacks = 0;
+  /** Elites killed tonight, the Bell-Eater not counted (`RunResult.elitesSlain`). */
+  elitesSlain = 0;
   /** Set when something changed the hero's full life (run.ts applies it once per step). */
   lifeDirty = false;
   /** Multiplier on every cooldown this step: the build's, and Restless Boots' as you move. */
@@ -706,6 +708,7 @@ export class World {
         this.emit({ type: 'boss', phase: 'dead' });
       } else {
         this.reliquariesOwed++;
+        this.elitesSlain++;
       }
     }
   }
