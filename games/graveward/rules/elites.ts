@@ -20,6 +20,8 @@ export const KNIGHT = {
 } as const;
 
 export const BOSS = {
+  /** Seconds after rising before the first attack. */
+  firstAttack: 4,
   cooldown: 2.6,
   cooldownRage: 1.7,
   slamWindup: 1.2,
@@ -67,11 +69,14 @@ export class Elites {
 
   /** A new elite rose: track it. */
   track(enemyId: number): void {
+    const i = this.w.en.find(enemyId);
+    const boss = i >= 0 && (this.w.en.flags[i]! & F_BOSS) !== 0;
     this.list.push({
       enemyId,
       mode: 'idle',
       t: 0,
-      cd: 1.5,
+      // The Bell-Eater takes a breath after it rises before its first attack.
+      cd: boss ? BOSS.firstAttack : 1.5,
       tel: null,
       left: 0,
       hitHero: false,

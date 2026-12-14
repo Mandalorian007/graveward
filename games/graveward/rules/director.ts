@@ -19,6 +19,9 @@ import type { Random } from './rng';
 import type { World } from './world';
 import { ARENA_RADIUS, YARD_OBSTACLES } from './yard';
 
+/** The practice yard. Mutable so the step-cost test can fill it to a crowd. */
+export const PRACTICE = { crowd: 60 };
+
 export const NIGHT = {
   /** Dawn: the Bell-Eater rises. */
   dawn: 600,
@@ -30,7 +33,9 @@ export const NIGHT = {
   wavePeriod: 50,
   waveDepth: 0.3,
   /** While the Bell-Eater stands the rest thin out. */
-  bossShare: 0.55,
+  bossShare: 0.4,
+  /** The practice yard's dead are as tough as at this fraction of the night. */
+  practiceAt: 0.5,
   /** Rises per second: at least, at most. */
   rateMin: 2,
   rateMax: 30,
@@ -86,12 +91,14 @@ export class Director {
   }
 
   hpScale(): number {
-    const t = Math.min(1, this.w.time / NIGHT.dawn);
+    // The practice yard holds the dead at their 5:00 toughness, so states and chains show.
+    const t = this.practice ? NIGHT.practiceAt : Math.min(1, this.w.time / NIGHT.dawn);
     return (1 + NIGHT.hpRamp * t) * (1 + NIGHT.hpTier * this.w.tier);
   }
 
   dmgScale(): number {
-    const t = Math.min(1, this.w.time / NIGHT.dawn);
+    // The practice yard holds the dead at their 5:00 toughness, so states and chains show.
+    const t = this.practice ? NIGHT.practiceAt : Math.min(1, this.w.time / NIGHT.dawn);
     return (1 + NIGHT.dmgRamp * t) * (1 + NIGHT.dmgTier * this.w.tier);
   }
 
@@ -112,7 +119,7 @@ export class Director {
     const w = this.w;
     if (this.practice) {
       // The practice yard: a steady crowd, no elites, no boss.
-      this.fill(dt, 60);
+      this.fill(dt, PRACTICE.crowd);
       return;
     }
     this.fill(dt, this.target());

@@ -44,9 +44,16 @@ export function createLastWords(): SkillRuntime {
   let next = 0;
 
   const name = (w: World, s: OwnedSkill, x: number, z: number, range: number): boolean => {
-    const i = w.strongest(x, z, range, STATE_BIT.named);
+    let i = w.strongest(x, z, range, STATE_BIT.named);
     if (i < 0) return false;
     const v = w.en.view;
+    // The carve strikes first. If it kills, the name passes to the next strongest unhurt, so
+    // a Named always lives long enough to be cashed in.
+    const dmg = LAST_WORDS.damage * harder(s, RANK_DAMAGE) * w.power(['mark'], endlessOf(s));
+    if (w.hit(i, dmg, 'last-words')) {
+      i = w.strongest(x, z, range, STATE_BIT.named);
+      if (i < 0) return true;
+    }
     v.states[i]! |= STATE_BIT.named;
     w.emit({ type: 'state', state: 'named', enemyId: v.id[i]!, x: v.x[i]!, z: v.z[i]! });
     const c = carves[next++ % carves.length]!;
@@ -55,8 +62,6 @@ export function createLastWords(): SkillRuntime {
     c.enemyId = v.id[i]!;
     c.x = v.x[i]!;
     c.z = v.z[i]!;
-    const dmg = LAST_WORDS.damage * harder(s, RANK_DAMAGE) * w.power(['mark'], endlessOf(s));
-    w.hit(i, dmg, 'last-words');
     return true;
   };
 
