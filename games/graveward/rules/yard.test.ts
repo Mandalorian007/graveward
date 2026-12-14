@@ -88,6 +88,39 @@ describe('the yard', () => {
     }
   });
 
+  it('lets a walker through every way between two districts, as wide as it is drawn', () => {
+    let ways = 0;
+    for (let i = 0; i < YARD_DISTRICTS.length; i++) {
+      for (let j = i + 1; j < YARD_DISTRICTS.length; j++) {
+        const a = YARD_DISTRICTS[i]!;
+        const b = YARD_DISTRICTS[j]!;
+        const d = Math.hypot(b.x - a.x, b.z - a.z);
+        if (d >= a.r + b.r) continue;
+        ways++;
+        // The middle of the way through: half its width from either corner.
+        const along = (d * d + a.r * a.r - b.r * b.r) / (2 * d);
+        const half = Math.sqrt(a.r * a.r - along * along);
+        const x = a.x + ((b.x - a.x) * along) / d;
+        const z = a.z + ((b.z - a.z) * along) / d;
+        expect(yardDepth(x, z), `${a.name} to ${b.name}`).toBeGreaterThan(4);
+        expect(yardDepth(x, z), `${a.name} to ${b.name}`).toBeCloseTo(half, 3);
+        // Walking it from one middle to the other, the fence never stops him.
+        const p = { x: 0, z: 0 };
+        for (let t = 0; t <= 1; t += 0.02) {
+          p.x = a.x + (b.x - a.x) * t;
+          p.z = a.z + (b.z - a.z) * t;
+          const x0 = p.x;
+          const z0 = p.z;
+          clampToYard(p, HERO.r + 0.5);
+          expect(Math.hypot(p.x - x0, p.z - z0), `${a.name} to ${b.name} at ${t}`).toBeLessThan(
+            1e-6,
+          );
+        }
+      }
+    }
+    expect(ways).toBeGreaterThanOrEqual(10);
+  });
+
   it('the fence puts a point back on the nearest ground and leaves one inside alone', () => {
     const p = { x: 3, z: -4 };
     clampToYard(p, 1);

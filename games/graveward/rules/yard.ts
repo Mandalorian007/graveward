@@ -76,8 +76,54 @@ export const ARENA_RADIUS = Math.ceil(
   Math.max(...YARD_DISTRICTS.map((d) => Math.hypot(d.x, d.z) + d.r)),
 );
 
-/** How far inside the yard's edge a point is, in metres; negative outside. */
-export function yardDepth(x: number, z: number): number {
+/**
+ * The corners of the fence: where two districts' rails cross on the yard's edge (not inside a
+ * third district), as flat world [x, z, x, z, ...]. A corner stands into the ground like a post,
+ * so a way between two districts is as wide as the corners are apart, not as their overlap.
+ */
+const CORNERS: readonly number[] = (() => {
+  const out: number[] = [];
+  const n = YARD_DISTRICTS.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const a = YARD_DISTRICTS[i]!;
+      const b = YARD_DISTRICTS[j]!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const d = Math.hypot(dx, dz);
+      if (d >= a.r + b.r || d <= Math.abs(a.r - b.r)) continue;
+      const along = (d * d + a.r * a.r - b.r * b.r) / (2 * d);
+      const half = Math.sqrt(a.r * a.r - along * along);
+      for (const side of [1, -1]) {
+        const x = a.x + (dx * along - dz * half * side) / d;
+        const z = a.z + (dz * along + dx * half * side) / d;
+        let inside = false;
+        for (let k = 0; k < n && !inside; k++) {
+          if (k === i || k === j) continue;
+          const c = YARD_DISTRICTS[k]!;
+          inside = Math.hypot(x - c.x, z - c.z) < c.r - 1e-6;
+        }
+        if (!inside) out.push(x, z);
+      }
+    }
+  }
+  return out;
+})();
+
+/** Whether a point on district k's rail is covered by another district (so not fence). */
+function covered(k: number, x: number, z: number): boolean {
+  for (let j = 0; j < YARD_DISTRICTS.length; j++) {
+    if (j === k) continue;
+    const c = YARD_DISTRICTS[j]!;
+    const dx = x - c.x;
+    const dz = z - c.z;
+    if (dx * dx + dz * dz < c.r * c.r - 1e-6) return true;
+  }
+  return false;
+}
+
+/** The deepest any one district holds a point (exact outside the yard and away from its corners). */
+function discDepth(x: number, z: number): number {
   let best = -Infinity;
   for (let k = 0; k < YARD_DISTRICTS.length; k++) {
     const d = YARD_DISTRICTS[k]!;
@@ -87,6 +133,51 @@ export function yardDepth(x: number, z: number): number {
     if (depth > best) best = depth;
   }
   return best;
+}
+
+/** Scratch for the nearest piece of fence (no allocation per call). */
+const near = { d: 0, k: -1, cx: 0, cz: 0 };
+
+/**
+ * The nearest piece of fence to a point inside the yard: a stretch of some district's rail
+ * (`k` its index) or a corner (`k` -1, at cx, cz), and how far it is (`d`).
+ */
+function nearestFence(x: number, z: number): void {
+  near.d = Infinity;
+  near.k = -1;
+  for (let k = 0; k < YARD_DISTRICTS.length; k++) {
+    const c = YARD_DISTRICTS[k]!;
+    const dx = x - c.x;
+    const dz = z - c.z;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    if (len < 1e-9) continue;
+    const gap = Math.abs(c.r - len);
+    if (gap >= near.d) continue;
+    if (covered(k, c.x + (dx / len) * c.r, c.z + (dz / len) * c.r)) continue;
+    near.d = gap;
+    near.k = k;
+  }
+  for (let i = 0; i < CORNERS.length; i += 2) {
+    const d = Math.hypot(x - CORNERS[i]!, z - CORNERS[i + 1]!);
+    if (d < near.d) {
+      near.d = d;
+      near.k = -1;
+      near.cx = CORNERS[i]!;
+      near.cz = CORNERS[i + 1]!;
+    }
+  }
+}
+
+/**
+ * How far inside the yard's edge a point is, in metres; negative outside. Between two districts
+ * this is the distance to the nearer corner of the way through, so the opening is walkable as wide
+ * as it is drawn.
+ */
+export function yardDepth(x: number, z: number): number {
+  const best = discDepth(x, z);
+  if (best <= 0) return best;
+  nearestFence(x, z);
+  return near.d;
 }
 
 /**
@@ -166,14 +257,43 @@ export function fenceSlide(
 
 /** The fence: moves `p` to the nearest point at least `inset` metres inside the yard's edge. */
 export function clampToYard(p: { x: number; z: number }, inset: number): void {
+  for (let pass = 0; pass < 4; pass++) {
+    // Deep in one district: nothing to do (the common case, and cheap).
+    const held = discDepth(p.x, p.z);
+    if (held >= inset) return;
+    if (held > 0) {
+      nearestFence(p.x, p.z);
+      if (near.d >= inset - 1e-9) return;
+      if (near.k < 0) {
+        // Off a corner, the way a walker steps off a post.
+        const dx = p.x - near.cx;
+        const dz = p.z - near.cz;
+        const len = Math.sqrt(dx * dx + dz * dz);
+        if (len > 1e-6) {
+          p.x = near.cx + (dx / len) * inset;
+          p.z = near.cz + (dz / len) * inset;
+          continue;
+        }
+      } else {
+        const d = YARD_DISTRICTS[near.k]!;
+        const dx = p.x - d.x;
+        const dz = p.z - d.z;
+        const len = Math.sqrt(dx * dx + dz * dz) || 1e-6;
+        const max = Math.max(0, d.r - inset);
+        p.x = d.x + (dx / len) * max;
+        p.z = d.z + (dz / len) * max;
+        continue;
+      }
+    }
+    break;
+  }
+  if (yardDepth(p.x, p.z) >= inset - 1e-6) return;
+  // Outside, or wedged: back inside the district that holds it deepest.
   let best = -Infinity;
   let at = 0;
   for (let k = 0; k < YARD_DISTRICTS.length; k++) {
     const d = YARD_DISTRICTS[k]!;
-    const dx = p.x - d.x;
-    const dz = p.z - d.z;
-    const depth = d.r - inset - Math.sqrt(dx * dx + dz * dz);
-    if (depth >= 0) return;
+    const depth = d.r - Math.hypot(p.x - d.x, p.z - d.z);
     if (depth > best) {
       best = depth;
       at = k;
@@ -186,6 +306,15 @@ export function clampToYard(p: { x: number; z: number }, inset: number): void {
   const max = Math.max(0, d.r - inset);
   p.x = d.x + (dx / len) * max;
   p.z = d.z + (dz / len) * max;
+  // On a stretch of rail where a corner is nearer than the inset, step off it too.
+  nearestFence(p.x, p.z);
+  if (near.k < 0 && near.d < inset) {
+    const cx = p.x - near.cx;
+    const cz = p.z - near.cz;
+    const cl = Math.sqrt(cx * cx + cz * cz) || 1e-6;
+    p.x = near.cx + (cx / cl) * inset;
+    p.z = near.cz + (cz / cl) * inset;
+  }
 }
 
 export interface YardObstacle {
