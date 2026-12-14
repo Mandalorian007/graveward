@@ -8,6 +8,7 @@ import { deadKinds } from './dead-bodies';
 import {
   DEAD_MAX_JOINTS,
   packDead,
+  paintDeadNoise,
   TAG_A,
   TAG_B,
   TAG_BODY,
@@ -136,5 +137,36 @@ describe('the crowd', () => {
     expect(fake.errors).toEqual([]);
     expect(KIND_CAPACITY.length).toBe(ENEMY_KINDS.length);
     art.dispose();
+  });
+});
+
+describe('the surface paint sheet', () => {
+  it('is the same every time, tiles at its edges and stays in range', () => {
+    const a = paintDeadNoise();
+    expect(a).toEqual(paintDeadNoise());
+    const n = Math.sqrt(a.length / 4);
+    expect(n).toBe(512);
+    let maxR = 0;
+    let minG = 255;
+    let maxG = 0;
+    let seam = 0;
+    let inner = 0;
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const i = (y * n + x) * 4;
+        maxR = Math.max(maxR, a[i]);
+        minG = Math.min(minG, a[i + 1]);
+        maxG = Math.max(maxG, a[i + 1]);
+        expect(a[i + 3]).toBe(255);
+      }
+      // Across the wrap (last column to first) the sheet steps no more than inside it.
+      const l = (y * n + n - 1) * 4;
+      const f = y * n * 4;
+      seam = Math.max(seam, Math.abs(a[l] - a[f]), Math.abs(a[l + 1] - a[f + 1]));
+      inner = Math.max(inner, Math.abs(a[f] - a[f + 4]), Math.abs(a[f + 1] - a[f + 5]));
+    }
+    expect(maxR).toBeLessThanOrEqual(Math.ceil(0.875 * 255));
+    expect(maxG - minG).toBeGreaterThan(150);
+    expect(seam).toBeLessThanOrEqual(inner + 2);
   });
 });

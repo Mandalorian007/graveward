@@ -1,6 +1,6 @@
 import { chromium } from '@playwright/test';
 
-const url = 'http://localhost:5610';
+const url = process.argv[4] ?? 'http://localhost:5610';
 const shots = process.argv[2] ?? '';
 const [w, h] = (process.argv[3] ?? '1440x900').split('x').map(Number);
 const browser = await chromium.launch({
@@ -133,7 +133,7 @@ await page.evaluate(() => {
 });
 console.log(`  after 75 s: scale ${await watch(75)}`);
 if (shots) {
-  for (const n of [0, 1, 2, 3]) {
+  for (const n of [0, 1, 2]) {
     await page.evaluate((k) => {
       window.__gw.quality.governor.set(k);
     }, n);
