@@ -269,7 +269,8 @@ export function createCrowd(renderer: Renderer): Crowd {
         tint[1] = wear;
         tint[2] = wear * (1 + (1 - hp) * 0.05);
         const hit = e.hitT[i];
-        inst.emissive = hit < HIT_FLASH ? (1 - hit / HIT_FLASH) * 1.0 : 0;
+        // A blink, not a white-out: the great ones are hit all the time and must keep their look.
+        inst.emissive = hit < HIT_FLASH ? (1 - hit / HIT_FLASH) * (big ? 0.3 : 0.6) : 0;
         list.set(fill[k], m, inst).setKey(fill[k], id);
         fill[k]++;
       }

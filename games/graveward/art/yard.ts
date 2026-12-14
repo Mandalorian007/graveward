@@ -389,7 +389,7 @@ function headstone(p: Parts, rng: Random, x: number, z: number, yaw: number): vo
   const mound = icosphere({ radius: 1, subdivisions: 2 });
   const mc = rng.chance(0.5) ? lin(SURFACE.mound) : lin(SURFACE.soil);
   const mh = rng.range(0.2, 0.28);
-  p.add(mound, mul(mc, 0.62), trs(x + fx, -0.04, z + fz, 0, yaw, 0, 0.56, mh, 1.02));
+  p.add(mound, mul(mc, 0.9), trs(x + fx, -0.04, z + fz, 0, yaw, 0, 0.56, mh, 1.02));
 }
 
 function placed(g: Geometry, x: number, y: number, z: number, pitch = 0, yaw = 0): Geometry {

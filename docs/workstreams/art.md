@@ -223,3 +223,64 @@ A second look at the whole lane against the pitch scene, after the PM judged the
    cloak and fire still clear it.
 4. **rules:** the real crowd should keep bodies at least `KIND_RADIUS` apart, or the kinds
    cannot be told apart at the centre.
+
+## Wave 2 (2026-12-14) · Branch: ws/w2-art
+
+### What changed for the player
+- **The Warden** has a head, shoulders and hands you can tell apart: helm with a violet crest,
+  two pauldrons, a cloth cloak that trails and ripples, a round shield, a bright blade, a slim
+  standard. A pale ward sits on him while he cannot be touched. Being hurt no longer washes out
+  his colour.
+- **The Grave Knight** carries his greatsword upright, so he is the tallest thing in a crowd,
+  and rises blade first. **The Bell-Eater** has a spined back and a three-beat rise, and its
+  rage is a second outline with a cracked, burning bell.
+- **The night** has a low moon and long shadows, wide warm pools under the fires, haze over the
+  far yard, a deeper vignette, heaped grave mounds with dug earth round them, and a dawn.
+- **The crowd** varies in height, width and value by id, and the hit flash is a blink.
+
+### Verified against the rules
+- Rise and die times were assumed in wave 1 (0.9 s and 0.7 s for all). They now come from
+  `KIND_STATS`: rise 0.8, 0.6, 1.1, 2.0, 3.0 s; die 0.6, 0.5, 0.8, 1.4, 3.0 s.
+- Real crowds (seed 1, bot, hero kept alive): about 40 dead at 60 s, 90 at 300 s, 150 at
+  420 to 540 s, 220 at 600 s. The Bell-Eater rises at 600 s.
+- `?scene=art&mode=sim&seed=1&t=<s>` draws the real sim. Also `&god=1`, `&rage=1`, `&shroud=1`,
+  `&win=1`, `&dawn=0..1`, `&dist=`, `&pause=1`.
+
+### Contract edit (authorised)
+- `HeroView.untouchableT` in `rules/types.ts`, set from the rules (`run.ts`), tested in
+  `rules/promise.test.ts`, row added in `docs/architecture.md`.
+
+### Cost (measured in the dev scene, headless Chromium, 1280x720)
+- Draws: 11 at most (ground, stone, iron, flames, mist, the Warden, five kinds). Budget 12.
+- Triangles: 256k with 300 dead in the horde (228k before); 163k in the real night at 612 s.
+  The rise is the cloth sheets and the Warden's and knight's new parts.
+- `art.draw` CPU: 0.3 to 0.4 ms in the real night, 0.7 ms with 300 dead (headless; it was 0.32).
+- Ground shader, per pixel. Before: 7 octaves of fbm, 4 noise calls and a 9-cell voronoi
+  everywhere. After: 1 texture sample and 1 noise call off the paths; on a path, 1 more noise
+  and the voronoi. The bake is 512², built once on the CPU at startup.
+- Zero allocations in `art.draw`, still proved on the fake device, now also while the
+  Bell-Eater turns to rage and the night turns to dawn.
+- Headless frame rate is not a real measure and is not reported.
+
+### Engine note (upstream ask)
+- `createMaterial` defaults to `blend: 'alpha'`, which writes no depth. Wave 1's rig and
+  ground were drawn without depth. Both now pass `blend: 'opaque'`. Ask: say so in the
+  material docs, or default to opaque when the fragment writes alpha 1.
+
+### Requests
+- **shell:** the dawn is driven inside art from `tier >= 1`, or from the Bell-Eater having
+  risen and gone. The view has no "the night is won" flag; if the win screen holds the last
+  view, the dawn shows there with no change. Exposure cannot be eased from art (the post stack
+  is the shell's): for a brighter dawn, ease `grade.exposure` up by about 0.15 with `art.dawn`.
+- **shell:** `NIGHT_POST` now sets the vignette to 0.7.
+- **fx:** custom materials need `blend: 'opaque'` to write depth. `untouchableT` is on the
+  hero view. Bodies now vary in height by up to 8% by id (marks above heads may sit a little
+  off; `KIND_HEIGHT` is still the mean). The brazier pools are wide and red-orange; a
+  Candlelight mark near a fire should lean on its shape.
+
+### Open issues
+- In a press of 300 the Warden's body is still hidden by the dead in front of him; the crest
+  and standard show above them. A see-through outline needs a second pass or shell support.
+- Fire light turns pale wraiths and the crypt front red-mauve inside a pool.
+- The far yard is rarely on screen at 22 m, so the haze is seen mostly at the screen's top.
+- The cloak is a shader trail, not a simulation: it does not swing on turns.

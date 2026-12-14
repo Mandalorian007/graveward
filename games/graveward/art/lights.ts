@@ -58,7 +58,7 @@ function point(color: ArrayLike<number>, radius: number): PointLight {
 }
 
 /** Strengths, shared with `index.ts` (which flickers and pulses them). */
-export const BRAZIER_POWER = 2.6;
+export const BRAZIER_POWER = 1.7;
 export const HERO_LIGHT_POWER = 2.2;
 /**
  * The Warden's light reaches only this layer: him and the ground. The dead around him stay in
