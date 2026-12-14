@@ -1,0 +1,671 @@
+/**
+ * A fake run for the fx dev scene and tests: a `RunView` and a stream of `RunEvent`s that show
+ * every skill, every ground kind, all four states on a crowd and chain flashes, without the
+ * rules. Pure TypeScript (no engine), deterministic, allocation-free per step.
+ */
+import type {
+  EnemyView,
+  GroundEffect,
+  GroundKind,
+  RunEvent,
+  RunView,
+  SkillActor,
+  SkillId,
+  StateId,
+} from '../rules/types';
+import { ENEMY_KINDS, STATE_BIT } from '../rules/types';
+
+export type FakeMode =
+  | 'all'
+  | 'states'
+  | 'ground'
+  | 'events'
+  | 'gravediggers-arc'
+  | 'coffin-nails'
+  | 'hearse-wheel'
+  | 'vigil-candles'
+  | 'passing-bell'
+  | 'last-words'
+  | 'pallbearers'
+  | 'grasping-plot'
+  | 'murder-of-ravens'
+  | 'funeral-march'
+  | 'ossuary-choir';
+
+export const FAKE_MODES: readonly FakeMode[] = [
+  'all',
+  'states',
+  'ground',
+  'events',
+  'gravediggers-arc',
+  'coffin-nails',
+  'hearse-wheel',
+  'vigil-candles',
+  'passing-bell',
+  'last-words',
+  'pallbearers',
+  'grasping-plot',
+  'murder-of-ravens',
+  'funeral-march',
+  'ossuary-choir',
+];
+
+const CAP = 512;
+const MAX_ACTORS = 64;
+const MAX_GROUND = 48;
+const MAX_EVENTS = 256;
+const TAU = Math.PI * 2;
+
+export interface FakeRun {
+  readonly view: RunView;
+  readonly mode: FakeMode;
+  /** Seconds since the mode began. */
+  readonly time: number;
+  /** `crowd` sizes the `all` mode; `skillCrowd` sizes the one-skill modes (default 80). */
+  setMode(mode: FakeMode, crowd?: number, skillCrowd?: number): void;
+  step(dt: number): void;
+  drainEvents(out: RunEvent[]): number;
+  /** Queue a chain flash now (dev key). */
+  chainNow(first: boolean): void;
+}
+
+function makeEnemies(): EnemyView {
+  return {
+    count: 0,
+    id: new Uint32Array(CAP),
+    kind: new Uint8Array(CAP),
+    x: new Float32Array(CAP),
+    z: new Float32Array(CAP),
+    yaw: new Float32Array(CAP),
+    hp01: new Float32Array(CAP),
+    states: new Uint8Array(CAP),
+    phase: new Uint8Array(CAP),
+    phaseT: new Float32Array(CAP),
+    hitT: new Float32Array(CAP),
+  };
+}
+
+const CHAINS: readonly [SkillId, SkillId, string][] = [
+  ['gravediggers-arc', 'vigil-candles', 'Wake candle'],
+  ['coffin-nails', 'hearse-wheel', 'Running nail'],
+  ['vigil-candles', 'passing-bell', 'Burning toll'],
+  ['last-words', 'murder-of-ravens', 'Carrion verdict'],
+  ['coffin-nails', 'pallbearers', 'Nailed lid'],
+  ['gravediggers-arc', 'grasping-plot', 'Restless earth'],
+];
+
+export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 80): FakeRun {
+  const enemies = makeEnemies();
+  const groundPool: GroundEffect[] = [];
+  for (let i = 0; i < MAX_GROUND; i++) {
+    groundPool.push({ id: i + 1, kind: 'grave', x: 0, z: 0, r: 1, ttl: 1, life: 1, state: null });
+  }
+  const actorPool: SkillActor[] = [];
+  for (let i = 0; i < MAX_ACTORS; i++) {
+    actorPool.push({
+      id: 1000 + i,
+      skill: 'coffin-nails',
+      part: 'nail',
+      x: 0,
+      y: 0,
+      z: 0,
+      yaw: 0,
+      t: 0,
+      scale: 1,
+    });
+  }
+  const ground: GroundEffect[] = [];
+  const actors: SkillActor[] = [];
+  const shards = {
+    count: 0,
+    x: new Float32Array(128),
+    z: new Float32Array(128),
+    homing: new Uint8Array(128),
+  };
+  const view: RunView = {
+    hero: { x: 0, z: 0, yaw: 0, moving: false, hp: 100, hpMax: 100, guard01: 0, hurtT: 99 },
+    enemies,
+    ground,
+    actors,
+    shards,
+    shrines: [],
+    arenaRadius: 30,
+  };
+  const events: RunEvent[] = [];
+  const evPool: RunEvent[] = [];
+  let seed = 12345;
+  const rnd = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  const state = {
+    mode,
+    crowd,
+    skillCrowd,
+    time: 0,
+    nextHit: 0,
+    nextChain: 0.4,
+    nextEvent: 0,
+    eventStep: 0,
+    chainStep: 0,
+  };
+
+  // ------------------------------------------------------------------ crowd ----
+  const placeCrowd = (n: number, r0: number, r1: number) => {
+    enemies.count = Math.min(CAP, n);
+    for (let i = 0; i < enemies.count; i++) {
+      const a = rnd() * TAU;
+      const r = r0 + Math.sqrt(rnd()) * (r1 - r0);
+      enemies.id[i] = i + 1;
+      // Mostly shamblers and wraiths, some brutes, a knight.
+      const k = rnd();
+      enemies.kind[i] = i === 0 ? 3 : k < 0.6 ? 0 : k < 0.85 ? 1 : 2;
+      enemies.x[i] = Math.sin(a) * r;
+      enemies.z[i] = Math.cos(a) * r;
+      enemies.yaw[i] = a + Math.PI;
+      enemies.hp01[i] = 1;
+      enemies.states[i] = 0;
+      enemies.phase[i] = 1;
+      enemies.phaseT[i] = 5;
+      enemies.hitT[i] = 9;
+    }
+  };
+
+  const addGround = (
+    kind: GroundKind,
+    x: number,
+    z: number,
+    r: number,
+    s: StateId | null,
+    x2?: number,
+    z2?: number,
+  ) => {
+    if (ground.length >= MAX_GROUND) return;
+    const g = groundPool[ground.length]!;
+    g.kind = kind;
+    g.x = x;
+    g.z = z;
+    g.r = r;
+    g.state = s;
+    g.life = 9999;
+    g.ttl = 9998;
+    if (x2 === undefined) {
+      delete g.x2;
+      delete g.z2;
+    } else {
+      g.x2 = x2;
+      g.z2 = z2;
+    }
+    ground.push(g);
+  };
+
+  const setStatesBy = (fn: (i: number, x: number, z: number) => number) => {
+    for (let i = 0; i < enemies.count; i++) enemies.states[i] = fn(i, enemies.x[i]!, enemies.z[i]!);
+  };
+
+  const inCandle = (x: number, z: number) => {
+    for (const g of ground) {
+      if (g.kind === 'candle' && (g.x - x) ** 2 + (g.z - z) ** 2 < g.r * g.r) return true;
+    }
+    return false;
+  };
+
+  const build = () => {
+    ground.length = 0;
+    actors.length = 0;
+    shards.count = 0;
+    seed = 12345;
+    const m = state.mode;
+    if (m === 'states') {
+      // Four clusters, one state each, in the four screen corners around the hero.
+      enemies.count = 0;
+      const cluster = (cx: number, cz: number, n: number, bits: number) => {
+        for (let k = 0; k < n && enemies.count < CAP; k++) {
+          const i = enemies.count++;
+          const a = rnd() * TAU;
+          const r = Math.sqrt(rnd()) * 3.2;
+          enemies.id[i] = i + 1;
+          enemies.kind[i] = rnd() < 0.75 ? 0 : 1;
+          enemies.x[i] = cx + Math.sin(a) * r;
+          enemies.z[i] = cz + Math.cos(a) * r;
+          enemies.yaw[i] = rnd() * TAU;
+          enemies.hp01[i] = 1;
+          enemies.states[i] = bits;
+          enemies.phase[i] = 1;
+          enemies.phaseT[i] = 5;
+          enemies.hitT[i] = 9;
+        }
+      };
+      // Screen axes for the 45-degree camera: right = (c, s), up-screen = (-s, c) in xz... use
+      // world offsets that land in the four quadrants of the view.
+      cluster(-7, -2, 22, STATE_BIT.grave);
+      cluster(2, -7, 22, STATE_BIT.pinned);
+      cluster(7, 2, 22, STATE_BIT.candlelight);
+      cluster(-2, 7, 22, 0);
+      // One Named enemy in the plain cluster.
+      enemies.states[enemies.count - 1] = STATE_BIT.named;
+      enemies.kind[enemies.count - 1] = 2;
+      addGround('grave', -6, -4.5, 1, 'grave');
+      addGround('grave', -9, -0.5, 1, 'grave');
+      addGround('candle', 7, 2, 3.6, 'candlelight');
+    } else if (m === 'ground') {
+      enemies.count = 0;
+      addGround('grave', -6, -6, 1, 'grave');
+      addGround('candle', -1, -7, 3, 'candlelight');
+      addGround('plot', 5, -5, 2.6, 'pinned');
+      addGround('trench', -7, 2, 3, null, -3, 6);
+      addGround('fire-wall', 0, 6, 0.6, null, 6, 2);
+      addGround('open-grave', 7, 5, 1, null);
+    } else {
+      const n = m === 'all' ? state.crowd : state.skillCrowd;
+      placeCrowd(n, 3.5, m === 'all' ? 15 : 11);
+      if (m === 'all' || m === 'vigil-candles') {
+        addGround('candle', 5, 1, 3.4, 'candlelight');
+        addGround('candle', -3, 6, 3.0, 'candlelight');
+        if (m === 'all') addGround('candle', -8, -5, 3.0, 'candlelight');
+      }
+      if (m === 'all' || m === 'gravediggers-arc') {
+        for (let k = 0; k < 6; k++) {
+          const a = k * 1.1 + 0.4;
+          addGround('grave', Math.sin(a) * (4 + k), Math.cos(a) * (4 + k), 1, 'grave');
+        }
+      }
+      if (m === 'all' || m === 'grasping-plot') addGround('plot', 4, -5, 2.6, 'pinned');
+      if (m === 'all') {
+        addGround('trench', -9, 2, 3, null, -6, 7);
+        addGround('fire-wall', 8, 7, 0.6, null, 11, 3);
+        addGround('open-grave', 10, -6, 1, null);
+      }
+      if (m === 'gravediggers-arc') addGround('open-grave', -6, -5, 1, null);
+      // States on the crowd.
+      if (m === 'all') {
+        setStatesBy((i, x, z) => {
+          let b = 0;
+          if (i % 5 === 1) b |= STATE_BIT.pinned;
+          if (i % 7 === 2) b |= STATE_BIT.grave;
+          if (inCandle(x, z)) b |= STATE_BIT.candlelight;
+          if (i === 0 || i === 41 || i === 97) b |= STATE_BIT.named;
+          return b;
+        });
+      } else if (m === 'coffin-nails' || m === 'hearse-wheel' || m === 'grasping-plot') {
+        setStatesBy((i) => (i % 3 === 0 ? STATE_BIT.pinned : 0));
+      } else if (m === 'vigil-candles' || m === 'pallbearers') {
+        setStatesBy(
+          (i, x, z) =>
+            (inCandle(x, z) ? STATE_BIT.candlelight : 0) | (i % 6 === 0 ? STATE_BIT.pinned : 0),
+        );
+      } else if (m === 'last-words' || m === 'murder-of-ravens' || m === 'passing-bell') {
+        setStatesBy((i) => (i === 0 ? STATE_BIT.named : i % 6 === 0 ? STATE_BIT.pinned : 0));
+      }
+      // Shards.
+      const ns = m === 'all' ? 40 : 12;
+      for (let k = 0; k < ns; k++) {
+        const a = rnd() * TAU;
+        const r = 2 + rnd() * 10;
+        shards.x[k] = Math.sin(a) * r;
+        shards.z[k] = Math.cos(a) * r;
+        shards.homing[k] = k % 8 === 0 ? 1 : 0;
+      }
+      shards.count = ns;
+    }
+  };
+
+  // ----------------------------------------------------------------- actors ----
+  const actor = (skill: SkillId, part: string): SkillActor | null => {
+    if (actors.length >= MAX_ACTORS) return null;
+    const a = actorPool[actors.length]!;
+    a.skill = skill;
+    a.part = part;
+    a.x = 0;
+    a.y = 0;
+    a.z = 0;
+    a.yaw = 0;
+    a.t = 0;
+    a.scale = 1;
+    actors.push(a);
+    return a;
+  };
+
+  const skillOn = (s: SkillId) => state.mode === 'all' || state.mode === s;
+
+  const animate = () => {
+    actors.length = 0;
+    const T = state.time;
+    const hx = view.hero.x;
+    const hz = view.hero.z;
+    if (skillOn('gravediggers-arc')) {
+      const u = (T % 1.4) / 0.55;
+      if (u < 1) {
+        // Every other swing is the wide rank-3 one.
+        const n = Math.floor(T / 1.4);
+        const a = actor('gravediggers-arc', n % 2 ? 'swing-half' : 'swing')!;
+        a.x = hx;
+        a.y = 1;
+        a.z = hz;
+        a.yaw = n * 2.1 + 0.6;
+        a.t = u;
+        a.scale = 1;
+      }
+    }
+    if (skillOn('coffin-nails')) {
+      const u = (T % 1.1) / 0.7;
+      if (u < 1) {
+        const base = Math.floor(T / 1.1) * 1.3 + 2;
+        for (let k = 0; k < 5; k++) {
+          const a = actor('coffin-nails', 'nail');
+          if (!a) break;
+          a.yaw = base + (k - 2) * 0.16;
+          const d = 1 + u * 11;
+          a.x = hx + Math.sin(a.yaw) * d;
+          a.z = hz + Math.cos(a.yaw) * d;
+          a.y = 1;
+          a.t = u;
+        }
+      }
+      if (state.mode === 'coffin-nails') {
+        // The nail rain: a few nails falling round the hero.
+        for (let k = 0; k < 6; k++) {
+          const a = actor('coffin-nails', 'nail-fall');
+          if (!a) break;
+          const f = (T * 0.9 + k / 6) % 1;
+          const ang = k * 1.9 + Math.floor(T * 0.9 + k / 6) * 0.7;
+          a.x = hx + Math.sin(ang) * (3 + k * 0.8);
+          a.z = hz + Math.cos(ang) * (3 + k * 0.8);
+          a.y = (1 - f) * 6;
+          a.t = f;
+        }
+      }
+    }
+    if (skillOn('hearse-wheel')) {
+      const u = (T % 3) / 3;
+      const dir = 0.9 + Math.floor(T / 3) * 1.7;
+      const d = Math.sin(u * Math.PI) * 9;
+      const a = actor('hearse-wheel', 'wheel')!;
+      a.x = hx + Math.sin(dir) * d;
+      a.z = hz + Math.cos(dir) * d;
+      a.yaw = u < 0.5 ? dir : dir + Math.PI;
+      a.t = u;
+    }
+    if (skillOn('passing-bell') && state.mode !== 'all') {
+      const b = actor('passing-bell', 'bell')!;
+      b.x = hx;
+      b.z = hz;
+      b.y = 3;
+      b.t = (T % 2.2) / 2.2;
+    }
+    if (skillOn('passing-bell')) {
+      const u = (T % 2.2) / 1.2;
+      if (u < 1) {
+        // rules-core: t = radius / max, scale = the current radius.
+        const r = actor('passing-bell', 'ring')!;
+        r.x = hx;
+        r.z = hz;
+        r.t = u;
+        r.scale = 8 * u;
+      }
+    }
+    if (skillOn('last-words')) {
+      const u = (T % 3) / 1.2;
+      if (u < 1 && enemies.count > 0) {
+        const c = actor('last-words', 'epitaph')!;
+        c.x = enemies.x[0]!;
+        c.y = 3.6;
+        c.z = enemies.z[0]!;
+        c.t = u;
+        c.scale = 1;
+      }
+    }
+    const procession = (skill: SkillId) => {
+      const ang = T * 0.8;
+      const cx = hx + Math.sin(ang) * 3.2;
+      const cz = hz + Math.cos(ang) * 3.2;
+      const yaw = ang + Math.PI / 2;
+      const u = (T % 2.5) / 2.5;
+      const lift = u < 0.8 ? 1.3 : Math.max(0, 1.3 - ((u - 0.8) / 0.08) * 1.3);
+      const c = actor(skill, 'coffin')!;
+      c.x = cx;
+      c.z = cz;
+      c.y = lift;
+      c.yaw = yaw;
+      for (let k = 0; k < 4; k++) {
+        const b = actor(skill, 'bearer');
+        if (!b) break;
+        const side = k < 2 ? -1 : 1;
+        const fwd = k % 2 === 0 ? -0.7 : 0.7;
+        b.x = cx + Math.cos(yaw) * side * 0.75 + Math.sin(yaw) * fwd;
+        b.z = cz - Math.sin(yaw) * side * 0.75 + Math.cos(yaw) * fwd;
+        b.y = 0;
+        b.t = lift;
+      }
+      if (skill === 'funeral-march') {
+        const bl = actor(skill, 'bell')!;
+        bl.x = cx;
+        bl.z = cz;
+        bl.y = lift + 1.3;
+        bl.t = u;
+        bl.scale = 0.6;
+      }
+      if (u > 0.86) {
+        const s = actor(skill, 'slam')!;
+        s.x = cx;
+        s.z = cz;
+        s.t = (u - 0.86) / 0.14;
+        s.scale = 3;
+        if (skill === 'funeral-march') {
+          const r = actor(skill, 'ring')!;
+          r.x = cx;
+          r.z = cz;
+          r.t = (u - 0.86) / 0.14;
+          r.scale = 6 * r.t;
+        }
+      }
+    };
+    if (skillOn('pallbearers')) procession('pallbearers');
+    if (state.mode === 'funeral-march') procession('funeral-march');
+    if (skillOn('grasping-plot')) {
+      for (let k = 0; k < 3; k++) {
+        const h = actor('grasping-plot', 'hand');
+        if (!h) break;
+        h.x = 4 + Math.sin(k * 2.1) * 1.2;
+        h.z = -5 + Math.cos(k * 2.1) * 1.2;
+        h.yaw = k * 2;
+        h.t = ((T * 0.7 + k * 0.3) % 1) * 0.5;
+        h.scale = 1.4;
+      }
+    }
+    if (skillOn('murder-of-ravens')) {
+      for (let k = 0; k < 6; k++) {
+        const r = actor('murder-of-ravens', 'raven');
+        if (!r) break;
+        const a = T * 1.4 + (k / 6) * TAU;
+        const dive = state.mode !== 'all' && k === 0 && T % 4 > 2.6;
+        if (dive && enemies.count > 0) {
+          const u = ((T % 4) - 2.6) / 1.4;
+          r.x = enemies.x[0]! + Math.sin(a) * (1 - u) * 3;
+          r.z = enemies.z[0]! + Math.cos(a) * (1 - u) * 3;
+          r.y = 4.5 - u * 3.2;
+          r.t = 0.5;
+        } else {
+          r.x = hx + Math.sin(a) * 4.5;
+          r.z = hz + Math.cos(a) * 4.5;
+          r.y = 4.2 + Math.sin(T * 2 + k) * 0.3;
+          r.t = 0;
+        }
+        r.yaw = a + Math.PI / 2;
+      }
+    }
+    if (state.mode === 'ossuary-choir') {
+      for (let k = 0; k < 3; k++) {
+        const c = actor('ossuary-choir', 'chorister')!;
+        const a = (k / 3) * TAU + T * 0.3;
+        c.x = hx + Math.sin(a) * 2.5;
+        c.z = hz + Math.cos(a) * 2.5;
+        c.t = (T % 2) / 2;
+      }
+    }
+    if (state.mode === 'events' || state.mode === 'all') {
+      // An unknown part, to show the default.
+      if (state.mode === 'events') {
+        const u = actor('coffin-nails', 'mystery')!;
+        u.x = hx - 3;
+        u.z = hz + 3;
+        u.y = 1.2;
+      }
+    }
+  };
+
+  // ----------------------------------------------------------------- events ----
+  const push = (e: RunEvent) => {
+    if (events.length < MAX_EVENTS) events.push(e);
+  };
+  // Events are fresh objects (a dev tool and tests; the real run pools its own).
+  void evPool;
+
+  const chain = (first: boolean) => {
+    const c = CHAINS[state.chainStep++ % CHAINS.length]!;
+    const i = enemies.count > 0 ? Math.floor(rnd() * enemies.count) : -1;
+    const x = i >= 0 ? enemies.x[i]! : 4;
+    const z = i >= 0 ? enemies.z[i]! : 4;
+    push({
+      type: 'chain',
+      chainId: `${c[0]}>${c[1]}`,
+      name: c[2],
+      from: c[0],
+      to: c[1],
+      x,
+      z,
+      first,
+    });
+  };
+
+  const emitEvents = (dt: number) => {
+    const T = state.time;
+    if (enemies.count > 0 && state.mode !== 'states') {
+      state.nextHit -= dt;
+      while (state.nextHit <= 0) {
+        state.nextHit += state.mode === 'all' ? 0.06 : 0.2;
+        const i = Math.floor(rnd() * enemies.count);
+        const crit = rnd() < 0.15;
+        push({
+          type: 'hit',
+          enemyId: enemies.id[i]!,
+          x: enemies.x[i]!,
+          z: enemies.z[i]!,
+          amount: crit ? 40 : 12,
+          crit,
+          skill: null,
+        });
+        if (rnd() < 0.2) {
+          push({
+            type: 'kill',
+            enemyId: enemies.id[i]!,
+            kind: ENEMY_KINDS[enemies.kind[i]!]!,
+            x: enemies.x[i]!,
+            z: enemies.z[i]!,
+          });
+        }
+      }
+    }
+    if (state.mode === 'all' || state.mode === 'events') {
+      state.nextChain -= dt;
+      if (state.nextChain <= 0) {
+        state.nextChain = state.mode === 'all' ? 0.9 : 1.6;
+        chain(state.chainStep % 4 === 0);
+      }
+    }
+    if (state.mode === 'events') {
+      state.nextEvent -= dt;
+      if (state.nextEvent <= 0) {
+        state.nextEvent = 1.1;
+        const k = state.eventStep++ % 9;
+        const ex = Math.sin(T) * 6;
+        const ez = Math.cos(T) * 6;
+        if (k === 0) push({ type: 'level', level: 2 + state.eventStep });
+        else if (k === 1) push({ type: 'shrine', kind: 'font', x: -6, z: 4 });
+        else if (k === 2) push({ type: 'shrine', kind: 'pyre', x: 6, z: 4 });
+        else if (k === 3) push({ type: 'shrine', kind: 'storm', x: 0, z: -6 });
+        else if (k === 4)
+          push({ type: 'elite-rise', enemyId: 1, kind: 'grave-knight', x: ex, z: ez });
+        else if (k === 5) push({ type: 'state', state: 'named', enemyId: 1, x: ex, z: ez });
+        else if (k === 6) push({ type: 'grave-sealed', x: ex, z: ez });
+        else if (k === 7) push({ type: 'union', skill: 'funeral-march' });
+        else push({ type: 'shard', xp: 1 });
+      }
+    }
+  };
+
+  const moveCrowd = (dt: number) => {
+    if (state.mode === 'states') return;
+    for (let i = 0; i < enemies.count; i++) {
+      if (enemies.states[i]! & STATE_BIT.pinned) continue;
+      const x = enemies.x[i]!;
+      const z = enemies.z[i]!;
+      const r = Math.hypot(x, z) || 1;
+      // Circle slowly so the marks move through the light.
+      const s = 0.35 * dt;
+      enemies.x[i] = x + (-z / r) * s;
+      enemies.z[i] = z + (x / r) * s;
+      enemies.yaw[i] = Math.atan2(-z, x);
+    }
+  };
+
+  const reset = () => {
+    state.time = 0;
+    state.nextHit = 0;
+    state.nextChain = 0.4;
+    state.nextEvent = 0;
+    state.eventStep = 0;
+    state.chainStep = 0;
+    events.length = 0;
+    build();
+    animate();
+  };
+  reset();
+
+  return {
+    view,
+    get mode() {
+      return state.mode;
+    },
+    get time() {
+      return state.time;
+    },
+    setMode(m, n, sn) {
+      state.mode = m;
+      if (n !== undefined) state.crowd = n;
+      if (sn !== undefined) state.skillCrowd = sn;
+      reset();
+    },
+    step(dt) {
+      state.time += dt;
+      moveCrowd(dt);
+      animate();
+      emitEvents(dt);
+      for (let i = 0; i < shards.count; i++) {
+        if (!shards.homing[i]) continue;
+        const dx = view.hero.x - shards.x[i]!;
+        const dz = view.hero.z - shards.z[i]!;
+        const l = Math.hypot(dx, dz);
+        if (l < 0.5) {
+          const a = rnd() * TAU;
+          shards.x[i] = Math.sin(a) * 10;
+          shards.z[i] = Math.cos(a) * 10;
+          push({ type: 'shard', xp: 1 });
+        } else {
+          shards.x[i] = shards.x[i]! + (dx / l) * 9 * dt;
+          shards.z[i] = shards.z[i]! + (dz / l) * 9 * dt;
+        }
+      }
+    },
+    drainEvents(out) {
+      out.length = 0;
+      for (let i = 0; i < events.length; i++) out.push(events[i]!);
+      events.length = 0;
+      return out.length;
+    },
+    chainNow(first) {
+      chain(first);
+    },
+  };
+}

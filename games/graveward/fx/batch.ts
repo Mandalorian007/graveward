@@ -1,0 +1,330 @@
+/**
+ * Instance-list wrappers that place fx instances without allocating: a glow batch (unit quads
+ * shaped by the glow shader: on the ground, facing the camera, or stretched as beams) and a solid
+ * batch (a mesh turned by yaw, pitch and roll). One list, one draw, per batch.
+ */
+import type {
+  Camera,
+  Frame,
+  InstanceList,
+  InstanceParams,
+  Material,
+  Mesh,
+  Renderer,
+} from '@thunderclap-engine/engine/render';
+
+/** The camera's right, up and back vectors (world), refreshed once per frame. */
+export interface ViewBasis {
+  rx: number;
+  ry: number;
+  rz: number;
+  ux: number;
+  uy: number;
+  uz: number;
+  bx: number;
+  by: number;
+  bz: number;
+  /** Camera position. */
+  ex: number;
+  ey: number;
+  ez: number;
+}
+
+export function createBasis(): ViewBasis {
+  return { rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, bx: 0, by: 0, bz: 1, ex: 0, ey: 10, ez: 10 };
+}
+
+export function readBasis(camera: Camera, out: ViewBasis): void {
+  const v = camera.view;
+  out.rx = v[0]!;
+  out.ry = v[4]!;
+  out.rz = v[8]!;
+  out.ux = v[1]!;
+  out.uy = v[5]!;
+  out.uz = v[9]!;
+  out.bx = v[2]!;
+  out.by = v[6]!;
+  out.bz = v[10]!;
+  const p = camera.position;
+  out.ex = p[0]!;
+  out.ey = p[1]!;
+  out.ez = p[2]!;
+}
+
+class BatchBase {
+  readonly list: InstanceList;
+  readonly cap: number;
+  protected readonly m = new Float32Array(12);
+  protected readonly tint = new Float32Array(4);
+  protected readonly prm = new Float32Array(4);
+  protected readonly ip: InstanceParams;
+  /** Instances written this frame. */
+  n = 0;
+  /** Instances dropped this frame for lack of room (a test reads it). */
+  dropped = 0;
+
+  constructor(renderer: Renderer, mesh: Mesh, material: Material, cap: number, shadow: boolean) {
+    this.cap = cap;
+    this.list = renderer.createInstanceList(mesh, material, cap);
+    // The cull sphere would be recomputed from every instance; fx is always near the camera.
+    this.list.setBounds({ center: [0, 0, 0], radius: Number.POSITIVE_INFINITY });
+    this.ip = {
+      tint: this.tint,
+      params: this.prm,
+      emissive: 0,
+      castShadow: shadow,
+      receiveShadow: shadow,
+    };
+  }
+
+  begin(): void {
+    this.list.clear();
+    this.n = 0;
+    this.dropped = 0;
+  }
+
+  /** Colour (linear RGB, HDR ok), alpha, and bloom strength for the next instance. */
+  color(r: number, g: number, b: number, a: number, emissive: number): this {
+    this.tint[0] = r;
+    this.tint[1] = g;
+    this.tint[2] = b;
+    this.tint[3] = a;
+    this.ip.emissive = emissive;
+    return this;
+  }
+
+  /** Colour from a linear RGBA array, scaled. */
+  rgb(c: ArrayLike<number>, scale: number, a: number, emissive: number): this {
+    return this.color(c[0]! * scale, c[1]! * scale, c[2]! * scale, a, emissive);
+  }
+
+  protected push(): void {
+    if (this.n >= this.cap) {
+      this.dropped++;
+      return;
+    }
+    this.list.set(this.n, this.m, this.ip);
+    this.n++;
+  }
+
+  draw(frame: Frame): void {
+    if (this.n > 0) frame.list(this.list);
+  }
+
+  dispose(): void {
+    this.list.destroy();
+  }
+}
+
+/** Unit-quad glow shapes (see glow.ts). */
+export class GlowBatch extends BatchBase {
+  constructor(renderer: Renderer, quad: Mesh, material: Material, cap: number) {
+    super(renderer, quad, material, cap, false);
+  }
+
+  /** Shape and its knobs for the next instance (glow.ts SHAPE_*). */
+  shape(kind: number, k = 0.3, core = 0, w = 0): this {
+    this.prm[0] = kind;
+    this.prm[1] = k;
+    this.prm[2] = core;
+    this.prm[3] = w;
+    return this;
+  }
+
+  /** Flat on the ground (xz), radius `rx` across and `rz` along, turned by `yaw`. */
+  ground(x: number, y: number, z: number, rx: number, rz: number, yaw: number): void {
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const m = this.m;
+    const sx = rx * 2;
+    const sz = rz * 2;
+    m[0] = c * sx;
+    m[1] = 0;
+    m[2] = s * sz;
+    m[3] = x;
+    m[4] = 0;
+    m[5] = 1;
+    m[6] = 0;
+    m[7] = y;
+    m[8] = -s * sx;
+    m[9] = 0;
+    m[10] = c * sz;
+    m[11] = z;
+    this.push();
+  }
+
+  /** A ground strip from (ax, az) to (bx, bz), `halfWidth` across; v runs from a to b. */
+  strip(ax: number, az: number, bx: number, bz: number, y: number, halfWidth: number): void {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const len = Math.hypot(dx, dz) || 1e-4;
+    const px = (-dz / len) * halfWidth * 2;
+    const pz = (dx / len) * halfWidth * 2;
+    const m = this.m;
+    m[0] = px;
+    m[1] = 0;
+    m[2] = dx;
+    m[3] = (ax + bx) * 0.5;
+    m[4] = 0;
+    m[5] = 1;
+    m[6] = 0;
+    m[7] = y;
+    m[8] = pz;
+    m[9] = 0;
+    m[10] = dz;
+    m[11] = (az + bz) * 0.5;
+    this.push();
+  }
+
+  /** Facing the camera, centred on (x, y, z), `w` wide and `h` tall (v up), rolled by `roll`. */
+  bill(b: ViewBasis, x: number, y: number, z: number, w: number, h: number, roll = 0): void {
+    const c = Math.cos(roll);
+    const s = Math.sin(roll);
+    // Rolled right and up.
+    const rx = b.rx * c + b.ux * s;
+    const ry = b.ry * c + b.uy * s;
+    const rz = b.rz * c + b.uz * s;
+    const ux = b.ux * c - b.rx * s;
+    const uy = b.uy * c - b.ry * s;
+    const uz = b.uz * c - b.rz * s;
+    const m = this.m;
+    m[0] = rx * w;
+    m[1] = b.bx;
+    m[2] = ux * h;
+    m[3] = x;
+    m[4] = ry * w;
+    m[5] = b.by;
+    m[6] = uy * h;
+    m[7] = y;
+    m[8] = rz * w;
+    m[9] = b.bz;
+    m[10] = uz * h;
+    m[11] = z;
+    this.push();
+  }
+
+  /**
+   * Upright and turned to face the camera about y only (flames, wisps, pillars): the base at
+   * (x, y, z), `w` wide and `h` tall.
+   */
+  upright(b: ViewBasis, x: number, y: number, z: number, w: number, h: number): void {
+    let fx = b.ex - x;
+    let fz = b.ez - z;
+    const l = Math.hypot(fx, fz) || 1;
+    fx /= l;
+    fz /= l;
+    const m = this.m;
+    // right = up × toward-camera (flat)
+    m[0] = fz * w;
+    m[1] = fx;
+    m[2] = 0;
+    m[3] = x;
+    m[4] = 0;
+    m[5] = 0;
+    m[6] = h;
+    m[7] = y + h * 0.5;
+    m[8] = -fx * w;
+    m[9] = fz;
+    m[10] = 0;
+    m[11] = z;
+    this.push();
+  }
+
+  /** A beam from a to b, `width` across, turned to face the camera. */
+  beam(
+    b: ViewBasis,
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    width: number,
+  ): void {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const dz = bz - az;
+    const cx = (ax + bx) * 0.5;
+    const cy = (ay + by) * 0.5;
+    const cz = (az + bz) * 0.5;
+    // Across = along × toward-camera.
+    const tx = b.ex - cx;
+    const ty = b.ey - cy;
+    const tz = b.ez - cz;
+    let px = dy * tz - dz * ty;
+    let py = dz * tx - dx * tz;
+    let pz = dx * ty - dy * tx;
+    const pl = Math.hypot(px, py, pz) || 1;
+    px = (px / pl) * width;
+    py = (py / pl) * width;
+    pz = (pz / pl) * width;
+    const m = this.m;
+    m[0] = px;
+    m[1] = tx * 0.01;
+    m[2] = dx;
+    m[3] = cx;
+    m[4] = py;
+    m[5] = ty * 0.01;
+    m[6] = dy;
+    m[7] = cy;
+    m[8] = pz;
+    m[9] = tz * 0.01;
+    m[10] = dz;
+    m[11] = cz;
+    this.push();
+  }
+}
+
+/** A solid mesh placed by position, yaw, pitch, roll and scale. */
+export class SolidBatch extends BatchBase {
+  constructor(renderer: Renderer, mesh: Mesh, material: Material, cap: number, shadow = true) {
+    super(renderer, mesh, material, cap, shadow);
+  }
+
+  /**
+   * Place at (x, y, z), turned by Ry(yaw) · Rx(pitch) · Rz(roll), scaled (sx, sy, sz).
+   * Positive pitch tips +z down.
+   */
+  put(
+    x: number,
+    y: number,
+    z: number,
+    yaw: number,
+    pitch: number,
+    roll: number,
+    sx: number,
+    sy: number,
+    sz: number,
+  ): void {
+    const cy = Math.cos(yaw);
+    const sy_ = Math.sin(yaw);
+    const cx = Math.cos(pitch);
+    const sx_ = Math.sin(pitch);
+    const cz = Math.cos(roll);
+    const sz_ = Math.sin(roll);
+    // Ry * Rx, Rx = [[1,0,0],[0,cx,-sx],[0,sx,cx]]: +pitch tips +z down.
+    const a0 = cy;
+    const a1 = sy_ * sx_;
+    const a2 = sy_ * cx;
+    const a3 = 0;
+    const a4 = cx;
+    const a5 = -sx_;
+    const a6 = -sy_;
+    const a7 = cy * sx_;
+    const a8 = cy * cx;
+    const m = this.m;
+    m[0] = (a0 * cz + a1 * sz_) * sx;
+    m[1] = (-a0 * sz_ + a1 * cz) * sy;
+    m[2] = a2 * sz;
+    m[3] = x;
+    m[4] = (a3 * cz + a4 * sz_) * sx;
+    m[5] = (-a3 * sz_ + a4 * cz) * sy;
+    m[6] = a5 * sz;
+    m[7] = y;
+    m[8] = (a6 * cz + a7 * sz_) * sx;
+    m[9] = (-a6 * sz_ + a7 * cz) * sy;
+    m[10] = a8 * sz;
+    m[11] = z;
+    this.push();
+  }
+}

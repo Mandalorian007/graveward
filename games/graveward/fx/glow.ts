@@ -1,0 +1,154 @@
+/**
+ * One shader for every soft shape fx draws on a unit quad: ground pools, rings, beams, the
+ * epitaph sigil, flames and wisps, sparkles. The shape is per instance (`params.x`), so each
+ * blend mode is one instance list and one draw however many shapes it carries.
+ *
+ * params: x = shape (SHAPE_*), y = shape knob (edge softness, ring thickness, ...), z = white-hot
+ * core amount (0..1), w = a second knob (arc half-angle, wisp phase, 1 = a beam with hard ends).
+ * The quad's uv (`in.local`) spans the shape; colour is `tint`.
+ *
+ * The state marks are four different silhouettes, the same four the HUD draws (ui/glyphs.ts
+ * `stateMark`): a wisp (Fresh grave), a nail through a ring (Pinned; the nail is a mesh), a flame
+ * (Candlelight) and a lozenge with a carved cross (Named). Skill effects use none of them in a
+ * state colour.
+ */
+import type { Material, Renderer } from '@thunderclap-engine/engine/render';
+
+export const SHAPE_DISC = 0;
+export const SHAPE_RING = 1;
+export const SHAPE_BEAM = 2;
+export const SHAPE_SIGIL = 3;
+export const SHAPE_FLAME = 4;
+export const SHAPE_STAR = 5;
+export const SHAPE_ARC = 6;
+export const SHAPE_WISP = 7;
+
+export const GLOW_WGSL = /* wgsl */ `
+// Signed distance to a lozenge, half-width a and half-height b.
+fn gw_lozenge(p: vec2f, a: f32, b: f32) -> f32 {
+  return (abs(p.x) / a + abs(p.y) / b - 1.0) * (a * b / sqrt(a * a + b * b));
+}
+
+@fragment fn fs_main(in: VSOut) -> FragOut {
+  let p = in.local * 2.0 - 1.0;
+  let shape = u32(in.params.x + 0.5);
+  let k = in.params.y;
+  let r = length(p);
+  var g = 0.0;
+  var core = 0.0;
+  switch shape {
+    case 0u: {
+      // Soft disc: k is the soft edge width (0..1); brighter toward the middle.
+      g = (1.0 - smoothstep(1.0 - max(k, 0.02), 1.0, r)) * (0.6 + 0.4 * (1.0 - r));
+    }
+    case 1u: {
+      // Ring of thickness k, its outer edge at r = 1. No fill: a ring never veils what is in it.
+      let d = abs(r - (1.0 - k));
+      g = 1.0 - smoothstep(0.0, k, d);
+      g = g * g;
+    }
+    case 2u: {
+      // Beam along v, soft across u; k sharpens the core. Soft ends, or hard ends (w = 1) so
+      // segments laid end to end make one unbroken line.
+      let a = abs(p.x);
+      let ends = max(1.0 - smoothstep(0.8, 1.0, abs(p.y)), step(0.5, in.params.w));
+      g = exp(-a * a * 5.0) * ends * (1.0 - smoothstep(0.85, 1.0, a));
+      core = exp(-a * a * (30.0 + 60.0 * k)) * ends;
+    }
+    case 3u: {
+      // Epitaph sigil: a lozenge with a carved cross (the HUD's Named mark), outline, faint
+      // fill and a tight halo.
+      let d = gw_lozenge(p, 0.7, 0.92);
+      let edge = 1.0 - smoothstep(0.05, 0.1, abs(d + 0.1));
+      let inside = 1.0 - smoothstep(-0.02, 0.02, d);
+      let upright = (1.0 - smoothstep(0.05, 0.09, abs(p.x))) * (1.0 - smoothstep(0.4, 0.46, abs(p.y)));
+      let bar = (1.0 - smoothstep(0.05, 0.09, abs(p.y - 0.1)))
+        * (1.0 - smoothstep(0.26, 0.32, abs(p.x)));
+      let cross = max(upright, bar);
+      let halo = exp(-max(d, 0.0) * 14.0) * 0.3;
+      g = max(max(edge, cross), halo) + inside * 0.3;
+      core = max(edge, cross) * 0.5;
+    }
+    case 4u: {
+      // Flame or wisp: a teardrop, round at the bottom (v = 0), a tip at the top.
+      let c = -0.45;
+      var d = 0.0;
+      var tt = 0.0;
+      if (p.y < c) {
+        d = length(vec2f(p.x, (p.y - c) * 1.1)) / 0.55;
+      } else {
+        tt = (p.y - c) / (1.0 - c);
+        let w = 0.55 * (1.0 - tt * tt * 0.2) * (1.0 - tt);
+        d = abs(p.x) / max(w, 0.0005);
+      }
+      g = (1.0 - smoothstep(0.45, 1.0, d)) * (1.0 - smoothstep(0.75, 1.0, tt));
+      core = (1.0 - smoothstep(0.0, 0.55, d)) * (1.0 - smoothstep(0.2, 0.7, tt));
+    }
+    case 5u: {
+      // Star sparkle: two crossed streaks and a round heart.
+      let ax = abs(p.x);
+      let ay = abs(p.y);
+      g = exp(-ax * 16.0) * exp(-ay * 2.6) + exp(-ay * 16.0) * exp(-ax * 2.6) + exp(-r * r * 10.0);
+      g = g * (1.0 - smoothstep(0.75, 1.0, r));
+      core = exp(-r * r * 30.0);
+    }
+    case 6u: {
+      // Arc sweep: a ring band (outer r = 1, thickness k) inside the angle range params.w
+      // (half-angle about +v), brightest at the leading edge (+u side).
+      let d = abs(r - (1.0 - k));
+      let band = 1.0 - smoothstep(0.0, k, d);
+      let ang = atan2(p.x, p.y);
+      let half = in.params.w;
+      let inArc = 1.0 - smoothstep(half - 0.12, half, abs(ang));
+      let lead = clamp((ang + half) / max(2.0 * half, 0.001), 0.0, 1.0);
+      g = band * inArc * (0.25 + 0.75 * lead * lead);
+      core = g * lead;
+    }
+    case 7u: {
+      // Wisp: a thin thread of spirit winding up from a round bead (v = 0 is the bottom);
+      // params.w is its phase, so it wriggles as it rises.
+      let t = clamp(p.y * 0.5 + 0.5, 0.0, 1.0);
+      let cx = sin(t * 5.5 + in.params.w) * 0.3 * t;
+      let w = mix(0.2, 0.07, t);
+      let thread = (1.0 - smoothstep(w * 0.4, w, abs(p.x - cx)))
+        * smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.55, 1.0, t));
+      let bead = 1.0 - smoothstep(0.1, 0.26, length(p - vec2f(0.0, -0.7)));
+      g = max(thread * 0.85, bead);
+      core = bead;
+    }
+    default: {
+      g = exp(-r * r * 3.0) * (1.0 - smoothstep(0.7, 1.0, r));
+    }
+  }
+  let a = clamp(g, 0.0, 1.0) * in.color.a;
+  let hot = clamp(core * in.params.z, 0.0, 1.0);
+  let rgb = mix(in.color.rgb, vec3f(1.0, 0.97, 0.94) * max(1.0, max(in.color.r, max(in.color.g, in.color.b))), hot);
+  var o: FragOut;
+  o.color = vec4f(rgb, a);
+  // One gain for the whole lane's bloom: the per-instance emissive values are relative.
+  o.emissive = vec4f(rgb * in.emissive * 0.2, a);
+  return o;
+}
+`;
+
+export interface GlowMaterials {
+  /** Additive, depth-tested: pools, rings, flames, beams, sparks. */
+  add: Material;
+  /** Additive, drawn over everything: the Named sigil and the chain arc, seen through the crowd. */
+  top: Material;
+  /** Alpha-blended: dark pits (open graves, trenches) and soot. */
+  dark: Material;
+}
+
+export function createGlowMaterials(renderer: Renderer): GlowMaterials {
+  return {
+    add: renderer.createMaterial({ label: 'fx-glow', wgsl: GLOW_WGSL, blend: 'additive' }),
+    top: renderer.createMaterial({
+      label: 'fx-glow-top',
+      wgsl: GLOW_WGSL,
+      blend: 'additive',
+      depthTest: false,
+    }),
+    dark: renderer.createMaterial({ label: 'fx-dark', wgsl: GLOW_WGSL, blend: 'alpha' }),
+  };
+}
