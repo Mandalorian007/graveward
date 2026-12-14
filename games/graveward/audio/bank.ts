@@ -679,13 +679,13 @@ export const BANK = {
   'chain.named': sfx(
     spec(0.8, [
       {
-        source: sine(1174.7, { fm: { ratio: 1.414, index: 4, indexEnd: 0 } }),
+        source: sine(1174.7, { fm: { ratio: Math.SQRT2, index: 4, indexEnd: 0 } }),
         env: pluck(0.35),
         gain: 0.5,
       },
       { source: noise('white', 291), env: pluck(0.05), filter: bp(6000, 2), gain: 0.4 },
       {
-        source: sine(1661, { fm: { ratio: 1.414, index: 3, indexEnd: 0 } }),
+        source: sine(1661, { fm: { ratio: Math.SQRT2, index: 3, indexEnd: 0 } }),
         env: pluck(0.45),
         start: 0.07,
         gain: 0.45,
@@ -757,7 +757,7 @@ export const BANK = {
     spec(1.8, [
       ...[1174.7, 1661, 2349].map(
         (f, i): Layer => ({
-          source: sine(f, { fm: { ratio: 1.414, index: 4, indexEnd: 0 } }),
+          source: sine(f, { fm: { ratio: Math.SQRT2, index: 4, indexEnd: 0 } }),
           env: pluck(0.9 - i * 0.15),
           start: i * 0.07,
           gain: 0.4,

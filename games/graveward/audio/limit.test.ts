@@ -50,7 +50,7 @@ describe('FrameBatch', () => {
     for (let i = 0; i < 300; i++) b.add(2, 0.5, i % 2 === 0 ? -1 : 1);
     b.add(1, 0.3, 0.5);
     const out: [number, number, number, number][] = [];
-    b.forEach((k, c, gain, pan) => out.push([k, c, gain, pan]));
+    b.each((k, c, gain, pan) => out.push([k, c, gain, pan]));
     expect(out.length).toBe(2);
     const [k, c, gain, pan] = out[0]!;
     expect(k).toBe(2);
@@ -69,7 +69,7 @@ describe('FrameBatch', () => {
     expect(b.size).toBe(0);
     b.add(1, 1, 0);
     let n = 0;
-    b.forEach(() => n++);
+    b.each(() => n++);
     expect(n).toBe(1);
   });
 

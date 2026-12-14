@@ -64,7 +64,7 @@ export class RateGate {
 
 /**
  * Folds the requests of one frame: many kills of one kind in a frame become one play, a little
- * louder, panned to where most of them were. `add` per request, then `forEach` once, then
+ * louder, panned to where most of them were. `add` per request, then `each` once, then
  * `clear`. No allocation.
  */
 export class FrameBatch {
@@ -104,7 +104,7 @@ export class FrameBatch {
   }
 
   /** Calls `fn(key, count, gain, pan, rate)` for each key touched, `gain` already boosted. */
-  forEach(fn: (key: number, count: number, gain: number, pan: number, rate: number) => void): void {
+  each(fn: (key: number, count: number, gain: number, pan: number, rate: number) => void): void {
     for (let i = 0; i < this.n; i++) {
       const k = this.touched[i] as number;
       const c = this.count[k] as number;
