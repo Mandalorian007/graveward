@@ -58,3 +58,40 @@ The PM writes this file, and only the PM. It is append-only: a later entry super
 ## D-007: Platform
 - **Date:** 2026-12-14. **Status:** active.
 - **Decision:** desktop browsers with WebGPU (Chrome/Edge/Safari 26) come first. Touch (a virtual stick plus tap for choices) is supported from wave 1. Gamepad is supported through engine bindings. Without WebGPU, the engine's unsupported screen shows.
+
+## D-008: Build rules settled after wave 1
+- **Date:** 2026-12-14. **Status:** active.
+- **Decision:**
+  - The vow (Ossuary Choir) sits in its own slot beside the six skill slots. Once earned, its card is in every hand until taken or banished.
+  - Endless ranks are per skill (`endless:<skill>`), +10% damage each.
+  - Only new skills and new keepsakes can be banished. A reroll that cannot change the hand does not spend a reroll.
+  - Funeral March takes the earlier slot at rank 6 with no Oath; both parents' Oaths are given up, and the card says so. It is a Bone skill, so the Choir does not repeat its toll.
+  - Whetstone also lifts the mark. Tallow also covers the Arc's fresh graves.
+  - The Rite of Salt is applied once, through `Modifiers`. Open Gate doubles the dead, not the shards per kill.
+- **Why:** the vow rarely fit when it needed a free slot; the rest closes gaps the pitch left open, always on the side of the card telling the truth.
+
+## D-009: Night rules settled after the rules join
+- **Date:** 2026-12-14. **Status:** active (numbers live in `design/game-design.md`).
+- **Decision:**
+  - Card text is a promise: `rules/promise.test.ts` walks every card and checks a measurable effect in the sim. One chain table (`CHAINS` in `content/skills.ts`).
+  - The Bell-Eater has 12,000 life, a 4 s grace on rising, and the field thins to 40% while it stands. It rages once at half life and says so (`boss` phase `rage`).
+  - Instant-kill and percent-of-life effects deal a heavy blow capped at 250 to elites and the Bell-Eater; the cards say so.
+  - The hero regenerates 0.5 life/s. Each toll strikes an enemy once. When the Last Words carve kills, the name passes to the next strongest.
+  - Every telegraph can be dodged by a player who reacts in 0.5 s at the slowest hero speed (tested).
+  - The end of a night reports `dawnAt` and what killed you.
+- **Why:** a bot beat the boss on 82% of nights with a sensible build and 38% with a careless one, with a first chain at a median of 47 s; that is the shape we want before people play it.
+
+## D-010: The world is quiet so the states can speak
+- **Date:** 2026-12-14. **Status:** active.
+- **Decision:**
+  - Everything in the world is near-grey; only fire and the Warden carry colour. Violet (250°–300°) is the Warden's alone. Tests cap world chroma and keep every bright colour away from the four state hues.
+  - Each state has one colour, one shape (the same in the world and the HUD) and one sound.
+  - Bodies do not bloom on hit. Engine god rays are off and mist is thin.
+  - Telegraphs are bone-white with a hot edge, never a state hue.
+  - In the UI, gold means "yours / this matches" and nothing else; focus rings are bone and crits are white.
+- **Why:** D-004 in practice. The first art pass had blue plates, violet glows and blooming flashes that drowned both the hero and the state marks.
+
+## D-011: Model use
+- **Date:** 2026-12-14. **Status:** active.
+- **Decision:** every lane's output gets a review-and-polish pass on the strongest model before it merges, weighted to the lanes that decide how the game feels; wave 2 runs on it throughout.
+- **Why:** the review passes found real bugs in every lane and rebuilt the art.
