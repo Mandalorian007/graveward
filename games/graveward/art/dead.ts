@@ -1,6 +1,7 @@
 /**
- * The dead and the Warden: one rig material and one keyed `InstanceList` per body, posed from
- * the run's view every frame with no allocation.
+ * The dead and the Warden: one material and one keyed `InstanceList` per body, posed from the
+ * run's view every frame with no allocation. The dead are built in `dead-bodies.ts` and drawn
+ * with the crowd material (`dead-rig.ts`); the Warden keeps `bodies.ts` and `rig.ts`.
  *
  * The view carries position, facing, phase and hit timers but not velocity, so a small
  * fixed-size table keyed by enemy id remembers last frame's position and the walk phase. Gait
@@ -16,11 +17,13 @@ import type {
 } from '@thunderclap-engine/engine/render';
 import { KIND_STATS } from '../rules/enemies';
 import type { EnemyView, HeroView } from '../rules/types';
-import { type Body, deadBodies, wardenBody } from './bodies';
+import { type Body, wardenBody } from './bodies';
+import { type DeadBody, deadKinds } from './dead-bodies';
+import { createDeadMaterial, packDead } from './dead-rig';
 import { trs } from './geo';
 import { HERO_LAYER } from './lights';
 import { HERO } from './palette';
-import { createGhostMaterial, createRigMaterial, packRig } from './rig';
+import { createGhostMaterial, createRigMaterial } from './rig';
 
 /**
  * Seconds each kind takes to climb out of the ground (phase 0) and to dissolve (phase 2), in
@@ -30,6 +33,8 @@ export const RISE_TIME: readonly number[] = KIND_STATS.map((k) => k.rise);
 export const DIE_TIME: readonly number[] = KIND_STATS.map((k) => k.die);
 /** Seconds the hit flash lasts (the body turns pale ash; a colour, not bloom). */
 const HIT_FLASH = 0.15;
+/** Seconds a struck body takes to straighten again. */
+const FLINCH = 0.32;
 /** Seconds the Warden's hurt flash lasts. */
 const HURT_FLASH = 0.25;
 /** Instances per kind, in `ENEMY_KINDS` order. */
@@ -45,7 +50,7 @@ function smooth01(x: number): number {
 }
 
 export interface Crowd {
-  readonly bodies: readonly Body[];
+  readonly bodies: readonly DeadBody[];
   readonly lists: readonly InstanceList[];
   /** Instances drawn last frame, all kinds. */
   readonly drawn: number;
@@ -66,14 +71,14 @@ export interface Crowd {
 }
 
 export function createCrowd(renderer: Renderer): Crowd {
-  const bodies = deadBodies();
+  const bodies = deadKinds();
   const meshes: Mesh[] = [];
   const mats: Material[] = [];
   const lists: InstanceList[] = [];
   for (let k = 0; k < bodies.length; k++) {
     const b = bodies[k];
     const mesh = renderer.createMesh({ ...b.geometry, label: `gw-${b.name}` });
-    const mat = createRigMaterial(renderer, `gw-${b.name}`, b.look, b.joints);
+    const mat = createDeadMaterial(renderer, `gw-${b.name}`, b.look, b.joints);
     const list = renderer.createInstanceList(mesh, mat, KIND_CAPACITY[k]);
     list.castShadow = true;
     meshes.push(mesh);
@@ -83,14 +88,15 @@ export function createCrowd(renderer: Renderer): Crowd {
   // The Bell-Eater's two outlines, calm and enraged, and the blend of them now on the GPU.
   const BOSS = bodies.length - 1;
   const boss = bodies[BOSS];
-  const calmRig = packRig(boss.look, boss.joints);
-  const rageRig = packRig(boss.look, boss.chargedJoints ?? boss.joints);
+  const calmRig = packDead(boss.look, boss.joints);
+  const rageRig = packDead(boss.look, boss.chargedJoints ?? boss.joints);
   const mixRig = new Float32Array(calmRig.length);
   let rage = 0;
   let rageSent = 0;
   const rising = new Float32Array(2);
   const strideK = new Float32Array(bodies.map((b) => (2 * Math.PI) / b.stride));
   const heights = new Float32Array(bodies.map((b) => b.height));
+  const bobs = new Float32Array(bodies.map((b) => b.bob));
 
   // id -> last position, walk phase, gait, frame stamp.
   const tId = new Uint32Array(TABLE).fill(EMPTY);
@@ -123,7 +129,7 @@ export function createCrowd(renderer: Renderer): Crowd {
 
   const m = new Float32Array(12);
   const tint = new Float32Array([1, 1, 1, 1]);
-  const uv = new Float32Array([0, 0, 1, 1]);
+  const uv = new Float32Array([0, 0, 0, 0]);
   const pose = new Float32Array(4);
   const inst = {
     tint: tint as ArrayLike<number>,
@@ -182,22 +188,40 @@ export function createCrowd(renderer: Renderer): Crowd {
         const t = e.phaseT[i];
         const h = heights[k];
         const big = k >= 3;
+        const hit = e.hitT[i];
+        const states = e.states[i];
+        // No two alike: each is a little taller or shorter, broader or thinner, lighter or
+        // darker, leaning its own way, so a press of them is a crowd of bodies and not a texture.
+        const h1 = (id * 0.618034) % 1;
+        const h2 = (id * 0.414214) % 1;
+        const h3 = (id * 0.732051) % 1;
+        const vary = big ? 0.25 : 1;
         let y = 0;
         let pitch = 0;
-        let yaw = e.yaw[i];
+        let roll = (h2 - 0.5) * 0.16 * vary;
+        let yaw = e.yaw[i] + (h3 - 0.5) * 0.3 * vary;
         let reach = 0;
         let dissolve = 0;
         let gait = tGait[s];
         let grow = 1;
+        // Struck: it snaps back from the blow and straightens again.
+        let flinch = 0;
+        if (hit < FLINCH) {
+          const f = 1 - hit / FLINCH;
+          flinch = f * f * (big ? 0.5 : 1);
+        }
         if (ph === 0) {
           const r = Math.min(1, t / RISE_TIME[k]);
           gait = 0;
           if (!big) {
-            // Climbing out: up from below, pitched forward, arms reaching.
-            const ease = 1 - (1 - r) * (1 - r);
-            y = -(1 - ease) * h * 0.95;
-            pitch = (1 - ease) * 0.55;
-            reach = 1 - r * r;
+            // Climbing out: the hands and the head break the ground first and hold a moment,
+            // then it drags itself up bent double and straightens.
+            const a = smooth01(r / 0.35);
+            const b = smooth01((r - 0.3) / 0.7);
+            y = -h * (0.92 - 0.3 * a - 0.62 * b);
+            pitch = 0.75 * a * (1 - b);
+            reach = a * (1 - b * b);
+            yaw += Math.sin(t * 27 + id) * 0.07 * (1 - b);
           } else if (k === 3) {
             // The Grave Knight: the blade stands out of the earth first, upright and lit; then
             // he hauls himself out bent over it, and straightens with it back on his shoulder.
@@ -224,21 +248,37 @@ export function createCrowd(renderer: Renderer): Crowd {
             rising[1] = Math.max(rising[1], Math.sin(r * Math.PI));
           }
         } else if (ph === 2) {
-          dissolve = Math.min(1, 0.06 + t / DIE_TIME[k]);
-          y = -dissolve * 0.12 * h;
-          pitch = dissolve * 0.25;
+          const d = Math.min(1, t / DIE_TIME[k]);
           if (big) {
             // The great ones go to their knees before they go to ash.
-            const fall = smooth01(t / (DIE_TIME[k] * 0.6));
+            const fall = smooth01(d / 0.6);
             y = -fall * 0.3 * h;
             pitch = fall * 0.6;
-            dissolve = Math.min(1, Math.max(0, (t / DIE_TIME[k] - 0.25) / 0.75));
+            dissolve = Math.min(1, Math.max(0, (d - 0.25) / 0.75));
+          } else {
+            // Thrown back off its feet by the blow that killed it, and ash before it lands.
+            const fall = d * d;
+            pitch = -1.25 * fall - 0.2 * Math.min(1, d * 6);
+            roll += (h1 - 0.5) * 1.1 * fall;
+            y = -0.22 * h * fall;
+            flinch = Math.max(flinch, Math.min(1, d * 5));
+            dissolve = Math.min(1, 0.04 + Math.max(0, (d - 0.18) / 0.82));
           }
-          gait *= 1 - dissolve;
+          gait *= 1 - d;
         } else {
           // Reaching for the Warden when close.
           const d = Math.hypot(hx - x, hz - z);
           reach = Math.max(0, Math.min(1, (1.4 + h * 0.25 - d) / 0.8));
+          // The step: the body rises and falls twice a stride, and leans into a run.
+          y = -bobs[k] * gait * (0.5 + 0.5 * Math.cos(tPhase[s] * 2));
+          if (k === 1) pitch = 0.1 * gait;
+          if (states & 2) {
+            // Pinned: nailed where it stands, and straining against the nail.
+            gait = 0;
+            reach = Math.max(reach, 0.35 + 0.15 * Math.sin(time * 9 + id));
+            yaw += Math.sin(time * 13 + id * 1.7) * 0.05;
+          }
+          pitch -= flinch * (big ? 0.06 : 0.22);
           if (k === BOSS && rage > 0) {
             // Enraged it cannot stand still: it stamps on the spot, sways and heaves.
             tPhase[s] = (tPhase[s] + dt * 5.5 * rage) % 6283.185;
@@ -248,29 +288,25 @@ export function createCrowd(renderer: Renderer): Crowd {
             pitch = -0.06 * rage;
           }
         }
-        if (k === 1) y += 0.22 + 0.1 * Math.sin(time * 2.2 + id); // wraiths float
-        // No two alike: each is a little taller or shorter, broader or thinner, lighter or
-        // darker than its neighbour, so a press of them is a crowd of bodies and not a texture.
-        const h1 = (id * 0.618034) % 1;
-        const h2 = (id * 0.414214) % 1;
-        const h3 = (id * 0.732051) % 1;
-        const vary = big ? 0.25 : 1;
-        const sy = (1 + (h1 - 0.5) * 0.16 * vary) * grow;
+        if (k === 1) y += 0.2 + 0.1 * Math.sin(time * 2.2 + id); // wraiths float
+        const sy = (1 + (h1 - 0.5) * 0.2 * vary) * grow;
         const sx = (1 + (h2 - 0.5) * 0.14 * vary) * grow;
-        trs(x, y, z, pitch, yaw, 0, sx, sy, sx, m);
+        trs(x, y, z, pitch, yaw, roll, sx, sy, sx, m);
         pose[0] = tPhase[s];
         pose[1] = gait;
         pose[2] = dissolve;
         pose[3] = reach;
         uv[0] = (id * 0.754877) % 1;
         uv[1] = k === BOSS ? rage : 0;
-        // Subtle wear: the hurt fade toward ash-grey, never a state hue.
+        uv[2] = ph === 1 ? states & 15 : 0;
+        uv[3] = flinch;
+        // Wear: each a shade of its own, and the hurt fade toward ash-grey. Never a state hue.
         const hp = e.hp01[i];
-        const wear = (1 - (1 - hp) * 0.22) * (1 + (h3 - 0.5) * 0.3 * vary);
-        tint[0] = wear;
+        const wear = (1 - (1 - hp) * 0.2) * (1 + (h3 - 0.5) * 0.5 * vary);
+        const warm = (h1 - 0.5) * 0.1 * vary;
+        tint[0] = wear * (1 + warm);
         tint[1] = wear;
-        tint[2] = wear * (1 + (1 - hp) * 0.05);
-        const hit = e.hitT[i];
+        tint[2] = wear * (1 - warm + (1 - hp) * 0.05);
         // A blink, not a white-out: the great ones are hit all the time and must keep their look.
         inst.emissive = hit < HIT_FLASH ? (1 - hit / HIT_FLASH) * (big ? 0.3 : 0.6) : 0;
         list.set(fill[k], m, inst).setKey(fill[k], id);

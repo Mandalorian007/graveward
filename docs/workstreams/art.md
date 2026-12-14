@@ -284,3 +284,84 @@ A second look at the whole lane against the pitch scene, after the PM judged the
 - Fire light turns pale wraiths and the crypt front red-mauve inside a pool.
 - The far yard is rarely on screen at 22 m, so the haze is seen mostly at the screen's top.
 - The cloak is a shader trail, not a simulation: it does not swing on turns.
+
+## Wave 3 · the dead (2026-12-14) · Branch: ws/w3-dead
+
+### What changed for the player
+- **Every kind has its own outline.** The shambler is a pale, hunched skeleton in a torn shroud,
+  arms reaching. The wraith is a hooded shape with no legs, rags streaming behind, claws out.
+  The brute is a dark, roped hulk with spikes down its back and a stone cross on its shoulder.
+  The Grave Knight is black plate, horns, a cape and a pale greatsword. The Bell-Eater walks on
+  its knuckles under antlers, with an open ribcage and a lit bell inside it.
+- **Value separates them.** Shamblers are bone-pale, wraiths cold grey, brutes near black with
+  pale cord, knights black with pale steel edges. None uses a state hue or violet.
+- **No two are alike.** Height, hunch, sideways lean, arm carry, wear tint and walk phase vary
+  by id. The shambler has variants (cowl or bare skull, shroud or not).
+- **They walk.** Legs have knees, arms have elbows; stride length is measured from the model
+  (`DeadBody.stride`) so feet match ground speed. Shamblers lurch and bob, wraiths glide and
+  sway, brutes stamp, the boss stamps harder when enraged.
+- **Rise, flinch, death.** Small kinds claw out hands and head first; a hit snaps the spine and
+  head back for about a third of a second; small kinds are thrown back and dissolve, big kinds
+  drop to their knees and go to ash.
+- **States are on the body.** Fresh grave: green veins on the chest, and light inside the
+  ribcage. Pinned: frosted blue legs, a nail through the body, and the walk stops while the
+  body strains. Candlelight: head and shoulders lit orange, a flame on the head. Named: the
+  skull and eyes turn crimson.
+
+### Files
+- New: `art/dead-rig.ts` (crowd shader, 12 joints), `art/dead-bodies.ts` (the five bodies and
+  the tube builder), `art/dead.test.ts`.
+- Changed: `art/dead.ts` (`createCrowd` only; exports, `Crowd` and `KIND_CAPACITY` unchanged;
+  the Warden still uses `rig.ts`), `art/horde.ts` (dev line-up modes).
+- Additive: `SURFACE.flesh`, `fleshDark`, `wraithPale` in `art/palette.ts`.
+- `art/bodies.ts` and `art/rig.ts` are untouched. The crowd no longer uses the five enemy
+  bodies in `bodies.ts`; `KIND_HEIGHT` and `KIND_RADIUS` there still hold.
+
+### Budget (measured)
+Per instance, old to new, vertices / triangles:
+
+| kind | old | new |
+| --- | --- | --- |
+| shambler | 512 / 524 | 495 / 746 |
+| wraith | 341 / 454 | 299 / 426 |
+| brute | 1016 / 1416 | 693 / 1012 |
+| Grave Knight | 1113 / 1260 | 582 / 936 |
+| Bell-Eater | 2256 / 2800 | 1114 / 1716 |
+
+Vertices are at or under the old count for every kind, which is the budget (`dead.test.ts`
+holds it). The shambler has more triangles than before because tubes share vertices where the
+old boxes did not; about 190 of them are state marks and variants that collapse to a point
+unless shown. Draw calls are the same: one per kind, five in all. Whole frame in the dev
+horde: 500 dead was 13 draws and 384k triangles; 400 dead is now 13 draws and 349k. Art CPU
+time for 400 dead is 0.29 ms. The vertex shader does one or two joint rotations a vertex, as
+before, plus one hash. Frame rate was not measured cleanly: the machine was shared with other
+lanes and headless frames ran at 17 to 25 fps before and after.
+
+### For fx: what the body now carries
+- Each state shows on the body (see above), driven by the state bits in the instance, so the
+  ground rings can be thinner and dimmer. In a crowd where most are Pinned, the rings and the
+  bloom on them are now the loudest thing on screen, louder than the dead.
+- The nail and the flame stand about 0.2 m above `KIND_HEIGHT`. Marks that float over heads
+  may double them.
+- Marks only show once a body has finished rising.
+
+### Dev routes (dev builds only)
+`?scene=art&mode=horde&cam=orbit&yaw=0` plus `&lineup=all`, `&lineup=<0..4>`, `&walk=1`, or
+`&solo=<kind>&state=<bits>&face=<degrees>`.
+
+### Screens (`docs/design/screens/local/w3-dead/`, git-ignored)
+`LINEUP.png` (every kind: front, side, back, and each state), `WALK-00..07.png`,
+`r5-play-10.png`, `r5-play-60.png`, `r6-play-300.png`, `r6-play-560.png` (real game, seed 1,
+bot), `r7-g400.png` (400 in the dev horde), `00-*.png` (before).
+
+### Open issues
+- Named paints the whole skull flat crimson, so the face is lost on small kinds.
+- The brute's skull is small against its body; from above it reads as a dark mound with a
+  cross more than as a figure.
+- Rise, flinch and death run in the game, but were judged at speed in play, not frame by frame.
+- The Bell-Eater's state row in the line-up is shot one at a time (its capacity is 4).
+
+### Requests
+- **fx:** quieten the Pinned ring and its bloom; at 560 s the screen is a field of blue.
+- **hero/shell:** the Warden reads as a flat pink shape next to the new dead.
+- **pacing/bot:** the bot stood on the crypt roof at 60 s on seed 1.

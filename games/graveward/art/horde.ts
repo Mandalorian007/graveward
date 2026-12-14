@@ -3,6 +3,7 @@
  * Warden, rising out of the ground, getting hit and dissolving, with no rules behind it.
  * Dev and test only; the game draws the real view from `rules/run.ts`.
  */
+import { KIND_STATS } from '../rules/enemies';
 import { createRandom } from '../rules/rng';
 import type { EnemyView, RunView } from '../rules/types';
 import { YARD_OBSTACLES } from '../rules/yard';
@@ -95,7 +96,8 @@ export function createHorde(cap = 400, seed = 7): Horde {
     e.z[i] = hero.z + Math.sin(a) * r;
     e.yaw[i] = Math.atan2(hero.x - e.x[i], hero.z - e.z[i]);
     e.hp01[i] = 1;
-    e.states[i] = 0;
+    // A third of them carry a state, so the dev crowd shows the marks the real one will.
+    e.states[i] = kind < 4 && rng.chance(0.3) ? 1 << Math.floor(rng.next() * 3.999) : 0;
     e.phase[i] = rising ? 0 : 1;
     e.phaseT[i] = rising ? 0 : rng.range(0, 5);
     e.hitT[i] = 99;
@@ -115,12 +117,80 @@ export function createHorde(cap = 400, seed = 7): Horde {
     return x * x + z * z > 29 * 29;
   };
 
+  // Dev only: `&lineup=all|0..4` stands the dead in rows for a model sheet (front, side, back,
+  // then one in each state); `&walk=1` walks them across at their real speeds instead.
+  const query = import.meta.env?.DEV ? (globalThis.location?.search ?? '') : '';
+  const lineup = /[?&]lineup=(\w+)/.exec(query)?.[1];
+  const walking = /[?&]walk=1/.test(query);
+  const orbit = /[?&]cam=orbit/.test(query);
+  const solo = /[?&]solo=(\d)/.exec(query)?.[1];
+  let placed = false;
+  const lineUp = (dt: number): void => {
+    // Under the orbit camera the Warden stands off the sheet; under the game camera it stands
+    // in it, for scale.
+    hero.x = orbit ? 200 : 0;
+    hero.z = orbit ? 200 : walking ? 0 : 0.6;
+    hero.moving = false;
+    hero.hurtT = 99;
+    if (!placed) {
+      placed = true;
+      e.count = 0;
+      const put = (kind: number, x: number, z: number, yaw: number, states: number): void => {
+        const i = e.count++;
+        e.id[i] = 11 + i * 7;
+        e.kind[i] = kind;
+        e.x[i] = x;
+        e.z[i] = z;
+        e.yaw[i] = yaw;
+        e.hp01[i] = 1;
+        e.states[i] = states;
+        e.phase[i] = 1;
+        e.phaseT[i] = 0;
+        e.hitT[i] = 99;
+      };
+      if (solo !== undefined) {
+        // One body at the origin, close up: `&solo=<kind>&state=<bits>&face=<degrees>`.
+        const st = Number(/[?&]state=(\d+)/.exec(query)?.[1] ?? 0);
+        const face = Number(/[?&]face=(-?\d+)/.exec(query)?.[1] ?? 0);
+        put(Number(solo) % 5, 0, 0, (face * Math.PI) / 180, st);
+      } else if (walking) {
+        for (let k = 0; k < 5; k++) put(k, -5.5 + k * 2.2, 3.5 - k * 2.4, Math.PI / 2, 0);
+      } else if (lineup === 'all') {
+        let x = -6.2;
+        for (let k = 0; k < 5; k++) {
+          x += KIND_RADIUS[k] * 1.6 + 0.5;
+          put(k, x, 0, 0, 0);
+          x += KIND_RADIUS[k] * 1.6 + 0.5;
+        }
+      } else {
+        const k = Math.min(4, Math.max(0, Number(lineup) || 0));
+        const gap = KIND_RADIUS[k] * 2.6 + 0.9;
+        // Front, three-quarter, side, back; then grave, pinned, candlelight, named.
+        for (let n = 0; n < 4; n++)
+          put(k, (n - 1.5) * gap, -gap * 0.9, [0, 0.8, Math.PI / 2, Math.PI][n], 0);
+        for (let n = 0; n < 4; n++) put(k, (n - 1.5) * gap, gap * 0.9, 0.35, 1 << n);
+      }
+    }
+    for (let i = 0; i < e.count; i++) {
+      e.phaseT[i] += dt;
+      e.hitT[i] += dt;
+      if (walking) {
+        e.x[i] += KIND_STATS[e.kind[i]].speed * dt;
+        if (e.x[i] > 7) e.x[i] -= 14;
+      }
+    }
+  };
+
   const horde: Horde = {
     view,
     target: Math.min(cap, 300),
     kinds: 0b11111,
     heroWalks: true,
     step(dt) {
+      if (lineup !== undefined || walking || solo !== undefined) {
+        lineUp(dt);
+        return;
+      }
       heroT += dt;
       if (horde.heroWalks) {
         const px = hero.x;
