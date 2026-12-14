@@ -6,6 +6,8 @@
  * the finished dead are cleared away, and levels are counted. Choices (rite, level-up,
  * reliquary, dawn) pause the night until `choose` answers them.
  */
+
+import { NIGHT_RULES } from '../content/daily';
 import { GEAR } from '../content/gear';
 import { CHAIN_IDS } from '../content/skills';
 import {
@@ -25,7 +27,6 @@ import {
   rollReliquary,
   VOW_SKILL,
 } from './build';
-import { NIGHT_RULES } from '../content/daily';
 import { Director, NIGHT } from './director';
 import { F_BOSS, F_ELITE, KIND_STATS, PHASE_ACTIVE, PHASE_DYING } from './enemies';
 import { stepGround } from './ground';

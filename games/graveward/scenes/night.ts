@@ -37,6 +37,7 @@ import type {
   RunEvent,
   RunHud,
   RunInput,
+  RunOptions,
   RunResult,
   RunUnlocks,
 } from '../rules/types';
@@ -91,6 +92,10 @@ export interface NightOptions {
   perf?: Perf;
   bot?: 'full' | 'walk' | null;
   speed?: number;
+  /** The mode's options for the run (practice yard, daily rule). Left out: the plain night. */
+  run?: Partial<RunOptions>;
+  /** Practice yard with "can't die": a blow would have ended you (called once per fall). */
+  onFall?(falls: number): void;
 }
 
 export interface NightScene extends Scene<unknown, Frame, Camera> {
@@ -109,7 +114,13 @@ export interface NightScene extends Scene<unknown, Frame, Camera> {
 }
 
 export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
-  const run = createRun({ seed: opts.seed, classId: 'warden', unlocks: opts.unlocks });
+  const run = createRun({
+    ...opts.run,
+    seed: opts.seed,
+    classId: 'warden',
+    unlocks: opts.unlocks,
+  });
+  let falls = 0;
   const art = createWorldArt(ctx);
   applyNightLook(ctx);
   const fx = createFx(ctx);
@@ -438,6 +449,10 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       }
       const hd = run.hud();
       const h = run.view.hero;
+      if (hd.falls !== undefined && hd.falls > falls) {
+        falls = hd.falls;
+        opts.onFall?.(falls);
+      }
       sound.setIntensity(hd.time / hd.dawnAt, h.hp / Math.max(1, h.hpMax));
       if (probe) {
         probe.time = hd.time;

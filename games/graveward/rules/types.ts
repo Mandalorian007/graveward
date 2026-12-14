@@ -470,7 +470,8 @@ export interface RunOptions {
 export type RunMode = 'night' | 'practice' | 'daily';
 
 /** One rule that bends a daily night (content/daily.ts holds the numbers and the copy). */
-export type NightRuleId = 'dry-fonts' | 'quick-dead' | 'two-reliquaries' | 'crowded' | 'early-knight';
+export type NightRuleId =
+  'dry-fonts' | 'quick-dead' | 'two-reliquaries' | 'crowded' | 'early-knight';
 
 /** The practice yard's setup (`RunOptions.yard`). */
 export interface YardSetup {

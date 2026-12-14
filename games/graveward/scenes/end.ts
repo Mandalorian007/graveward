@@ -34,8 +34,12 @@ export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Fra
       close = openChoice(ctx, { kind: 'ended', result: info.result }, () => {}, {
         gaveUp: info.gaveUp,
         newBests: info.newBests,
-        note: remembranceLine(info.remembrance.earned, info.remembrance.total),
+        note:
+          info.mode === 'practice'
+            ? 'Practice: nothing was kept. No remembrance, no codex, no records.'
+            : remembranceLine(info.remembrance.earned, info.remembrance.total),
       });
+      if (info.mode === 'practice' || info.mode === 'daily') modeLines(ctx, info);
       // One quiet line when the night wrote something new in the codex.
       if (info.codexNew > 0) {
         const sheet = ctx.ui.layers.panels.querySelector('.gw-panel[data-panel="end"] .gw-sheet');
@@ -61,4 +65,46 @@ export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Fra
       backdrop.render(frame, camera, alpha);
     },
   };
+}
+
+const mmss = (s: number) => {
+  const t = Math.max(0, Math.floor(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+
+/** The practice yard's and the daily night's lines on the end panel (modes lane, additive). */
+function modeLines(ctx: GwCtx, info: EndInfo): void {
+  const panel = ctx.ui.layers.panels.querySelector<HTMLElement>('.gw-panel[data-panel="end"]');
+  const sheet = panel?.querySelector('.gw-sheet');
+  if (!panel || !sheet) return;
+  const doc = panel.ownerDocument;
+  panel.dataset.mode = info.mode ?? 'night';
+  const line = (text: string, gold = false) => {
+    const p = doc.createElement('p');
+    p.className = 'gw-lede gw-end-mode';
+    p.textContent = text;
+    if (gold) p.style.color = 'var(--gw-gold)';
+    sheet.insertBefore(p, sheet.querySelector('.gw-stats'));
+    return p;
+  };
+  // The primary button repeats the same kind of night: say so.
+  const again = sheet.querySelector('.gw-actions .gw-btn[data-primary]');
+  const label = again?.firstChild;
+  if (info.mode === 'practice') {
+    const falls = info.result.falls ?? 0;
+    if (falls > 0) line(`You would have fallen ${falls === 1 ? 'once' : `${falls} times`}.`);
+    if (label?.nodeType === 3) label.textContent = 'Practice again';
+    return;
+  }
+  const d = info.daily;
+  if (!d) return;
+  const best = d.best.won ? 'saw the dawn' : `fell at ${mmss(d.best.time)}`;
+  const streak = d.streak > 1 ? ` ${d.streak} days in a row.` : '';
+  const p = d.beaten
+    ? line(`Today's best: ${best}, level ${d.best.level}.${streak}`, true)
+    : d.first
+      ? line(`Your first daily night today. Today's best: ${best}.${streak}`, true)
+      : line(`Today's best still stands: ${best}, level ${d.best.level}.${streak}`);
+  p.dataset.daily = d.beaten ? 'beaten' : d.first ? 'first' : 'stands';
+  if (label?.nodeType === 3) label.textContent = 'Try again';
 }

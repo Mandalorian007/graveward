@@ -177,7 +177,10 @@ describe('the practice yard', () => {
   });
 
   it('plays the minute it opens at: a crowd at once and a knight within half a minute', () => {
-    const { sim, events } = play({ seed: 3, classId: 'warden', yard: yard({ cantDie: true }) }, 480 + 30);
+    const { sim, events } = play(
+      { seed: 3, classId: 'warden', yard: yard({ cantDie: true }) },
+      480 + 30,
+    );
     expect(events.some((e) => e.type === 'elite-rise')).toBe(true);
     // The opening set pieces were passed over, not all raised at once.
     expect(sim.w.time).toBeGreaterThan(500);

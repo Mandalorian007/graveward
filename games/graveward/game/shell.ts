@@ -15,12 +15,14 @@ import { withParticles } from '@thunderclap-engine/engine/kit';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { focusableWithin } from '@thunderclap-engine/engine/ui';
 import { createSound, defineSounds, type Sound } from '../audio';
+import { dailyFor } from '../rules/daily';
 import { createCodexScene } from '../scenes/codex';
 import { createEndScene } from '../scenes/end';
 import { createNightScene, type NightScene } from '../scenes/night';
 import { createPauseScene, type PauseScene } from '../scenes/pause';
 import { createTitleScene } from '../scenes/title';
 import { configureUi } from '../ui';
+import { defaultYardPicks, openDaily, openYard, type YardPicks } from '../ui/modes';
 import { openOssuary } from '../ui/ossuary';
 import { recordCodex } from './codex-save';
 import { seededSave } from './codex-seed';
@@ -34,9 +36,10 @@ import { openSettings } from './panels';
 import { installPauseAudio } from './pause-audio';
 import { createPerf, type Perf } from './perf';
 import { createQuality } from './quality';
-import { createGwSave, type GwSave, SAVE_GAME_ID } from './save';
+import { createGwSave, dailyStreak, type GwSave, SAVE_GAME_ID } from './save';
 import { SettingsController } from './settings';
 import { ensureGameStyles, THEME } from './styles';
+import { dateText, todayKey } from './today';
 import { installTouch } from './touch';
 
 export const GAME_TITLE = 'Graveward';
@@ -146,6 +149,29 @@ export function startShell(
       },
     );
 
+  // The practice yard's sheet as last set, for this session only (the yard keeps nothing).
+  const yardPicks: YardPicks = defaultYardPicks();
+  const showYard = () =>
+    openYard(ctx, yardPicks, (yard) => {
+      flow.practice(yard, dev?.seed);
+    });
+  /** Beside "Daily night" on the title: the streak while one is going. */
+  const dailyNote = () => {
+    const n = dailyStreak(save.get().daily, todayKey());
+    return n > 1 ? `${n} days in a row` : '';
+  };
+  const showDaily = () => {
+    const date = todayKey();
+    const data = save.get();
+    openDaily(ctx, {
+      night: dailyFor(date),
+      dateText: dateText(),
+      best: data.daily.days[date] ?? null,
+      streak: dailyStreak(data.daily, date),
+      onBegin: () => flow.daily(date),
+    });
+  };
+
   const flow: Flow<GwScene> = new Flow<GwScene>(
     { clear: () => stack.clear(), push: (s) => void stack.push(s) },
     save,
@@ -164,6 +190,8 @@ export function startShell(
               ? { remembrance: save.get().ossuary.remembrance, onOpen: showOssuary }
               : undefined,
           onCodex: () => flow.toCodex(),
+          daily: { note: dailyNote(), onOpen: showDaily },
+          onPractice: showYard,
         });
       },
       codex: () => {
@@ -175,10 +203,14 @@ export function startShell(
           onBack: () => flow.toTitle(),
         });
       },
-      night: ({ seed, unlocks }) => {
+      night: ({ seed, unlocks, run }) => {
         night = createNightScene(ctx, {
           seed,
           unlocks,
+          run,
+          onFall: () => {
+            ui.toasts.show("You would have fallen. Can't die is on.", { duration: 2600 });
+          },
           sound: sound(),
           probe,
           perf,

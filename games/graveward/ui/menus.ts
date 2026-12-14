@@ -51,6 +51,10 @@ export interface TitleOptions {
   best?: { time: number; level: number; won: boolean } | null;
   /** The Ossuary's door: shown when given, with the remembrance in hand beside it. */
   ossuary?: { remembrance: number; onOpen: () => void } | null;
+  /** Opens the daily night's setup. `note` sits beside it (the streak). Shown when given. */
+  daily?: { note: string; onOpen: () => void } | null;
+  /** Opens the practice yard's setup. Shown when given. */
+  onPractice?: () => void;
   doc?: Document;
 }
 
@@ -79,6 +83,17 @@ export function titlePanel(o: TitleOptions): PanelView {
   const menu = el(doc, 'div', 'gw-menu');
   const begin = button(doc, 'Begin the night', o.onBegin, true);
   menu.append(begin);
+  if (o.daily) {
+    const daily = button(doc, 'Daily night', o.daily.onOpen);
+    daily.dataset.action = 'daily';
+    if (o.daily.note) daily.append(el(doc, 'span', 'gw-count', o.daily.note));
+    menu.append(daily);
+  }
+  if (o.onPractice) {
+    const yard = button(doc, 'Practice yard', o.onPractice);
+    yard.dataset.action = 'practice';
+    menu.append(yard);
+  }
   if (o.ossuary) {
     const door = button(doc, 'The Ossuary', o.ossuary.onOpen);
     door.dataset.action = 'ossuary';
