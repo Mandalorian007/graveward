@@ -15,7 +15,7 @@ import {
 import type { RunInput } from './types';
 import { STATE_BIT } from './types';
 import { HERO, PIN, type World } from './world';
-import { ARENA_RADIUS, clampToYard, obstaclesNear } from './yard';
+import { ARENA_RADIUS, clampToYard, fenceSlide, obstaclesNear, yardDepth } from './yard';
 
 /** Seconds between one enemy's contact hits on the hero. */
 export const CONTACT_COOLDOWN = 1.0;
@@ -53,6 +53,9 @@ export function collide(p: { x: number; z: number }, r: number, fence: number): 
 }
 
 const tmp = { x: 0, z: 0 };
+const slide = { x: 0, z: 0 };
+/** How fast the hero slides along a rail toward the way through, as a share of his speed. */
+const SLIDE_SPEED = 0.85;
 const vel = { x: 0, z: 0 };
 
 /**
@@ -113,6 +116,21 @@ export function moveHero(w: World, input: RunInput, dt: number): void {
   if (pushing) h.yaw = Math.atan2(mx, mz);
   const meant = Math.hypot(tmp.x - x0, tmp.z - z0);
   collide(tmp, HERO.r, w.yardRadius - 0.5);
+  // Walked straight into the rail between two districts: slide along it to the nearer way
+  // through, so a held direction is never a dead stop a few strides from an opening.
+  if (pushing && dt > 0 && w.yardRadius <= ARENA_RADIUS) {
+    const got = Math.hypot(tmp.x - x0, tmp.z - z0) / dt;
+    if (got < speed * 0.5 && yardDepth(tmp.x, tmp.z) < HERO.r + 0.8) {
+      fenceSlide(tmp.x, tmp.z, HERO.r + 0.5, slide);
+      // Only a push straight into the rail: one that leans along it already slides on its own.
+      const along = (mx * slide.x + mz * slide.z) / len;
+      if ((slide.x !== 0 || slide.z !== 0) && along < 0.35 && along > -0.35) {
+        tmp.x += slide.x * speed * SLIDE_SPEED * dt;
+        tmp.z += slide.z * speed * SLIDE_SPEED * dt;
+        collide(tmp, HERO.r, w.yardRadius - 0.5);
+      }
+    }
+  }
   // `moving` is what the feet did, not what the stick asked: pushing a wall is standing.
   const walked = dt > 0 ? Math.hypot(tmp.x - x0, tmp.z - z0) / dt : 0;
   h.moving = pushing && walked > speed * 0.2;

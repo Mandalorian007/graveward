@@ -120,6 +120,50 @@ export function districtAt(x: number, z: number): number {
   return at;
 }
 
+/** How far along a rail `fenceSlide` looks for a way through, in metres. */
+export const SLIDE_REACH = 20;
+
+/**
+ * Which way to slide along the yard's edge for a walker at (x, z), `inset` metres in from it and
+ * pushing into it: toward the nearer opening into another district, if one lies within
+ * `SLIDE_REACH` along the rail. Writes a unit direction into `out` (zero when there is none: a
+ * plain stretch of the outer fence stops a walker). No allocation.
+ */
+export function fenceSlide(
+  x: number,
+  z: number,
+  inset: number,
+  out: { x: number; z: number },
+): void {
+  out.x = 0;
+  out.z = 0;
+  const d = YARD_DISTRICTS[districtAt(x, z)]!;
+  const rx = x - d.x;
+  const rz = z - d.z;
+  const len = Math.sqrt(rx * rx + rz * rz);
+  const rim = d.r - inset;
+  if (len < 1e-6 || rim <= 1) return;
+  // Along the rail of this district, both ways, a step at a time: the first point another
+  // district holds deeper than this one is the way through.
+  const ca = rx / len;
+  const sa = rz / len;
+  for (let s = 2; s <= SLIDE_REACH; s += 2) {
+    const a = s / rim;
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    for (let side = 1; side >= -1; side -= 2) {
+      const px = d.x + (ca * c - sa * sn * side) * rim;
+      const pz = d.z + (sa * c + ca * sn * side) * rim;
+      if (yardDepth(px, pz) > inset + 1.5) {
+        // The tangent at the walker, turned toward that side.
+        out.x = -sa * side;
+        out.z = ca * side;
+        return;
+      }
+    }
+  }
+}
+
 /** The fence: moves `p` to the nearest point at least `inset` metres inside the yard's edge. */
 export function clampToYard(p: { x: number; z: number }, inset: number): void {
   let best = -Infinity;
@@ -306,11 +350,12 @@ function build(): YardObstacle[] {
     // The bell, dug out of its grave and left cracked in the gap that faces the bell house.
     at('bell', BELL_GRAVE[0] - 10, BELL_GRAVE[1] + 24),
   );
-  // The ring of standing stones round the bell's grave, open where the two roads come in and toward the
-  // bell house.
+  // The ring of standing stones round the bell's grave, open where the three roads come in (from
+  // the court, the gate and the mere) and toward the bell house.
   for (let k = 0; k < 12; k++) {
     if (k === 1 || k === 4 || k === 9) continue;
-    const a = (k / 12) * Math.PI * 2;
+    // (The last stone stands a little round, off the court road's edge.)
+    const a = ((k + (k === 11 ? 0.4 : 0)) / 12) * Math.PI * 2;
     out.push(
       at(
         'stone',
@@ -362,8 +407,10 @@ export function obstaclesNear(x: number, z: number): readonly YardObstacle[] {
  * World coordinates.
  */
 export const YARD_SHRINES: readonly { kind: 'font' | 'pyre' | 'storm'; x: number; z: number }[] = [
-  // The court keeps a font and the storm stone, where they were.
+  // The court keeps the old yard's four, where they were: the night starts here.
   { kind: 'font', x: -20, z: -14 },
+  { kind: 'font', x: 20, z: 15 },
+  { kind: 'pyre', x: 13, z: -20 },
   { kind: 'storm', x: -13, z: 7 },
   { kind: 'pyre', x: mapX(72, 34), z: mapZ(72, 34) },
   { kind: 'font', x: mapX(-3, -64), z: mapZ(-3, -64) },

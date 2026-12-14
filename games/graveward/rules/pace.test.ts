@@ -14,7 +14,7 @@ import { createSim, RELIQUARY_GAP, ritesFor } from './run';
 import type { Run, RunInput } from './types';
 import { edgeDistance, edgeRange, onScreen, screenReach, VIEW } from './view';
 import { HERO, SHARD_GATHER } from './world';
-import { ARENA_RADIUS, YARD_HOME_RADIUS } from './yard';
+import { ARENA_RADIUS, mapX, mapZ, YARD_HOME_RADIUS } from './yard';
 
 const DT = 1 / 60;
 /** Bucket starts in seconds; the last bucket ends at dawn. */
@@ -530,8 +530,12 @@ describe('the warden on foot', () => {
   });
 
   it('is not walking when the fence has stopped it', () => {
-    // The court's edge, on the side where no other district opens off it.
-    const { sim, gone } = walk(1, 1, 0, { x: YARD_HOME_RADIUS - 1, z: 0 });
+    // The court's rail half way along its longest wall, more than a slide's reach from either
+    // way through (map bearing 30 degrees, east of north-east), pushed straight into.
+    const e = Math.cos(Math.PI / 6);
+    const n = Math.sin(Math.PI / 6);
+    const r = YARD_HOME_RADIUS - 1;
+    const { sim, gone } = walk(1, mapX(e, n), mapZ(e, n), { x: mapX(e, n) * r, z: mapZ(e, n) * r });
     expect(gone).toBeLessThan(1);
     expect(sim.run.view.hero.moving).toBe(false);
     // Sliding along the rail is still walking.

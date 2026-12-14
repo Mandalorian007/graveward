@@ -6,6 +6,7 @@ import {
   BELL_GRAVE,
   clampToYard,
   districtAt,
+  fenceSlide,
   mapE,
   mapN,
   mapX,
@@ -125,12 +126,14 @@ describe('the yard', () => {
   });
 
   it('every district has a font and a power to walk to, each a walk from the next', () => {
+    // The court, where the night starts, keeps the old yard's two fonts and two powers.
     const fonts = new Array(YARD_DISTRICTS.length).fill(0);
     const powers = new Array(YARD_DISTRICTS.length).fill(0);
     for (const s of YARD_SHRINES) (s.kind === 'font' ? fonts : powers)[districtAt(s.x, s.z)]++;
     for (let k = 0; k < fonts.length; k++) {
-      expect(fonts[k], `${YARD_DISTRICTS[k]!.name} fonts`).toBe(1);
-      expect(powers[k], `${YARD_DISTRICTS[k]!.name} powers`).toBe(1);
+      const want = YARD_DISTRICTS[k]!.id === 'court' ? 2 : 1;
+      expect(fonts[k], `${YARD_DISTRICTS[k]!.name} fonts`).toBe(want);
+      expect(powers[k], `${YARD_DISTRICTS[k]!.name} powers`).toBe(want);
     }
     for (const a of YARD_SHRINES) {
       for (const b of YARD_SHRINES) {
@@ -141,6 +144,31 @@ describe('the yard', () => {
       const gz = mapZ(BELL_GRAVE[0], BELL_GRAVE[1]);
       expect(Math.hypot(a.x - gx, a.z - gz)).toBeGreaterThan(SCORCH_RING + 2);
     }
+  });
+
+  it('slides a walker along the rail toward the nearer way through, and not along a plain fence', () => {
+    const out = { x: 0, z: 0 };
+    const court = YARD_DISTRICTS[0]!;
+    const gate = YARD_DISTRICTS.find((d) => d.id === 'gate')!;
+    // Screen-right of north-east, a stride inside the court's rail: the gate lies anticlockwise.
+    const a = (60 * Math.PI) / 180;
+    const r = court.r - 1;
+    const x = mapX(Math.cos(a) * r, Math.sin(a) * r);
+    const z = mapZ(Math.cos(a) * r, Math.sin(a) * r);
+    fenceSlide(x, z, 1, out);
+    expect(Math.hypot(out.x, out.z)).toBeCloseTo(1, 5);
+    // A step along it is nearer the gate yard's middle.
+    expect(Math.hypot(x + out.x - gate.x, z + out.z - gate.z)).toBeLessThan(
+      Math.hypot(x - gate.x, z - gate.z),
+    );
+    // The far side of the bell field: plain outer fence, nothing to slide to.
+    const field = YARD_DISTRICTS.find((d) => d.id === 'field')!;
+    const away = Math.hypot(field.e, field.n);
+    const fe = field.e + (field.e / away) * (field.r - 1);
+    const fn = field.n + (field.n / away) * (field.r - 1);
+    fenceSlide(mapX(fe, fn), mapZ(fe, fn), 1, out);
+    expect(out.x).toBe(0);
+    expect(out.z).toBe(0);
   });
 
   it('points at a place off the screen, in screen directions', () => {

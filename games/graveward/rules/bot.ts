@@ -173,8 +173,9 @@ export function kiteInput(run: Run, out: RunInput): RunInput {
   const v = run.view;
   const h = v.hero;
   const e = v.enemies;
-  // A lap of the chapel court, where the night starts, 6 m in from its edge.
-  const lap = YARD_HOME_RADIUS - 6;
+  // A lap of the chapel court, where the night starts, 14 m in from its edge: the old yard's
+  // lap, which passes close by the court's fonts.
+  const lap = YARD_HOME_RADIUS - 14;
   const r = Math.hypot(h.x, h.z);
   // Round the lap, eased back onto it.
   let fx = 1;
@@ -194,6 +195,12 @@ export function kiteInput(run: Run, out: RunInput): RunInput {
     const w = (4 * (HEAVY[e.kind[i]!] ?? 1)) / (d2 + 0.6);
     fx += (dx / d) * w;
     fz += (dz / d) * w;
+  }
+  // Nobody runs along the rail with the dead behind them: near the yard's edge, turn back in.
+  const rail = 7 - yardDepth(h.x, h.z);
+  if (rail > 0 && r > 0.5) {
+    fx -= (h.x / r) * rail * 1.2;
+    fz -= (h.z / r) * rail * 1.2;
   }
   for (let k = 0; k < v.telegraphs.length; k++) {
     const t = v.telegraphs[k]!;
