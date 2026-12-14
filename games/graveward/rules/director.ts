@@ -126,6 +126,8 @@ export const NIGHT = {
   ringGap: 1.2,
   /** Grave Knights. */
   firstElite: 150,
+  /** A night started part-way (practice yard): seconds before its first knight or open grave. */
+  lateStart: 20,
   eliteEvery: 90,
   eliteJitter: 10,
   /** Seconds from a late knight's fall to the next one that was waiting on it. */
@@ -175,6 +177,19 @@ export class Director {
   ) {
     this.elites = new Elites(w);
     this.lunges = new Lunges(w);
+  }
+
+  /**
+   * Open the night part-way through (the practice yard) or with the first knight early (a daily
+   * rule): the set pieces before `at` are passed over, the next knight comes `NIGHT.lateStart`
+   * seconds after the start at the soonest, and the open graves keep their own clock from there.
+   */
+  startAt(at: number, firstKnight: number = NIGHT.firstElite): void {
+    while (this.nextEvent < NIGHT_EVENTS.length && NIGHT_EVENTS[this.nextEvent]!.at < at) {
+      this.nextEvent++;
+    }
+    this.nextElite = at > 0 ? Math.max(firstKnight, at + NIGHT.lateStart) : firstKnight;
+    this.nextOpen = Math.max(NIGHT.openFirst, at + NIGHT.lateStart);
   }
 
   get bossHasRisen(): boolean {
@@ -233,7 +248,7 @@ export class Director {
     if (this.inLull()) n *= LULL_SCREEN;
     if (w.flags.openGate) n *= OPEN_GATE_SPAWN;
     if (w.bossId !== 0) n *= NIGHT.bossShare;
-    return n;
+    return n * w.rule.crowd;
   }
 
   /** How many wraiths may be lunging at once right now. */
@@ -259,6 +274,7 @@ export class Director {
     // Open Gate: twice the dead, each with its one shard (so twice the shards).
     if (w.flags.openGate) n *= OPEN_GATE_SPAWN;
     if (w.bossId !== 0) n *= NIGHT.bossShare;
+    n *= w.rule.crowd;
     return Math.min(NIGHT.aliveCap, ENEMY_CAP - 40, n);
   }
 
@@ -549,7 +565,7 @@ export class Director {
   /** The common dead quicken through the night (not past dawn's pace, and not in practice). */
   speedScale(): number {
     if (this.practice) return 1;
-    return 1 + NIGHT.speedRamp * Math.min(1, this.w.time / NIGHT.dawn);
+    return (1 + NIGHT.speedRamp * Math.min(1, this.w.time / NIGHT.dawn)) * this.w.rule.deadSpeed;
   }
 
   /** Veiled Helm: the elite about to rise, where, and the warning shape on the ground. */

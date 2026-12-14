@@ -17,6 +17,8 @@ export interface ReportNote {
   text: string;
   key: string;
   value?: string;
+  /** Gold: a line about something that is yours (today's best). */
+  gold?: boolean;
 }
 
 export interface ReportPanelOptions extends ReportExtras {
@@ -27,6 +29,8 @@ export interface ReportPanelOptions extends ReportExtras {
    * `data-<key>="<value>"` as a hook. Empty or absent: no lines.
    */
   notes?: readonly ReportNote[];
+  /** The primary button's words, when the next night is not a plain one ("Practice again"). */
+  againLabel?: string;
   onAgain?: () => void;
   onTitle?: () => void;
 }
@@ -266,6 +270,7 @@ export function reportPanel(doc: Document, o: ReportPanelOptions): PanelView {
       const line = el(doc, 'p', `gw-rnote-line gw-${n.key}`, n.text);
       line.dataset.note = n.key;
       if (n.value !== undefined) line.setAttribute(`data-${n.key}`, n.value);
+      if (n.gold) line.dataset.gold = '';
       // The Ossuary's line keeps its old hook.
       if (n.key === 'remembrance') line.classList.add('gw-end-note');
       box.append(line);
@@ -308,7 +313,7 @@ export function reportPanel(doc: Document, o: ReportPanelOptions): PanelView {
   if (o.onAgain || o.onTitle) {
     const actions = el(doc, 'div', 'gw-actions');
     if (o.onAgain) {
-      const again = button(doc, 'Another night', o.onAgain, { primary: true });
+      const again = button(doc, o.againLabel ?? 'Another night', o.onAgain, { primary: true });
       actions.append(again);
       focus = again;
     }

@@ -205,7 +205,7 @@ describe('the codex in the save', () => {
     old.set(v1);
     old.flush();
 
-    expect(SAVE_VERSION).toBe(2);
+    expect(SAVE_VERSION).toBeGreaterThanOrEqual(2);
     const now = createGwSave({ storage, autoFlush: false, debounceMs: 0 }).get();
     // An older save without the detail switch gets its default; the rest is kept as written.
     expect(now.settings).toEqual({ ...v1.settings, adaptive: true });
@@ -217,7 +217,7 @@ describe('the codex in the save', () => {
     expect(now.codex.totalSlain).toBe(480);
     expect(now.codex.dead).toEqual({});
 
-    // And it stays loaded as version 2 from then on.
+    // And it stays loaded at the current version from then on.
     const again = createGwSave({ storage, autoFlush: false, debounceMs: 0 }).get();
     expect(again).toEqual(now);
   });

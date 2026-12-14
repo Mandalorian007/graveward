@@ -13,7 +13,7 @@ import type { EndInfo } from '../game/flow';
 import { remembranceLine } from '../rules/ossuary';
 import { type PanelCtx, showPanel } from '../ui';
 import { endCopy } from '../ui/copy';
-import { reportPanel } from '../ui/report-view';
+import { type ReportNote, reportPanel } from '../ui/report-view';
 import { play, shared } from '../ui/shared';
 import { createBackdrop } from './backdrop';
 
@@ -49,24 +49,18 @@ export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Fra
         newBests: info.newBests,
         prev: info.prev,
         // What the night carried out: remembrance for the Ossuary, then what the codex gained.
-        notes: [
-          {
-            text: remembranceLine(info.remembrance.earned, info.remembrance.total),
-            key: 'remembrance',
-          },
-          ...(info.codexNew > 0
-            ? [
-                {
-                  text: `${info.codexNew} new in the codex`,
-                  key: 'codex-new',
-                  value: String(info.codexNew),
-                },
-              ]
-            : []),
-        ],
+        // What the night carried out (remembrance, the codex), or in a mode what it kept.
+        notes: endNotes(info),
+        againLabel:
+          info.mode === 'practice'
+            ? 'Practice again'
+            : info.mode === 'daily'
+              ? 'Try again'
+              : undefined,
         onAgain: onEnd ? () => answer('again') : undefined,
         onTitle: onEnd ? () => answer('title') : undefined,
       });
+      if (info.mode) view.element.dataset.mode = info.mode;
       close = showPanel(pctx, view, {
         label: endCopy(info.result, info.gaveUp).banner,
         armMs: 900,
@@ -84,4 +78,60 @@ export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Fra
       backdrop.render(frame, camera, alpha);
     },
   };
+}
+
+const mmss = (s: number) => {
+  const t = Math.max(0, Math.floor(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
+
+/**
+ * The quiet lines under the report's tiles. A plain night: remembrance, then the codex. The
+ * practice yard: that nothing was kept, and how often you would have fallen. The daily night:
+ * remembrance, today's best (gold when it is yours to claim), then the codex.
+ */
+export function endNotes(info: EndInfo): ReportNote[] {
+  const notes: ReportNote[] = [];
+  if (info.mode === 'practice') {
+    notes.push({
+      text: 'Practice: nothing was kept. No remembrance, no codex, no records.',
+      key: 'practice',
+    });
+    const falls = info.result.falls ?? 0;
+    if (falls > 0) {
+      notes.push({
+        text: `You would have fallen ${falls === 1 ? 'once' : `${falls} times`}.`,
+        key: 'falls',
+        value: String(falls),
+      });
+    }
+    return notes;
+  }
+  notes.push({
+    text: remembranceLine(info.remembrance.earned, info.remembrance.total),
+    key: 'remembrance',
+  });
+  const d = info.mode === 'daily' ? info.daily : undefined;
+  if (d) {
+    const best = d.best.won ? 'saw the dawn' : `fell at ${mmss(d.best.time)}`;
+    const streak = d.streak > 1 ? ` ${d.streak} days in a row.` : '';
+    const state = d.beaten ? 'beaten' : d.first ? 'first' : 'stands';
+    notes.push({
+      text:
+        state === 'stands'
+          ? `Today's best still stands: ${best}, level ${d.best.level}.${streak}`
+          : `Today's best: ${best}, level ${d.best.level}.${streak}`,
+      key: 'daily',
+      value: state,
+      gold: state !== 'stands',
+    });
+  }
+  if (info.codexNew > 0) {
+    notes.push({
+      text: `${info.codexNew} new in the codex`,
+      key: 'codex-new',
+      value: String(info.codexNew),
+    });
+  }
+  return notes;
 }

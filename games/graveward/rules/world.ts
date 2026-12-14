@@ -361,6 +361,11 @@ export class World {
   lastHurtAttack: HurtAttack = 'touch';
   /** Reliquaries owed (elite kills) not yet turned into a pending choice. */
   reliquariesOwed = 0;
+  /**
+   * The daily night's rule (content/daily.ts), as numbers; 1 everywhere on a plain night.
+   * Font heal multiplier (0: the fonts are dry), common dead's pace, reliquaries per knight, crowd.
+   */
+  readonly rule = { fontHeal: 1, deadSpeed: 1, reliquaries: 1, crowd: 1 };
   /** The boss: alive id or 0, and whether it has been beaten. */
   bossId = 0;
   /** Damage the Bell-Eater's hide will still let through right now (`BOSS_HIDE`). */
@@ -711,7 +716,7 @@ export class World {
         this.bossId = 0;
         this.emit({ type: 'boss', phase: 'dead' });
       } else {
-        this.reliquariesOwed++;
+        this.reliquariesOwed += this.rule.reliquaries;
         this.elitesSlain++;
       }
     }
