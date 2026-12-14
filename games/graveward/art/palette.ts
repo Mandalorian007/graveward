@@ -79,6 +79,10 @@ export const SURFACE = {
   plate: '#3b3c3e',
   plateEdge: '#56585d',
   cloth: '#2d2d2f',
+  /** The dead's dried flesh (two tones) and the wraith's pale hood: warm and cold greys. */
+  flesh: '#77705e',
+  fleshDark: '#545144',
+  wraithPale: '#a3a5ae',
   /** The Bell-Eater's bell: dull old bronze, almost grey. */
   bronze: '#7a7263',
   /** The Warden: bright steel, the lightest surface in the night. */

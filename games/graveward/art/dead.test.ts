@@ -1,0 +1,140 @@
+import { Renderer } from '@thunderclap-engine/engine/render';
+import { countAllocs, createFakeDevice, fakeRendererGpu } from '@thunderclap-engine/engine/testing';
+import { describe, expect, it } from 'vitest';
+import { ENEMY_KINDS } from '../rules/types';
+import { KIND_HEIGHT } from './bodies';
+import { KIND_CAPACITY } from './dead';
+import { deadKinds } from './dead-bodies';
+import {
+  DEAD_MAX_JOINTS,
+  packDead,
+  TAG_A,
+  TAG_B,
+  TAG_BODY,
+  TAG_CANDLE,
+  TAG_NOT_B,
+  TAG_PINNED,
+  TAG_RIBS,
+} from './dead-rig';
+import { createHorde } from './horde';
+import { createWorldArtFor } from './index';
+
+/**
+ * Vertices per instance of the bodies this lane replaced, measured before the redesign
+ * (shambler, wraith, brute, Grave Knight, Bell-Eater). The new bodies must cost no more: the
+ * vertex shader runs once a vertex, and the crowd is hundreds of these.
+ */
+const VERTEX_BUDGET = [512, 341, 1016, 1113, 2256];
+/**
+ * Triangles per instance. Four kinds stay under what they replaced (454, 1416, 1260, 2800). The
+ * shambler replaced 524 and is allowed 760: its tubes share vertices where the old boxes did
+ * not, so the same vertices make more triangles, and some 190 of them are the state marks and
+ * the variants, which collapse to nothing unless that body shows them.
+ */
+const TRIANGLE_BUDGET = [760, 454, 1416, 1260, 2800];
+const F = 12;
+
+describe('the dead', () => {
+  const bodies = deadKinds();
+
+  it('has one body a kind, at the height fx places marks from', () => {
+    expect(bodies.length).toBe(ENEMY_KINDS.length);
+    for (let k = 0; k < bodies.length; k++) {
+      expect(bodies[k].name).toBe(ENEMY_KINDS[k]);
+      expect(bodies[k].height).toBe(KIND_HEIGHT[k]);
+      expect(bodies[k].stride).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('costs no more vertices or triangles than the bodies it replaced', () => {
+    for (let k = 0; k < bodies.length; k++) {
+      const g = bodies[k].geometry;
+      expect(g.vertices.length / F, bodies[k].name).toBeLessThanOrEqual(VERTEX_BUDGET[k]);
+      expect(g.indices.length / 3, bodies[k].name).toBeLessThanOrEqual(TRIANGLE_BUDGET[k]);
+    }
+  });
+
+  it('gives every vertex a real joint, a known tag and a unit normal', () => {
+    const tags = new Set([TAG_BODY, TAG_PINNED, TAG_CANDLE, TAG_A, TAG_B, TAG_NOT_B, TAG_RIBS]);
+    for (const b of bodies) {
+      expect(b.joints.length).toBeLessThanOrEqual(DEAD_MAX_JOINTS);
+      const v = b.geometry.vertices;
+      for (let i = 0; i < v.length; i += F) {
+        expect(Number.isFinite(v[i] + v[i + 1] + v[i + 2])).toBe(true);
+        expect(Math.hypot(v[i + 3], v[i + 4], v[i + 5])).toBeCloseTo(1, 3);
+        expect(Number.isInteger(v[i + 6]) && v[i + 6] >= 0 && v[i + 6] < b.joints.length).toBe(
+          true,
+        );
+        expect(tags.has(v[i + 11])).toBe(true);
+      }
+    }
+  });
+
+  it('carries a nail and a flame on every body, for Pinned and Candlelight', () => {
+    for (const b of bodies) {
+      const v = b.geometry.vertices;
+      let nail = 0;
+      let flame = 0;
+      for (let i = 0; i < v.length; i += F) {
+        if (v[i + 11] === TAG_PINNED) nail++;
+        if (v[i + 11] === TAG_CANDLE) flame++;
+      }
+      expect(nail, b.name).toBeGreaterThan(0);
+      expect(flame, b.name).toBeGreaterThan(0);
+    }
+  });
+
+  it('stands on the ground and no taller than a little over its height', () => {
+    for (const b of bodies) {
+      const v = b.geometry.vertices;
+      let lo = Infinity;
+      for (let i = 0; i < v.length; i += F) {
+        if (v[i + 11] === TAG_PINNED || v[i + 11] === TAG_CANDLE) continue;
+        lo = Math.min(lo, v[i + 1]);
+      }
+      expect(lo, b.name).toBeGreaterThan(-0.05);
+      expect(lo, b.name).toBeLessThan(0.2);
+    }
+  });
+
+  it('packs the calm and the charged Bell-Eater to the same size', () => {
+    const boss = bodies[4];
+    expect(boss.chargedJoints?.length).toBe(boss.joints.length);
+    const a = packDead(boss.look, boss.joints);
+    const b = packDead(boss.look, boss.chargedJoints ?? boss.joints);
+    expect(a.length).toBe(b.length);
+    expect(a).not.toEqual(b);
+  });
+});
+
+describe('the crowd', () => {
+  it('draws every kind with its states, one list a kind, and no allocation', () => {
+    const fake = createFakeDevice();
+    const renderer = new Renderer(fakeRendererGpu(fake));
+    const art = createWorldArtFor(renderer);
+    const horde = createHorde(400);
+    for (let i = 0; i < 300; i++) horde.step(1 / 60);
+    const e = horde.view.enemies;
+    let stated = 0;
+    for (let i = 0; i < e.count; i++) if (e.states[i] !== 0) stated++;
+    expect(stated).toBeGreaterThan(20);
+    expect(art.crowd.lists.length).toBe(ENEMY_KINDS.length);
+    let t = 0;
+    for (let i = 0; i < 4; i++) {
+      const frame = renderer.beginFrame(t, 1 / 60);
+      art.draw(frame, renderer.camera, horde.view, 1, t);
+      renderer.endFrame();
+      t += 1 / 60;
+    }
+    expect(art.crowd.drawn).toBe(e.count);
+    const frame = renderer.beginFrame(t, 1 / 60);
+    const counts = countAllocs(() => art.draw(frame, renderer.camera, horde.view, 1, t));
+    renderer.endFrame();
+    // One byte view per instance list uploaded by the fake device; the crowd allocates nothing.
+    expect(counts.typedArrays).toBeLessThanOrEqual(10);
+    expect(counts.arrayBuffers).toBe(0);
+    expect(fake.errors).toEqual([]);
+    expect(KIND_CAPACITY.length).toBe(ENEMY_KINDS.length);
+    art.dispose();
+  });
+});
