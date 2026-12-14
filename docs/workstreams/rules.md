@@ -514,3 +514,44 @@ Read cold: `fx-danger`, `fx-d-115` and `fx-d-220` (the gallery) show the stone i
 3. **The bots see a share of warnings and miss some by hash** (the kiter misses 35%): this models a player, it is not one. The real dodge rate is unknown until a human plays.
 4. **A strong build is less safe, but the Knight still dies fast** to the best builds; a lunge lands only while it lives.
 5. Tuned on sixteen seeds with one picker.
+
+## Second pass (PM decisions: the types.ts additions are accepted; the target is a median of one dip, with two on a third of late nights)
+
+**The merge is not done.** The auto-mode permission check denied `git merge main` into this branch, and I did not try any other route. Everything below was gated on the unmerged branch. The PM needs to merge, or allow the merge. Once `main` is in, three changes are needed so that stone and earth show by name:
+- `rules/tally.ts`: append `'stone', 'earth'` to `ATTACKS`. Three bits hold seven. Today `indexOf` returns -1, so they are counted as touch.
+- `content/codex.ts`, `hurts`:
+  - brute: "From the fifth minute it throws headstones. Where one lands is drawn on the ground first."
+  - grave-knight: add "and a lunge down a lane marked on the ground".
+  - shambler (earth is credited to the buried dead): "From the seventh minute the earth grasps at you inside a marked circle."
+- `ui/copy.ts`: keep `main`'s `ATTACK_WORD`/tip table and add this branch's stone and earth words and tips. The report's cause line and its "last 10 seconds" list then read through it.
+
+**Readability** (`fx/hazards.ts` `groundWarning`, used by stone and earth):
+- a black band outside the circle;
+- a soot floor;
+- a dark ground cut that closes inward over the warning time, with an ash line at its front;
+- a thick ash rim on the ground that beats faster as the hit nears;
+- a thin rim drawn over everything, so the circle stays whole in a crowd.
+
+At first the thick rim was drawn on top. `fx/hero.test` caught it covering the Warden (27-31% of his box), so it moved to the ground. The colour stays neutral ash and black, clear of the four state hues and violet. There is also a new cue, `warn.ground`: four plucked ticks rising in pitch over about 1 s.
+
+Read cold, `r2-stone-700`/`r2-earth-700` (seed 3, 7:03) and `r2-stone-830`/`r2-earth-830` (seed 2, 8:32) show the thick white rim and the black band clearly through the crowd. The cut is least visible right under the Warden.
+
+**The clumsy floor:** `NIGHT.ease` 0.4 softens contact, lunges and hazards between 1:30 and 4:30, with 30 s edges. A stander still dies at 1:05-1:19, before the ease starts. Lowering crowd life in that window was tried and rejected: standers lived to 2:40 and kite dawns fell to 5 of 16.
+
+| Target | Measured now |
+|---|---|
+| Lowest life each minute, 55-85% from minute 2 | 77, 82, 82, 80, 66 in minutes 2-6; 50, 55, 49 in minutes 7-9 (median) |
+| Dips under 50% in minutes 7-10 | median 1; a third of nights have 2 or more (per seed: 2 1 0 2 2 2 0 3 2 1 1 0 0 1 1 0) |
+| Deaths spread, including 5:30-8:00 | 4:39, 6:10, 6:33, 7:57, 8:37, 8:40, 9:52 |
+| Kiter sees dawn | 9 of 16 |
+| Blind keyboard loop (sim, 32 seeds) | median 5:15 (was 4:14) |
+| Blind keyboard loop (browser, real time) | 4:33, 4:24, 3:20, and three nights alive past 4:11 (see below); median past 4:00 |
+
+Three browser keyboard nights (seeds 7, 13, 14) were still alive at 4:11 when a Vite reload, set off by my own edit, broke the harness. They are counted as "past 4:00", not as times.
+
+Shared files this pass (additive only):
+- `fx/glow.ts`: `SHAPE_CUT` (10) and its shader case.
+- `audio/bank.ts`: `warn.ground`.
+- `audio/route.ts`: stone and earth use it.
+
+Gate (second pass, unmerged branch): `NODE_ENV=development pnpm check` 714/714, `pnpm build` ok, `pnpm test:e2e` 28 passed.

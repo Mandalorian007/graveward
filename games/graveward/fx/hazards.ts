@@ -89,8 +89,13 @@ function groundWarning(tg: Telegraph, h: HazardDraw, k: number, cut: number): vo
     glow.rgb(d, 1, 0.55 + 0.35 * k, 0.6).shape(SHAPE_BEAM, 0.5, 0.6, 1);
     glow.ringLine(tg.x, 0.05, tg.z, tg.r * (1 - k), 0.05);
   }
-  top.rgb(d, 1.3, (0.65 + 0.3 * k) * (0.75 + 0.25 * beat), 0.9).shape(SHAPE_BEAM, 0.5, 0.95, 1);
-  top.ringLine(tg.x, 0.05, tg.z, tg.r * 0.97, 0.2);
+  // The thick rim is on the ground, so the Warden standing on it is never washed out; a thin
+  // line over everything keeps the circle whole through a crowd.
+  const a = (0.65 + 0.3 * k) * (0.75 + 0.25 * beat);
+  glow.rgb(d, 1.3, a, 0.9).shape(SHAPE_BEAM, 0.5, 0.95, 1);
+  glow.ringLine(tg.x, 0.05, tg.z, tg.r * 0.97, 0.2);
+  top.rgb(d, 1, 0.5 * a, 0.6).shape(SHAPE_BEAM, 0.5, 0.6, 1);
+  top.ringLine(tg.x, 0.05, tg.z, tg.r * 0.97, 0.05);
 }
 
 /** The headstone's circle, its flight, and the stone lying where it fell. */
