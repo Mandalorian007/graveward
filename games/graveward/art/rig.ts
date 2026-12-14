@@ -248,6 +248,9 @@ export function createRigMaterial(
     fragmentEntry: 'fs_rig',
     shadowFragmentEntry: 'fs_rig_shadow',
     uniformBytes: UNIFORM_FLOATS * 4,
+    // Opaque: the engine's default is alpha, which writes no depth, so a body would be painted
+    // over by whatever is drawn after it (the ground, the body behind it).
+    blend: 'opaque',
     aux: true,
   });
   m.setUniforms(packRig(look, joints));

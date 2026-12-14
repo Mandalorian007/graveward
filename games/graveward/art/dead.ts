@@ -13,16 +13,19 @@ import type {
   Mesh,
   Renderer,
 } from '@thunderclap-engine/engine/render';
+import { KIND_STATS } from '../rules/enemies';
 import type { EnemyView, HeroView } from '../rules/types';
 import { type Body, deadBodies, wardenBody } from './bodies';
 import { trs } from './geo';
 import { HERO_LAYER } from './lights';
 import { createRigMaterial } from './rig';
 
-/** Seconds a dead thing takes to climb out of the ground (phase 0). An assumption: see the Log. */
-export const RISE_TIME = 0.9;
-/** Seconds the dissolve takes (phase 2). An assumption: see the Log. */
-export const DIE_TIME = 0.7;
+/**
+ * Seconds each kind takes to climb out of the ground (phase 0) and to dissolve (phase 2), in
+ * `ENEMY_KINDS` order. Read from the rules, so the pose always ends when the phase does.
+ */
+export const RISE_TIME: readonly number[] = KIND_STATS.map((k) => k.rise);
+export const DIE_TIME: readonly number[] = KIND_STATS.map((k) => k.die);
 /** Seconds the hit flash lasts (the body turns pale ash; a colour, not bloom). */
 const HIT_FLASH = 0.15;
 /** Seconds the Warden's hurt flash lasts. */
@@ -149,13 +152,13 @@ export function createCrowd(renderer: Renderer): Crowd {
         let dissolve = 0;
         if (ph === 0) {
           // Climbing out: up from below, pitched forward, arms reaching.
-          const r = Math.min(1, t / RISE_TIME);
+          const r = Math.min(1, t / RISE_TIME[k]);
           const ease = 1 - (1 - r) * (1 - r);
           y = -(1 - ease) * h * 0.95;
           pitch = (1 - ease) * 0.55;
           reach = 1 - r * r;
         } else if (ph === 2) {
-          dissolve = Math.min(1, 0.06 + t / DIE_TIME);
+          dissolve = Math.min(1, 0.06 + t / DIE_TIME[k]);
           y = -dissolve * 0.12 * h;
           pitch = dissolve * 0.25;
         } else {

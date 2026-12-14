@@ -708,6 +708,8 @@ export function createYard(renderer: Renderer): Yard {
     label: 'gw-ground',
     wgsl: GROUND_WGSL,
     fragmentEntry: 'fs_ground',
+    // Opaque: the engine's default is alpha, which writes no depth.
+    blend: 'opaque',
     aux: true,
   });
   const groundGeo = plane({ size: GROUND_SIZE, segments: 1 });

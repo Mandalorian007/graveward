@@ -305,6 +305,7 @@ export function createSim(opts: RunOptions): {
     hv.hpMax = h.hpMax;
     hv.guard01 = h.guard;
     hv.hurtT = h.hurtT;
+    hv.untouchableT = h.shroudT;
     view.bossPhase = w.bossPhase;
     view.stormT = w.stormT;
     view.pyreT = w.pyreT;

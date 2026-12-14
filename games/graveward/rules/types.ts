@@ -166,6 +166,8 @@ export interface HeroView {
   guard01: number;
   /** Seconds since last hurt (flash). */
   hurtT: number;
+  /** Seconds left of being untouchable (the Grave Shroud's time under the earth); 0 when not. */
+  untouchableT: number;
 }
 
 export interface ShardView {
