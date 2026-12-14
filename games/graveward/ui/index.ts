@@ -284,6 +284,7 @@ export function openChoice(
       view = endPanel(doc, {
         result: pending.result,
         chainNames: s.chains,
+        chainsFired: s.hud ? s.chainsFired : undefined,
         gaveUp: extras?.gaveUp,
         newBests: extras?.newBests,
         onAgain: onEnd ? () => end('again') : undefined,

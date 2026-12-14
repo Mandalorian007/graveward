@@ -230,7 +230,10 @@ describe('reliquary panel', () => {
     expect(pick).toHaveBeenLastCalledWith({ kind: 'gear', gearId: 'bell-ringers-rope' });
     view.key('Digit3');
     expect(pick).toHaveBeenLastCalledWith({ kind: 'union' });
-    view.key('KeyS');
+    // Salvage is the next number, never S: S walks the Warden down.
+    expect(view.key('KeyS')).toBe(false);
+    expect(pick).toHaveBeenCalledTimes(2);
+    view.key('Digit4');
     expect(pick).toHaveBeenLastCalledWith({ kind: 'salvage' });
   });
 
@@ -238,7 +241,9 @@ describe('reliquary panel', () => {
     const pick = vi.fn();
     const view = reliquaryPanel(document, { items: ['a', 'b'], union: null, hud: null, pick });
     expect(view.element.querySelector('.gw-union')).toBeNull();
-    expect(view.key('Digit3')).toBe(false);
+    expect(view.key('Digit4')).toBe(false);
+    view.key('Digit3');
+    expect(pick).toHaveBeenLastCalledWith({ kind: 'salvage' });
     expect(view.element.textContent).toContain('A');
   });
 });
@@ -252,6 +257,10 @@ describe('rite panel', () => {
     // Each rite says the rule and then exactly what changes.
     expect(view.element.querySelectorAll('.gw-rule')).toHaveLength(3);
     expect(view.element.querySelector('.gw-detail')?.textContent?.length).toBeGreaterThan(0);
+    // The first rite is the dusk step, and each card says what kind of night it makes.
+    expect(view.element.hasAttribute('data-dusk')).toBe(true);
+    expect(view.element.textContent).toContain('Dusk');
+    expect(view.element.querySelectorAll('.gw-feel')).toHaveLength(3);
     view.key('Digit3');
     expect(pick).toHaveBeenCalledWith({ kind: 'rite', rite: 'mourning' });
   });
@@ -262,9 +271,12 @@ describe('dawn panel', () => {
     const pick = vi.fn<(c: Choice) => void>();
     const view = dawnPanel(document, { nextExitAt: 900, hud: null, pick });
     expect(view.element.textContent).toContain('15:00');
-    view.key('KeyS');
+    // No move key (W A S D) and no letter answers it: 1 leaves, 2 stays.
+    for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyL']) expect(view.key(code)).toBe(false);
+    expect(pick).not.toHaveBeenCalled();
+    view.key('Digit2');
     expect(pick).toHaveBeenLastCalledWith({ kind: 'stay' });
-    view.key('KeyL');
+    view.key('Digit1');
     expect(pick).toHaveBeenLastCalledWith({ kind: 'leave' });
   });
 
@@ -390,6 +402,13 @@ describe('end panel', () => {
     expect(pills[0]!.querySelector('svg')).not.toBeNull();
     expect(pills[1]!.textContent).toBe('Nail and Wheel');
     expect(view.element.querySelectorAll('.gw-btn')).toHaveLength(0);
+  });
+
+  it('counts chains two ways and names each: how many fired, how many kinds were found', () => {
+    const view = endPanel(document, { result, chainsFired: 808 });
+    const stats = [...view.element.querySelectorAll('.gw-stat')].map((s) => s.textContent);
+    expect(stats).toContain('808Chains fired');
+    expect(stats.some((s) => /^2 of \d+Kinds found$/.test(s ?? ''))).toBe(true);
   });
 
   it('says what killed you and how far dawn was', () => {

@@ -248,7 +248,11 @@ describe('openChoice', () => {
     configureUi(ctx, { sound });
     openChoice(ctx, { kind: 'dawn', nextExitAt: null }, vi.fn());
     expect(sound).toHaveBeenCalledWith('open');
+    // A letter that moves the Warden never answers a panel.
     press('KeyL');
+    press('KeyS');
+    expect(sound).not.toHaveBeenCalledWith('pick');
+    press('Digit1');
     expect(sound).toHaveBeenCalledWith('pick');
   });
 });

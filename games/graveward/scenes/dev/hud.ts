@@ -12,7 +12,9 @@
  * `&panel=<levelup|levelup2|vow|late|one|two|reliquary|gear|rite|dawn|won|fell|felltouch|gaveup|
  * title|pause|settings>` opens one at load. `&t=<seconds>` sets the clock, `&low=1` shows low
  * life, `&chain=1|2` a first or a repeat chain, `&elite=1`, `&boss=1|2` (2 = enraged, with the
- * line), `&vow=1`, `&hurt=cleave`. Never ships (dev glob only).
+ * line), `&vow=1`, `&hurt=cleave`, `&early=1` (the first seconds of a first night: one skill,
+ * nothing carried, the first-night prompts), `&gain=1` (a keepsake is gained after a second),
+ * `&spread=1` (hits all over the frame, to see the safe bands hold). Never ships (dev glob only).
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
@@ -219,8 +221,23 @@ const HURT_BY: Record<HurtAttack, RunEvent & { type: 'hurt' }> = {
 export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   const q = new URLSearchParams(location.search);
   const hud = createHud(ctx);
-  const state = fakeHud(Number(q.get('t') ?? 192));
+  const early = q.get('early') === '1';
+  const state = fakeHud(Number(q.get('t') ?? (early ? 0 : 192)));
+  if (early) {
+    state.level = 1;
+    state.kills = 0;
+    state.xp01 = 0;
+    state.slots.length = 1;
+    state.slots[0]!.rank = 1;
+    state.keepsakes.length = 0;
+    state.gear = {};
+    state.rites.length = 0;
+    state.guard01 = 0;
+  }
   const low = q.get('low') === '1';
+  const spread = q.get('spread') === '1' ? 3.2 : 1;
+  let gainAt = q.get('gain') === '1' ? 1 : -1;
+  const lastCd: number[] = [0, 0, 0, 0, 0, 0, 0];
   const events: RunEvent[] = [];
   for (let i = 0; i < 64; i++) {
     events.push({ type: 'hit', enemyId: 0, x: 0, z: 0, amount: 0, crit: false, skill: null });
@@ -252,6 +269,7 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       log(a);
       closeAll();
     },
+    teach: early,
   });
 
   function closeAll() {
@@ -435,10 +453,20 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       state.xp01 = (state.xp01 + dt * 0.03) % 1;
       state.hp01 = low ? 0.18 : 0.62 + 0.22 * Math.sin(t * 0.7);
       state.hp = state.hp01 * state.hpMax;
-      state.guard01 = 0.5 + 0.4 * Math.sin(t * 0.4 + 1);
+      // Guard is the share of each hit removed: 0 with no iron skill, 0.45 at the very most.
+      state.guard01 = early ? 0 : Math.max(0, 0.2 + 0.22 * Math.sin(t * 0.4 + 1));
       for (let i = 0; i < state.slots.length; i++) {
         const period = 1.2 + i * 0.7;
-        state.slots[i]!.cooldown01 = 1 - ((t + i * 0.37) % period) / period;
+        const slot = state.slots[i]!;
+        const cd = 1 - ((t + i * 0.37) % period) / period;
+        // The shade is gone and comes back: the skill cast.
+        if (cd > lastCd[i]! + 0.5) push({ type: 'cast', skill: slot.id, x: 0, z: 0, yaw: 0 });
+        lastCd[i] = cd;
+        slot.cooldown01 = cd;
+      }
+      if (gainAt >= 0 && t >= gainAt) {
+        gainAt = -1;
+        state.keepsakes.push({ id: 'tallow', rank: 1 });
       }
       // The plate is the run's: the Bell-Eater when it stands, else the nearest elite.
       state.boss = boss
@@ -466,8 +494,8 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
         push({
           type: 'hit',
           enemyId: 1,
-          x: (Math.random() - 0.5) * 10,
-          z: (Math.random() - 0.5) * 8,
+          x: (Math.random() - 0.5) * 10 * spread,
+          z: (Math.random() - 0.5) * 8 * spread,
           amount: Math.round((crit ? 60 : 14) + Math.random() * 20),
           crit,
           skill: 'coffin-nails',

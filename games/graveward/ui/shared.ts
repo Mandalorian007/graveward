@@ -21,12 +21,20 @@ export interface UiConfig {
   onEnd?: (action: 'again' | 'title') => void;
   /** Ms after a panel opens before keys and taps pick (stops a held key choosing blind). */
   armMs?: number;
+  /**
+   * First-night prompts ("Move", "Your skills cast themselves", what a chain is). Default: shown
+   * on the first night of a session, until they have played through once. False turns them off
+   * (a player who has seen nights before); true shows them again.
+   */
+  teach?: boolean;
 }
 
 export interface UiShared {
   hud: RunHud | null;
   /** chainId → name, in the order first seen tonight. */
   chains: Map<string, string>;
+  /** How many chains fired tonight (every one, not only the kinds). */
+  chainsFired: number;
   config: UiConfig;
   /** The level-up banner plays once per level, not again after a reroll or banish. */
   bannerShownAt: number;
@@ -35,6 +43,10 @@ export interface UiShared {
    * the same tick, before the HUD model has refreshed.
    */
   counts: { rerolls: number; banishes: number } | null;
+  /** The first-night prompts have played through this session. */
+  taught: boolean;
+  /** Guard has been explained this session (said once, the first time it does anything). */
+  guardTold: boolean;
 }
 
 const SHARED = new WeakMap<object, UiShared>();
@@ -42,7 +54,16 @@ const SHARED = new WeakMap<object, UiShared>();
 export function shared(ctx: object): UiShared {
   let s = SHARED.get(ctx);
   if (!s) {
-    s = { hud: null, chains: new Map(), config: {}, bannerShownAt: -1, counts: null };
+    s = {
+      hud: null,
+      chains: new Map(),
+      chainsFired: 0,
+      config: {},
+      bannerShownAt: -1,
+      counts: null,
+      taught: false,
+      guardTold: false,
+    };
     SHARED.set(ctx, s);
   }
   return s;
@@ -58,6 +79,7 @@ export function configureUi(ctx: object, config: UiConfig): void {
 export function resetUiNight(ctx: object): void {
   const s = shared(ctx);
   s.chains.clear();
+  s.chainsFired = 0;
   s.hud = null;
   s.bannerShownAt = -1;
   s.counts = null;

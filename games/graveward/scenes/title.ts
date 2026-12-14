@@ -8,7 +8,7 @@ import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { Sound } from '../audio';
 import type { GwCtx } from '../game/ctx';
 import type { BestNight } from '../game/save';
-import { showPanel, type TitleOptions as TitlePanelOptions, titlePanel } from '../ui';
+import { configureUi, showPanel, type TitleOptions as TitlePanelOptions, titlePanel } from '../ui';
 import { createBackdrop } from './backdrop';
 
 export interface TitleOptions {
@@ -34,6 +34,8 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
     enter() {
       backdrop.enter();
       opts.sound.setMood('title');
+      // The first-night prompts are for someone who has not finished a couple of nights.
+      configureUi(ctx, { teach: opts.best.nights < 2 });
       close = showPanel(
         ctx,
         titlePanel({
