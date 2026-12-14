@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SKILLS } from '../content/skills';
 import type { RunEvent, SkillId } from '../rules/types';
 import { BANK } from './bank';
-import { chainState, newCues, routeEvent, SKILL_SOUND } from './route';
+import { chainState, newCues, routeEvent, SHRINE_SOUND, SKILL_SOUND, STATE_SOUND } from './route';
 
 const SKILL_IDS = Object.keys(SKILLS) as SkillId[];
 
@@ -111,5 +111,54 @@ describe('event routing', () => {
     expect(cues[0]).toMatchObject({ spatial: true, x: 3, z: -4, name: 'kill.brute' });
     routeEvent({ type: 'hurt', amount: 1 }, cues);
     expect(cues[0]!.spatial).toBe(false);
+  });
+
+  it('a chain stinger is always a state the first skill leaves and the second uses', () => {
+    let pairs = 0;
+    for (const from of SKILL_IDS) {
+      for (const to of SKILL_IDS) {
+        const shared = SKILLS[from].leaves.filter((s) => SKILLS[to].uses.includes(s));
+        if (shared.length === 0) continue;
+        pairs++;
+        expect(shared, `${from} to ${to}`).toContain(chainState(from, to));
+      }
+    }
+    expect(pairs).toBeGreaterThan(0);
+  });
+
+  it('a state tick and a chain through that state share the state, and no two states share', () => {
+    const cues = newCues();
+    const ticks = new Set<string>();
+    for (const state of ['grave', 'pinned', 'candlelight', 'named'] as const) {
+      routeEvent({ type: 'state', state, enemyId: null, x: 0, z: 0 }, cues);
+      expect(cues[0]!.name).toBe(STATE_SOUND[state]);
+      ticks.add(cues[0]!.name);
+    }
+    expect(ticks.size).toBe(4);
+    // Nothing but a `state` or `chain` event may play a state's sounds.
+    for (const e of ALL) {
+      if (e.type === 'state' || e.type === 'chain') continue;
+      const n = routeEvent(e, cues);
+      for (let i = 0; i < n; i++) expect(cues[i]!.name, e.type).not.toMatch(/^(state|chain)\./);
+    }
+  });
+
+  it('every shrine kind has its own sound', () => {
+    const cues = newCues();
+    const seen = new Set<string>();
+    for (const kind of Object.keys(SHRINE_SOUND) as (keyof typeof SHRINE_SOUND)[]) {
+      routeEvent({ type: 'shrine', kind, x: 0, z: 0 }, cues);
+      expect(BANK[cues[0]!.name]).toBeDefined();
+      seen.add(cues[0]!.name);
+    }
+    expect(seen.size).toBe(3);
+  });
+
+  it('the boss rising and falling are different sounds', () => {
+    const cues = newCues();
+    routeEvent({ type: 'boss', phase: 'rise' }, cues);
+    expect(cues[0]!.name).toBe('boss.rise');
+    routeEvent({ type: 'boss', phase: 'dead' }, cues);
+    expect(cues[0]!.name).toBe('boss.dead');
   });
 });

@@ -3,7 +3,7 @@
  * allocation-free: `routeEvent` writes into cues the caller owns.
  */
 import { SKILLS } from '../content/skills';
-import type { EnemyKind, RunEvent, SkillId, StateId } from '../rules/types';
+import type { EnemyKind, RunEvent, Shrine, SkillId, StateId } from '../rules/types';
 import type { SoundName } from './bank';
 
 export interface Cue {
@@ -59,6 +59,15 @@ export const STATE_SOUND: Readonly<Record<StateId, SoundName>> = {
   named: 'state.named',
 };
 
+export const SHRINE_SOUND: Readonly<Record<Shrine['kind'], SoundName>> = {
+  font: 'shrine.font',
+  pyre: 'shrine.pyre',
+  storm: 'shrine.storm',
+};
+
+/** Semitones a streak of shards climbs: a pentatonic scale, an octave at most. */
+const SHARD_STEPS: readonly number[] = [0, 2, 4, 7, 9, 12];
+
 const CHAIN_SOUND: Readonly<Record<StateId, [SoundName, SoundName]>> = {
   grave: ['chain.grave', 'chain.grave.first'],
   pinned: ['chain.pinned', 'chain.pinned.first'],
@@ -66,11 +75,17 @@ const CHAIN_SOUND: Readonly<Record<StateId, [SoundName, SoundName]>> = {
   named: ['chain.named', 'chain.named.first'],
 };
 
-/** The state a chain runs through: what `from` leaves that `to` uses. */
+/**
+ * The state a chain runs through: what `from` leaves that `to` uses. (A chain with no such
+ * state would be a rules bug; it falls back to whichever state either skill touches.)
+ */
 export function chainState(from: SkillId, to: SkillId): StateId {
   const leaves = SKILLS[from].leaves;
   const uses = SKILLS[to].uses;
-  for (const s of leaves) if (uses.includes(s)) return s;
+  for (let i = 0; i < leaves.length; i++) {
+    const s = leaves[i] as StateId;
+    if (uses.indexOf(s) >= 0) return s;
+  }
   return leaves[0] ?? uses[0] ?? 'named';
 }
 
@@ -96,7 +111,8 @@ function set(
  * `shardStreak` is how many shards were picked up in a row (it lifts the shard's pitch).
  */
 export function routeEvent(e: RunEvent, out: Cue[], shardStreak = 0): number {
-  const [a, b] = out as [Cue, Cue, Cue];
+  const a = out[0] as Cue;
+  const b = out[1] as Cue;
   switch (e.type) {
     case 'cast': {
       set(a, SKILL_SOUND[e.skill].cast, 1, 1, e.x, e.z, true);
@@ -131,7 +147,7 @@ export function routeEvent(e: RunEvent, out: Cue[], shardStreak = 0): number {
       return 1;
     case 'shard': {
       // A pentatonic climb, an octave at most, so a sweep of shards sings.
-      const step = [0, 2, 4, 7, 9, 12][Math.min(5, Math.floor(shardStreak / 3))] as number;
+      const step = SHARD_STEPS[Math.min(5, Math.floor(shardStreak / 3))] as number;
       set(a, 'shard', 1, 2 ** (step / 12), 0, 0, false);
       return 1;
     }
@@ -142,15 +158,7 @@ export function routeEvent(e: RunEvent, out: Cue[], shardStreak = 0): number {
       set(a, 'elite.rise', 1, 1, e.x, e.z, true);
       return 1;
     case 'shrine':
-      set(
-        a,
-        e.kind === 'font' ? 'shrine.font' : e.kind === 'pyre' ? 'shrine.pyre' : 'shrine.storm',
-        1,
-        1,
-        e.x,
-        e.z,
-        true,
-      );
+      set(a, SHRINE_SOUND[e.kind], 1, 1, e.x, e.z, true);
       return 1;
     case 'grave-sealed':
       set(a, 'grave.sealed', 1, 1, e.x, e.z, true);
@@ -171,6 +179,7 @@ export function routeEvent(e: RunEvent, out: Cue[], shardStreak = 0): number {
       set(a, 'death', 1, 1, 0, 0, false);
       return 1;
     default: {
+      // Compile-time proof that every `RunEvent` is routed: a new variant fails to typecheck here.
       const never: never = e;
       return never;
     }

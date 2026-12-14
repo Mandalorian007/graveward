@@ -16,8 +16,9 @@ import type { GwCtx } from '../game/ctx';
 import type { RunEvent } from '../rules/types';
 import { BANK, SOUND_INDEX, SOUND_NAMES, SOUND_SECONDS, type SoundName } from './bank';
 import { FrameBatch, RateGate, VoicePool } from './limit';
+import { GameClock, NightMood } from './mood';
 import { createMusic, type MusicDirector } from './music';
-import { newCues, routeEvent } from './route';
+import { type Cue, newCues, routeEvent } from './route';
 
 export type MusicMood = 'title' | 'night' | 'elite' | 'boss' | 'dawn' | 'silent';
 export type UiSound = 'hover' | 'pick' | 'reroll' | 'banish' | 'open' | 'close';
@@ -32,8 +33,8 @@ export interface Sound {
 
 /** One-shot voices playing at once, across every sound (music and UI are not counted). */
 export const POOL_SIZE = 28;
-/** Seconds the elite mood holds if the elite is never seen to die. */
-const ELITE_HOLD = 45;
+/** Game seconds between two shards that still count as one streak. */
+const SHARD_STREAK_GAP = 0.6;
 /** Half the width of the view at the hero's depth, in world units: the edge of the stereo field. */
 const HALF_VIEW = 14;
 
@@ -89,34 +90,38 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
   const cues = newCues(3);
   const music: MusicDirector = createMusic(audio, 1 + Math.floor(Math.random() * 1e6));
 
-  let sceneMood: MusicMood = 'silent';
-  let boss = false;
-  let ended = false;
-  const elites: number[] = [];
-  let eliteUntil = 0;
+  const night = new NightMood();
+  /**
+   * Game time, for what follows the run and not the wall (the elite mood's hold, a shard
+   * streak): it only advances while the scene calls `setIntensity`, which a frozen run does not.
+   */
+  const game = new GameClock();
   let shardStreak = 0;
   let lastShardAt = -1;
   let duckTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
 
-  const clock = () => performance.now() / 1000;
-
-  const mood = (): MusicMood => {
-    if (sceneMood !== 'night') return sceneMood;
-    if (ended) return 'silent';
-    if (boss) return 'boss';
-    if (elites.length > 0 && clock() < eliteUntil) return 'elite';
-    return 'night';
+  /**
+   * The limiter's clock is the audio clock: voices live on it, so when the engine suspends the
+   * context (tab hidden) the gate and the pool stop with the voices they count. Before there is
+   * a context nothing can sound, and the wall clock stands in. The switch between the two, or a
+   * restarted context, can move time backwards; `RateGate` and `VoicePool` both forgive that.
+   */
+  const voiceNow = () => {
+    const c = audio.context;
+    return c ? c.currentTime : performance.now() / 1000;
   };
-  const syncMood = () => music.setMood(mood());
 
+  const syncMood = () => music.setMood(night.mood(game.now));
+
+  const unduck = () => {
+    duckTimer = null;
+    audio.setBusScale('music', 1, 0.6, 'gw-sting');
+  };
   const duck = () => {
     audio.setBusScale('music', 0.45, 0.08, 'gw-sting');
     if (duckTimer) clearTimeout(duckTimer);
-    duckTimer = setTimeout(() => {
-      duckTimer = null;
-      audio.setBusScale('music', 1, 0.6, 'gw-sting');
-    }, 1400);
+    duckTimer = setTimeout(unduck, 1400);
   };
 
   /** One sound, through the gate and the pool, at `gain`, `pan` and `rate`. */
@@ -163,37 +168,19 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
   return {
     onEvents(events, count) {
       if (disposed) return;
-      const now = clock();
+      const now = game.now;
       let moodDirty = false;
       for (let i = 0; i < count; i++) {
         const e = events[i] as RunEvent;
         // The music follows the night's big turns.
-        if (e.type === 'elite-rise') {
-          if (elites.length < 8) elites.push(e.enemyId);
-          eliteUntil = now + ELITE_HOLD;
-          moodDirty = true;
-        } else if (e.type === 'kill' && elites.length > 0) {
-          const j = elites.indexOf(e.enemyId);
-          if (j >= 0) {
-            elites.splice(j, 1);
-            moodDirty = true;
-          }
-        } else if (e.type === 'boss') {
-          boss = e.phase === 'rise';
-          moodDirty = true;
-        } else if (e.type === 'dawn') {
-          sceneMood = 'dawn';
-          moodDirty = true;
-        } else if (e.type === 'death') {
-          ended = true;
-          moodDirty = true;
-        } else if (e.type === 'shard') {
-          shardStreak = now - lastShardAt < 0.6 ? shardStreak + 1 : 0;
+        if (night.onEvent(e, now)) moodDirty = true;
+        if (e.type === 'shard') {
+          shardStreak = now - lastShardAt < SHARD_STREAK_GAP ? shardStreak + 1 : 0;
           lastShardAt = now;
         }
         const n = routeEvent(e, cues, shardStreak);
         for (let c = 0; c < n; c++) {
-          const cue = cues[c]!;
+          const cue = cues[c] as Cue;
           if (cue.spatial) place(cue.x, cue.z);
           else {
             outPan = 0;
@@ -203,34 +190,27 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
         }
       }
       if (batch.size > 0) {
-        frameNow = now;
+        frameNow = voiceNow();
         batch.each(flush);
         batch.clear();
       }
       if (moodDirty) syncMood();
     },
     setIntensity(night01, life01) {
+      if (disposed) return;
       music.setIntensity(night01, life01);
-      if (elites.length > 0 && music.mood === 'elite' && clock() >= eliteUntil) {
-        elites.length = 0;
-        syncMood();
-      }
+      if (night.expire(game.tick(performance.now() / 1000))) syncMood();
     },
     setMood(m) {
       if (disposed) return;
-      sceneMood = m;
-      if (m === 'night' || m === 'title') {
-        boss = false;
-        ended = false;
-        elites.length = 0;
-      }
+      night.setScene(m);
       syncMood();
     },
     ui(kind) {
       if (disposed) return;
       const name = UI_SOUND[kind];
       const key = SOUND_INDEX[name];
-      if (!gate.allow(key, clock())) return;
+      if (!gate.allow(key, voiceNow())) return;
       const e = BANK[name];
       audio.play(name, { bus: e.bus, gain: e.gain, priority: e.priority });
     },
