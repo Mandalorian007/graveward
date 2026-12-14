@@ -180,6 +180,8 @@ export class World {
   flags: Flags;
   kills = 0;
   xp = 0;
+  /** Mourning Plate: you were hit this step (run.ts lights a candle at your feet). */
+  plateHit = false;
   /** Elites killed under the Rite of Mourning: each one makes you stronger. */
   mourningStacks = 0;
   /** Reliquaries owed (elite kills) not yet turned into a pending choice. */
@@ -430,6 +432,7 @@ export class World {
       h.kx += (dx / d) * knock;
       h.kz += (dz / d) * knock;
     }
+    if (this.flags.mourningPlate) this.plateHit = true;
     this.emit({ type: 'hurt', amount: Math.round(dmg) });
     return dmg;
   }

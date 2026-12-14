@@ -25,6 +25,7 @@ import { compactDead, moveEnemies, moveHero, updateGuard } from './motion';
 import { createRandom } from './rng';
 import { Shrines } from './shrines';
 import { createSkill, type SkillRuntime } from './skills';
+import { placeCandle } from './skills/candles';
 import type {
   BuildState,
   Card,
@@ -50,6 +51,10 @@ export function xpToNext(level: number): number {
   const l = level - 1;
   return Math.round(XP.base + XP.linear * l + XP.square * l * l);
 }
+
+/** Mourning Plate's candle when you own no Vigil Candles, and how often it can light. */
+const PLATE_CANDLE: OwnedSkill = { id: 'vigil-candles', rank: 1, oath: null, endless: 0 };
+const PLATE_EVERY = 2;
 
 export const XP = {
   base: 5,
@@ -151,6 +156,7 @@ export function createRun(opts: RunOptions): Run {
   let nextExit = 0;
   let exitIdx = 0;
   let dawnOwed = false;
+  let plateT = 0;
   let won = false;
   if (!practice) pending = { kind: 'rite', rites: dealRites(rng.fork('rites')) };
 
@@ -296,6 +302,16 @@ export function createRun(opts: RunOptions): Run {
     w.actors.begin();
     for (const o of order) o.rt.step(w, o.s, dt);
     w.actors.end();
+    // Mourning Plate: taking a hit lights a Vigil Candle at your feet (at most every 2 s).
+    plateT -= dt;
+    if (w.plateHit) {
+      w.plateHit = false;
+      if (plateT <= 0) {
+        plateT = PLATE_EVERY;
+        const own = w.build.skills.find((k) => k.id === 'vigil-candles');
+        placeCandle(w, own ?? PLATE_CANDLE, w.hero.x, w.hero.z);
+      }
+    }
     shrines.step(dt);
     stepShards(dt);
     compactDead(w);
