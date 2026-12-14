@@ -1,0 +1,209 @@
+/**
+ * The shell: everything between the engine and the scenes. Builds the save, the settings, the
+ * flow (title, night, end), the pause menu, touch, and the keyboard walk through panels, then
+ * starts on the title. main.ts calls `engineOptions` and `startShell`; nothing else does.
+ */
+import type { CreateGameOptions, EngineCtx, KitParticleFields } from '@thunderclap-engine/engine';
+import type { Scene } from '@thunderclap-engine/engine/core';
+import { withParticles } from '@thunderclap-engine/engine/kit';
+import type { Camera, Frame } from '@thunderclap-engine/engine/render';
+import { focusableWithin } from '@thunderclap-engine/engine/ui';
+import { createEndScene } from '../scenes/end';
+import { createNightScene, type NightScene } from '../scenes/night';
+import { createPauseScene, type PauseScene } from '../scenes/pause';
+import { createTitleScene } from '../scenes/title';
+import type { Action, GwCtx } from './ctx';
+import { createProbe, type DevHandle, exposeDev, exposeOverflows } from './dev';
+import { Flow, type SceneName } from './flow';
+import { BINDINGS, BUTTON_KEYS, latchHeld } from './input';
+import { openSettings } from './panels';
+import { installPauseAudio } from './pause-audio';
+import { createGwSave, type GwSave, SAVE_GAME_ID } from './save';
+import { SettingsController } from './settings';
+import { ensureGameStyles, THEME } from './styles';
+import { installTouch } from './touch';
+
+export const GAME_TITLE = 'Graveward';
+
+type GwScene = Scene<unknown, Frame, Camera>;
+export type GwEngine = EngineCtx<Action, GwSave> & KitParticleFields;
+
+export function engineOptions(
+  root: HTMLElement,
+  extra: { forceUnsupported?: boolean } = {},
+): CreateGameOptions<Action, GwSave> & { particles: ReturnType<typeof withParticles> } {
+  return {
+    root,
+    title: GAME_TITLE,
+    design: { width: 1920, height: 1080 },
+    crash: true,
+    save: (host) => createGwSave({ host }),
+    mixerKey: SAVE_GAME_ID,
+    styles: (doc) => ensureGameStyles(doc),
+    theme: THEME,
+    input: { bindings: BINDINGS, buttonKeys: BUTTON_KEYS },
+    post: {
+      bloom: { enabled: true, intensity: 0.8, threshold: 1.0, knee: 0.5 },
+      vignette: { enabled: true, intensity: 0.55, radius: 0.55, softness: 0.55 },
+      grade: { enabled: true, tonemap: 'aces', exposure: 1.0 },
+    },
+    particles: withParticles({ space: 'world', blend: 'additive', capacity: 8192, floorY: 0 }),
+    ...extra,
+  };
+}
+
+/** Dev-only levers main.ts reads from the query (all off in a production build). */
+export interface DevLevers {
+  seed?: number;
+  bot?: boolean;
+  speed?: number;
+  /** Open the night straight away instead of the title. */
+  night?: boolean;
+}
+
+export interface Shell {
+  ctx: GwCtx;
+  flow: Flow<GwScene>;
+  settings: SettingsController;
+  pause(): void;
+}
+
+export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLevers | null): Shell {
+  const { ui, input, save, stack, hooks } = engine;
+  const settings = new SettingsController(save, engine.audio, ui.root);
+  const ctx = Object.assign(engine, { settings }) as GwCtx;
+  const probe = createProbe();
+
+  let night: NightScene | null = null;
+  let pauseScene: PauseScene | null = null;
+  let swallowPause = false;
+
+  const showSettings = () => openSettings(ctx, settings, save.persistent);
+
+  const flow: Flow<GwScene> = new Flow<GwScene>(
+    { clear: () => stack.clear(), push: (s) => void stack.push(s) },
+    save,
+    {
+      title: () => {
+        night = null;
+        return createTitleScene(ctx, {
+          best: save.get().best,
+          version: __APP_VERSION__,
+          onBegin: () => flow.begin(dev?.seed),
+          onSettings: showSettings,
+        });
+      },
+      night: ({ seed }) => {
+        night = createNightScene(ctx, {
+          seed,
+          probe,
+          bot: dev?.bot,
+          speed: dev?.speed,
+          onEnd: (result) => flow.end(result),
+        });
+        return night;
+      },
+      end: (info) => {
+        night = null;
+        return createEndScene(ctx, {
+          info,
+          onAgain: () => flow.again(),
+          onTitle: () => flow.toTitle(),
+        });
+      },
+    },
+    { latch: () => latchHeld(input) },
+  );
+
+  const setScene = (name: SceneName) => {
+    appRoot.dataset.scene = name;
+    ui.root.dataset.scene = name;
+  };
+  flow.onChange(setScene);
+
+  const pause = () => {
+    if (pauseScene || flow.state !== 'night' || !night) return;
+    const scene = createPauseScene(ctx, {
+      onSettings: showSettings,
+      onGiveUp: () => {
+        const n = night;
+        if (n) flow.end(n.giveUpResult(), true);
+      },
+      onClosed: () => {
+        pauseScene = null;
+        appRoot.removeAttribute('data-paused');
+        // The key that closed the menu is still down: nothing reads Pause until it lifts.
+        swallowPause = true;
+      },
+    });
+    pauseScene = scene;
+    appRoot.dataset.paused = 'true';
+    void stack.push(scene);
+  };
+
+  const touch = installTouch(ctx, pause);
+
+  hooks.update = () => {
+    if (swallowPause) swallowPause = input.held('pause');
+    else if (!ui.stack.hasModal && flow.state === 'night' && input.pressed('pause')) pause();
+    touch.setEnabled(flow.state === 'night' && !pauseScene && !ui.stack.hasModal);
+    touch.update();
+  };
+  // Leaving the tab mid-night pauses it (the loop stops anyway; coming back to a menu is kinder
+  // than to a fight already in motion) and writes the save.
+  hooks.hide = () => {
+    if (flow.state === 'night' && !ui.stack.hasModal) pause();
+    flow.commit();
+  };
+  installPauseAudio(stack, engine.audio);
+
+  // Up and down walk the top panel's controls, wrapping, sliders included (the engine's panel
+  // arrows leave a focused slider's arrows to the slider, which traps focus in Settings).
+  ui.root.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented) return;
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const open = ui.root.querySelectorAll<HTMLElement>('.tc-panel');
+    const top = open[open.length - 1];
+    if (!top) return;
+    const items = focusableWithin(top);
+    if (items.length === 0) return;
+    e.preventDefault();
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const step = e.key === 'ArrowDown' ? 1 : -1;
+    const next =
+      at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length;
+    items[next]?.focus();
+  });
+
+  exposeOverflows(ctx);
+  if (import.meta.env.DEV) {
+    const handle: DevHandle = {
+      ctx,
+      state: () => ({ ...probe, scene: flow.state, paused: pauseScene !== null }),
+      begin: (seed) => flow.begin(seed),
+      pause,
+      toTitle: () => flow.toTitle(),
+      choose: (choice) => night?.choose(choice) ?? false,
+      botPick: () => night?.botPick() ?? null,
+    };
+    exposeDev(handle);
+  }
+
+  if (!save.persistent) {
+    ui.toasts.show('This browser is not keeping saves. Your bests last until you close the page.', {
+      tone: 'warn',
+      duration: 9000,
+    });
+  } else if (save.status.loadResult === 'recovered') {
+    ui.toasts.show('Your saved bests could not be read, so they start fresh.', {
+      tone: 'warn',
+      duration: 9000,
+    });
+  }
+
+  ctx.surface.canvas.focus();
+  if (dev?.night) flow.begin(dev.seed);
+  else flow.toTitle();
+  return { ctx, flow, settings, pause };
+}

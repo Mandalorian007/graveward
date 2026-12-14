@@ -67,3 +67,71 @@
 - Commits are small, and nothing is left uncommitted.
 
 ## Log
+
+### What shipped
+- **Title:** the yard drifts behind "Graveward", the tagline, Begin the night and Settings, and
+  the best night. A version stamp sits bottom right. Enter begins.
+- **Night:**
+  - Smoothed isometric follow with a little look-ahead.
+  - Shake on a hit, an elite's rise and the Bell-Eater's rise. Off with Screen shake off, halved
+    with Fewer flashes.
+  - Choices go to `openChoice`, and the run holds while one is open.
+- **Pause** (Esc, P, pad Start, the touch pause button, or leaving the tab):
+  - Resume, Settings, or Give up the night, which asks first.
+  - Esc resumes, and the held key does not reopen it.
+  - Music keeps playing under the menu.
+- **End:**
+  - Three titles: Dawn (won), The dead took you (died) and You left the yard (gave up).
+  - A plain line on why it ended, and stats for time, level and the dead put down, each with
+    "New best".
+  - The chains seen this night.
+  - Another night (focused) and Title.
+- **Settings:**
+  - Volume, Music and Sounds sliders.
+  - Screen shake, Damage numbers and Fewer flashes toggles.
+  - An honest note when the browser does not keep saves.
+  - Two columns on a phone.
+- **Touch:**
+  - A floating stick anywhere below the top band (`--gw-keepout-top`).
+  - A round pause button, shown only in a night on a touch device.
+- **Save:** settings and best night (longest time, highest level, chains seen) through the
+  engine save store. Toasts appear when saves are not kept or were recovered.
+- **Crash:** `installCrashScreen` on a boot error, and the engine's own message when there is
+  no WebGPU.
+- **Dev** (inert in production; `check:dist` proves it):
+  - Routes: `?seed`, `?bot=1`, `?speed=1..64`, `?scene=night|<dev scene>` and `?nogpu`.
+  - The `window.__gw` handle.
+- **Gates:**
+  - The e2e lock, hashed ports and the guard fixtures.
+  - `pnpm gate` and `check:dist` (inside `pnpm build`).
+  - Three specs (9 tests).
+  - `ci.yml` (check + build), `pages.yml` (deploy `dist/` on push to main) and `e2e.yml` (by
+    hand only).
+
+### For other lanes
+- `ctx.settings?.get()` returns `{ screenShake, damageNumbers, reducedFlashes }`. Its
+  `onChange(fn)` fires on every change.
+- Attributes for CSS:
+  - `#app` and the overlay root (`ctx.ui.root`): `data-scene` (`title` | `night` | `end`).
+  - `#app`: `data-paused` while the pause menu is open.
+  - The overlay root: `data-touch` on a touch device, `data-damage-numbers="off"`,
+    `data-screen-shake="off"` and `data-reduced-flashes` when those settings are set.
+- `--gw-keepout-top` (a fraction of the frame height) is the top band the stick never starts
+  in. Put the HUD's clock and bars there.
+
+### Requests
+1. **`.gitignore`:** `build/` also ignores `games/graveward/rules/build/`, so
+   `rules/build/index.ts` is not in git and a fresh checkout fails typecheck. Please change it
+   to `/build/` and commit that file. I copied it in locally and did not commit it.
+2. **RunResult `dawnAt`:** please add `dawnAt` (or export `DAWN`), so the end screen can say
+   "3:12 before dawn" without a magic 600. Today the end screen gives only the time.
+3. **RunResult death cause:** please add an optional cause (for example "the Bell-Eater" or
+   "a Grave-knight's charge"). Pillar 2 asks that the player knows why they died, and the end
+   line is generic today.
+4. **Level-ups and reliquaries in e2e:** on this branch the M0 rules stub raises neither, so
+   `night.spec.ts` proves the bot night reaches the end and that `__gw.choose(__gw.botPick())`
+   exists, but not the level-up or reliquary panels. Once rules-core lands, add
+   `expect.poll(state.levelUps).toBeGreaterThan(0)` to the bot test, and add a keyboard pick
+   test against `openChoice`.
+5. **Night screenshots:** the art and hud lanes are stubs here, so `night-*.png` show the sky
+   only. Read them again after merge.

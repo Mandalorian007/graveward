@@ -1,0 +1,134 @@
+/**
+ * The flow: the one place that changes scenes and writes the save.
+ *
+ *   title → night(seed) → end(result) → night(new seed) | title
+ *   night → pause (a transparent scene on top) → night | title
+ *
+ * Scenes never touch the scene stack or the save: they call a flow method. Every change clears
+ * the stack, pushes the next scene, and latches every held input, so the key that ended one
+ * scene (Enter on "Begin the night", a move key on the end panel) does nothing in the next.
+ * Generic over the scene type so tests drive it against a fake stack with plain objects.
+ */
+import type { RunResult } from '../rules/types';
+import { type BestNight, recordNight, type SaveData } from './save';
+
+export type SceneName = 'title' | 'night' | 'end';
+
+/** What the end scene shows. */
+export interface EndInfo {
+  result: RunResult;
+  /** The bests after this night was recorded. */
+  best: BestNight;
+  /** Which bests this night beat (empty on a first night). */
+  newBests: ('time' | 'level' | 'kills')[];
+  seed: number;
+  /** The player gave the night up from the pause menu. */
+  gaveUp: boolean;
+}
+
+export interface FlowScenes<S> {
+  title(): S;
+  night(opts: { seed: number }): S;
+  end(info: EndInfo): S;
+}
+
+/** The slice of the engine's `SceneStack` the flow drives. */
+export interface FlowStack<S> {
+  clear(): void;
+  push(scene: S): void;
+}
+
+/** The slice of the save store the flow writes. */
+export interface FlowSave {
+  get(): SaveData;
+  update(fn: (draft: SaveData) => SaveData | undefined): boolean;
+  flush(): boolean;
+}
+
+export interface FlowOptions {
+  /** Make every held input read inactive until it is let go (`game/input.ts` `latchHeld`). */
+  latch(): void;
+  /** A fresh seed for a new night. Default: from the clock. */
+  newSeed?(): number;
+}
+
+export class Flow<S> {
+  private current: SceneName | null = null;
+  private seedNow: number | null = null;
+  private readonly listeners = new Set<(state: SceneName) => void>();
+
+  constructor(
+    private readonly stack: FlowStack<S>,
+    private readonly save: FlowSave,
+    private readonly scenes: FlowScenes<S>,
+    private readonly opts: FlowOptions,
+  ) {}
+
+  /** The scene the flow last opened (a pause on top does not change it). */
+  get state(): SceneName | null {
+    return this.current;
+  }
+
+  /** The seed of the night in play or just ended. */
+  get seed(): number | null {
+    return this.seedNow;
+  }
+
+  onChange(fn: (state: SceneName) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  /** The title. */
+  toTitle(): void {
+    this.go('title', this.scenes.title());
+  }
+
+  /** A new night. `seed` defaults to a fresh one. */
+  begin(seed?: number): void {
+    const s = seed ?? this.opts.newSeed?.() ?? freshSeed();
+    this.seedNow = s;
+    this.go('night', this.scenes.night({ seed: s }));
+  }
+
+  /** Another night straight away, on a fresh seed. */
+  again(): void {
+    this.begin();
+  }
+
+  /** The night is over (death, or leaving at dawn): record it, then show the end. */
+  end(result: RunResult, gaveUp = false): void {
+    const r = recordNight(this.save.get().best, result);
+    this.save.update((d) => {
+      d.best = r.best;
+      return d;
+    });
+    const info: EndInfo = {
+      result,
+      best: r.best,
+      newBests: r.newBests,
+      seed: this.seedNow ?? 0,
+      gaveUp,
+    };
+    this.go('end', this.scenes.end(info));
+  }
+
+  /** Write anything pending now (tab hidden, page closing). */
+  commit(): void {
+    this.save.flush();
+  }
+
+  private go(name: SceneName, scene: S): void {
+    this.stack.clear();
+    this.current = name;
+    this.opts.latch();
+    this.stack.push(scene);
+    this.save.flush();
+    for (const fn of this.listeners) fn(name);
+  }
+}
+
+/** A seed from the clock: a positive 31-bit integer. */
+export function freshSeed(): number {
+  return ((Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0) % 0x7fffffff || 1;
+}

@@ -9,4 +9,21 @@ import type { EngineCtx, KitParticleFields } from '@thunderclap-engine/engine';
 export type Action =
   'up' | 'down' | 'left' | 'right' | 'pause' | 'confirm' | 'back' | 'reroll' | 'banish';
 
-export type GwCtx = EngineCtx<Action> & KitParticleFields;
+/**
+ * The player's display settings, as other lanes read them. Also mirrored on the overlay root as
+ * attributes for CSS: `data-damage-numbers="off"`, `data-reduced-flashes`, `data-screen-shake="off"`.
+ */
+export interface GwSettingsView {
+  readonly screenShake: boolean;
+  readonly damageNumbers: boolean;
+  readonly reducedFlashes: boolean;
+}
+
+export type GwCtx = EngineCtx<Action> &
+  KitParticleFields & {
+    /**
+     * The settings in force (read them when used, they change from the settings panel). Optional
+     * so a test can hand any lane a bare engine ctx; the game always sets it.
+     */
+    readonly settings?: { get(): GwSettingsView };
+  };
