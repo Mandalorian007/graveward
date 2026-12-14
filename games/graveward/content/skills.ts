@@ -367,7 +367,7 @@ export const SKILLS: Record<SkillId, SkillData> = {
     school: 'candle',
     traits: ['summon'],
     blurb:
-      'A swarm of beetles hunts the nearest elite. They tick louder and bite faster as it weakens.',
+      'A swarm of beetles hunts the nearest elite. The weaker it gets, the faster they tick and bite.',
     leaves: [],
     uses: [],
     ranks: [

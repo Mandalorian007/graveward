@@ -54,7 +54,9 @@ test('a seeded night: a rite, a level-up by keyboard, chains, an elite, and an e
 
   await expect(screen(page, 'end')).toBeAttached({ timeout: 150_000 });
   const s = await gw(page);
-  expect(s.rites).toBe(1);
+  // The dusk rite, and the midnight one if the night reached 5:00.
+  expect(s.rites).toBeGreaterThanOrEqual(1);
+  expect(s.rites).toBeLessThanOrEqual(2);
   expect(s.levelUps).toBeGreaterThan(1);
   const end = await armed(page, 'end');
   // The end says how the night went: the dawn, or what killed you.
@@ -71,6 +73,58 @@ test('a seeded night: a rite, a level-up by keyboard, chains, an elite, and an e
   await tap(page, 'Escape');
   await expect(screen(page, 'title')).toBeAttached();
   await expect(panel(page, 'title')).toContainText('Best night');
+});
+
+test('around midnight a second rite is offered, from the ones you did not take', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await boot(page, night('seed=3&bot=walk&speed=32'));
+  const dusk = await armed(page, 'rite');
+  await expect(dusk).toHaveAttribute('data-dusk', '');
+  const first = await dusk.locator('[data-rite]').first().getAttribute('data-rite');
+  await tap(page, 'Digit1');
+  await expect(panel(page, 'rite')).toHaveCount(0);
+
+  // Every other choice goes to the rules bot; the next rite panel is left for the test.
+  await page.evaluate(() => {
+    const g = (
+      window as unknown as {
+        __gw: {
+          state(): { pending: string | null };
+          botPick(): unknown;
+          choose(c: unknown): boolean;
+        };
+      }
+    ).__gw;
+    setInterval(() => {
+      if (g.state().pending === 'rite') return;
+      const c = g.botPick();
+      if (c) g.choose(c);
+    }, 30);
+  });
+
+  const mid = await armed(page, 'rite');
+  await expect(mid).toHaveAttribute('data-midnight', '');
+  await expect(mid).toContainText('Midnight rite');
+  const s = await gw(page);
+  expect(s.time).toBeGreaterThanOrEqual(300);
+  expect(s.time).toBeLessThan(365);
+  // The rite already taken is not offered again.
+  const offered = await mid
+    .locator('[data-rite]')
+    .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rite));
+  expect(offered.length).toBeGreaterThan(0);
+  expect(offered).not.toContain(first);
+  // The night waits for the choice.
+  const t0 = s.time;
+  await page.waitForTimeout(250);
+  expect((await gw(page)).time).toBe(t0);
+  await shot(page, 'w4-unions/midnight-rite-1280');
+  await tap(page, 'Digit1');
+  await expect(panel(page, 'rite')).toHaveCount(0);
+  await expect.poll(async () => (await gw(page)).time).toBeGreaterThan(t0);
+  expect((await gw(page)).rites).toBe(2);
 });
 
 test('standing still gets you killed, and the end names what did it', async ({ page }) => {

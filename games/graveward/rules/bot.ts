@@ -6,7 +6,7 @@
  */
 import { isVowSkill } from '../content/skills';
 import { skillSlotsUsed, towardUnion, towardVow } from './build';
-import type { Card, Choice, Run, RunInput } from './types';
+import type { Card, Choice, RiteId, Run, RunInput } from './types';
 import { YARD_OBSTACLES } from './yard';
 
 /** Enemy kinds by index: 3 Grave Knight, 4 Bell-Eater. */
@@ -246,6 +246,9 @@ export function scoreCard(run: Run, c: Card): number {
   }
 }
 
+/** The order the bot takes rites in. */
+const BOT_RITES: readonly RiteId[] = ['mourning', 'salt', 'quiet-hour', 'bound-dead', 'open-gate'];
+
 export function botChoice(run: Run): Choice | null {
   const p = run.pending;
   if (!p) return null;
@@ -266,8 +269,11 @@ export function botChoice(run: Run): Choice | null {
     case 'reliquary':
       if (p.union) return { kind: 'union' };
       return p.items[0] ? { kind: 'gear', gearId: p.items[0] } : null;
-    case 'rite':
-      return { kind: 'rite', rite: p.rites.includes('mourning') ? 'mourning' : p.rites[0]! };
+    case 'rite': {
+      // The safe rites first; the Open Gate (twice the dead) only when nothing else is left.
+      const rite = BOT_RITES.find((r) => p.rites.includes(r)) ?? p.rites[0]!;
+      return { kind: 'rite', rite };
+    }
     case 'dawn':
       return { kind: 'leave' };
     case 'ended':

@@ -191,6 +191,11 @@ export interface ShardView {
   homing: Uint8Array;
   /** What each shard is worth. Late in the night shards gather, so one can hold many kills. */
   xp: Float32Array;
+  /**
+   * Rite of the Quiet Hour: how near each shard is to fading away (0 fresh .. 1 gone). Always 0
+   * without the rite.
+   */
+  fade?: Float32Array;
 }
 
 export interface Shrine {

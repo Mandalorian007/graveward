@@ -3,7 +3,7 @@
  *
  * The flock carries the name: one enemy at a time is Named (the strongest near you; an elite
  * first). Every `volley` seconds the whole flock falls on it together. The Pinned take three
- * times the damage, and each raven also pecks one of the Pinned beside the Named. The moment the
+ * times the damage, and each raven also pecks one of the dead beside the Named (the Pinned first, for three times the damage). The moment the
  * Named dies, the strongest near where it fell is Named at once and the flock turns to it
  * ("Carrion call" fires from the dead to the next).
  *
@@ -19,9 +19,9 @@ export const VERDICT = {
   /** Ravens in the flock (Black Ribbon's extra summons add to it). */
   count: 6,
   max: 10,
-  damage: 30,
+  damage: 50,
   /** Seconds between the flock's volleys at the Named. */
-  volley: 2.2,
+  volley: 1.4,
   orbit: 2,
   orbitSpeed: 2.4,
   height: 3.4,
@@ -32,7 +32,7 @@ export const VERDICT = {
   passRange: 10,
   namedBonus: 0.5,
   pinnedMul: 3,
-  /** Each raven also pecks one of the Pinned this close to the Named. */
+  /** Each raven also pecks one of the dead this close to the Named (the Pinned first). */
   peckReach: 3,
   carveTime: 0.6,
 } as const;
@@ -50,6 +50,7 @@ export function createVerdict(): SkillRuntime {
   let n = 0;
   let angle = 0;
   let volleyT = 1;
+  let peckTurn = 0;
   /** The enemy the verdict has Named (by id), 0 for none. */
   let preyId = 0;
   const carve = { id: 0, t: 1, x: 0, z: 0, enemyId: 0 };
@@ -82,14 +83,31 @@ export function createVerdict(): SkillRuntime {
     w.chain('carrion-call', 'carrion-verdict', 'carrion-verdict', ex, ez, w.hero.x, w.hero.z);
     const pinned = (v.states[i]! & STATE_BIT.pinned) !== 0;
     w.hit(i, pinned ? dmg * VERDICT.pinnedMul : dmg, 'carrion-verdict', pinned);
+    // The peck: one of the Pinned beside the Named if there is one, else any one of the dead,
+    // taken in turn so the flock spreads its pecks.
     const c = w.grid.query(w.en, ex, ez, VERDICT.peckReach, w.q2);
+    let any = -1;
     for (let k = 0; k < c; k++) {
-      const j = w.q2[k]!;
-      if (j === i || !(v.states[j]! & STATE_BIT.pinned)) continue;
-      w.chain('pecked-where-they-stand', w.pinner(j), 'carrion-verdict', v.x[j]!, v.z[j]!, ex, ez);
-      w.hit(j, dmg * VERDICT.pinnedMul, 'carrion-verdict', true);
-      break;
+      const j = w.q2[(k + peckTurn) % c]!;
+      if (j === i) continue;
+      if (v.states[j]! & STATE_BIT.pinned) {
+        w.chain(
+          'pecked-where-they-stand',
+          w.pinner(j),
+          'carrion-verdict',
+          v.x[j]!,
+          v.z[j]!,
+          ex,
+          ez,
+        );
+        w.hit(j, dmg * VERDICT.pinnedMul, 'carrion-verdict', true);
+        any = -2;
+        break;
+      }
+      if (any === -1) any = j;
     }
+    peckTurn++;
+    if (any >= 0) w.hit(any, dmg, 'carrion-verdict');
   };
 
   const rt: SkillRuntime = {

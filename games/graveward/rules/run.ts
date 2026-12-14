@@ -416,9 +416,12 @@ export function createSim(opts: RunOptions): {
       const d = Math.hypot(dx, dz);
       sh.age[i]! += dt;
       // Rite of the Quiet Hour: a shard left lying too long fades away.
-      if (w.flags.quietHour && !v.homing[i] && sh.age[i]! >= QUIET_FADE) {
-        sh.remove(i);
-        continue;
+      if (w.flags.quietHour && !v.homing[i]) {
+        if (sh.age[i]! >= QUIET_FADE) {
+          sh.remove(i);
+          continue;
+        }
+        v.fade![i] = sh.age[i]! / QUIET_FADE;
       }
       if (d <= XP.collect) {
         const xp = sh.xp[i]!;

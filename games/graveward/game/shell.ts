@@ -15,6 +15,7 @@ import { withParticles } from '@thunderclap-engine/engine/kit';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { focusableWithin } from '@thunderclap-engine/engine/ui';
 import { createSound, defineSounds, type Sound } from '../audio';
+import type { BuildState } from '../rules/types';
 import { createEndScene } from '../scenes/end';
 import { createNightScene, type NightScene } from '../scenes/night';
 import { createPauseScene, type PauseScene } from '../scenes/pause';
@@ -77,6 +78,8 @@ export interface DevLevers {
   night?: boolean;
   /** main.ts is about to open a dev scene: start no scene and no session sound. */
   devScene?: boolean;
+  /** `?build=`: the night is the practice yard with this build. */
+  practice?: Partial<BuildState>;
 }
 
 export interface Shell {
@@ -171,6 +174,7 @@ export function startShell(
           perf,
           bot: dev?.bot,
           speed: dev?.speed,
+          practice: dev?.practice,
           onEnd: (result) => flow.end(result),
         });
         return night;

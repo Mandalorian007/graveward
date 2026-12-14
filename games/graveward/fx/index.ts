@@ -1709,9 +1709,12 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       const worth = Math.min(1, Math.log2(Math.max(1, s.xp[i]!)) / 6);
       // Quiet on the ground (small and dim), bright the moment it starts for you.
       const home = s.homing[i] ? 1 : 0;
-      const size = 0.34 + 0.5 * worth + 0.12 * home;
+      // Rite of the Quiet Hour: over its last seconds a left shard shrinks and gutters out.
+      const fade = s.fade ? Math.max(0, (s.fade[i]! - 0.5) * 2) : 0;
+      const gutter = fade > 0 ? (1 - fade) * (0.55 + 0.45 * Math.sin(time * (9 + 18 * fade))) : 1;
+      const size = (0.34 + 0.5 * worth + 0.12 * home) * (1 - 0.55 * fade);
       shards
-        .rgb(NEUTRAL.shard, 0.3 + 0.8 * worth + 0.9 * home, 1, 0.04 + 0.3 * home)
+        .rgb(NEUTRAL.shard, (0.3 + 0.8 * worth + 0.9 * home) * gutter, 1, 0.04 + 0.3 * home)
         .put(x, y + 0.2 * worth, z, time * (2 + 6 * home) + ph * TAU, 0, 0, size, size, size);
       if (s.homing[i]) {
         // A streak behind it toward where it came from (away from the hero).

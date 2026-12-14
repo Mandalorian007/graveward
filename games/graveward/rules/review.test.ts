@@ -120,7 +120,8 @@ describe('the step', () => {
     expect(sim.w.time).toBe(0);
     expect(sim.w.hero.x).toBe(0);
     expect(sim.run.view.enemies.count).toBe(0);
-    sim.run.choose({ kind: 'rite', rite: 'salt' });
+    const p = sim.run.pending;
+    sim.run.choose({ kind: 'rite', rite: p?.kind === 'rite' ? p.rites[0]! : 'salt' });
     expect(sim.run.pending).toBeNull();
     sim.run.step({ moveX: 1, moveZ: 0 }, DT);
     expect(sim.w.time).toBeGreaterThan(0);

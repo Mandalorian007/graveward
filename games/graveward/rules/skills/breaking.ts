@@ -14,8 +14,8 @@ import type { World } from '../world';
 import { aimFromHero, endlessOf, HitMemory, knock, type SkillRuntime, Timer } from './common';
 
 export const BREAKING = {
-  damage: 18,
-  cooldown: 3.2,
+  damage: 46,
+  cooldown: 1.5,
   range: 11,
   speedOut: 9,
   speedBack: 14,
@@ -26,8 +26,8 @@ export const BREAKING = {
   /** Radians between extra wheels from Spare Nails. */
   spread: 0.45,
   /** Seconds between nails flung from one wheel on its way out. */
-  flingEvery: 0.16,
-  nailDamage: 10,
+  flingEvery: 0.11,
+  nailDamage: 26,
   nailSpeed: 22,
   nailRange: 6,
   nailRadius: 0.3,

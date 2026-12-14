@@ -1720,6 +1720,447 @@ P['rite:mourning'] = {
   },
 };
 
+// -------------------------------------------------- wave 4: Awakened Oaths ----
+
+P['skill:coffin-nails:awakened'] = {
+  says: 'Nails fly out in a full ring around you, and every one pins.',
+  holds: () => {
+    const ring = (oath: OwnedSkill['oath']) => {
+      const l = lab([own(NAILS, 6, oath)]);
+      const ids: number[] = [];
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        ids.push(l.dummy(Math.sin(a) * 1.6, Math.cos(a) * 1.6));
+      }
+      l.go(0.9);
+      expect(l.casts(NAILS).length).toBe(1);
+      return { nails: l.count('nail'), pinned: ids.filter((id) => l.pinnedEver(id)).length };
+    };
+    const plain = ring('oath');
+    expect(plain.pinned).toBeLessThan(4);
+    const crown = ring('awakened');
+    expect(crown.nails).toBeGreaterThanOrEqual(12);
+    expect(crown.pinned).toBe(8);
+  },
+};
+P['skill:hearse-wheel:awakened'] = {
+  says: 'The wheel never comes back: it rolls on through the yard, glancing off the fence, for four seconds.',
+  holds: () => {
+    const roll = (oath: OwnedSkill['oath']) => {
+      const l = lab([own(WHEEL, 6, oath)]);
+      l.dummy(0, 3);
+      let first = 0;
+      let lastSeen = 0;
+      let far = 0;
+      let homeward = 0;
+      let prev = 0;
+      l.go(5, () => {
+        for (const a of l.sim.run.view.actors) {
+          if (a.part !== 'wheel') continue;
+          if (!first) first = a.id;
+          if (a.id !== first) continue;
+          lastSeen = l.time;
+          const d = Math.hypot(a.x - l.w.hero.x, a.z - l.w.hero.z);
+          if (d < prev - 0.05 && prev > 4) homeward++;
+          prev = d;
+          far = Math.max(far, Math.hypot(a.x, a.z));
+        }
+      });
+      const cast = l.casts(WHEEL)[0]!.at;
+      return { life: lastSeen - cast, far, homeward };
+    };
+    const back = roll('oath');
+    expect(back.homeward).toBeGreaterThan(5);
+    const away = roll('awakened');
+    near(away.life, 4, 0.06);
+    // Inside the fence the whole way.
+    expect(away.far).toBeLessThanOrEqual(27.5);
+  },
+};
+P['skill:passing-bell:awakened'] = {
+  says: 'Where the toll stops spreading, it lights three candles.',
+  holds: () => {
+    const lit = (oath: OwnedSkill['oath']) => {
+      const l = lab([own(BELL, 6, oath)]);
+      l.dummy(0, 3);
+      l.go(2.4);
+      expect(l.casts(BELL).length).toBeGreaterThan(0);
+      return l.ground('candle');
+    };
+    expect(lit('oath')).toHaveLength(0);
+    const c = lit('awakened');
+    expect(c).toHaveLength(3);
+    // On the toll's edge, around you.
+    const d = c.map((g) => Math.hypot(g.x, g.z));
+    for (const r of d) near(r, d[0]!, 0.05);
+    expect(d[0]!).toBeGreaterThan(3);
+  },
+};
+P['skill:last-words:awakened'] = {
+  says: 'Three enemies are Named at once, and each carve cuts all of them.',
+  holds: () => {
+    const names = (oath: OwnedSkill['oath']) => {
+      const l = lab([own(WORDS, 6, oath)]);
+      const ids = [l.dummy(0, 4), l.dummy(2.5, 4), l.dummy(-2.5, 4), l.dummy(0, -5)];
+      l.go(2.5);
+      const named = ids.filter((id) => l.named(id));
+      return { named, cut: named.filter((id) => l.hits(id, WORDS).length > 0).length };
+    };
+    expect(names('oath').named).toHaveLength(1);
+    const roll = names('awakened');
+    expect(roll.named).toHaveLength(3);
+    expect(roll.cut).toBe(3);
+  },
+};
+P['skill:grasping-plot:awakened'] = {
+  says: 'Plots crawl after the thickest crowd until they close.',
+  holds: () => {
+    const moved = (oath: OwnedSkill['oath']) => {
+      const l = lab([own(PLOT, 6, oath)]);
+      l.dummy(0, 4);
+      l.go(1.1);
+      const p = l.ground('plot')[0]!;
+      const from = { x: p.x, z: p.z };
+      // A crowd stands up to one side of it.
+      for (let k = 0; k < 6; k++) l.dummy(5 + (k % 2) * 0.6, 4 + (k - 3) * 0.5);
+      l.go(1.2);
+      return Math.hypot(p.x - from.x, p.z - from.z) * Math.sign(p.x - from.x || 1);
+    };
+    expect(Math.abs(moved('oath'))).toBeLessThan(0.05);
+    expect(moved('awakened')).toBeGreaterThan(1.5);
+  },
+};
+P['skill:murder-of-ravens:awakened'] = {
+  says: 'Each kill by the flock calls another raven for eight seconds, up to twelve.',
+  holds: () => {
+    const flockSize = (oath: OwnedSkill['oath']) => {
+      const l = lab([own(RAVENS, 6, oath)]);
+      for (let k = 0; k < 30; k++) {
+        const a = (k / 30) * Math.PI * 2;
+        l.dummy(Math.sin(a) * (3 + (k % 3)), Math.cos(a) * (3 + (k % 3)), { hp: 1 });
+      }
+      let most = 0;
+      let at = 0;
+      l.go(10, () => {
+        let n = 0;
+        for (const a of l.sim.run.view.actors) if (a.part === 'raven') n++;
+        if (n > most) {
+          most = n;
+          at = l.time;
+        }
+      });
+      const killed = l.events.filter((e) => e.type === 'kill');
+      const kills = killed.length;
+      // Eight seconds after the last kill the called ravens have gone home.
+      const last = killed.length ? killed[killed.length - 1]!.at : at;
+      l.go(Math.max(0, last + 8.2 - l.time));
+      let after = 0;
+      for (const a of l.sim.run.view.actors) if (a.part === 'raven') after++;
+      return { most, kills, after };
+    };
+    const plain = flockSize('oath');
+    const feast = flockSize('awakened');
+    expect(plain.most).toBeLessThan(12);
+    expect(feast.kills).toBeGreaterThan(5);
+    expect(feast.most).toBe(12);
+    expect(feast.after).toBe(plain.most);
+  },
+};
+
+// -------------------------------------------------------- Carrion Verdict ----
+
+const VERDICT_ID: SkillId = 'carrion-verdict';
+
+P['skill:carrion-verdict:blurb'] = {
+  says: 'The flock carries the name. All the ravens fall on the Named at once, then name the next.',
+  holds: () => {
+    const l = lab([own(VERDICT_ID, 6)]);
+    const first = l.dummy(0, 5, { hp: 3e5 });
+    const next = l.dummy(3, 5, { hp: 1e5 });
+    l.go(3);
+    expect(l.named(first)).toBe(true);
+    expect(l.named(next)).toBe(false);
+    // At once: one volley lands six blows on the Named inside half a second.
+    const blows = l.hits(first, VERDICT_ID).map((h) => h.at);
+    const volley = blows.filter((t) => t - blows[0]! < 0.5);
+    expect(volley.length).toBe(6);
+    l.w.kill(l.idx(first));
+    l.go(0.1);
+    expect(l.named(next)).toBe(true);
+  },
+};
+P['skill:carrion-verdict:use:named'] = {
+  says: 'The whole flock dives at the Named together. When it dies, the next is Named at once.',
+  holds: () => {
+    const l = lab([own(VERDICT_ID, 6)]);
+    const first = l.dummy(0, 5, { hp: 3e5 });
+    const next = l.dummy(-3, 6, { hp: 1e5 });
+    l.go(3);
+    l.w.kill(l.idx(first));
+    const killedAt = l.time;
+    l.go(1.2);
+    expect(l.chained('carrion-call')).toBe(true);
+    const named = l.events.find(
+      (e) => e.type === 'state' && e.state === 'named' && e.at > killedAt,
+    );
+    expect(named).toBeDefined();
+    expect(named!.at - killedAt).toBeLessThan(0.1);
+    // And the flock turns to it at once.
+    expect(l.hits(next, VERDICT_ID)[0]!.at - killedAt).toBeLessThan(0.8);
+  },
+};
+P['skill:carrion-verdict:use:pinned'] = {
+  says: 'The ravens hit the Pinned three times as hard.',
+  holds: () => {
+    const blow = (pinned: boolean) => {
+      const l = lab([own(VERDICT_ID, 6)]);
+      const d = l.dummy(0, 5);
+      if (pinned) l.pin(d);
+      l.go(3);
+      return l.hits(d, VERDICT_ID)[0]!.amount;
+    };
+    near(blow(true), blow(false) * 3, 0.05);
+  },
+};
+
+// --------------------------------------------------------- Breaking Wheel ----
+
+const BREAKING_ID: SkillId = 'breaking-wheel';
+
+P['skill:breaking-wheel:blurb'] = {
+  says: 'A wheel studded with coffin nails. It flings nails as it rolls out, then rolls back over what it pinned.',
+  holds: () => {
+    const l = lab([own(BREAKING_ID, 6)]);
+    l.dummy(0, 4);
+    // Beside the wheel's path, out of its own reach: only a flung nail can pin it.
+    const side = l.dummy(3.5, 6);
+    l.go(2.4);
+    expect(l.count('nail')).toBeGreaterThan(4);
+    expect(l.pinnedEver(side)).toBe(true);
+    expect(l.events.some((e) => e.type === 'cast' && e.skill === BREAKING_ID)).toBe(true);
+  },
+};
+P['skill:breaking-wheel:use:pinned'] = {
+  says: 'On the way back the wheel hits the Pinned three times as hard and breaks the pin.',
+  holds: () => {
+    const l = lab([own(BREAKING_ID, 6)]);
+    const free = l.dummy(0, 4);
+    const held = l.dummy(0, 7);
+    l.pin(held);
+    l.go(4.5);
+    const first = l.casts(BREAKING_ID)[0]!.at;
+    // Out, the wheel rolls past the Pinned untouched; back, it breaks them.
+    const back = l.hits(held, BREAKING_ID);
+    expect(back[0]!.at - first).toBeGreaterThan(1);
+    // The first roll over the free one, before any nail pinned it, is the plain blow.
+    const plainBlow = l.hits(free, BREAKING_ID)[0]!.amount;
+    near(back[0]!.amount, plainBlow * 3, 0.02);
+    expect(l.chained('nailed-and-broken')).toBe(true);
+    // And the pin is broken: the next blow on it is a plain one.
+    expect(back[1]!.amount).toBeLessThan(plainBlow * 1.05);
+  },
+};
+
+// ---------------------------------------------------------- Unmarked Grave ----
+
+const PIT_ID: SkillId = 'unmarked-grave';
+
+/** A crowd of five here and four over there: where do the pits open? */
+function pits(rank: number, o: { weak?: number } = {}) {
+  const l = lab([own(PIT_ID, rank)]);
+  const crowd: number[] = [];
+  for (let k = 0; k < 5; k++) crowd.push(l.dummy(5 + (k % 2) * 0.5, (k - 2) * 0.5));
+  const lone = l.dummy(-5, 0);
+  for (let k = 0; k < 3; k++) l.dummy(-5.5 - (k % 2) * 0.5, (k - 1) * 0.6);
+  const weak = o.weak !== undefined ? l.dummy(5.2, 0.2, { hp01: o.weak }) : -1;
+  const spots = new Map<number, { x: number; z: number }>();
+  l.go(1.5, () => {
+    for (const a of l.sim.run.view.actors)
+      if (a.part === 'pit') spots.set(a.id, { x: a.x, z: a.z });
+  });
+  return { l, crowd, lone, weak, spots: [...spots.values()] };
+}
+
+P['skill:unmarked-grave:blurb'] = {
+  says: 'A pit opens under the thickest part of the horde, drags the dead in and swallows the weak.',
+  holds: () => {
+    const { spots } = pits(1);
+    expect(spots).toHaveLength(1);
+    expect(spots[0]!.x).toBeGreaterThan(4);
+    // Drags: one of the dead loose at its edge is pulled toward its mouth.
+    const l = lab([own(PIT_ID)]);
+    for (let k = 0; k < 4; k++) l.dummy(5, (k - 1.5) * 0.4);
+    const loose = l.dummy(7.2, 0, { loose: true });
+    const strong = l.dummy(5, 0.9, { hp01: 0.6 });
+    const weak = l.dummy(5, -0.9, { hp01: 0.2 });
+    l.go(3);
+    expect(l.pos(loose).x).toBeLessThan(6.6);
+    expect(l.alive(weak)).toBe(false);
+    expect(l.alive(strong)).toBe(true);
+  },
+};
+P['skill:unmarked-grave:rank2'] = {
+  says: 'The pit opens more often',
+  holds: () => {
+    const gap = (rank: number) => {
+      const l = lab([own(PIT_ID, rank)]);
+      for (let k = 0; k < 4; k++) l.dummy(5, k * 0.5);
+      l.go(20);
+      return castGap(l, PIT_ID);
+    };
+    expect(gap(2)).toBeLessThan(gap(1) * 0.8);
+  },
+};
+P['skill:unmarked-grave:rank3'] = {
+  says: 'The pit is 30% wider',
+  holds: () => {
+    const wide = (rank: number) => {
+      const { l } = pits(rank);
+      return l.scale.get('pit')!;
+    };
+    near(wide(3), wide(2) * 1.3, 0.01);
+  },
+};
+P['skill:unmarked-grave:rank4'] = {
+  says: 'The pit swallows anything under half its life, up from a third',
+  holds: () => {
+    expect(pits(3, { weak: 0.4 }).weak).toBeGreaterThan(0);
+    const third = pits(3, { weak: 0.4 });
+    third.l.go(2);
+    expect(third.l.alive(third.weak)).toBe(true);
+    const half = pits(4, { weak: 0.4 });
+    half.l.go(2);
+    expect(half.l.alive(half.weak)).toBe(false);
+  },
+};
+P['skill:unmarked-grave:rank5'] = {
+  says: 'Two pits open at once',
+  holds: () => {
+    expect(pits(4).spots).toHaveLength(1);
+    const two = pits(5).spots;
+    expect(two).toHaveLength(2);
+    expect(Math.hypot(two[0]!.x - two[1]!.x, two[0]!.z - two[1]!.z)).toBeGreaterThan(6);
+  },
+};
+
+// -------------------------------------------------------------- Deathwatch ----
+
+const WATCH_ID: SkillId = 'deathwatch';
+
+/** Bites on one Grave Knight held at `hp01`, and the gap between them. */
+function bites(rank: number, hp01: number) {
+  const l = lab([own(WATCH_ID, rank)]);
+  const knight = l.dummy(0, 6, { kind: K_KNIGHT, hp: 1e6, hp01 });
+  // Hold its life where the test put it, so the clock reads one weakness the whole time.
+  l.go(8, () => {
+    const i = l.idx(knight);
+    l.w.en.hp[i] = l.w.en.hpMax[i]! * hp01;
+    l.w.en.view.hp01[i] = hp01;
+  });
+  const h = l.hits(knight, WATCH_ID).filter((e) => e.at > 3);
+  expect(h.length).toBeGreaterThan(2);
+  return { l, knight, first: h[0]!.amount, gap: (h.at(-1)!.at - h[0]!.at) / (h.length - 1) };
+}
+
+P['skill:deathwatch:blurb'] = {
+  says: 'A swarm of beetles hunts the nearest elite. The weaker it gets, the faster they tick and bite.',
+  holds: () => {
+    const l = lab([own(WATCH_ID)]);
+    const common = l.dummy(0, 2);
+    const knight = l.dummy(0, 12, { kind: K_KNIGHT, hp: 1e6 });
+    l.go(6);
+    expect(l.hits(knight, WATCH_ID).length).toBeGreaterThan(0);
+    expect(l.hits(common, WATCH_ID)).toHaveLength(0);
+    // Every bite is a tick of its clock (the cast the audio plays).
+    expect(l.casts(WATCH_ID).length).toBe(l.hits(knight, WATCH_ID).length);
+    expect(bites(1, 0.3).gap).toBeLessThan(bites(1, 1).gap * 0.6);
+  },
+};
+P['skill:deathwatch:rank2'] = {
+  says: '40% more damage',
+  holds: () => near(bites(2, 1).first, bites(1, 1).first * 1.4, 0.02),
+};
+P['skill:deathwatch:rank3'] = {
+  says: 'A second swarm, for the next elite or the crowd',
+  holds: () => {
+    const swarms = (rank: number) => {
+      const l = lab([own(WATCH_ID, rank)]);
+      const a = l.dummy(0, 6, { kind: K_KNIGHT, hp: 1e6 });
+      const b = l.dummy(0, -6, { kind: K_KNIGHT, hp: 1e6 });
+      l.go(6);
+      return {
+        n: l.count('swarm'),
+        both: l.hits(a, WATCH_ID).length > 0 && l.hits(b, WATCH_ID).length > 0,
+      };
+    };
+    expect(swarms(2)).toEqual({ n: 1, both: false });
+    expect(swarms(3)).toEqual({ n: 2, both: true });
+    // With no second elite, the second swarm takes the crowd.
+    const l = lab([own(WATCH_ID, 3)]);
+    l.dummy(0, 6, { kind: K_KNIGHT, hp: 1e6 });
+    const crowd = [l.dummy(-5, -2), l.dummy(-5.5, -2), l.dummy(-5, -2.5)];
+    l.go(6);
+    expect(crowd.some((id) => l.hits(id, WATCH_ID).length > 0)).toBe(true);
+  },
+};
+P['skill:deathwatch:rank4'] = {
+  says: '40% more damage',
+  holds: () => near(bites(4, 1).first, bites(3, 1).first * 1.4, 0.02),
+};
+P['skill:deathwatch:rank5'] = {
+  says: 'The swarm bites twice as fast when the elite is below half life',
+  holds: () => {
+    near(bites(5, 0.4).gap, bites(4, 0.4).gap * 0.5, 0.06);
+    near(bites(5, 0.7).gap, bites(4, 0.7).gap, 0.06);
+  },
+};
+
+// ------------------------------------------------------- wave 4: rites ----
+
+P['rite:quiet-hour'] = {
+  says: 'Skills come round much faster, but shards fade if you leave them. Every skill waits 30% less between casts. A shard left lying for 8 seconds fades away.',
+  holds: () => {
+    const gap = (rites: RiteId[]) => {
+      const l = lab([own(NAILS)], { rites });
+      l.dummy(0, 10);
+      l.go(8);
+      return castGap(l, NAILS);
+    };
+    near(gap(['quiet-hour']), gap([]) * 0.7, 0.04);
+    const left = (rites: RiteId[]) => {
+      const l = lab([], { rites });
+      const d = l.dummy(0, 15, { hp: 1 });
+      l.w.kill(l.idx(d));
+      l.go(7.5);
+      const before = l.w.shards.view.count;
+      l.go(1);
+      return [before, l.w.shards.view.count];
+    };
+    expect(left([])).toEqual([1, 1]);
+    expect(left(['quiet-hour'])).toEqual([1, 0]);
+  },
+};
+P['rite:bound-dead'] = {
+  says: 'The marked dead break easily. The unmarked are harder to kill. The Pinned, the Named and the dead in candlelight take 40% more damage. Every other enemy takes 15% less.',
+  holds: () => {
+    const taken = (rites: RiteId[], mark: 'pinned' | 'lit' | null) => {
+      const l = lab(mark === 'lit' ? [own(CANDLES)] : [], { rites });
+      const d = l.dummy(0, 0.5);
+      if (mark === 'pinned') l.pin(d);
+      l.go(mark === 'lit' ? 1.2 : 0.05);
+      const i = l.idx(d);
+      if (mark === 'lit') expect(l.w.en.view.states[i]! & STATE_BIT.candlelight).not.toBe(0);
+      const before = l.lost(d);
+      l.w.hit(i, 100, null);
+      return l.lost(d) - before;
+    };
+    near(taken([], null), 100, 0.001);
+    near(taken(['bound-dead'], null), 85, 0.001);
+    near(taken(['bound-dead'], 'pinned'), 140, 0.001);
+    near(taken(['bound-dead'], 'lit'), 140, 0.001);
+  },
+};
+
 // ------------------------------------------------------------ the contract ----
 
 /** Every line of card copy in content, by the key its promise is filed under. */

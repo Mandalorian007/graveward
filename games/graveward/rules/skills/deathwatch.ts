@@ -82,8 +82,8 @@ export function createDeathwatch(): SkillRuntime {
           // An elite first; the second swarm takes another elite if there is one.
           i = w.nearestElite(x[k]!, z[k]!, DEATHWATCH.reach);
           if (k === 1 && n > 1 && i >= 0 && v.id[i] === preyId[0]) {
-            const other = otherElite(w, x[k]!, z[k]!, preyId[0]!);
-            if (other >= 0) i = other;
+            // No other elite: the second swarm takes the crowd instead.
+            i = otherElite(w, x[k]!, z[k]!, preyId[0]!);
           }
           if (i < 0) i = w.densest(h.x, h.z, DEATHWATCH.reach * 0.6);
           preyId[k] = i >= 0 ? v.id[i]! : 0;
@@ -117,7 +117,8 @@ export function createDeathwatch(): SkillRuntime {
         every *= w.cdMul;
         clock[k]! -= dt;
         if (clock[k]! <= 0) {
-          clock[k] = every;
+          // Carry the remainder, so the beat holds its tempo whatever the step length.
+          clock[k] = Math.max(clock[k]! + every, every * 0.5);
           if (i >= 0 && d <= DEATHWATCH.bite + 0.5) {
             w.cast('deathwatch', x[k]!, z[k]!, yaw[k]!);
             if (elite) w.hit(i, dmg, 'deathwatch');

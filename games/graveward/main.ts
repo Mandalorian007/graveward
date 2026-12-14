@@ -10,6 +10,9 @@
  *   ?speed=<n>      run n fixed steps per tick (1..64); `__gw.speed(n)` changes it mid-night
  *   ?perf=1         the frame meter's overlay (game/perf.ts); `__gw.perf.report()` has the numbers
  *   ?nogpu          show the unsupported-WebGPU screen
+ *   ?build=<list>   with ?scene=night: the practice yard (no rewards, dead held at 6:00) with this
+ *                   build, e.g. `breaking-wheel:6,coffin-nails:6:awakened`; also ?rites=a,b and
+ *                   ?keep=spare-nails:3 (keepsakes)
  *   window.__gw     state(), the flow and the ctx (game/dev.ts)
  *
  * `#app` carries `data-version` (package version + short commit), `data-ready="true"` once the
@@ -23,8 +26,32 @@ import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { GwCtx } from './game/ctx';
 import { createPacing } from './game/pacing';
 import { type DevLevers, engineOptions, GAME_TITLE, type GwEngine, startShell } from './game/shell';
+import type { KeepsakeId, OwnedSkill, RiteId, SkillId } from './rules/types';
 
 type DevSceneModule = { default: (ctx: GwCtx) => Scene<unknown, Frame, Camera> };
+
+/** `?build=`, `?rites=`, `?keep=`: a practice yard with that build (dev only). */
+function devPractice(q: URLSearchParams): DevLevers['practice'] {
+  const build = q.get('build');
+  if (build === null) return undefined;
+  const list = (k: string) => (q.get(k) ?? '').split(',').filter(Boolean);
+  return {
+    skills: list('build').map((s) => {
+      const [id, rank, oath] = s.split(':');
+      return {
+        id: id as SkillId,
+        rank: Number(rank) || 1,
+        oath: (oath as OwnedSkill['oath']) ?? null,
+        endless: 0,
+      };
+    }),
+    keepsakes: list('keep').map((s) => {
+      const [id, rank] = s.split(':');
+      return { id: id as KeepsakeId, rank: Number(rank) || 1 };
+    }),
+    rites: list('rites') as RiteId[],
+  };
+}
 
 async function main(root: HTMLElement): Promise<void> {
   const query = new URLSearchParams(location.search);
@@ -41,6 +68,7 @@ async function main(root: HTMLElement): Promise<void> {
       speed: Number(query.get('speed')) || 1,
       perf: query.get('perf') === '1',
       night: devScene === 'night',
+      practice: devPractice(query),
       devScene: devScene !== null && devScene !== 'night',
     };
   }

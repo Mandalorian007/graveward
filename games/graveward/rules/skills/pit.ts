@@ -14,7 +14,7 @@
 import { F_ELITE } from '../enemies';
 import type { OwnedSkill } from '../types';
 import type { World } from '../world';
-import { endlessOf, harder, knock, rankOf, type SkillRuntime, Timer } from './common';
+import { endlessOf, knock, rankOf, type SkillRuntime, Timer } from './common';
 
 export const PIT = {
   cooldown: 6,
@@ -37,11 +37,6 @@ export const PIT = {
   /** Two pits at rank 5: the second this far from the first, at the next thickest crowd. */
   apart: 6,
 } as const;
-
-const RANK_DAMAGE = [
-  [2, 1.15],
-  [4, 1.15],
-] as const;
 
 const PITS = 2;
 const LIFE = PIT.rim + PIT.open;
@@ -95,7 +90,7 @@ export function createPit(): SkillRuntime {
       rt.cooldown01 = timer.frac(cd);
 
       const below = rank >= 4 ? PIT.swallowDeep : PIT.swallowBelow;
-      const dmg = PIT.damage * harder(s, RANK_DAMAGE) * w.power(['ground'], endlessOf(s));
+      const dmg = PIT.damage * w.power(['ground'], endlessOf(s));
       for (let k = 0; k < PITS; k++) {
         if (age[k]! >= LIFE) continue;
         age[k]! += dt;

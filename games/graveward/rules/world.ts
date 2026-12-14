@@ -26,6 +26,9 @@ import type {
 import { ENEMY_KINDS, STATE_BIT } from './types';
 import { ARENA_RADIUS } from './yard';
 
+/** The marks the Rite of the Bound Dead reads: Pinned, Named or in candlelight. */
+const MARKED = STATE_BIT.pinned | STATE_BIT.named | STATE_BIT.candlelight;
+
 type EventOf<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>;
 
 /**
@@ -180,6 +183,7 @@ export class Shards {
     z: new Float32Array(SHARD_CAP),
     homing: new Uint8Array(SHARD_CAP),
     xp: this.xp,
+    fade: new Float32Array(SHARD_CAP),
   };
   readonly vel = new Float32Array(SHARD_CAP);
   /** Seconds this shard has lain on the ground. */
@@ -216,6 +220,7 @@ export class Shards {
     this.xp[i] = xp;
     this.vel[i] = 0;
     this.age[i] = 0;
+    v.fade![i] = 0;
   }
 
   remove(i: number): void {
@@ -228,6 +233,7 @@ export class Shards {
     this.xp[i] = this.xp[last]!;
     this.vel[i] = this.vel[last]!;
     this.age[i] = this.age[last]!;
+    v.fade![i] = v.fade![last]!;
   }
 }
 
@@ -623,7 +629,7 @@ export class World {
     let dmg = amount;
     if (v.states[i]! & STATE_BIT.named) dmg *= 1 + this.namedBonus;
     // Rite of the Bound Dead: the marked (Pinned, Named, in candlelight) break easily.
-    if (this.flags.boundDead) dmg *= v.states[i]! ? P.boundMarked : P.boundUnmarked;
+    if (this.flags.boundDead) dmg *= v.states[i]! & MARKED ? P.boundMarked : P.boundUnmarked;
     if (!(dmg > 0)) return false;
     if (this.en.flags[i]! & F_BOSS) {
       // The Bell-Eater's hide: only so much gets through each second (`BOSS_HIDE`).

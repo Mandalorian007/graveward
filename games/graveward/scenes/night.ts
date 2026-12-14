@@ -32,6 +32,7 @@ import { createSmooth } from '../game/smooth';
 import { botChoice, botInput } from '../rules/bot';
 import { createRun } from '../rules/run';
 import type {
+  BuildState,
   Choice,
   Pending,
   RunEvent,
@@ -94,6 +95,8 @@ export interface NightOptions {
   perf?: Perf;
   bot?: 'full' | 'walk' | null;
   speed?: number;
+  /** Dev (`?build=`): the practice yard with this build. */
+  practice?: Partial<BuildState>;
 }
 
 export interface NightScene extends Scene<unknown, Frame, Camera> {
@@ -112,7 +115,12 @@ export interface NightScene extends Scene<unknown, Frame, Camera> {
 }
 
 export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
-  const run = createRun({ seed: opts.seed, classId: 'warden', unlocks: opts.unlocks });
+  const run = createRun({
+    seed: opts.seed,
+    classId: 'warden',
+    unlocks: opts.unlocks,
+    practice: opts.practice,
+  });
   const art = createWorldArt(ctx);
   applyNightLook(ctx);
   const fx = createFx(ctx);
