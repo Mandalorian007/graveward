@@ -105,12 +105,13 @@ export class Rings {
       const pass = this.id[k]!;
       const dmg = this.dmg[k]!;
       const kind = this.kind[k]!;
-      // The front: everything inside the ring not yet struck by it.
+      // The front: everything whose near edge it crossed this step (each body struck once, with
+      // no per-enemy marks, so any number of rings can overlap).
       const n = w.grid.query(w.en, x, z, r, w.q1);
       for (let q = 0; q < n; q++) {
         const i = w.q1[q]!;
-        if (w.en.markB[i] === pass) continue;
-        w.en.markB[i] = pass;
+        const edge = Math.hypot(v.x[i]! - x, v.z[i]! - z) - w.en.r[i]!;
+        if (prev > 0 && edge <= prev) continue;
         const named = (v.states[i]! & STATE_BIT.named) !== 0;
         const ex = v.x[i]!;
         const ez = v.z[i]!;

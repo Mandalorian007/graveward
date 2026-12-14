@@ -53,6 +53,8 @@ export const HERO = {
   guardPerEnemy: 0.03,
   guardCapPerIron: 0.15,
   guardCapMax: 0.45,
+  /** Life per second, always (the night is long and fonts are few). */
+  regen: 0.5,
 };
 
 export interface HeroState {
@@ -319,7 +321,8 @@ export class World {
     this.kills++;
     this.emit({ type: 'kill', enemyId: v.id[i]!, kind, x, z });
     const stats = KIND_STATS[kindIdx]!;
-    const xp = stats.xp * (this.flags.openGate ? 2 : 1);
+    // Open Gate's "twice the shards" comes from twice the dead (director.ts).
+    const xp = stats.xp;
     if (xp > 0) this.shards.add(x, z, xp);
     const by = en.lastBy[i]! - 1;
     if (by === 0 /* gravediggers-arc */) this.addGrave(x, z);
@@ -344,7 +347,7 @@ export class World {
       x,
       z,
       0.9,
-      this.graveTtl * this.mods.groundDuration * (this.flags.salt ? 0.5 : 1),
+      this.graveTtl * this.mods.groundDuration,
       'grave',
       'gravediggers-arc',
     );

@@ -103,7 +103,7 @@ export const KIND_STATS: readonly KindStats[] = [
   {
     kind: 'bell-eater',
     name: 'The Bell-Eater',
-    hp: 9000,
+    hp: 18000,
     speed: 1.6,
     r: 1.8,
     dmg: 30,

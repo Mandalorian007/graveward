@@ -117,3 +117,29 @@ export function knock(w: World, i: number, x: number, z: number, speed: number):
   w.en.kx[i]! += (dx / d) * speed * m;
   w.en.kz[i]! += (dz / d) * speed * m;
 }
+
+/**
+ * Which of the dead one moving thing has already struck this pass (by enemy id). Fixed size and
+ * allocation-free; when full the oldest entries are forgotten.
+ */
+export class HitMemory {
+  private readonly ids: Uint32Array;
+  private n = 0;
+  private head = 0;
+  constructor(cap = 128) {
+    this.ids = new Uint32Array(cap);
+  }
+  has(id: number): boolean {
+    for (let k = 0; k < this.n; k++) if (this.ids[k] === id) return true;
+    return false;
+  }
+  add(id: number): void {
+    this.ids[this.head] = id;
+    this.head = (this.head + 1) % this.ids.length;
+    if (this.n < this.ids.length) this.n++;
+  }
+  reset(): void {
+    this.n = 0;
+    this.head = 0;
+  }
+}

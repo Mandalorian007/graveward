@@ -1,27 +1,189 @@
 /**
  * C14: the headless bot. Owned by the rules-core lane. Used by sim tests, the `?bot=1` dev route
- * and the e2e full night. M0 stub: walks a slow circle and takes the first option of every choice.
+ * and the e2e full night. It kites: the dead push it away, open space and shards pull it, it
+ * steps out of every telegraph, walks to a font when hurt, seals open graves when it is safe,
+ * and keeps off the fence and the stones. Cards are picked by a simple score.
  */
-import type { Choice, Run, RunInput } from './types';
+import { readExtra } from './extra';
+import type { Card, Choice, Run, RunInput } from './types';
+import { YARD_OBSTACLES } from './yard';
+
+/** Enemy kinds by index: 3 Grave Knight, 4 Bell-Eater. */
+const HEAVY = [1, 0.7, 2.2, 5, 8];
 
 export function botInput(run: Run, out: RunInput): RunInput {
-  const h = run.view.hero;
-  const a = Math.atan2(h.z, h.x) + Math.PI / 2;
-  out.moveX = Math.cos(a) * 0.6 - h.x * 0.02;
-  out.moveZ = Math.sin(a) * 0.6 - h.z * 0.02;
+  const v = run.view;
+  const h = v.hero;
+  const e = v.enemies;
+  let fx = 0;
+  let fz = 0;
+  let near = 0;
+
+  // The dead push.
+  for (let i = 0; i < e.count; i++) {
+    if (e.phase[i] === 2) continue;
+    const dx = h.x - e.x[i]!;
+    const dz = h.z - e.z[i]!;
+    const d2 = dx * dx + dz * dz;
+    if (d2 > 64) continue;
+    const d = Math.sqrt(d2) || 0.01;
+    if (d < 3) near++;
+    const w = (HEAVY[e.kind[i]!] ?? 1) / (d2 + 0.6);
+    fx += (dx / d) * w;
+    fz += (dz / d) * w;
+  }
+
+  // Telegraphs: get out of the shape, fast.
+  for (const t of readExtra(v).telegraphs) {
+    const dx = h.x - t.x;
+    const dz = h.z - t.z;
+    const d = Math.hypot(dx, dz) || 0.01;
+    if (t.kind === 'charge') {
+      // Step sideways out of the lane.
+      const lx = Math.sin(t.yaw);
+      const lz = Math.cos(t.yaw);
+      const along = dx * lx + dz * lz;
+      const side = dx * lz - dz * lx;
+      if (along > -1 && along < t.len + 2 && Math.abs(side) < t.r + 1.5) {
+        const s = side >= 0 ? 1 : -1;
+        fx += lz * s * 6;
+        fz += -lx * s * 6;
+      }
+    } else {
+      const reach = (t.kind === 'toll' ? 2 : t.r) + 1.5;
+      if (t.kind === 'toll') {
+        // Run from the bell at once; the ring is hard to outrun once it starts.
+        if (d < t.r + 1 && (t.grow === 0 || d > t.grow)) {
+          fx += (dx / d) * 10;
+          fz += (dz / d) * 10;
+        }
+      } else if (d < reach) {
+        fx += (dx / d) * 8;
+        fz += (dz / d) * 8;
+      }
+    }
+  }
+
+  // Shards pull a little, more when nothing is close.
+  const sh = v.shards;
+  const pull = near > 2 ? 0.02 : 0.08;
+  let best = -1;
+  let bd = 100;
+  for (let i = 0; i < sh.count; i++) {
+    const d2 = (sh.x[i]! - h.x) ** 2 + (sh.z[i]! - h.z) ** 2;
+    if (d2 < bd) {
+      bd = d2;
+      best = i;
+    }
+  }
+  if (best >= 0) {
+    const d = Math.sqrt(bd) || 0.01;
+    fx += ((sh.x[best]! - h.x) / d) * pull;
+    fz += ((sh.z[best]! - h.z) / d) * pull;
+  }
+
+  // A font when hurt; an open grave to seal when calm.
+  const hp01 = h.hp / h.hpMax;
+  for (const s of v.shrines) {
+    if (s.ready01 < 1) continue;
+    const want = s.kind === 'font' ? (hp01 < 0.5 ? 0.6 : 0) : s.kind === 'storm' ? 0.04 : 0.02;
+    if (want === 0) continue;
+    const dx = s.x - h.x;
+    const dz = s.z - h.z;
+    const d = Math.hypot(dx, dz) || 0.01;
+    fx += (dx / d) * want;
+    fz += (dz / d) * want;
+  }
+  if (near <= 3) {
+    for (const g of v.ground) {
+      if (g.kind !== 'open-grave') continue;
+      const dx = g.x - h.x;
+      const dz = g.z - h.z;
+      const d = Math.hypot(dx, dz) || 0.01;
+      if (d > 14) continue;
+      const k = d < 1 ? 0.05 : 0.12;
+      fx += (dx / d) * k;
+      fz += (dz / d) * k;
+    }
+  }
+
+  // Keep off the stones and the fence; drift toward the middle.
+  for (const o of YARD_OBSTACLES) {
+    const dx = h.x - o.x;
+    const dz = h.z - o.z;
+    const d = Math.hypot(dx, dz) || 0.01;
+    const edge = d - o.r;
+    if (edge < 2.5) {
+      const k = 0.25 / Math.max(0.2, edge);
+      fx += (dx / d) * k;
+      fz += (dz / d) * k;
+    }
+  }
+  const r = Math.hypot(h.x, h.z);
+  const fence = v.arenaRadius;
+  const centre = r > fence - 8 ? 0.15 * (r - (fence - 8)) : 0.01;
+  if (r > 0.01) {
+    fx -= (h.x / r) * centre;
+    fz -= (h.z / r) * centre;
+  }
+
+  // Never stand still: a slow circle when nothing pushes.
+  const len = Math.hypot(fx, fz);
+  if (len < 0.03) {
+    const a = Math.atan2(h.z, h.x) + Math.PI / 2;
+    fx += Math.cos(a) * 0.05;
+    fz += Math.sin(a) * 0.05;
+  }
+  const l2 = Math.hypot(fx, fz) || 1;
+  out.moveX = fx / l2;
+  out.moveZ = fz / l2;
   return out;
+}
+
+/** A card's worth to the bot: Oaths, then chains, then ranks and new skills. */
+export function scoreCard(run: Run, c: Card): number {
+  const owned = run.build.skills.length;
+  const chains = c.chainsWith.length;
+  switch (c.kind) {
+    case 'oath':
+      return 12;
+    case 'rank':
+      return 6 + chains * 1.5 + (c.rank ?? 0) * 0.2;
+    case 'skill':
+      return (owned < 5 ? 8 : 3) + chains * 2.5;
+    case 'keepsake':
+      return 5 + chains;
+    case 'keepsake-rank':
+      return 4;
+    case 'endless':
+      return 2;
+    default:
+      return 1;
+  }
 }
 
 export function botChoice(run: Run): Choice | null {
   const p = run.pending;
   if (!p) return null;
   switch (p.kind) {
-    case 'level-up':
-      return p.cards[0] ? { kind: 'card', cardId: p.cards[0].id } : { kind: 'reroll' };
+    case 'level-up': {
+      let best: Card | null = null;
+      let bs = Number.NEGATIVE_INFINITY;
+      for (const c of p.cards) {
+        const s = scoreCard(run, c);
+        if (s > bs) {
+          bs = s;
+          best = c;
+        }
+      }
+      if (best) return { kind: 'card', cardId: best.id };
+      return run.build.rerolls > 0 ? { kind: 'reroll' } : null;
+    }
     case 'reliquary':
+      if (p.union) return { kind: 'union' };
       return p.items[0] ? { kind: 'gear', gearId: p.items[0] } : { kind: 'salvage' };
     case 'rite':
-      return { kind: 'rite', rite: p.rites[0]! };
+      return { kind: 'rite', rite: p.rites.includes('mourning') ? 'mourning' : p.rites[0]! };
     case 'dawn':
       return { kind: 'leave' };
     case 'ended':

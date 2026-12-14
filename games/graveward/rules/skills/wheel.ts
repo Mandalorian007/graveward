@@ -13,6 +13,7 @@ import type { World } from '../world';
 import {
   aimFromHero,
   endlessOf,
+  HitMemory,
   harder,
   knock,
   oathOf,
@@ -54,12 +55,12 @@ export function createWheel(): SkillRuntime {
     dx: 0,
     dz: 0,
     traveled: 0,
-    pass: 0,
+    hits: new HitMemory(),
     spin: 0,
   }));
   let carriageAngle = 0;
   const carriageIds = new Uint32Array(CAP);
-  let carriagePass = 0;
+  const carriageHits = Array.from({ length: CAP }, () => new HitMemory());
   let carriageT = 0;
 
   const rt: SkillRuntime = {
@@ -83,14 +84,14 @@ export function createWheel(): SkillRuntime {
         carriageT += dt;
         if (carriageT >= WHEEL.orbitRehit) {
           carriageT -= WHEEL.orbitRehit;
-          carriagePass = w.uid();
+          for (const m of carriageHits) m.reset();
         }
         for (let c = 0; c < count && c < CAP; c++) {
           if (carriageIds[c] === 0) carriageIds[c] = w.uid();
           const a = carriageAngle + (c * Math.PI * 2) / count;
           const x = h.x + Math.sin(a) * WHEEL.orbit;
           const z = h.z + Math.cos(a) * WHEEL.orbit;
-          roll(w, x, z, r, dmg, carriagePass + c * 0x10000);
+          roll(w, x, z, r, dmg, carriageHits[c]!);
           w.actors.put(
             carriageIds[c]!,
             'hearse-wheel',
@@ -128,7 +129,7 @@ export function createWheel(): SkillRuntime {
           wh.traveled += step;
           if (wh.traveled >= range || Math.hypot(wh.x, wh.z) > 29) {
             wh.out = false;
-            wh.pass = w.uid();
+            wh.hits.reset();
           }
         } else {
           const tx = h.x - wh.x;
@@ -144,7 +145,7 @@ export function createWheel(): SkillRuntime {
           wh.x += wh.dx * step;
           wh.z += wh.dz * step;
         }
-        roll(w, wh.x, wh.z, r, dmg, wh.pass);
+        roll(w, wh.x, wh.z, r, dmg, wh.hits);
         const t = wh.out
           ? wh.traveled / range / 2
           : 0.5 + 0.5 * (1 - Math.min(1, dist(wh, h) / range));
@@ -177,7 +178,7 @@ export function createWheel(): SkillRuntime {
     wh.dx = Math.sin(yaw);
     wh.dz = Math.cos(yaw);
     wh.traveled = 0;
-    wh.pass = w.uid();
+    wh.hits.reset();
   }
 
   return rt;
@@ -188,13 +189,14 @@ function dist(a: { x: number; z: number }, b: { x: number; z: number }): number 
 }
 
 /** The wheel rolls over everything it touches once per pass; pinned dead break. */
-function roll(w: World, x: number, z: number, r: number, dmg: number, pass: number): void {
+function roll(w: World, x: number, z: number, r: number, dmg: number, hits: HitMemory): void {
   const n = w.grid.query(w.en, x, z, r, w.q1);
   const v = w.en.view;
   for (let k = 0; k < n; k++) {
     const i = w.q1[k]!;
-    if (w.en.markA[i] === pass) continue;
-    w.en.markA[i] = pass;
+    const id = v.id[i]!;
+    if (hits.has(id)) continue;
+    hits.add(id);
     if (v.states[i]! & STATE_BIT.pinned) {
       const from = w.pinner(i);
       w.chain('nailed-and-broken', from, 'hearse-wheel', v.x[i]!, v.z[i]!);
