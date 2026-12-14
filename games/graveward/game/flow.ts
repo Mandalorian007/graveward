@@ -22,6 +22,8 @@ export interface EndInfo {
   /** Which bests this night beat (empty on a first night). */
   newBests: ('time' | 'level' | 'kills')[];
   seed: number;
+  /** The player gave the night up from the pause menu. */
+  gaveUp: boolean;
 }
 
 export interface FlowScenes<S> {
@@ -95,13 +97,19 @@ export class Flow<S> {
   }
 
   /** The night is over (death, or leaving at dawn): record it, then show the end. */
-  end(result: RunResult): void {
+  end(result: RunResult, gaveUp = false): void {
     const r = recordNight(this.save.get().best, result);
     this.save.update((d) => {
       d.best = r.best;
       return d;
     });
-    const info: EndInfo = { result, best: r.best, newBests: r.newBests, seed: this.seedNow ?? 0 };
+    const info: EndInfo = {
+      result,
+      best: r.best,
+      newBests: r.newBests,
+      seed: this.seedNow ?? 0,
+      gaveUp,
+    };
     this.go('end', this.scenes.end(info));
   }
 

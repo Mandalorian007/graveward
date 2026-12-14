@@ -1,62 +1,78 @@
 /**
- * Boot (M0, PM). Owned by the shell lane from wave 1, which grows this into the real flow
- * (title, settings, save, pause, touch, crash screen). Kept small on purpose.
+ * Boot: the engine, then the shell (game/shell.ts), which opens the title.
  *
- * Dev only: `?scene=<name>` opens `scenes/dev/<name>.ts` (each lane adds its own gallery there;
- * no registration needed), `?seed=<s>` seeds the night.
+ * Dev routes (inert in production builds):
+ *   ?scene=<name>   open `scenes/dev/<name>.ts` (each lane adds its own; no registration)
+ *   ?scene=night    straight into a night (with ?seed=, ?bot=1, ?speed=N)
+ *   ?seed=<n>       the night's seed (also for "Begin the night")
+ *   ?bot=1          the rules bot walks and picks; no choice panels
+ *   ?speed=<n>      run n fixed steps per tick (1..64)
+ *   ?nogpu          show the unsupported-WebGPU screen
+ *   window.__gw     state(), the flow and the ctx (game/dev.ts)
+ *
+ * `#app` carries `data-version` (package version + short commit), `data-ready="true"` once the
+ * first scene is up, and `data-scene` (title, night, end) plus `data-paused` for the tests.
  */
-import { createGame } from '@thunderclap-engine/engine';
+import './game/fonts';
+import { createGame, installCrashScreen } from '@thunderclap-engine/engine';
 import type { Scene } from '@thunderclap-engine/engine/core';
-import { withParticles } from '@thunderclap-engine/engine/kit';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
-import type { Action, GwCtx } from './game/ctx';
-import { createNightScene } from './scenes/night';
+import type { GwCtx } from './game/ctx';
+import { type DevLevers, engineOptions, GAME_TITLE, type GwEngine, startShell } from './game/shell';
 
 type DevSceneModule = { default: (ctx: GwCtx) => Scene<unknown, Frame, Camera> };
 
-async function main(): Promise<void> {
-  const root = document.getElementById('app') as HTMLElement;
-  const ctx = (await createGame<Action>({
-    root,
-    title: 'Graveward',
-    design: { width: 1920, height: 1080 },
-    crash: true,
-    post: {
-      bloom: { enabled: true, intensity: 0.8, threshold: 1.0, knee: 0.5 },
-      vignette: { enabled: true, intensity: 0.55, radius: 0.55, softness: 0.55 },
-      grade: { enabled: true, tonemap: 'aces', exposure: 1.0 },
-    },
-    particles: withParticles({ space: 'world', blend: 'additive', capacity: 8192, floorY: 0 }),
-    input: {
-      bindings: {
-        left: [{ key: 'KeyA' }, { key: 'ArrowLeft' }, { padAxis: 0, dir: -1, threshold: 0.2 }],
-        right: [{ key: 'KeyD' }, { key: 'ArrowRight' }, { padAxis: 0, dir: 1, threshold: 0.2 }],
-        up: [{ key: 'KeyW' }, { key: 'ArrowUp' }, { padAxis: 1, dir: -1, threshold: 0.2 }],
-        down: [{ key: 'KeyS' }, { key: 'ArrowDown' }, { padAxis: 1, dir: 1, threshold: 0.2 }],
-        pause: [{ key: 'Escape' }, { key: 'KeyP' }, { padButton: 9 }],
-        confirm: [{ key: 'Enter' }, { key: 'Space' }, { padButton: 0 }],
-        back: [{ key: 'Backspace' }, { padButton: 1 }],
-        reroll: [{ key: 'KeyR' }, { padButton: 2 }],
-        banish: [{ key: 'KeyB' }, { padButton: 3 }],
-      },
-    },
-  })) as GwCtx | null;
-  if (!ctx) return; // no WebGPU: the engine already shows its screen
-
-  const q = new URLSearchParams(location.search);
-  let scene: Scene<unknown, Frame, Camera> | null = null;
-  if (import.meta.env.DEV && q.get('scene')) {
-    const mods = import.meta.glob<DevSceneModule>('./scenes/dev/*.ts');
-    const load = mods[`./scenes/dev/${q.get('scene')}.ts`];
-    if (load) scene = (await load()).default(ctx);
-    else console.warn(`no dev scene "${q.get('scene')}"; known: ${Object.keys(mods).join(', ')}`);
+async function main(root: HTMLElement): Promise<void> {
+  const query = new URLSearchParams(location.search);
+  let levers: DevLevers | null = null;
+  let devScene: string | null = null;
+  let noGpu = false;
+  if (import.meta.env.DEV) {
+    const seed = Number(query.get('seed'));
+    devScene = query.get('scene');
+    noGpu = query.has('nogpu');
+    levers = {
+      seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : undefined,
+      bot: query.get('bot') === '1',
+      speed: Number(query.get('speed')) || 1,
+      night: devScene === 'night',
+    };
   }
-  ctx.stack.push(
-    scene ?? createNightScene(ctx, { seed: (import.meta.env.DEV && q.get('seed')) || Date.now() }),
-  );
-  ctx.loop.start();
+
+  const engine = (await createGame(
+    engineOptions(root, { forceUnsupported: noGpu }),
+  )) as GwEngine | null;
+  // No WebGPU: the engine has already shown its screen.
+  if (!engine) return;
+
+  const shell = startShell(engine, root, levers);
+
+  if (import.meta.env.DEV && devScene && devScene !== 'night') {
+    const mods = import.meta.glob<DevSceneModule>('./scenes/dev/*.ts');
+    const load = mods[`./scenes/dev/${devScene}.ts`];
+    if (load) {
+      const scene = (await load()).default(shell.ctx);
+      engine.stack.clear();
+      await engine.stack.push(scene);
+      root.dataset.scene = `dev:${devScene}`;
+    } else {
+      console.warn(`no dev scene "${devScene}"; known: ${Object.keys(mods).join(', ')}`);
+    }
+  }
+
+  engine.loop.start();
+  root.dataset.ready = 'true';
 }
 
-main().catch((err) => {
+const root = document.getElementById('app');
+if (!root) throw new Error('#app missing');
+// Which build this is, for a bug report and for the tests ("0.0.1+abc1234").
+root.dataset.version = __APP_VERSION__;
+main(root).catch((err: unknown) => {
   console.error(err);
+  // The engine shows its own message for the cases it knows; anything else gets the crash card.
+  if (root.querySelector('.engine-msg')) return;
+  const card = installCrashScreen({ root, title: GAME_TITLE, reload: () => location.reload() });
+  card.report(err, { fatal: true });
+  card.dispose();
 });

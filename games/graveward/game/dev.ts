@@ -1,0 +1,60 @@
+/**
+ * What the tests can see. Every build: `window.__gwOverflows()` (the layout regions that
+ * overflow; expected none). Dev builds only: `window.__gw` with `state()`, the flow, the ctx and
+ * a few levers (`begin(seed)`, `pause()`).
+ *
+ * The night writes its numbers into a `NightProbe` (plain fields, no allocation per step); in a
+ * production build nothing reads it.
+ */
+import type { GwCtx } from './ctx';
+import type { SceneName } from './flow';
+
+export interface NightProbe {
+  seed: number;
+  time: number;
+  level: number;
+  kills: number;
+  hp: number;
+  /** The pending choice's kind, or null while the night runs. */
+  pending: string | null;
+  /** Level-up and reliquary choices seen this night. */
+  levelUps: number;
+  reliquaries: number;
+}
+
+export function createProbe(): NightProbe {
+  return {
+    seed: 0,
+    time: 0,
+    level: 1,
+    kills: 0,
+    hp: 1,
+    pending: null,
+    levelUps: 0,
+    reliquaries: 0,
+  };
+}
+
+export interface GwState extends NightProbe {
+  scene: SceneName | null;
+  paused: boolean;
+}
+
+export interface DevHandle {
+  state(): GwState;
+  ctx: GwCtx;
+  begin(seed?: number): void;
+  pause(): void;
+  toTitle(): void;
+}
+
+/** The layout check the e2e guard reads, in every build. */
+export function exposeOverflows(ctx: GwCtx): void {
+  (window as unknown as { __gwOverflows: () => unknown }).__gwOverflows = () =>
+    ctx.ui.layout.overflows();
+}
+
+/** Dev builds only (the caller checks `import.meta.env.DEV`). */
+export function exposeDev(handle: DevHandle): void {
+  (window as unknown as { __gw: DevHandle }).__gw = handle;
+}

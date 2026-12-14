@@ -9,9 +9,8 @@
  *
  * CSS vars for other lanes, on the overlay root:
  *   --gw-font-display, --gw-font-body   the bundled faces (game/fonts.ts)
- *   --gw-keepout-top, --gw-keepout-bottom
- *                    the bands the touch stick never starts in (the HUD's top strip and bottom
- *                    bar live there), as fractions of the frame height: 0.16 and 0.2
+ *   --gw-keepout-top  the band the touch stick never starts in (the clock and the touch pause
+ *                     button live there), as a fraction of the frame height: 0.16
  */
 import { scaleFontSizes, type ThemeOverrides, toFrameUnits } from '@thunderclap-engine/engine/ui';
 import { FONT_BODY, FONT_DISPLAY } from './fonts';
@@ -24,9 +23,8 @@ export const MUTED = '#aeb4c0';
 /** The pitch's dim bronze frame. Not the pale "yours" gold (UI_GOLD). */
 export const BRONZE = '#7a6233';
 
-/** The bands the touch stick never starts in, as fractions of the frame height. */
+/** The top band the touch stick never starts in, as a fraction of the frame height. */
 export const KEEPOUT_TOP = 0.16;
-export const KEEPOUT_BOTTOM = 0.2;
 
 export const THEME: ThemeOverrides = {
   fontDisplay: FONT_DISPLAY,
@@ -53,7 +51,6 @@ const CSS = `
   --gw-font-display: ${FONT_DISPLAY};
   --gw-font-body: ${FONT_BODY};
   --gw-keepout-top: ${KEEPOUT_TOP};
-  --gw-keepout-bottom: ${KEEPOUT_BOTTOM};
 }
 .tc-overlay .tc-panel.gw-panel {
   min-width: 520px;

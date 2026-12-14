@@ -1,6 +1,15 @@
 /**
- * The night (M0 wiring, PM). Owned by the shell lane from wave 1. It only feeds input, steps the
- * run, and hands the run's view, HUD and events to art, fx, hud and sound; it holds no rules.
+ * The night. It feeds input, steps the run, and hands the run's view, HUD and events to art,
+ * fx, hud and sound; it holds no rules. It also owns the camera: an isometric follow that leads
+ * the warden a little in the way they walk, eases after them, and shakes on a hit or the
+ * Bell-Eater's rise (Settings > Screen shake turns that off; Fewer flashes halves it).
+ *
+ * Choices (level-up, reliquary, rite, dawn) go to the hud's `openChoice`; the run does not
+ * advance while one is open. When the run ends (death, or leaving at dawn) the scene hands the
+ * result to the flow through `onEnd`, once.
+ *
+ * Dev only (main.ts passes these): `bot` walks with the rules bot and takes its choices without
+ * panels; `speed` runs that many fixed steps per tick.
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
@@ -9,19 +18,41 @@ import { createWorldArt } from '../art';
 import { createSound } from '../audio';
 import { createFx } from '../fx';
 import type { GwCtx } from '../game/ctx';
+import type { NightProbe } from '../game/dev';
+import { CAM_YAW, screenToWorld } from '../game/input';
+import { botChoice, botInput } from '../rules/bot';
 import { createRun } from '../rules/run';
-import type { RunEvent, RunInput } from '../rules/types';
+import type { Pending, RunEvent, RunInput, RunResult } from '../rules/types';
 import { createHud, openChoice } from '../ui';
 
-/** Isometric camera: 45 degrees round, looking down ~50 degrees, this far from the hero. */
+/** Isometric camera: 45 degrees round, looking down ~52 degrees, this far from its focus. */
 const CAM_DIST = 22;
 const CAM_PITCH = (52 * Math.PI) / 180;
-const CAM_YAW = Math.PI / 4;
+/** How fast the camera closes on its target (1/s): about a fifth of a second behind. */
+const FOLLOW = 7;
+/** Metres the camera leads the warden per metre-a-second of their walk. */
+const LOOK_AHEAD = 0.45;
+/** How fast the lead follows a change of direction (1/s). */
+const LEAD_EASE = 3;
+/** Shake: metres of offset at full trauma, and trauma lost per second. */
+const SHAKE_M = 0.45;
+const SHAKE_DECAY = 1.8;
 
-export function createNightScene(
-  ctx: GwCtx,
-  opts: { seed: string | number },
-): Scene<unknown, Frame, Camera> {
+export interface NightOptions {
+  seed: number;
+  onEnd(result: RunResult): void;
+  /** Fields the tests read (game/dev.ts). */
+  probe?: NightProbe;
+  bot?: boolean;
+  speed?: number;
+}
+
+export interface NightScene extends Scene<unknown, Frame, Camera> {
+  /** The night as it stands, ended by the player (pause > Give up). */
+  giveUpResult(): RunResult;
+}
+
+export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   const run = createRun({ seed: opts.seed, classId: 'warden' });
   const art = createWorldArt(ctx);
   const fx = createFx(ctx);
@@ -31,15 +62,40 @@ export function createNightScene(
   lights.ambient.set([0.05, 0.06, 0.09]);
   const input: RunInput = { moveX: 0, moveZ: 0 };
   const events: RunEvent[] = [];
+  const chains = new Set<string>();
   const eye = new Float32Array(3);
   const at = new Float32Array(3);
+  const speed = Math.max(1, Math.min(64, Math.floor(opts.speed ?? 1)));
+  const probe = opts.probe;
   let time = 0;
   let choosing = false;
   let closeChoice: (() => void) | null = null;
+  let lastPending: Pending | null = null;
+  let ended = false;
+  let unResize: (() => void) | null = null;
+
+  // Camera focus (XZ), the step before and now, for interpolation; the warden's last position
+  // and smoothed lead.
+  const h0 = run.view.hero;
+  let camX = h0.x;
+  let camZ = h0.z;
+  let prevCamX = camX;
+  let prevCamZ = camZ;
+  let lastX = h0.x;
+  let lastZ = h0.z;
+  let leadX = 0;
+  let leadZ = 0;
+  let trauma = 0;
 
   const resize = () => {
     const { width, height } = ctx.surface.backbuffer;
     ctx.camera.setPerspective((40 * Math.PI) / 180, width / Math.max(1, height), 0.5, 160);
+  };
+
+  const shakeScale = (): number => {
+    const s = ctx.settings?.get();
+    if (s && !s.screenShake) return 0;
+    return s?.reducedFlashes ? 0.5 : 1;
   };
 
   const showPending = () => {
@@ -55,60 +111,155 @@ export function createNightScene(
     });
   };
 
-  return {
+  /** A new pending choice: count it once. Returns true while the run is held by it. */
+  const notePending = (p: Pending) => {
+    if (p === lastPending) return;
+    lastPending = p;
+    if (p.kind === 'level-up') {
+      if (probe) probe.levelUps++;
+    } else if (p.kind === 'reliquary') {
+      if (probe) probe.reliquaries++;
+    }
+    if (probe) probe.pending = p.kind;
+  };
+
+  const onEvents = (n: number) => {
+    for (let i = 0; i < n; i++) {
+      const e = events[i];
+      if (!e) continue;
+      if (e.type === 'hurt') trauma = Math.min(1, trauma + 0.28);
+      else if (e.type === 'boss' && e.phase === 'rise') trauma = 1;
+      else if (e.type === 'elite-rise') trauma = Math.min(1, trauma + 0.35);
+      else if (e.type === 'chain') chains.add(e.chainId);
+    }
+    fx.onEvents(events, n);
+    hud.onEvents(events, n, ctx.camera);
+    sound.onEvents(events, n);
+  };
+
+  const followCamera = (dt: number) => {
+    const h = run.view.hero;
+    const inv = dt > 0 ? 1 / dt : 0;
+    const vx = (h.x - lastX) * inv;
+    const vz = (h.z - lastZ) * inv;
+    lastX = h.x;
+    lastZ = h.z;
+    const ke = 1 - Math.exp(-LEAD_EASE * dt);
+    leadX += (vx * LOOK_AHEAD - leadX) * ke;
+    leadZ += (vz * LOOK_AHEAD - leadZ) * ke;
+    prevCamX = camX;
+    prevCamZ = camZ;
+    const kf = 1 - Math.exp(-FOLLOW * dt);
+    camX += (h.x + leadX - camX) * kf;
+    camZ += (h.z + leadZ - camZ) * kf;
+    trauma = Math.max(0, trauma - SHAKE_DECAY * dt);
+  };
+
+  const scene: NightScene = {
     name: 'night',
+    giveUpResult() {
+      const hd = run.hud();
+      return {
+        won: false,
+        time: hd.time,
+        level: hd.level,
+        kills: hd.kills,
+        build: run.build,
+        chainsSeen: [...chains],
+      };
+    },
     enter() {
-      ctx.surface.onResize(resize);
+      unResize = ctx.surface.onResize(resize);
       resize();
       hud.show();
       sound.setMood('night');
+      if (probe) {
+        probe.seed = opts.seed;
+        probe.time = 0;
+        probe.level = 1;
+        probe.kills = 0;
+        probe.hp = 1;
+        probe.pending = null;
+        probe.levelUps = 0;
+        probe.reliquaries = 0;
+      }
     },
     exit() {
+      unResize?.();
+      unResize = null;
       closeChoice?.();
+      closeChoice = null;
       art.dispose();
       fx.dispose();
       hud.dispose();
       sound.dispose();
     },
     update(dt) {
-      if (run.pending) {
-        showPending();
-        return;
+      if (ended) return;
+      for (let k = 0; k < speed; k++) {
+        const p = run.pending;
+        if (p) {
+          notePending(p);
+          if (p.kind === 'ended') {
+            ended = true;
+            opts.onEnd(p.result);
+            return;
+          }
+          if (opts.bot) {
+            const c = botChoice(run);
+            if (c) run.choose(c);
+            if (run.pending) return;
+          } else {
+            showPending();
+            return;
+          }
+        }
+        if (probe) probe.pending = null;
+        if (opts.bot) botInput(run, input);
+        else {
+          const i = ctx.input;
+          screenToWorld(i.axis('left', 'right'), i.axis('up', 'down'), CAM_YAW, input);
+        }
+        run.step(input, dt);
+        time += dt;
+        onEvents(run.drainEvents(events));
+        fx.update(dt);
+        followCamera(dt);
       }
-      const i = ctx.input;
-      // Screen-relative stick to world XZ for the 45-degree camera.
-      const sx = i.axis('left', 'right');
-      const sy = i.axis('up', 'down');
-      const c = Math.cos(CAM_YAW);
-      const s = Math.sin(CAM_YAW);
-      // Camera right is (c, s), camera forward is (s, -c); screen up is sy = -1.
-      input.moveX = sx * c - sy * s;
-      input.moveZ = sx * s + sy * c;
-      run.step(input, dt);
-      time += dt;
-      const n = run.drainEvents(events);
-      fx.onEvents(events, n);
-      hud.onEvents(events, n, ctx.camera);
-      sound.onEvents(events, n);
-      fx.update(dt);
+      const hd = run.hud();
       const h = run.view.hero;
-      sound.setIntensity(run.hud().time / run.hud().dawnAt, h.hp / h.hpMax);
+      sound.setIntensity(hd.time / hd.dawnAt, h.hp / Math.max(1, h.hpMax));
+      if (probe) {
+        probe.time = hd.time;
+        probe.level = hd.level;
+        probe.kills = hd.kills;
+        probe.hp = hd.hp01;
+      }
     },
     render(frame, camera, alpha) {
       frame.clear(0.03, 0.035, 0.05);
       frame.lights = lights;
-      const h = run.view.hero;
-      at[0] = h.x;
+      const fx0 = prevCamX + (camX - prevCamX) * alpha;
+      const fz0 = prevCamZ + (camZ - prevCamZ) * alpha;
+      let sx = 0;
+      let sz = 0;
+      if (trauma > 0) {
+        const amp = trauma * trauma * SHAKE_M * shakeScale();
+        sx = Math.sin(time * 37.3) * amp;
+        sz = Math.sin(time * 43.1 + 1.7) * amp;
+      }
+      at[0] = fx0 + sx;
       at[1] = 0;
-      at[2] = h.z;
+      at[2] = fz0 + sz;
       const flat = CAM_DIST * Math.cos(CAM_PITCH);
-      eye[0] = h.x - flat * Math.sin(CAM_YAW);
+      eye[0] = at[0] - flat * Math.sin(CAM_YAW);
       eye[1] = CAM_DIST * Math.sin(CAM_PITCH);
-      eye[2] = h.z + flat * Math.cos(CAM_YAW);
+      eye[2] = at[2] + flat * Math.cos(CAM_YAW);
       camera.lookAt(eye, at);
       art.draw(frame, camera, run.view, alpha, time);
       fx.draw(frame, camera, run.view, alpha);
       hud.update(run.hud(), camera);
     },
   };
+  return scene;
 }
