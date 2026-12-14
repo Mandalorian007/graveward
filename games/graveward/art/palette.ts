@@ -84,6 +84,10 @@ export const SURFACE = {
   /** The Warden: bright steel, the lightest surface in the night. */
   steel: '#d3d7dc',
   steelDark: '#8b9098',
+  /** Mail and the shadowed gaps between his plates: the dark that gives the steel its shape. */
+  mail: '#565a61',
+  /** The Grave Knight's and the Bell-Eater's darkest iron, and the black of a helm's sights. */
+  pitch: '#1c1d20',
   leather: '#48403b',
   /** Ground mist: a grey so faint it carries no hue. */
   mist: '#404349',
@@ -132,6 +136,8 @@ export const FIRE_HEX = {
 export const HERO_HEX = {
   cloak: '#8f52c4',
   cloakDark: '#523a6c',
+  /** The braid on the cloak's hem and the banner's edge: the same violet, washed pale. */
+  cloakLight: '#c3a2e6',
 } as const;
 
 function linearAll<T extends Record<string, string>>(hex: T): Record<keyof T, Rgb> {

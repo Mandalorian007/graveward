@@ -89,6 +89,12 @@ export interface RigLook {
   chargeGlow?: number;
   /** Alpha of the see-through outline (`createGhostMaterial`); 0 for every body but the Warden. */
   ghost?: number;
+  /**
+   * Light a body gives off for itself, as a share of its own colour (default 0). It is a floor,
+   * not a lamp: the side turned from every light still shows its form and its colour, so a body
+   * walking away from the moon is never a black shape. The Warden's is the highest.
+   */
+  fill?: number;
 }
 
 const RIG_WGSL = /* wgsl */ `
@@ -100,7 +106,7 @@ struct RigJoint {
   c: vec4f, // roll, rollBase, idle, freq
 };
 struct Rig {
-  glow: vec4f,  // rgb, unused
+  glow: vec4f,  // rgb, self-fill (a floor under the lit colour, as a share of the base colour)
   edge: vec4f,  // rgb, width
   surf: vec4f,  // roughness, metallic, rim, flutter
   shape: vec4f, // height, hem, joint count, lit colour ceiling
@@ -199,17 +205,19 @@ fn rig_cut(in: VSOut) -> bool {
   if (rig_cut(in)) { discard; }
 }
 
-// The Warden seen through whatever stands in front of him: his outline in his own violet, drawn
-// with no depth test. Brightest at the silhouette's edge, faint inside, so where he is in plain
-// view it only firms his edge and where he is hidden it shows where he stands.
+// The Warden's shape in his own violet, with no depth test. It is drawn after the world and
+// before his lit body (warden.ts orders the two), so the body paints over it wherever he is
+// in plain view and it shows only where something stands in front of him: a headstone, a tree,
+// a press of the dead. It never tints the lit body. Both faces of every part draw (cloth has
+// one face only), so the alpha is per layer and a solid part shows as two.
 @fragment fn fs_rig_ghost(in: VSOut, @builtin(front_facing) front: bool) -> FragOut {
   var n = normalize(in.normal);
   if (!front) { n = -n; }
   let v = normalize(camera.camera_pos.xyz - in.worldPos);
-  let fres = pow(1.0 - saturate(dot(n, v)), 1.6);
-  let a = rig.mode.w * (0.22 + 0.78 * fres);
+  let fres = pow(1.0 - saturate(dot(n, v)), 2.0);
+  let a = rig.mode.w * (0.6 + 0.4 * fres);
   var o: FragOut;
-  o.color = vec4f(RIG_GHOST * 1.9, a);
+  o.color = vec4f(RIG_GHOST * 1.5, a);
   o.emissive = vec4f(0.0);
   return o;
 }
@@ -227,14 +235,28 @@ fn rig_cut(in: VSOut) -> bool {
   // Darker toward the ground: a body's legs sit in the shadow of the crowd, its head in the moon.
   let floorK = rig.mode.y;
   lit *= mix(1.0 - floorK, 1.0, smoothstep(0.0, rig.shape.x * 0.55, in.worldPos.y));
+  // The floor under the lit colour: its own colour, faintly, on the side no light reaches.
+  lit += engine_fog(base * rig.glow.w, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos);
   // Rim light, in the lit colour and not the bloom target: an edge, never a halo.
   let rim = pow(1.0 - saturate(dot(n, v)), 2.5) * rig.surf.z;
   lit += engine_fog(rig.glow.rgb * rim, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos);
   // A ceiling on the lit colour (hue kept): no specular glitter, and nothing but true glow
   // (eyes, blades, the bell) ever crosses the bloom threshold.
+  // It is a shoulder and not a clip: above half the ceiling the colour is eased toward it, so a
+  // pale plate under a strong light keeps its shading and does not go to one flat white.
   let cap = rig.shape.w;
   let peak = max(lit.r, max(lit.g, lit.b));
-  if (peak > cap) { lit *= cap / peak; }
+  if (rig.mode.x > 0.5) {
+    // The Warden stands in his own strong light: the whole range is rolled off, so his pale
+    // plates run from grey to near white across their form.
+    lit *= cap * (1.0 - exp(-peak / cap)) / max(peak, 1e-4);
+  } else {
+    let knee = cap * 0.5;
+    if (peak > knee) {
+      let span = cap - knee;
+      lit *= (knee + span * (1.0 - exp(-(peak - knee) / span))) / peak;
+    }
+  }
   // Hit flash: the body turns pale ash for a moment. It is a colour, not light, so a crowd
   // struck at once shows as pale bodies and never stacks into a white bloom.
   let charge = in.tangent.w;
@@ -276,6 +298,7 @@ export function packRig(look: RigLook, joints: readonly Joint[]): Float32Array<A
   if (joints.length > MAX_JOINTS) throw new Error(`rig: ${joints.length} joints > ${MAX_JOINTS}`);
   const u = new Float32Array(UNIFORM_FLOATS);
   u.set(look.glow, 0);
+  u[3] = look.fill ?? 0;
   u.set(look.edge, 4);
   u[7] = look.edgeWidth ?? 0.08;
   u[8] = look.roughness ?? 0.85;
@@ -335,9 +358,10 @@ export function createRigMaterial(
 }
 
 /**
- * The same body, posed the same way, drawn over everything as a faint violet outline: the
- * Warden's second pass, so a headstone, a tree or a press of the dead never hides where he is.
- * Blended, no depth test, no shadow, no bloom.
+ * The same body, posed the same way, as a flat violet shape with no depth test: the Warden's
+ * second list, so a headstone, a tree or a press of the dead never hides where he is. Blended,
+ * no shadow, no bloom. Whoever draws it must draw it before the lit body (a lower `order`), or
+ * it washes over him.
  */
 export function createGhostMaterial(
   renderer: Renderer,

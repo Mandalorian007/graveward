@@ -284,3 +284,52 @@ A second look at the whole lane against the pitch scene, after the PM judged the
 - Fire light turns pale wraiths and the crypt front red-mauve inside a pool.
 - The far yard is rarely on screen at 22 m, so the haze is seen mostly at the screen's top.
 - The cloak is a shader trail, not a simulation: it does not swing on turns.
+
+## 2026-12-14: wave 3, the Warden and the bosses (w3-hero)
+
+### "Walking north makes you invisible"
+- Never literally invisible in any run. Two causes made him unreadable from behind. The
+  see-through pass (`fs_rig_ghost`, no depth test) was drawn over the lit body on every pixel,
+  every frame, so he was a flat pink-violet shape at all facings. And his back was two thirds
+  dark cloak: heading north (away from the camera) there was no steel left to see.
+- Fix: the Warden moved to `art/warden.ts`. The see-through shape is drawn first (order 1,
+  blended, no depth test) and the lit body after it (order 2, opaque, depth tested), so the
+  shape survives only on pixels where something nearer hides him. No new pass, no new draw.
+- The body was rebuilt so every facing shows pale steel and his violet together.
+- Checks that would have caught it: `art/hero.test.ts` rasterises the body from the game camera
+  at eight facings and counts steel, violet and glow (it fails on the old body at 135, 180 and
+  225 degrees), and `tests/e2e/hero.spec.ts` compares the real render with the see-through pass
+  on and off in open ground at eight facings.
+
+### What changed
+- Warden: sallet helm with a lit sight and violet plume, three-lame pauldrons, turned cuirass,
+  fauld and greaves, heater shield with his device, a broad glowing longsword, a swallow-tailed
+  violet cape narrower than his shoulders with a pale braid, and a pennon on a back standard.
+  His facing eases (16 rad/s) and the walk cycle runs only when he really moves (position
+  delta), so he no longer runs on the spot against the fence. Stride is tied to leg swing.
+- Grave Knight: turned plate with pale trim, horned great helm, spiked pauldrons, torn cape.
+- Bell-Eater: 5.4 m (was 4.5), long bones with knuckles in place of tubes and balls, ridged
+  shoulder blades with spurs, a torn mantle, a larger bell hung forward, a rebuilt skull.
+- Rig shader: a floor fill term, and a soft shoulder on the highlight cap so pale steel keeps
+  its form instead of clipping to white.
+- Camera (`scenes/night.ts`, camera only): when the Bell-Eater rises the focus swings toward it
+  for 4.5 s (at most 7 m off the Warden) and pulls back to 28 m, then keeps a small lean.
+- Dev scene `?scene=hero` (`who, yaw, dist, walk, state, t, at, pause, crowd, through`).
+
+### Requests
+- **dead.ts owner:** the old `createWarden` and its ghost draw in `art/dead.ts` are dead code
+  now; please delete them. The boss rise pose lives in `dead.ts`: for the first second only
+  the Bell-Eater's horns are above ground; a faster first metre would announce it sooner.
+- **yard:** the chapel roof and the gate pillars are the largest things that hide him; he shows
+  through them as a flat lilac shape, but lower or faded occluders would be better.
+- **ui:** the "The Bell-Eater wakes" banner sits over the boss's head during the camera swing.
+- **fx:** blended effects at order 0 are drawn under the Warden's body, never over it.
+
+### Upstream ask
+- A depth-compare option on materials (`greater`) would let the see-through shape be drawn
+  only where he is hidden without relying on draw order.
+
+### Open issues
+- His steel is very pale and even at game distance: form shows at 9 m, less at 22 m.
+- In a dense press his lower body is the lilac shape only; that is by design, but it is flat.
+- The Bell-Eater's shoulder plates are still domes under their spurs.
