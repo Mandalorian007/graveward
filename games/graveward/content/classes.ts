@@ -62,9 +62,9 @@ export const CLASSES: Record<ClassId, ClassData> = {
       text: 'The dead inside your lantern light walk a little slower. Candlelight you stand in mends you.',
     },
     starters: inGame(CANDLE_STARTERS),
-    life: 50,
-    speed: 5.2,
-    lantern: { reach: 3.4, slow: 0.15, mend: 0.5 },
+    life: 80,
+    speed: 5.4,
+    lantern: { reach: 3.4, slow: 0.25, mend: 1.5 },
   },
 };
 

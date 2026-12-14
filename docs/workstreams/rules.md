@@ -602,24 +602,24 @@ Simulated to the end of the boss or death on this branch (before main's pacing r
 - **Merged main** (Ossuary, codex, end report, practice yard and daily night). The night starts as the class picked last, with the Ossuary's unlocks. Practice and daily nights walk as the class picked last too: `scenes/night.ts` puts `classId` after `...opts.run`, so the choice wins over the mode's options.
 - **Save v4**, chained after the modes lane's v3: `MIGRATIONS[3]` adds `settings.heroClass` (an older save walks as the Warden). Tests load v1, v2 and v3 saves and keep their bests, Ossuary, codex and daily record (`game/save.test.ts`).
 - **The Ossuary's life boon scales from the class's own life** (`mods.maxLife *= 1 + boon.life / w.cls.life`; `nightStart(state, baseLife)`), and the Ossuary's carry line says her life and "a Candle skill".
-- **Her numbers, retuned:** Life 80 → **50**, speed 5.4 → **5.2**, lantern slow 0.25 → **0.15**, mend in candlelight 1.5 → **0.5** a second. Reach stays 3.4. The card says "walk a little slower".
+- **Her numbers stay as first shipped:** Life 80, speed 5.4, reach 3.4, lantern slow 25%, mend in candlelight 1.5 a second. Before main's pacing pass (`ws/w3-pace4`) she needed Life 50 to match; after it, Life 50 left the kiter at 2 of 16, and the first numbers land within one night for both drivers.
 - **A first-night line** for the lantern ring (`hud.tell`): the first time one of the dead steps inside her ring, "Lantern / The dead inside your ring walk slower / Candlelight you stand in mends you". Once a session (`UiShared.lanternTold`), in bone, never over a teach prompt.
 
-### Parity (16 seeds, to dawn)
-| | Warden | Lamplighter before | Lamplighter now |
-|---|---|---|---|
-| Kiter | 8 | 11 | 9 |
-| Bot | 5 | 11 | 10 |
+### Parity (16 seeds, to dawn, after merging main's pacing pass)
+| | Warden | Lamplighter 80 / 5.4 / 25% / 1.5 (shipped) | 50 / 5.2 / 15% / 0.5 | 80 / 5.2 / 15% / 0.5 | 70 / 5.2 / 15% / 0.5 |
+|---|---|---|---|---|---|
+| Kiter | 9 | **9** | 2 | 7 | 6 |
+| Bot | 10 | **11** | 9 | 11 | 12 |
 
-The kiter is at parity (`rules/class-parity-kite.test.ts`, ±1). **The bot is not.** None of her own numbers closes it. With no lantern at all she reached dawn 9 times as the kiter and 10 as the bot; at Life 45 and speed 5, 8 and 9. Her starting school is what moves it. With only Passing Bell she gets 8 and 8; with only Vigil Candles, 13 and 10. The Warden's bot nights die at 3:30 to 5:50 to Wraiths and Brutes. `rules/class-parity-bot.test.ts` holds the gap at the measured 5 so it cannot grow. Closing it needs a shared-skill or Warden change, which is the PM's call.
+Both drivers are within one night, and `rules/class-parity-kite.test.ts` and `rules/class-parity-bot.test.ts` hold that strictly (±1). Before main's pacing pass the Warden's bot reached dawn only 5 times, and no number of hers could match it. That gap came from the pacing and is gone. Sixteen seeds are noisy: one seed swings a count by one, and 70 / 5.4 / 20% / 1.0 gave the kiter 3. Any future pacing change should rerun both tests.
 
 ### Edits outside the lane (additive)
 `rules/run.ts`, `rules/ossuary.ts`, `ui/ossuary.ts`, `ui/hud.ts`, `ui/index.ts`, `ui/shared.ts`, `game/flow.ts`, `game/save.ts`, `game/shell.ts`, `scenes/night.ts`, `scenes/title.ts`, `tests/e2e/ossuary.spec.ts`, `game/codex-save.test.ts` and `game/ossuary.test.ts` (their expected settings gain `heroClass: 'warden'`).
 
 ### Proposed for DECISIONS.md (the PM writes it)
-> Replace "lamp-oil green `#4f7322`" with "warm olive drab `#6e6a34`". Lamplighter numbers: Life 50, speed 5.2, lantern reach 3.4, slow 15%, candlelight mend 0.5 a second. Save v4 adds `settings.heroClass`.
+> Replace "lamp-oil green `#4f7322`" with "warm olive drab `#6e6a34`". Lamplighter numbers unchanged: Life 80, speed 5.4, lantern reach 3.4, slow 25%, candlelight mend 1.5 a second; class parity is a test (±1 dawn of 16 for the kiter and the bot). Save v4 adds `settings.heroClass`.
 
 ### Still wrong
-- Bot parity (above).
+- Parity rests on 16 seeds, and pacing changes move it (above).
 - The Ossuary's copy still speaks to the Warden ("The Warden's hand", "instead of an Iron one"). A bought Iron start skill overrides her Candle starter. That is the Ossuary lane's call.
 - The title "GRAVEWARD" is clipped at 390 px wide (title panel, not this lane).
