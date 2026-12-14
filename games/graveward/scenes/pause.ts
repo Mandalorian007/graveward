@@ -1,16 +1,17 @@
 /**
- * The pause menu: a transparent scene (the night stays drawn, frozen, underneath) that opens a
- * panel with Resume, Settings and Give up. Esc, P or Start close it again, as Resume does; the
- * press that opened it has to be let go first. Give up asks once before it ends the night.
+ * The pause menu: a transparent scene (the night stays drawn, frozen, underneath) that opens the
+ * HUD lane's pause panel: Resume, Settings, Give up, with the build and the four marks spelled
+ * out. Esc, P or Start close it again, as Resume does; the press that opened it has to be let go
+ * first. Give up asks once more (the same button, pressed twice) before it ends the night.
  *
  * Named `pause` (game/pause-audio.ts holds the night's sounds still while it is on the stack).
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
-import { h, type PanelHandle } from '@thunderclap-engine/engine/ui';
 import type { GwCtx } from '../game/ctx';
-import { action, openPanel } from '../game/panels';
 import { PAUSE_SCENE } from '../game/pause-audio';
+import type { RunHud } from '../rules/types';
+import { pausePanel, showPanel } from '../ui';
 
 /** The pad's Start button (standard mapping). */
 const PAD_START = 9;
@@ -26,6 +27,8 @@ function startHeld(): boolean {
 }
 
 export interface PauseOptions {
+  /** The night's HUD model as it stands: the panel names the build from it. */
+  hud: RunHud | null;
   onSettings(): void;
   /** The player confirmed giving the night up. The menu has already closed. */
   onGiveUp(): void;
@@ -39,23 +42,14 @@ export interface PauseScene extends Scene<unknown, Frame, Camera> {
 }
 
 export function createPauseScene(ctx: GwCtx, opts: PauseOptions): PauseScene {
-  let menu: PanelHandle | null = null;
-  let asking: PanelHandle | null = null;
+  let element: HTMLElement | null = null;
+  let closePanel: (() => void) | null = null;
   let closing = false;
   let armed = false;
 
-  // P closes the menu too (a fresh press; Esc is the panel's own).
-  const onKey = (e: KeyboardEvent) => {
-    if (e.code === 'KeyP' && !e.repeat && ctx.ui.stack.top === menu) {
-      e.preventDefault();
-      finish();
-    }
-  };
-
   const done = () => {
-    document.removeEventListener('keydown', onKey);
-    if (asking?.open) asking.close();
-    if (menu?.open) menu.close();
+    closePanel?.();
+    closePanel = null;
     opts.onClosed();
   };
 
@@ -66,25 +60,10 @@ export function createPauseScene(ctx: GwCtx, opts: PauseOptions): PauseScene {
     if (ctx.stack.top === scene) ctx.stack.pop();
   };
 
-  const askGiveUp = () => {
-    if (asking?.open) return;
-    const stay = action('Keep going', 'keep-going', () => asking?.close(), true);
-    const leave = action('Give up', 'give-up-yes', () => {
-      finish();
-      opts.onGiveUp();
-    });
-    asking = openPanel(ctx, {
-      title: 'Give up the night?',
-      content: h(
-        'div',
-        null,
-        h('p', { class: 'gw-end-why' }, 'The night ends here. It still counts towards your bests.'),
-        h('div', { class: 'gw-row' }, leave, stay),
-      ),
-      className: 'gw-confirm-panel',
-      initialFocus: stay,
-      arrowNav: 'both',
-    });
+  /** The menu is the top panel (Settings is not open over it). */
+  const onTop = (): boolean => {
+    const top = ctx.ui.stack.top;
+    return !!top && !!element && top.element.contains(element);
   };
 
   const scene: PauseScene = {
@@ -93,31 +72,26 @@ export function createPauseScene(ctx: GwCtx, opts: PauseOptions): PauseScene {
     finish,
     enter() {
       armed = false;
-      document.addEventListener('keydown', onKey);
-      const resume = action('Resume', 'resume', finish, true);
-      menu = openPanel(ctx, {
-        title: 'Paused',
-        content: h(
-          'div',
-          { class: 'gw-menu' },
-          resume,
-          action('Settings', 'settings', () => opts.onSettings()),
-          action('Give up the night', 'give-up', askGiveUp),
-        ),
-        className: 'gw-pause-panel',
-        initialFocus: resume,
-        // Esc or a click outside resumes.
-        onClose: finish,
+      const view = pausePanel({
+        hud: opts.hud,
+        onResume: finish,
+        onSettings: () => opts.onSettings(),
+        onGiveUp: () => {
+          finish();
+          opts.onGiveUp();
+        },
       });
+      element = view.element;
+      closePanel = showPanel(ctx, view, { label: 'Paused' });
     },
     update() {
       if (closing) return;
       // Start on a pad closes the menu it opened, once the press that opened it is let go.
       if (!startHeld()) armed = true;
-      else if (armed && ctx.ui.stack.top === menu) finish();
+      else if (armed && onTop()) finish();
     },
     exit() {
-      // The flow cleared the stack under the menu: take the panels down with the scene.
+      // The flow cleared the stack under the menu: take the panel down with the scene.
       if (!closing) {
         closing = true;
         done();

@@ -1,21 +1,29 @@
 /**
  * The shell: everything between the engine and the scenes. Builds the save, the settings, the
- * flow (title, night, end), the pause menu, touch, and the keyboard walk through panels, then
- * starts on the title. main.ts calls `engineOptions` and `startShell`; nothing else does.
+ * session's one `Sound`, the flow (title, night, end), the pause menu, touch, and the keyboard
+ * walk through panels, then starts on the title. main.ts calls `engineOptions` and `startShell`;
+ * nothing else does.
+ *
+ * Every menu is the HUD lane's (`ui/`): the shell opens them and wires them with `configureUi`
+ * (the UI's sounds, the HUD's pause button, the display settings, the end panel's buttons),
+ * again whenever a setting changes.
  */
 import type { CreateGameOptions, EngineCtx, KitParticleFields } from '@thunderclap-engine/engine';
 import type { Scene } from '@thunderclap-engine/engine/core';
 import { withParticles } from '@thunderclap-engine/engine/kit';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { focusableWithin } from '@thunderclap-engine/engine/ui';
+import { createSound, defineSounds, type Sound } from '../audio';
 import { createEndScene } from '../scenes/end';
 import { createNightScene, type NightScene } from '../scenes/night';
 import { createPauseScene, type PauseScene } from '../scenes/pause';
 import { createTitleScene } from '../scenes/title';
+import { configureUi } from '../ui';
 import type { Action, GwCtx } from './ctx';
 import { createProbe, type DevHandle, exposeDev, exposeOverflows } from './dev';
 import { Flow, type SceneName } from './flow';
 import { BINDINGS, BUTTON_KEYS, latchHeld } from './input';
+import { PadKeys } from './pad-keys';
 import { openSettings } from './panels';
 import { installPauseAudio } from './pause-audio';
 import { createGwSave, type GwSave, SAVE_GAME_ID } from './save';
@@ -55,10 +63,13 @@ export function engineOptions(
 /** Dev-only levers main.ts reads from the query (all off in a production build). */
 export interface DevLevers {
   seed?: number;
-  bot?: boolean;
+  /** The rules bot walks. `'full'` also takes every choice; `'walk'` leaves them to the panels. */
+  bot?: 'full' | 'walk' | null;
   speed?: number;
   /** Open the night straight away instead of the title. */
   night?: boolean;
+  /** main.ts is about to open a dev scene: start no scene and no session sound. */
+  devScene?: boolean;
 }
 
 export interface Shell {
@@ -73,6 +84,15 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
   const settings = new SettingsController(save, engine.audio, ui.root);
   const ctx = Object.assign(engine, { settings }) as GwCtx;
   const probe = createProbe();
+
+  // One Sound for the whole session: the music carries across title, night and end, and nothing
+  // is rebuilt per night. Made on first use, so a dev scene (which brings its own) never has two.
+  defineSounds(engine.audio);
+  let session: Sound | null = null;
+  const sound = (): Sound => {
+    session ??= createSound(ctx);
+    return session;
+  };
 
   let night: NightScene | null = null;
   let pauseScene: PauseScene | null = null;
@@ -89,6 +109,7 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
         return createTitleScene(ctx, {
           best: save.get().best,
           version: __APP_VERSION__,
+          sound: sound(),
           onBegin: () => flow.begin(dev?.seed),
           onSettings: showSettings,
         });
@@ -96,6 +117,7 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
       night: ({ seed }) => {
         night = createNightScene(ctx, {
           seed,
+          sound: sound(),
           probe,
           bot: dev?.bot,
           speed: dev?.speed,
@@ -105,11 +127,7 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
       },
       end: (info) => {
         night = null;
-        return createEndScene(ctx, {
-          info,
-          onAgain: () => flow.again(),
-          onTitle: () => flow.toTitle(),
-        });
+        return createEndScene(ctx, { info, sound: sound() });
       },
     },
     { latch: () => latchHeld(input) },
@@ -124,6 +142,7 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
   const pause = () => {
     if (pauseScene || flow.state !== 'night' || !night) return;
     const scene = createPauseScene(ctx, {
+      hud: night.hud(),
       onSettings: showSettings,
       onGiveUp: () => {
         const n = night;
@@ -141,9 +160,34 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
     void stack.push(scene);
   };
 
-  const touch = installTouch(ctx, pause);
+  const touch = installTouch(ctx);
+
+  const display = () => {
+    const s = settings.get();
+    return { damageNumbers: s.damageNumbers, reducedFlashes: s.reducedFlashes };
+  };
+  if (!dev?.devScene) {
+    configureUi(ctx, {
+      sound: (kind) => sound().ui(kind),
+      onPause: pause,
+      onEnd: (action) => (action === 'again' ? flow.again() : flow.toTitle()),
+      ...display(),
+    });
+    settings.onChange(() => {
+      const d = display();
+      if (night) night.configure(d);
+      else configureUi(ctx, d);
+    });
+  }
+
+  // Pad X and Y are R and B to the top panel (reroll, banish) while one is open.
+  const padKeys = new PadKeys((code) => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true }));
+  });
+  const NO_PADS: (Gamepad | null)[] = [];
 
   hooks.update = () => {
+    padKeys.poll(navigator.getGamepads?.() ?? NO_PADS, ui.stack.hasModal);
     if (swallowPause) swallowPause = input.held('pause');
     else if (!ui.stack.hasModal && flow.state === 'night' && input.pressed('pause')) pause();
     touch.setEnabled(flow.state === 'night' && !pauseScene && !ui.stack.hasModal);
@@ -186,6 +230,7 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
       toTitle: () => flow.toTitle(),
       choose: (choice) => night?.choose(choice) ?? false,
       botPick: () => night?.botPick() ?? null,
+      speed: (n) => night?.setSpeed(n),
     };
     exposeDev(handle);
   }
@@ -203,6 +248,7 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
   }
 
   ctx.surface.canvas.focus();
+  if (dev?.devScene) return { ctx, flow, settings, pause };
   if (dev?.night) flow.begin(dev.seed);
   else flow.toTitle();
   return { ctx, flow, settings, pause };

@@ -6,7 +6,8 @@
  *   ?scene=night    straight into a night (with ?seed=, ?bot=1, ?speed=N)
  *   ?seed=<n>       the night's seed (also for "Begin the night")
  *   ?bot=1          the rules bot walks and picks; no choice panels
- *   ?speed=<n>      run n fixed steps per tick (1..64)
+ *   ?bot=walk       the rules bot walks; every choice still opens its panel
+ *   ?speed=<n>      run n fixed steps per tick (1..64); `__gw.speed(n)` changes it mid-night
  *   ?nogpu          show the unsupported-WebGPU screen
  *   window.__gw     state(), the flow and the ctx (game/dev.ts)
  *
@@ -33,9 +34,10 @@ async function main(root: HTMLElement): Promise<void> {
     noGpu = query.has('nogpu');
     levers = {
       seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : undefined,
-      bot: query.get('bot') === '1',
+      bot: query.get('bot') === '1' ? 'full' : query.get('bot') === 'walk' ? 'walk' : null,
       speed: Number(query.get('speed')) || 1,
       night: devScene === 'night',
+      devScene: devScene !== null && devScene !== 'night',
     };
   }
 

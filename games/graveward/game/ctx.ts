@@ -14,7 +14,10 @@ export type Action =
  * attributes for CSS: `data-damage-numbers="off"`, `data-reduced-flashes`, `data-screen-shake="off"`.
  */
 export interface GwSettingsView {
+  /** True when `shake` is above zero. */
   readonly screenShake: boolean;
+  /** How hard the camera shakes, 0 (off) to 1 (full). */
+  readonly shake: number;
   readonly damageNumbers: boolean;
   readonly reducedFlashes: boolean;
 }
@@ -25,5 +28,9 @@ export type GwCtx = EngineCtx<Action> &
      * The settings in force (read them when used, they change from the settings panel). Optional
      * so a test can hand any lane a bare engine ctx; the game always sets it.
      */
-    readonly settings?: { get(): GwSettingsView };
+    readonly settings?: {
+      get(): GwSettingsView;
+      /** Fires after every change. Returns the undo. */
+      onChange?(fn: (s: GwSettingsView) => void): () => void;
+    };
   };

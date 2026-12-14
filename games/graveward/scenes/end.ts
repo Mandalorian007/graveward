@@ -1,101 +1,77 @@
 /**
- * The end of a night: what happened in one line, the night's numbers (with "New best" under any
- * that beat the old), the chains it found, then "Another night" or the title. Keyboard: the
- * primary button has focus, arrows walk the two, Enter picks.
+ * The end of a night: the HUD lane's end panel (what happened, the night's numbers, the build,
+ * the chains it found, "Another night" or the title) over the empty yard. The buttons come back
+ * through `configureUi({ onEnd })`, which the shell wires to the flow.
+ *
+ * The panel does not yet say three things the shell knows, so one line is added under its first
+ * line, in the panel's own type (`endNote`): what killed you, that you gave the night up, and
+ * which of your bests the night beat. It goes when the panel says them itself.
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
-import { h, type PanelHandle } from '@thunderclap-engine/engine/ui';
-import { createSound, type Sound } from '../audio';
+import type { Sound } from '../audio';
 import type { GwCtx } from '../game/ctx';
 import type { EndInfo } from '../game/flow';
-import { action, clock, openPanel } from '../game/panels';
+import { clock } from '../game/panels';
+import { openChoice } from '../ui';
 import { createBackdrop } from './backdrop';
 
 export interface EndOptions {
   info: EndInfo;
-  onAgain(): void;
-  onTitle(): void;
+  sound: Sound;
 }
 
-/** The panel's heading and the one line under it. */
-export function endWords(info: EndInfo): { title: string; why: string } {
+const BEST_WORDS = { time: 'longest night', level: 'highest level', kills: 'most slain' } as const;
+
+/**
+ * What the end panel leaves out, as plain sentences. `shown` is the panel's own text, so nothing
+ * is said twice.
+ */
+export function endNote(info: EndInfo, shown = ''): string {
   const r = info.result;
-  if (info.gaveUp) {
-    return { title: 'You left the yard', why: `You gave up the night at ${clock(r.time)}.` };
+  const parts: string[] = [];
+  if (info.gaveUp) parts.push(`You gave up the night at ${clock(r.time)}.`);
+  else if (!r.won && r.death && !shown.includes(r.death.text)) {
+    parts.push(`Killed by ${lowerFirst(r.death.text)}.`);
   }
-  if (r.won) {
-    return {
-      title: 'Dawn',
-      why: `You lived through the night and walked out at ${clock(r.time)}.`,
-    };
+  if (info.newBests.length > 0) {
+    parts.push(`New best: ${info.newBests.map((b) => BEST_WORDS[b]).join(', ')}.`);
   }
-  return {
-    title: 'The dead took you',
-    why: `The dead overran you at ${clock(r.time)}, before dawn came.`,
-  };
+  return parts.join(' ');
+}
+
+/** "A Grave Knight's cleave" reads mid-sentence as "a Grave Knight's cleave". */
+function lowerFirst(text: string): string {
+  return /^(A|An|The) /.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 }
 
 export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Frame, Camera> {
   const backdrop = createBackdrop(ctx, 2.4);
-  let sound: Sound | null = null;
-  let panel: PanelHandle | null = null;
+  let close: (() => void) | null = null;
   const { info } = opts;
-
-  const stat = (value: string, label: string, best: boolean) =>
-    h('div', best ? { 'data-best': '' } : null, h('b', null, value), h('span', null, label));
 
   return {
     name: 'end',
     enter() {
       backdrop.enter();
-      sound = createSound(ctx);
-      sound.setMood(info.result.won ? 'dawn' : 'silent');
-      const r = info.result;
-      const words = endWords(info);
-      const nb = new Set(info.newBests);
-      const again = action('Another night', 'again', () => opts.onAgain(), true);
-      const chains = r.chainsSeen.length;
-      panel = openPanel(ctx, {
-        title: words.title,
-        content: h(
-          'div',
-          { class: 'gw-end', 'data-won': r.won ? 'true' : 'false' },
-          h('p', { class: 'gw-end-why' }, words.why),
-          h(
-            'div',
-            { class: 'gw-end-stats' },
-            stat(clock(r.time), 'Survived', nb.has('time')),
-            stat(String(r.level), 'Level', nb.has('level')),
-            stat(String(r.kills), 'Dead put down', nb.has('kills')),
-          ),
-          h(
-            'p',
-            { class: 'gw-note' },
-            chains === 0
-              ? 'No chains fired this night.'
-              : chains === 1
-                ? '1 chain fired this night.'
-                : `${chains} chains fired this night.`,
-          ),
-          h(
-            'div',
-            { class: 'gw-row' },
-            again,
-            action('Title', 'title', () => opts.onTitle()),
-          ),
-        ),
-        className: 'gw-end-panel',
-        dismissible: false,
-        initialFocus: again,
-        arrowNav: 'both',
-      });
+      opts.sound.setMood(info.result.won ? 'dawn' : 'silent');
+      // The end panel has no choice to make: its buttons go to `configureUi`'s `onEnd`.
+      close = openChoice(ctx, { kind: 'ended', result: info.result }, () => {});
+      const panel = ctx.ui.layers.panels.querySelector<HTMLElement>('[data-panel="end"]');
+      const lede = panel?.querySelector('.gw-lede');
+      const note = endNote(info, panel?.textContent ?? '');
+      if (panel && lede && note) {
+        const p = document.createElement('p');
+        p.className = 'gw-lede';
+        p.dataset.shellNote = '';
+        p.textContent = note;
+        lede.after(p);
+      }
+      if (panel) panel.dataset.gaveUp = info.gaveUp ? 'true' : 'false';
     },
     exit() {
-      if (panel?.open) panel.close();
-      panel = null;
-      sound?.dispose();
-      sound = null;
+      close?.();
+      close = null;
       backdrop.dispose();
     },
     update(dt) {

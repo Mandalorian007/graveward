@@ -29,7 +29,7 @@ describe('save', () => {
       settings: { screenShake: false, damageNumbers: 'yes' },
       best: { longestTime: 61, highestLevel: -3, chainsSeen: ['b', 'a', 'a', 4] },
     });
-    expect(r.settings).toEqual({ screenShake: false, damageNumbers: true, reducedFlashes: false });
+    expect(r.settings).toEqual({ shake: 0, damageNumbers: true, reducedFlashes: false });
     expect(r.best.longestTime).toBe(61);
     expect(r.best.highestLevel).toBe(0);
     expect(r.best.chainsSeen).toEqual(['a', 'b']);
@@ -58,12 +58,12 @@ describe('save', () => {
     const storage = new MemoryStorage();
     const a = createGwSave({ storage, autoFlush: false, debounceMs: 0 });
     a.update((d) => {
-      d.settings.screenShake = false;
+      d.settings.shake = 0.5;
       return d;
     });
     a.flush();
     const b = createGwSave({ storage, autoFlush: false, debounceMs: 0 });
-    expect(b.get().settings.screenShake).toBe(false);
+    expect(b.get().settings.shake).toBe(0.5);
     expect(SAVE_GAME_ID).toBe('graveward');
   });
 });

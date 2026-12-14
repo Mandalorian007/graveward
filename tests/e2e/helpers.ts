@@ -20,6 +20,11 @@ export interface GwState {
   pending: string | null;
   levelUps: number;
   reliquaries: number;
+  rites: number;
+  chains: number;
+  elites: number;
+  boss: number;
+  death: string | null;
   paused: boolean;
 }
 
@@ -56,12 +61,37 @@ export async function tap(page: Page, key: string): Promise<void> {
 export const screen = (page: Page, name: string): Locator =>
   page.locator(`#app[data-scene="${name}"]`);
 
-/** A button by its `data-action`. */
-export const action = (page: Page, id: string): Locator => page.locator(`[data-action="${id}"]`);
+/**
+ * An open panel by its kind (`data-panel`): title, pause, settings, end, level-up, reliquary,
+ * rite, dawn. The panels are the HUD lane's (games/graveward/ui).
+ */
+export const panel = (page: Page, kind: string): Locator => page.locator(`[data-panel="${kind}"]`);
 
-/** The open modal panel with this class (gw-pause-panel, gw-settings-panel, …). */
-export const panel = (page: Page, className: string): Locator =>
-  page.locator(`.tc-panel.${className}`);
+/**
+ * Wait until a panel takes keys and taps. A panel ignores both for a moment after it opens
+ * (`data-arming`), so a key still held from the game cannot pick blind.
+ */
+export async function armed(page: Page, kind: string): Promise<Locator> {
+  const p = page.locator(`[data-panel="${kind}"]:not([data-arming])`);
+  await expect(p).toBeVisible();
+  return p;
+}
+
+/** A button by the words on it. */
+export const button = (page: Page, name: string | RegExp): Locator =>
+  page.getByRole('button', { name });
+
+/** Dev server: answer every choice from now on as the rules bot would, without the panels. */
+export function autoPick(page: Page): Promise<void> {
+  return page.evaluate(() => {
+    const g = (window as unknown as { __gw: { botPick(): unknown; choose(c: unknown): boolean } })
+      .__gw;
+    setInterval(() => {
+      const c = g.botPick();
+      if (c) g.choose(c);
+    }, 30);
+  });
+}
 
 /** Save a PNG of the page to docs/design/screens/local/<name>.png once it has settled. */
 export async function shot(page: Page, name: string): Promise<string> {

@@ -19,8 +19,8 @@ export const SAVE_SLOT = 'main';
 export const SAVE_VERSION = 1;
 
 export interface Settings {
-  /** Camera shake on heavy hits and the Bell-Eater. */
-  screenShake: boolean;
+  /** Camera shake on heavy hits and the Bell-Eater: 0 (off) to 1 (full). */
+  shake: number;
   /** Numbers that float up from the dead when they are hit. */
   damageNumbers: boolean;
   /** Softer, fewer full-screen flashes (level up, chains, the dawn bell). */
@@ -46,7 +46,7 @@ export interface SaveData {
 }
 
 export const defaultSettings = (): Settings => ({
-  screenShake: true,
+  shake: 1,
   damageNumbers: true,
   reducedFlashes: false,
 });
@@ -72,8 +72,15 @@ const count = (v: unknown): number =>
 export function repairSettings(raw: unknown): Settings {
   const d = defaultSettings();
   if (!isObject(raw)) return d;
+  // Older saves kept shake as an on/off switch (`screenShake`).
+  const shake =
+    typeof raw.shake === 'number' && Number.isFinite(raw.shake)
+      ? Math.min(1, Math.max(0, raw.shake))
+      : raw.screenShake === false
+        ? 0
+        : d.shake;
   return {
-    screenShake: bool(raw.screenShake, d.screenShake),
+    shake,
     damageNumbers: bool(raw.damageNumbers, d.damageNumbers),
     reducedFlashes: bool(raw.reducedFlashes, d.reducedFlashes),
   };

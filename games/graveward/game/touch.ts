@@ -2,11 +2,10 @@
  * Touch play. Moving is the only verb, so a thumb anywhere below the top band is a floating
  * stick: it lands where the thumb lands and walks the warden towards the drag. The stick feeds
  * the same `up/down/left/right` actions as the keys (engine touch zones), so the night scene reads
- * one input. A round pause button sits top right, inside the band the stick never starts in.
+ * one input. The HUD's pause button (top right) sits inside the band the stick never starts in.
  *
- * On the overlay root: `data-touch` while the last input was a touch (CSS shows the pause button
- * then), and the scene from `setScene`. The stick only takes thumbs during the night, never under
- * a panel.
+ * On the overlay root: `data-touch` while the last input was a touch. The stick only takes
+ * thumbs during the night, never under a panel.
  */
 import { createTouchZones } from '@thunderclap-engine/engine/input';
 import { h } from '@thunderclap-engine/engine/ui';
@@ -25,10 +24,7 @@ export interface TouchControls {
   dispose(): void;
 }
 
-const PAUSE_ICON =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>';
-
-export function installTouch(ctx: GwCtx, onPause: () => void): TouchControls {
+export function installTouch(ctx: GwCtx): TouchControls {
   const { input, ui, surface } = ctx;
   const zones = createTouchZones(input, {
     zones: {
@@ -55,16 +51,6 @@ export function installTouch(ctx: GwCtx, onPause: () => void): TouchControls {
   const knob = h('b');
   const drawn = h('div', { class: 'gw-stick', 'aria-hidden': 'true' }, base, knob);
   document.body.append(drawn);
-
-  const pauseBtn = h('button', {
-    class: 'gw-touch-pause',
-    type: 'button',
-    'aria-label': 'Pause',
-    'data-action': 'touch-pause',
-  });
-  pauseBtn.innerHTML = PAUSE_ICON;
-  pauseBtn.addEventListener('click', () => onPause());
-  ui.root.append(pauseBtn);
 
   const syncDevice = () => {
     ui.root.toggleAttribute('data-touch', input.lastDevice === 'touch');
@@ -118,7 +104,6 @@ export function installTouch(ctx: GwCtx, onPause: () => void): TouchControls {
       offDevice();
       zones.destroy();
       drawn.remove();
-      pauseBtn.remove();
     },
   };
 }
