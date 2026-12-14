@@ -1,13 +1,13 @@
 /**
  * Fence Line (Iron, ground). A row of iron pickets bursts from the ground across the thickest of
- * the dead. Leaves Pinned: everything a picket spears is hurt and held on it. While the row
+ * the dead, or across a brute that comes near. Leaves Pinned: everything a picket spears is hurt and held on it. While the row
  * stands the common dead cannot cross it (elites and the Bell-Eater walk through).
  *
  * Why it leaves Pinned and does not use it: three skills already cash Pinned in (the Wheel, the
  * Pallbearers, the Ravens) and only two leave it. A row pins a whole line of the dead at once,
  * which is the shape the Wheel rolls down and the coffin lands on (the pitch's "Nailed Down").
  *
- * Ranks (content/skills.ts): 2 +40% damage · 3 nine pickets in the row instead of five ·
+ * Ranks (content/skills.ts): 2 +40% damage · 3 eleven pickets in the row instead of seven ·
  * 4 +40% damage, and the fence stands 2 seconds longer · 5 a second row bursts up behind the
  * first.
  * Oath, No Trespass: the dead that walk into a standing fence are speared on it: hurt, and
@@ -16,26 +16,31 @@
  * Actors: one 'row' per standing row. x,z = its middle, y = how many pickets, yaw = the way the
  * row runs, t = 0..1 of its standing time, scale = half its length (m).
  */
-import { F_ELITE } from '../enemies';
+import { F_ELITE, K_BRUTE } from '../enemies';
 import type { OwnedSkill } from '../types';
 import type { World } from '../world';
 import { endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './common';
 
 export const FENCE = {
-  damage: 28,
-  cooldown: 3.3,
-  pickets: 5,
+  damage: 85,
+  cooldown: 2.5,
+  pickets: 7,
   /** Rank 3. */
-  picketsMore: 9,
+  picketsMore: 11,
   /** Metres between pickets. */
   spacing: 0.9,
   pin: 1.5,
-  /** Seconds a row stands. */
-  stand: 2.8,
+  /**
+   * Seconds a row stands. Never longer than the cooldown at rank 1: a fence that never comes down
+   * makes standing still safe (review.test "standing still does kill you").
+   */
+  stand: 2.5,
   /** Rank 4. */
   standMore: 2,
   /** The row bursts up across the thickest of the dead within this of you. */
   reach: 7,
+  /** A brute within this of you is fenced before the thickest of the pack. */
+  brute: 6,
   /** Never closer to you than this. */
   near: 1.6,
   /** Half the depth of the band a bursting row spears. */
@@ -123,7 +128,20 @@ export function createFence(): SkillRuntime {
       const cd = FENCE.cooldown * w.cdMul;
       const dmg = FENCE.damage * harder(s, RANK_DAMAGE) * w.power(['ground'], endlessOf(s));
       if (timer.tick(dt, cd)) {
-        const t = w.densest(h.x, h.z, FENCE.reach);
+        // A brute coming for you is fenced first; otherwise the thickest of the pack.
+        let t = -1;
+        let bd = FENCE.brute * FENCE.brute;
+        const c = w.grid.query(en, h.x, h.z, FENCE.brute, w.q0);
+        for (let q = 0; q < c; q++) {
+          const i = w.q0[q]!;
+          if (v.kind[i] !== K_BRUTE || en.pinT[i]! > 0) continue;
+          const d2 = (v.x[i]! - h.x) ** 2 + (v.z[i]! - h.z) ** 2;
+          if (d2 < bd) {
+            bd = d2;
+            t = i;
+          }
+        }
+        if (t < 0) t = w.densest(h.x, h.z, FENCE.reach);
         if (t < 0) {
           // Nothing to fence in: wait for the dead to come.
           timer.t = 0.25;

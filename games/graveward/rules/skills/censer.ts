@@ -22,7 +22,7 @@ import type { World } from '../world';
 import { endlessOf, harder, oathOf, rankOf, type SkillRuntime } from './common';
 
 export const CENSER = {
-  damage: 12,
+  damage: 16,
   /** The chain's length: the circle's radius. */
   orbit: 2.6,
   /** Rank 5. */

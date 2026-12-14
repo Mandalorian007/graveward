@@ -29,7 +29,7 @@ export const HOUND = {
   most: 5,
   /** Every hound at once, the ones that rise for a single hunt included. */
   max: 10,
-  bite: 80,
+  bite: 95,
   cooldown: 2.6,
   speed: 13,
   dragSpeed: 9,
@@ -37,7 +37,7 @@ export const HOUND = {
   reach: 11,
   /** Where a hound waits, and how near you it lets its prey go. */
   heel: 1.5,
-  drop: 1.9,
+  drop: 3.2,
   jaws: 0.7,
   namedMul: 2,
   /** Rank 5: the two more are within this of the prey. */
@@ -50,8 +50,8 @@ export const HOUND = {
   graveReach: 9,
   rise: 0.45,
   crumble: 0.4,
-  /** Seconds dropped prey stays dazed at your feet. */
-  daze: 1,
+  /** Seconds dropped prey stays dazed in front of you. */
+  daze: 2,
 } as const;
 
 const RANK_DAMAGE = [

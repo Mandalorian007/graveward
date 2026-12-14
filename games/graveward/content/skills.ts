@@ -254,7 +254,7 @@ export const SKILLS: Record<SkillId, SkillData> = {
     uses: [],
     ranks: [
       '40% more damage',
-      'Nine pickets in the row instead of five',
+      'Eleven pickets in the row instead of seven',
       '40% more damage, and the fence stands 2 seconds longer',
       'A second row bursts up behind the first',
     ],

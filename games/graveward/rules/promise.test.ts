@@ -1246,16 +1246,16 @@ P['skill:fence-line:rank2'] = {
   holds: () => near(fence(2).spear / fence(1).spear, 1.4, 0.001),
 };
 P['skill:fence-line:rank3'] = {
-  says: 'Nine pickets in the row instead of five',
+  says: 'Eleven pickets in the row instead of seven',
   holds: () => {
-    expect(fence(2).rows[0]!.y).toBe(5);
-    expect(fence(3).rows[0]!.y).toBe(9);
+    expect(fence(2).rows[0]!.y).toBe(7);
+    expect(fence(3).rows[0]!.y).toBe(11);
     // The longer row spears one that the short row misses.
     const wide = (rank: number) => {
       const l = lab([own(FENCE, rank)]);
       l.dummy(0, 4);
       l.dummy(0.6, 4);
-      const far = l.dummy(-3, 4);
+      const far = l.dummy(-4.2, 4);
       l.go(1);
       return l.hits(far, FENCE).length;
     };
@@ -1452,7 +1452,7 @@ P['skill:restless-hound:blurb'] = {
     expect(l.count('hound')).toBe(1);
     expect(l.hits(d, HOUND)).toHaveLength(1);
     const p = l.pos(d);
-    expect(Math.hypot(p.x, p.z)).toBeLessThan(3.5);
+    expect(Math.hypot(p.x, p.z)).toBeLessThan(5);
     // A shard lying far out of your reach: the hound runs out to it and it flies to you.
     const fetch = (skills: OwnedSkill[]) => {
       const f = lab(skills);
@@ -1492,7 +1492,7 @@ P['skill:restless-hound:rank4'] = {
     const four = hunt(4);
     expect(four.bites).toBe(2);
     // The second bite is at your feet, when the drag is done.
-    expect(four.from).toBeLessThan(3.5);
+    expect(four.from).toBeLessThan(5);
     expect(four.last).toBeGreaterThan(1.8);
   },
 };
@@ -1507,7 +1507,7 @@ P['skill:restless-hound:rank5'] = {
         ids.push(l.dummy(Math.sin(a) * 1.2, 8 + Math.cos(a) * 1.2, { loose: true }));
       }
       l.go(4);
-      return ids.filter((id) => Math.hypot(l.pos(id).x, l.pos(id).z) < 4).length;
+      return ids.filter((id) => Math.hypot(l.pos(id).x, l.pos(id).z) < 5.5).length;
     };
     // Two hounds from rank 3: one each, then three each.
     expect(dragged(4)).toBe(2);
