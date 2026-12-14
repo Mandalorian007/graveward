@@ -61,7 +61,9 @@ In the browser (keyboard schedule through Playwright, 1280×720, seed 1):
 | 1:30 | 206, 7, 51 | 536, 9, 78 |
 | 2:00 | dead at 1:54 | 821, 11, 32 |
 
-Seeds 2 and 3 after: 99 and 79 kills at 0:30, 220 and 180 at 1:00, life 38 and 44 at 2:00. 667×375 seed 1 tracks 1280×720 (same 16:9 footprint). The keyboard schedule stops at 2:00; later minutes were watched with the bot only.
+Seeds 2 and 3 after: 99 and 79 kills at 0:30, 220 and 180 at 1:00, life 38 and 44 at 2:00. Seeds 2 and 3 before: 37 and 33 kills at 0:30, 95 and 88 at 1:00, dead at 1:20 and 1:29. The same keyboard schedule died inside two minutes on all three seeds before and lives through it on all three now, though at 32 to 44 life: the schedule walks straight lines through the crowd and takes no care. 667×375 seed 1 tracks 1280×720 (same 16:9 footprint). The keyboard schedule stops at 2:00; later minutes were watched with the bot only.
+
+The bot in the browser, seed 1 (the dev bot route does not die, so this shows the screen and the kill pace, not survival): kills at 1:00, 5:00, 8:00 and 9:55 were 85, 2,059, 5,021 and 6,969 before and 271, 3,500, 7,237 and 10,214 after; level at 9:55 was 25 before and 26 after. At 5:00 the ring of 44 stands round the warden; at 8:00 the crowd fills the frame to the fence. One still at 5:00 shows life as "111 of 110"; I did not trace it.
 
 Read cold from the stills: at 0:03 the ring is plain and reads as "they are coming for me"; at 0:30 a pack of a dozen walks in from one side; at 0:50 about eighteen are in sight; at 1:30 the ring and a pack overlap and the screen is busy. Stills taken on the minute (1:00, 2:00) land at the bottom of the lull and show seven to twelve dead: that is the designed breath, but it is the thinnest the screen gets and is worth a look by the owner.
 
@@ -87,6 +89,10 @@ Read cold from the stills: at 0:03 the ring is plain and reads as "they are comi
 
 - New: `rules/pace.test.ts` (16 tests): on-screen and alive counts per bucket across seeds 1–8 for two drivers, rising minute on minute, under the cap; first kill, levels, shards, life cost; spawn distance from the screen edge; movement; reliquary gap; the rite option.
 - Changed: `rules/review.test.ts` standing-still is now "lives past 0:30, dead inside three minutes on most seeds"; `rules/sim.test.ts` first chain bound moved from 3:00 to 3:30, because fodder that dies in one blow gives a chain fewer bodies to land on.
+
+## An edit outside the lane
+
+`tests/e2e/night.spec.ts` (the shell lane's) failed on this branch: three tests answered the first level-up at 16× or 32× speed and then expected no choice to be pending. Levels now come a couple of seconds of play apart at the start, which is under a tenth of a second at that speed, so the next choice was already open. I changed four lines: two tests now ask for level 2 instead of "no level-up pending", and the phone test runs at 2× with the bot answering later choices before it pauses. Nothing they check about the panels changed. Green three runs in a row. The shell or UI lane should look at it, since the dusk flow will touch the same file.
 
 ## Requests
 
