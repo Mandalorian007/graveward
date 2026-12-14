@@ -60,6 +60,7 @@ function model(over: Partial<RunHud> = {}): RunHud {
     level: 6,
     xp01: 0.4,
     kills: 321,
+    chainsFired: 0,
     hp: 80,
     hpMax: 100,
     hp01: 0.8,

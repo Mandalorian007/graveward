@@ -50,6 +50,7 @@ import {
 } from './copy';
 import { el, flag, fractionTable, numStr, quantize } from './dom';
 import { emptyGlyph, gearGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';
+import { createPointer, type PointerView } from './pointer';
 import { shared, type UiShared } from './shared';
 import { ensureUiStyles } from './style';
 import { buildTeach } from './teach';
@@ -114,7 +115,7 @@ const CRIT_COLOR = '#fffaf0';
 /** Shared spawn options: the engine reads them and keeps nothing, so a hit allocates nothing. */
 const HIT_FLOAT = { crit: false, color: HIT_COLOR, size: 1 } as const;
 const CRIT_FLOAT = { crit: true, color: CRIT_COLOR, size: 1.6 } as const;
-const CHIP_FLOAT = { crit: false, color: '#8f8a7c', size: 0.72, life: 0.55, rise: 30 } as const;
+const CHIP_FLOAT = { crit: false, color: '#c2bba8', size: 0.8, life: 0.6, rise: 30 } as const;
 /**
  * A chain's payoff is the one number that wears a state's colour: it is that state being
  * spent, so the colour tells the truth. Bigger, and it lasts a little longer.
@@ -215,7 +216,7 @@ interface ChipEls {
 }
 
 /** The two fields of `RunView` the boss plate reads. */
-export interface BossHideView {
+export interface BossHideView extends PointerView {
   readonly bossHide01?: number;
   readonly bossAbsorbT?: number;
 }
@@ -495,7 +496,8 @@ export function buildHud(ctx: HudCtx): HudView {
   let hurtNext = 0;
 
   const teach = buildTeach(doc, share);
-  root.append(hurt, top, line, tag, gain, teach.root, bottom, ...hurtNums);
+  const pointer = createPointer(doc);
+  root.append(hurt, top, line, tag, pointer.root, gain, teach.root, bottom, ...hurtNums);
   host.append(root);
 
   // ----- bands
@@ -1133,6 +1135,7 @@ export function buildHud(ctx: HudCtx): HudView {
       const gdt = lastTime < 0 ? 0 : Math.max(0, Math.min(0.25, hud.time - lastTime));
       lastTime = hud.time;
       const vp = camera.viewProjection;
+      pointer.update(dt, bossView, vp, bands);
       const cx = vp[12] ?? 0;
       const cy = vp[13] ?? 0;
       const moved = Math.abs(cx - camX) + Math.abs(cy - camY) > 1e-4;

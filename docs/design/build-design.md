@@ -69,7 +69,7 @@ Both Oath cards can sit in the same hand. They are the choice between the Oath a
 - `rerollCards(build, hand, level, rng)` spends a reroll and deals a fresh hand that avoids the old one where it can (× 0.2, and old endless ranks go last). When three or fewer legal cards exist, the same hand comes back and the reroll is still spent. It returns `null` when none are left.
 - **Only new things can be banished** (`canBanish(card)`: kind `skill`, the vow included, or `keepsake`). Ranks, Oaths and endless ranks of what you own are simply left unpicked, so a banish can never lock up your own build. The UI should grey out the banish on other cards.
 - `banishCard(build, hand, cardId, level, rng)` spends the banish. It adds the card's family (`skill:<id>` or `keep:<id>`) to `build.banished`. That skill or keepsake never comes back tonight. The new card takes the banished card's place in the hand; the other two do not move. It returns `null`, and spends nothing, when no banish is left, the card is not in the hand, or the card cannot be banished.
-- `salvageReliquary(build)` takes neither item from a reliquary and refunds one reroll. There is no cap.
+- A reliquary cannot be turned down. `applyGear(build, id)` returns the piece it replaced; that piece is salvaged and pays one reroll (`SALVAGE_REROLLS`). An empty slot pays nothing. There is no cap.
 
 ## Skills: ranks and Oaths
 
@@ -182,7 +182,7 @@ There are ten items, two per slot. Each raises one flag equal to its id. `params
 - **Usable first:** an item whose `requires` you don't meet appears only if fewer than two usable items are left.
 - **Weights:** 1 base, × 3 if its slot is empty (`RELIC_WEIGHT.emptySlot`), × 2 if it touches a skill you own, and × 0.25 for the second item if it shares the first item's slot.
 - `applyGear(build, id)` wears the item and replaces whatever was in that slot. Unknown ids are ignored.
-- **Salvage** refunds a reroll (`salvageReliquary`).
+- **Salvage** is automatic: the piece a new one replaces pays a reroll (`applyGear`). There is no way to take nothing.
 
 ## Rites (`content/rites.ts`)
 `dealRites(rng)` returns all three in a stable order at dusk. `applyRite(build, id)` takes one, and each rite can be taken only once.
@@ -216,7 +216,7 @@ There are ten items, two per slot. Each raises one flag equal to its id. `params
 - The Rite of Salt reaches the sim once, through `Modifiers`. Fresh graves are ground too, so they are twice as wide under Salt.
 - A reroll that cannot change the hand spends nothing (`canReroll`; the run puts it on `RunHud.canReroll`).
 - After the union the Choir no longer repeats the bell, and the union card says so when you own the Choir.
-- The run calls `rerollCards`, `banishCard`, `salvageReliquary` and `applyRite`; it keeps no copies of its own. `BuildState.skills` is commented as "six slots plus the vow, always last".
+- The run calls `rerollCards`, `banishCard`, `applyGear` and `applyRite`; it keeps no copies of its own. `BuildState.skills` is commented as "six slots plus the vow, always last".
 
 ## Open points for the PM
 1. **Two Oath ideas touch other systems.** Potter's Field makes graves without the Arc, and Grave Shroud is gear that leaves a fresh grave. Both use the Fresh graves state from a non-Iron source, and both are live in the sim.

@@ -17,6 +17,7 @@ import {
   endPanel,
   levelUpPanel,
   type PanelView,
+  padCode,
   reliquaryPanel,
   ritePanel,
 } from './panels';
@@ -152,7 +153,8 @@ export function showPanel(ctx: PanelCtx, view: PanelView, opts: ShowPanelOptions
       }
       return;
     }
-    if (view.key(e.code)) {
+    // A key the shell sent for a pad button is not the player's key (`isTrusted` is false).
+    if (view.key(padCode(e.code, e.isTrusted))) {
       e.preventDefault();
       e.stopPropagation();
     }

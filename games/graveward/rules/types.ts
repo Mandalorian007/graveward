@@ -330,6 +330,8 @@ export interface RunHud {
   level: number;
   xp01: number;
   kills: number;
+  /** Every chain that has fired so far tonight (what `RunResult.chainsFired` will say). */
+  chainsFired: number;
   hp01: number;
   /** Life in whole numbers, for the orb's figure. */
   hp: number;
@@ -375,7 +377,6 @@ export type Choice =
   | { kind: 'reroll' }
   | { kind: 'banish'; cardId: string }
   | { kind: 'gear'; gearId: GearId }
-  | { kind: 'salvage' }
   | { kind: 'union' }
   | { kind: 'rite'; rite: RiteId }
   | { kind: 'leave' }

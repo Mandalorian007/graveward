@@ -1,7 +1,15 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import type { Card, Choice, RunHud, RunResult } from '../rules/types';
-import { dawnPanel, digitIndex, endPanel, levelUpPanel, reliquaryPanel, ritePanel } from './panels';
+import {
+  dawnPanel,
+  digitIndex,
+  endPanel,
+  levelUpPanel,
+  padCode,
+  reliquaryPanel,
+  ritePanel,
+} from './panels';
 
 const CARDS: Card[] = [
   { id: 'skill:hearse-wheel', kind: 'skill', skill: 'hearse-wheel', chainsWith: ['coffin-nails'] },
@@ -16,6 +24,7 @@ function hud(over: Partial<RunHud> = {}): RunHud {
     level: 4,
     xp01: 0.5,
     kills: 10,
+    chainsFired: 0,
     hp: 100,
     hpMax: 100,
     hp01: 1,
@@ -212,44 +221,71 @@ describe('level-up panel', () => {
 });
 
 describe('reliquary panel', () => {
-  it('compares with the slot, and picks gear, union and salvage', () => {
+  it('says the whole trade on each piece, and picks gear or the union', () => {
     const pick = vi.fn<(c: Choice) => void>();
     const view = reliquaryPanel(document, {
-      items: ['veiled-helm', 'bell-ringers-rope'],
+      items: ['epitaph-mask', 'bell-ringers-rope'],
       union: 'funeral-march',
       hud: hud({ gear: { helm: 'veiled-helm' } }),
       pick,
     });
     const items = view.element.querySelectorAll('.gw-item');
-    expect(items[0]!.querySelector('.gw-compare')?.textContent).toContain(
-      'Replaces your Veiled Helm',
+    const lose = items[0]!.querySelector('[data-trade="lose"]')!;
+    expect(lose.textContent).toContain('You give up');
+    expect(lose.textContent).toContain('Veiled Helm');
+    expect(lose.textContent).toContain('Salvaged: +1 reroll');
+    expect(items[0]!.querySelector('[data-trade="gain"]')?.textContent).toContain('You gain');
+    expect(items[0]!.getAttribute('aria-label')).toContain('You give up Veiled Helm');
+    expect(items[1]!.querySelector('[data-trade="free"]')?.textContent).toContain(
+      'Nothing: your relic slot is empty',
     );
-    expect(items[1]!.querySelector('.gw-compare')?.textContent).toBe('Fills your empty relic slot');
     expect(view.element.querySelector('.gw-union')?.textContent).toContain('Funeral March');
     view.key('Digit2');
     expect(pick).toHaveBeenLastCalledWith({ kind: 'gear', gearId: 'bell-ringers-rope' });
     view.key('Digit3');
     expect(pick).toHaveBeenLastCalledWith({ kind: 'union' });
-    // Salvage is the next number, never S: S walks the Warden down.
-    expect(view.key('KeyS')).toBe(false);
-    expect(pick).toHaveBeenCalledTimes(2);
-    view.key('Digit4');
-    expect(pick).toHaveBeenLastCalledWith({ kind: 'salvage' });
-    // X on a pad arrives as R: one button for Salvage, shown on its key cap.
-    pick.mockClear();
-    view.key('KeyR');
-    expect(pick).toHaveBeenLastCalledWith({ kind: 'salvage' });
-    expect(view.element.querySelector<HTMLElement>('.gw-actions .gw-key')?.dataset.pad).toBe('X');
   });
 
-  it('has no union card without a union', () => {
-    const pick = vi.fn();
-    const view = reliquaryPanel(document, { items: ['a', 'b'], union: null, hud: null, pick });
+  it('cannot be left without a piece: no Salvage, no skip, no key that closes it', () => {
+    const pick = vi.fn<(c: Choice) => void>();
+    const view = reliquaryPanel(document, {
+      items: ['epitaph-mask', 'bell-ringers-rope'],
+      union: null,
+      hud: hud(),
+      pick,
+    });
     expect(view.element.querySelector('.gw-union')).toBeNull();
-    expect(view.key('Digit4')).toBe(false);
-    view.key('Digit3');
-    expect(pick).toHaveBeenLastCalledWith({ kind: 'salvage' });
-    expect(view.element.textContent).toContain('A');
+    // The only buttons are the pieces themselves.
+    const buttons = [...view.element.querySelectorAll('button')];
+    expect(buttons).toHaveLength(2);
+    expect(buttons.every((b) => b.classList.contains('gw-item'))).toBe(true);
+    expect(view.element.textContent).not.toMatch(/skip|leave|close|take nothing/i);
+    for (const code of [
+      'Escape',
+      'Digit3',
+      'Digit4',
+      'KeyR',
+      'KeyB',
+      'KeyS',
+      'PadX',
+      'PadY',
+      'Backspace',
+    ]) {
+      expect(view.key(code)).toBe(false);
+    }
+    expect(pick).not.toHaveBeenCalled();
+  });
+
+  it('warns when a piece does nothing for this build', () => {
+    const view = reliquaryPanel(document, {
+      items: ['bell-ringers-rope', 'rosary-of-teeth'],
+      union: null,
+      hud: hud(),
+      pick: vi.fn(),
+    });
+    expect(view.element.querySelector('.gw-trade-warn')?.textContent).toMatch(
+      /^Does nothing until you own /,
+    );
   });
 });
 
@@ -283,8 +319,15 @@ describe('dawn panel', () => {
     expect(pick).toHaveBeenLastCalledWith({ kind: 'stay' });
     view.key('Digit1');
     expect(pick).toHaveBeenLastCalledWith({ kind: 'leave' });
-    // On a pad: A leaves (the lit button), Y stays (it arrives as B).
-    view.key('KeyB');
+    // On a pad: A leaves (the lit button), Y stays. B on a keyboard is not Y: it does nothing.
+    const before = pick.mock.calls.length;
+    expect(view.key('KeyB')).toBe(false);
+    expect(view.key('KeyR')).toBe(false);
+    expect(pick.mock.calls.length).toBe(before);
+    expect(padCode('KeyB', true)).toBe('KeyB');
+    expect(padCode('KeyB', false)).toBe('PadY');
+    expect(padCode('KeyR', false)).toBe('PadX');
+    view.key(padCode('KeyB', false));
     expect(pick).toHaveBeenLastCalledWith({ kind: 'stay' });
     const pads = [...view.element.querySelectorAll<HTMLElement>('.gw-key')].map(
       (k) => k.dataset.pad,

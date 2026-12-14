@@ -112,7 +112,6 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   const events: RunEvent[] = [];
   const chains = new Set<string>();
   /** Chain events seen, for a night given up (a finished night has the rules' own count). */
-  let chainEvents = 0;
   const eye = new Float32Array(3);
   const at = new Float32Array(3);
   const clampSpeed = (n: number) => Math.max(1, Math.min(64, Math.floor(n) || 1));
@@ -229,7 +228,6 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         if (probe) probe.elites++;
       } else if (e.type === 'chain') {
         chains.add(e.chainId);
-        chainEvents++;
         if (probe) probe.chains++;
       }
     }
@@ -332,7 +330,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         kills: hd.kills,
         build: run.build,
         chainsSeen: [...chains],
-        chainsFired: chainEvents,
+        chainsFired: hd.chainsFired,
         dawnAt: hd.dawnAt,
       };
     },

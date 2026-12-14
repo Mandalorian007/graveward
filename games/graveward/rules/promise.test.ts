@@ -163,7 +163,16 @@ class Lab {
     const w = this.w;
     const steps = Math.round(seconds * 60);
     for (let s = 0; s < steps; s++) {
-      if (run.pending?.kind === 'reliquary') run.choose({ kind: 'salvage' });
+      // A reliquary cannot be turned down: take a piece, then put the build back as the test
+      // set it, so loot never changes what is being measured.
+      while (run.pending?.kind === 'reliquary') {
+        const gear = { ...run.build.gear };
+        const rerolls = run.build.rerolls;
+        run.choose({ kind: 'gear', gearId: run.pending.items[0]! });
+        run.build.gear = gear;
+        run.build.rerolls = rerolls;
+        this.sim.rebuild();
+      }
       each?.();
       for (const a of this.anchors) {
         const i = w.en.find(a.id);

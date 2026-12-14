@@ -39,6 +39,7 @@ const HUD: RunHud = {
   level: 5,
   xp01: 0,
   kills: 0,
+  chainsFired: 0,
   hp: 100,
   hpMax: 100,
   hp01: 1,
