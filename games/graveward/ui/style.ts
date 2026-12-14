@@ -12,6 +12,7 @@
  * landscape stays readable. Text has a CSS-px floor on top of that.
  */
 import { UI_GOLD } from '../rules/types';
+import { BANDS_CSS } from './bands';
 
 const CSS = `
 .gw-root {
@@ -71,22 +72,35 @@ const CSS = `
 /* The pause button is for fingers: with a keyboard or a pad, Esc, P or Start pause. */
 @media not all and (any-pointer: coarse) { .gw-pause { display: none; } }
 
-.gw-carried { display: flex; flex-direction: column; gap: calc(6 * var(--gw-u)); align-items: flex-start; }
-.gw-row { display: flex; gap: calc(5 * var(--gw-u)); align-items: center; }
-.gw-row-label { font: 600 var(--gw-t-xs) var(--gw-display); letter-spacing: .14em; color: var(--gw-muted);
-  text-transform: uppercase; min-width: max(58px, calc(84 * var(--gw-u))); }
-.gw-chip { position: relative; width: max(20px, calc(30 * var(--gw-u))); height: max(20px, calc(30 * var(--gw-u)));
-  border-radius: 5px; background: #0d0f13d9; border: 1px solid var(--gw-bronze-dim); color: var(--gw-parch);
-  padding: calc(4 * var(--gw-u)); box-shadow: inset 0 0 6px #000; }
-.gw-chip[data-empty] { color: var(--gw-faint); opacity: .55; }
-.gw-chip[data-on] { border-color: var(--gw-bronze); }
+.gw-carried { display: flex; flex-direction: column; gap: calc(7 * var(--gw-u)); align-items: flex-start; }
+.gw-row { display: flex; gap: calc(6 * var(--gw-u)); align-items: flex-start; }
+.gw-row[hidden] { display: none; }
+/* What you carry: only what you hold, each thing with its name under it. */
+.gw-chip { display: flex; flex-direction: column; align-items: center; gap: calc(3 * var(--gw-u));
+  width: max(40px, calc(62 * var(--gw-u))); color: var(--gw-bone); }
+.gw-chip[data-empty] { display: none; }
+.gw-chip-box { position: relative; display: block; width: max(26px, calc(38 * var(--gw-u))); height: max(26px, calc(38 * var(--gw-u)));
+  border-radius: 6px; background: #0d0f13e6; border: 1px solid var(--gw-bronze); padding: calc(6 * var(--gw-u));
+  box-shadow: 0 0 0 1px #000, inset 0 0 6px #000; }
+.gw-row[data-row="gear"] .gw-chip-box { border-radius: 50%; }
+.gw-chip-name { display: block; font: 600 var(--gw-t-xs)/1.1 var(--gw-body); letter-spacing: .01em; color: var(--gw-parch);
+  text-align: center; text-wrap: balance; }
 .gw-chip .gw-pips { position: absolute; left: 0; right: 0; bottom: -3px; justify-content: center; gap: 2px; }
-.gw-chip .gw-pip { width: 4px; height: 4px; }
-.gw-rite { font: 600 var(--gw-t-xs) var(--gw-display); letter-spacing: .08em; color: var(--gw-parch);
+.gw-chip .gw-pip { width: max(4px, calc(5 * var(--gw-u))); height: max(4px, calc(5 * var(--gw-u))); }
+/* What you just gained, said once in words. */
+.gw-gain { display: flex; flex-direction: column; gap: 1px; max-width: max(200px, calc(300 * var(--gw-u)));
+  padding: calc(7 * var(--gw-u)) calc(12 * var(--gw-u)) calc(8 * var(--gw-u)); border-left: 2px solid var(--gw-bronze);
+  background: linear-gradient(90deg, #07080be6, #07080b99 70%, transparent); opacity: 0; transform: translateX(-10px);
+  transition: opacity .3s ease, transform .3s ease; }
+.gw-gain[data-show] { opacity: 1; transform: none; }
+.gw-gain small { font: 700 var(--gw-t-xs) var(--gw-display); letter-spacing: .18em; text-transform: uppercase; color: var(--gw-muted); }
+.gw-gain b { font: 700 var(--gw-t-m)/1.15 var(--gw-display); letter-spacing: .04em; color: var(--gw-bone); }
+.gw-gain span { font-size: var(--gw-t-s); line-height: 1.25; color: var(--gw-parch); }
+.gw-rite { font: 600 var(--gw-t-s) var(--gw-display); letter-spacing: .06em; color: var(--gw-parch);
   display: flex; flex-direction: column; gap: 3px; }
 .gw-rite > span { display: flex; align-items: center; gap: 6px; }
 .gw-rite[hidden] { display: none; }
-.gw-rite i { width: max(14px, calc(18 * var(--gw-u))); height: max(14px, calc(18 * var(--gw-u))); display: block; }
+.gw-rite i { width: max(16px, calc(22 * var(--gw-u))); height: max(16px, calc(22 * var(--gw-u))); display: block; }
 
 .gw-centre { display: flex; flex-direction: column; align-items: center; gap: calc(8 * var(--gw-u)); min-width: 0; }
 .gw-plate { width: max(200px, calc(380 * var(--gw-u))); text-align: center; }
@@ -115,28 +129,30 @@ const CSS = `
 .gw-bar > i.gw-trail { background: #f3d8c8aa; transition: transform .6s linear .35s; }
 .gw-bar > i.gw-fill { background: linear-gradient(var(--gw-blood-hi), #8f1d12); transition: transform .12s ease-out; }
 
-.gw-line { position: absolute; left: 50%; top: 20%; text-align: center; opacity: 0; white-space: nowrap;
-  padding: calc(8 * var(--gw-u)) calc(56 * var(--gw-u)) calc(10 * var(--gw-u));
-  background: radial-gradient(ellipse 50% 50% at 50% 50%, #050608e6 35%, #05060899 62%, transparent 100%);
+/* The one-off line lives in the banner band, under everything the top band holds. */
+.gw-line { position: absolute; left: 50%; top: var(--gw-band-top, 20%); text-align: center; opacity: 0; white-space: nowrap;
+  padding: calc(6 * var(--gw-u)) calc(64 * var(--gw-u)) calc(9 * var(--gw-u));
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, #050608f0 35%, #050608a6 62%, transparent 100%);
   transition: opacity .35s ease, transform .35s ease; transform: translate(-50%, 6px); }
-/* A plate above pushes the line (and the small chain name) down, clear of its bar. */
-.gw-hud[data-plate] .gw-line { top: 23%; }
-.gw-hud[data-plate] .gw-chaintag { top: 25%; }
 .gw-line[data-show] { opacity: 1; transform: translate(-50%, 0); }
 .gw-line small { display: block; font: 600 var(--gw-t-xs) var(--gw-display); letter-spacing: .24em; text-transform: uppercase;
   color: var(--gw-parch); }
 .gw-line b { display: flex; justify-content: center; align-items: center; gap: calc(9 * var(--gw-u));
-  font: 700 var(--gw-t-l) var(--gw-display); letter-spacing: .06em; color: var(--gw-bone); }
+  font: 700 max(17px, calc(26 * var(--gw-u)))/1.15 var(--gw-display); letter-spacing: .06em; color: var(--gw-bone); }
+.gw-line-sub { display: block; font: 600 var(--gw-t-s)/1.3 var(--gw-body); color: var(--gw-parch); }
+.gw-line-sub:empty { display: none; }
 .gw-mark { flex: none; display: block; width: max(18px, calc(26 * var(--gw-u))); height: max(18px, calc(26 * var(--gw-u))); }
 .gw-mark[hidden] { display: none; }
-/* A chain firing again: its name, small, where the line was, with the mark of the state it passes through. */
-.gw-chaintag { position: absolute; left: 50%; top: 22%; display: flex; align-items: center; gap: 5px; opacity: 0;
-  padding: 2px 11px 2px 5px; border-radius: 999px; background: #07080bd9; white-space: nowrap;
-  border: 1px solid color-mix(in srgb, var(--c, #6b5a3c) 55%, #000);
-  font: 700 var(--gw-t-s) var(--gw-display); letter-spacing: .06em; color: var(--gw-bone);
-  transition: opacity .25s ease, transform .25s ease; transform: translate(-50%, 4px); }
-.gw-chaintag[data-show] { opacity: .95; transform: translate(-50%, 0); }
-.gw-chaintag .gw-mark { width: max(14px, calc(18 * var(--gw-u))); height: max(14px, calc(18 * var(--gw-u))); }
+/* A chain firing again: its name where the line was, in a plate ringed with the colour of the state it passes through. */
+.gw-chaintag { position: absolute; left: 50%; top: calc(var(--gw-band-top, 20%) + 1.5%); display: flex; align-items: center;
+  gap: calc(8 * var(--gw-u)); opacity: 0; padding: calc(4 * var(--gw-u)) calc(18 * var(--gw-u)) calc(4 * var(--gw-u)) calc(7 * var(--gw-u));
+  border-radius: 999px; background: #07080beb; white-space: nowrap;
+  border: 2px solid color-mix(in srgb, var(--c, #6b5a3c) 80%, #000);
+  box-shadow: 0 0 0 1px #000, 0 0 calc(18 * var(--gw-u)) color-mix(in srgb, var(--c, #6b5a3c) 45%, transparent);
+  font: 700 max(14px, calc(20 * var(--gw-u))) var(--gw-display); letter-spacing: .06em; color: var(--gw-bone);
+  transition: opacity .2s ease, transform .28s cubic-bezier(.2,.9,.3,1.5); transform: translate(-50%, 4px) scale(.86); }
+.gw-chaintag[data-show] { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.gw-chaintag .gw-mark { width: max(18px, calc(26 * var(--gw-u))); height: max(18px, calc(26 * var(--gw-u))); }
 .gw-line[data-tone="gold"] b { color: var(--gw-gold); text-shadow: 0 0 18px #000, 0 0 10px color-mix(in srgb, var(--gw-gold) 40%, transparent), 0 2px 4px #000; }
 .gw-line[data-tone="gold"] small { color: color-mix(in srgb, var(--gw-gold) 70%, var(--gw-parch)); }
 .gw-line[data-tone="dread"] b { color: #f2dccd; }
@@ -144,6 +160,10 @@ const CSS = `
 .gw-bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; align-items: flex-end;
   gap: calc(22 * var(--gw-u)); padding: 0 calc(12 * var(--gw-u)) calc(12 * var(--gw-u)); }
 .gw-orbwrap { display: flex; flex-direction: column; align-items: center; gap: calc(4 * var(--gw-u)); flex: none; }
+/* Guard is not drawn until it first does something; it keeps its place so nothing shifts. */
+.gw-orbwrap[data-kind="guard"] { opacity: 0; transition: opacity .6s ease; }
+.gw-orbwrap[data-kind="guard"][data-on] { opacity: 1; }
+.gw-orbwrap[data-kind="guard"][data-on][data-idle] { opacity: .5; }
 .gw-orbwrap small { font: 600 var(--gw-t-xs) var(--gw-display); letter-spacing: .16em; color: var(--gw-parch); text-transform: uppercase; }
 .gw-orb { position: relative; width: max(56px, calc(100 * var(--gw-u))); height: max(56px, calc(100 * var(--gw-u)));
   border-radius: 50%; overflow: hidden; border: 3px solid var(--gw-bronze);
@@ -153,22 +173,22 @@ const CSS = `
 .gw-orb > .gw-orb-trail { background: #f3d8c855; transition: transform .6s linear .3s; }
 .gw-orb > .gw-orb-fill { transition: transform .12s ease-out; }
 .gw-orbwrap[data-kind="life"] .gw-orb-fill { background: radial-gradient(circle at 40% 30%, var(--gw-blood-hi), var(--gw-blood) 45%, var(--gw-blood-lo)); }
-.gw-orbwrap[data-kind="guard"] .gw-orb-fill { background: radial-gradient(circle at 40% 30%, #e3e6ea, #9aa0a9 45%, #4a4f57); }
+.gw-orbwrap[data-kind="guard"] .gw-orb-fill { background: radial-gradient(circle at 40% 30%, #aab0b9, #6d737d 45%, #353a42); }
 .gw-orb > .gw-orb-gloss { transform: none; border-radius: 50%; box-shadow: inset 0 0 16px #000, inset 0 -6px 14px #0008;
   background: radial-gradient(ellipse 42% 26% at 38% 22%, #ffffff40, transparent 70%); }
 .gw-orb-figure { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   line-height: 1; font-family: var(--gw-display); text-shadow: 0 0 4px #000, 0 1px 3px #000, 0 0 8px #000; }
 .gw-orb-figure[hidden] { display: none; }
 .gw-orb-num { font-size: max(15px, calc(27 * var(--gw-u))); font-weight: 800; color: #fff4e2; font-variant-numeric: tabular-nums lining-nums; }
+.gw-orbwrap[data-kind="guard"] .gw-orb-num { font-size: max(14px, calc(24 * var(--gw-u))); }
 .gw-orbwrap .gw-orb-max { font-size: max(9px, calc(11 * var(--gw-u))); letter-spacing: .06em; text-transform: none; color: #f0e6d0; margin-top: 2px; }
 .gw-orbwrap[data-low] .gw-orb { animation: gw-low 1.1s ease-in-out infinite; }
 @keyframes gw-low { 50% { box-shadow: 0 0 0 2px #0b0c10, 0 0 0 3px #7a2016, 0 0 22px var(--gw-blood); } }
 
-.gw-mid { display: flex; flex-direction: column; align-items: center; gap: calc(6 * var(--gw-u)); min-width: 0; }
+.gw-mid { display: flex; flex-direction: column; align-items: center; gap: calc(9 * var(--gw-u)); min-width: 0; }
 .gw-level { font: 700 var(--gw-t-s) var(--gw-display); letter-spacing: .18em; color: var(--gw-gold); text-transform: uppercase; }
-.gw-level[data-pulse] { animation: gw-pulse .9s ease-out; }
-@keyframes gw-pulse { 0% { transform: scale(1.5); text-shadow: 0 0 16px var(--gw-gold); } 100% { transform: none; } }
-.gw-slots { display: flex; gap: calc(6 * var(--gw-u)); }
+.gw-mid { --slot: max(38px, calc(60 * var(--gw-u))); --slot-gap: calc(7 * var(--gw-u)); }
+.gw-slots { position: relative; display: flex; gap: var(--slot-gap); }
 .gw-slotrow { display: flex; align-items: flex-start; }
 /* The vow: beside the six, past a rule, round where they are square. It is not one of the six. */
 .gw-vow { position: relative; display: flex; margin-left: calc(10 * var(--gw-u)); padding-left: calc(10 * var(--gw-u));
@@ -179,7 +199,7 @@ const CSS = `
 .gw-slot.gw-vowslot { border-radius: 50%; border-style: double; border-width: 4px; }
 .gw-vowslot .gw-cd { border-radius: 50%; }
 .gw-vowslot .gw-pips { bottom: -2px; }
-.gw-slot { position: relative; width: max(34px, calc(56 * var(--gw-u))); height: max(34px, calc(56 * var(--gw-u)));
+.gw-slot { position: relative; width: var(--slot); height: var(--slot);
   background: #12141ae6; border: 2px solid var(--gw-bronze-dim); border-radius: 6px; box-shadow: 0 0 0 1px #000, inset 0 0 10px #000;
   color: var(--gw-bone); }
 .gw-slot[data-filled] { border-color: var(--gw-bronze); }
@@ -188,15 +208,41 @@ const CSS = `
 .gw-slot[data-school="iron"] { color: #cfd3da; }
 .gw-slot[data-school="candle"] { color: #efe3c4; }
 .gw-slot[data-school="bone"] { color: #e4d8c0; }
-.gw-slot .gw-cd { position: absolute; inset: 0; border-radius: 4px; pointer-events: none;
-  background: conic-gradient(#05060ac7 calc(var(--cd, 0) * 360deg), transparent 0); }
-.gw-slot .gw-pips { position: absolute; left: 0; right: 0; bottom: 2px; justify-content: center; }
+.gw-slot[data-filled] > .gw-glyph { filter: drop-shadow(0 1px 2px #000); }
+/* Cooldown: a shade that drains from the slot; when it is gone the skill fires. */
+.gw-slot .gw-cd { position: absolute; inset: 0; border-radius: 4px; pointer-events: none; background: #05060aa6;
+  border-bottom: 1px solid #eadfc866; transform-origin: center top; transform: scaleY(var(--cd, 0)); }
+/* It fires: a bone flash. It takes part in a chain: a gold ring, and the state's mark on the one that used it. */
+.gw-slot-flash, .gw-slot-ring { position: absolute; inset: -4px; border-radius: 9px; pointer-events: none; opacity: 0; }
+.gw-slot-flash { border: 2px solid #fff4e2; background: #fff4e226; box-shadow: 0 0 calc(14 * var(--gw-u)) #fff4e2b3; }
+.gw-slot-ring { border: 2px solid var(--gw-gold); box-shadow: 0 0 calc(12 * var(--gw-u)) color-mix(in srgb, var(--gw-gold) 70%, transparent); }
+.gw-vowslot .gw-slot-flash, .gw-vowslot .gw-slot-ring { border-radius: 50%; inset: -6px; }
+.gw-slot-mark { position: absolute; right: calc(-9 * var(--gw-u)); top: calc(-11 * var(--gw-u)); width: max(16px, calc(24 * var(--gw-u)));
+  height: max(16px, calc(24 * var(--gw-u))); border-radius: 50%; background: #07080b; box-shadow: 0 0 0 1px #000; opacity: 0;
+  pointer-events: none; }
+.gw-slot-name { position: absolute; left: 50%; bottom: calc(100% + 30 * var(--gw-u)); transform: translate(-50%, 0); opacity: 0;
+  white-space: nowrap; pointer-events: none; padding: calc(3 * var(--gw-u)) calc(10 * var(--gw-u)); border-radius: 4px;
+  background: #07080bf0; border: 1px solid var(--gw-bronze); box-shadow: 0 0 0 1px #000;
+  font: 700 var(--gw-t-s) var(--gw-display); letter-spacing: .06em; color: var(--gw-bone); }
+.gw-slot-name::after { content: ''; position: absolute; left: 50%; top: 100%; width: 1px; height: calc(24 * var(--gw-u));
+  background: linear-gradient(var(--gw-bronze), transparent); }
+/* The chain's two slots, joined: a gold bracket over the row. Sized only when the pair changes. */
+.gw-linkbar { position: absolute; top: calc(-11 * var(--gw-u)); height: calc(9 * var(--gw-u)); pointer-events: none; opacity: 0;
+  left: calc(var(--slot) / 2 + var(--a, 0) * (var(--slot) + var(--slot-gap)));
+  width: calc(var(--n, 1) * (var(--slot) + var(--slot-gap)));
+  border: 2px solid var(--gw-gold); border-bottom: 0; border-radius: 5px 5px 0 0;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--gw-gold) 70%, transparent)); }
+.gw-slot .gw-pips { position: absolute; left: 0; right: 0; bottom: calc(3 * var(--gw-u)); justify-content: center; }
+.gw-slot .gw-pip { width: max(4px, calc(6 * var(--gw-u))); height: max(4px, calc(6 * var(--gw-u))); }
+/* An empty slot is a quiet socket: no pips, no shade. */
+.gw-slot:not([data-filled]) { opacity: .5; }
+.gw-slot:not([data-filled]) .gw-pips, .gw-slot:not([data-filled]) .gw-cd { display: none; }
 .gw-pips { display: flex; gap: 2px; }
 .gw-pip { width: max(4px, calc(5 * var(--gw-u))); height: max(4px, calc(5 * var(--gw-u))); border-radius: 50%;
   background: #00000099; border: 1px solid #6b6255; }
 .gw-pip[data-on] { background: var(--gw-gold); border-color: #00000099; box-shadow: 0 0 3px #000; }
 .gw-pip[data-oath] { border-radius: 1px; transform: rotate(45deg); }
-.gw-xp { width: 100%; min-width: max(180px, calc(300 * var(--gw-u))); height: max(5px, calc(7 * var(--gw-u)));
+.gw-xp { width: 100%; min-width: max(180px, calc(300 * var(--gw-u))); height: max(6px, calc(8 * var(--gw-u)));
   background: #0b0c10d9; border: 1px solid var(--gw-bronze-dim); border-radius: 3px; overflow: hidden; }
 .gw-xp > i { display: block; height: 100%; transform-origin: left center; transform: scaleX(var(--v, 0));
   background: linear-gradient(90deg, #a88a4a, var(--gw-gold)); transition: transform .2s ease-out; }
@@ -210,6 +256,53 @@ const CSS = `
   color: #f2dccd; margin-top: 2px; }
 .gw-hurtnum small:empty { display: none; }
 .gw-float.tc-float, .gw-root .tc-float.gw-float { font-family: var(--gw-body); font-weight: 800; text-shadow: 0 2px 3px #000, 0 0 2px #000; }
+
+/* The first night's prompts: one line at a time, low over the yard, under the Warden. */
+.gw-teach { position: absolute; left: 50%; top: 62%; opacity: 0; transform: translate(-50%, 10px);
+  transition: opacity .4s ease, transform .4s ease; pointer-events: none; }
+.gw-teach[data-show] { opacity: 1; transform: translate(-50%, 0); }
+.gw-teach-step { display: none; align-items: center; gap: calc(16 * var(--gw-u)); white-space: nowrap;
+  padding: calc(10 * var(--gw-u)) calc(26 * var(--gw-u)) calc(11 * var(--gw-u)); border-radius: 8px;
+  background: linear-gradient(180deg, #0b0d11f0, #07080bf0); border: 1px solid var(--gw-bronze);
+  box-shadow: 0 0 0 1px #000, 0 6px 18px #000c; }
+.gw-teach[data-step="move"] .gw-teach-step[data-step="move"],
+.gw-teach[data-step="cast"] .gw-teach-step[data-step="cast"],
+.gw-teach[data-step="chain"] .gw-teach-step[data-step="chain"] { display: flex; }
+.gw-teach-step[data-step="cast"] { flex-direction: column; gap: calc(5 * var(--gw-u)); text-align: center; }
+.gw-teach-step[data-step="chain"] { text-align: center; }
+.gw-teach-words { display: flex; flex-direction: column; gap: calc(2 * var(--gw-u)); }
+.gw-teach-words b { display: flex; align-items: center; justify-content: center; gap: calc(8 * var(--gw-u));
+  font: 700 max(16px, calc(24 * var(--gw-u)))/1.15 var(--gw-display); letter-spacing: .05em; color: var(--gw-bone); white-space: pre; }
+.gw-teach-step[data-step="move"] .gw-teach-words b { justify-content: flex-start; }
+.gw-teach-words small { font: 600 var(--gw-t-s)/1.3 var(--gw-body); color: var(--gw-parch); }
+.gw-teach .gw-state { font-size: max(13px, calc(18 * var(--gw-u))); padding: 2px 10px 2px 4px; font-family: var(--gw-body); letter-spacing: 0; }
+.gw-teach .gw-state > i { width: max(16px, calc(22 * var(--gw-u))); height: max(16px, calc(22 * var(--gw-u))); }
+.gw-teach-how { display: inline-grid; grid-template-columns: repeat(3, auto); gap: calc(3 * var(--gw-u)); flex: none; }
+.gw-teach-how .gw-cap:first-child { grid-column: 2; }
+.gw-teach-how .gw-cap:nth-child(2) { grid-column: 1; }
+.gw-cap { display: grid; place-items: center; width: max(22px, calc(30 * var(--gw-u))); height: max(22px, calc(30 * var(--gw-u)));
+  border-radius: 5px; border: 1px solid #8a8272; border-bottom-width: 3px; background: #14171d; color: var(--gw-bone);
+  font: 700 var(--gw-t-s) var(--gw-body); text-shadow: none; }
+.gw-stickcap { display: grid; place-items: center; width: max(34px, calc(50 * var(--gw-u))); height: max(34px, calc(50 * var(--gw-u)));
+  border-radius: 50%; border: 2px solid #8a8272; background: #14171d; }
+.gw-stickcap > i { display: block; width: 44%; height: 44%; border-radius: 50%; background: var(--gw-bone); box-shadow: 0 2px 4px #000; }
+.gw-teach[data-show] .gw-stickcap > i { animation: gw-stick 2.2s ease-in-out infinite; }
+@keyframes gw-stick { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(55%, 0); } 45% { transform: translate(0, -55%); }
+  70% { transform: translate(-55%, 20%); } }
+.gw-teach-arrow { display: block; width: calc(14 * var(--gw-u)); height: calc(14 * var(--gw-u)); margin-top: calc(-2 * var(--gw-u));
+  border-right: 3px solid var(--gw-bone); border-bottom: 3px solid var(--gw-bone); transform: rotate(45deg); }
+.gw-teach[data-show] .gw-teach-arrow { animation: gw-arrow 1s ease-in-out infinite; }
+@keyframes gw-arrow { 50% { transform: translateY(calc(5 * var(--gw-u))) rotate(45deg); } }
+/* Which words and which picture: keys by default, a stick once a pad is pressed, a thumb on a touch screen. */
+.gw-for-pad, .gw-for-touch { display: none !important; }
+@media (hover: none) and (pointer: coarse) {
+  .gw-for-keys { display: none !important; }
+  .gw-for-touch { display: revert !important; }
+  .gw-teach-how.gw-for-touch { display: inline-grid !important; grid-template-columns: auto; }
+}
+:root[data-gw-input="pad"] .gw-for-keys, :root[data-gw-input="pad"] .gw-for-touch { display: none !important; }
+:root[data-gw-input="pad"] .gw-for-pad { display: revert !important; }
+:root[data-gw-input="pad"] .gw-teach-how.gw-for-pad { display: inline-grid !important; grid-template-columns: auto; }
 
 /* -------------------------------------------------------------- panels */
 .gw-panel { position: relative; color: var(--gw-bone); font-family: var(--gw-body);
@@ -246,9 +339,9 @@ const CSS = `
 .gw-card:active { transform: translateY(calc(-2 * var(--gw-u))); }
 .gw-card[data-chain] { border-color: color-mix(in srgb, var(--gw-gold) 60%, var(--gw-bronze)); }
 .gw-card[disabled] { cursor: default; }
-.gw-key { position: absolute; top: calc(10 * var(--gw-u)); right: calc(10 * var(--gw-u)); min-width: max(18px, calc(22 * var(--gw-u)));
-  height: max(18px, calc(22 * var(--gw-u))); padding: 0 4px; border-radius: 4px; border: 1px solid #4b4538; background: #0a0b0e;
-  color: var(--gw-muted); font: 700 var(--gw-t-xs)/max(16px, calc(20 * var(--gw-u))) var(--gw-body); text-align: center; }
+.gw-key { position: absolute; top: calc(10 * var(--gw-u)); right: calc(10 * var(--gw-u)); min-width: max(20px, calc(26 * var(--gw-u)));
+  height: max(20px, calc(26 * var(--gw-u))); padding: 0 5px; border-radius: 5px; border: 1px solid #8a8272; border-bottom-width: 2px;
+  background: #14171d; color: var(--gw-bone); font: 700 var(--gw-t-s)/max(17px, calc(23 * var(--gw-u))) var(--gw-body); text-align: center; }
 .gw-kicker { font: 700 var(--gw-t-xs)/1.3 var(--gw-display); letter-spacing: .14em; text-transform: uppercase; color: var(--gw-muted);
   padding-right: max(24px, calc(30 * var(--gw-u))); }
 .gw-card[data-kind="skill"] .gw-kicker { color: #e8dcc0; }
@@ -270,7 +363,9 @@ const CSS = `
 .gw-states-label { font: 700 var(--gw-t-xs) var(--gw-display); letter-spacing: .12em; text-transform: uppercase; color: var(--gw-parch); }
 .gw-chips { display: flex; flex-wrap: wrap; gap: 3px 5px; align-items: center; }
 .gw-link { display: inline-flex; flex-wrap: wrap; gap: 2px 5px; align-items: center; }
-.gw-with { font-size: var(--gw-t-s); font-weight: 600; color: var(--gw-gold); line-height: 1.2; }
+.gw-with { font-size: var(--gw-t-s); font-weight: 600; color: var(--gw-parch); line-height: 1.25; }
+.gw-mine { color: var(--gw-gold); font-weight: 700; white-space: nowrap; }
+.gw-mine > i { display: inline-block; vertical-align: -.2em; width: 1.15em; height: 1.15em; margin-right: .2em; }
 .gw-state[data-lit] { box-shadow: 0 0 0 1px #0b0c10, 0 0 0 2.5px var(--gw-gold); }
 .gw-goldkey { color: var(--gw-gold); font-weight: 700; }
 .gw-none { font-size: var(--gw-t-s); color: var(--gw-faint); font-style: italic; }
@@ -278,8 +373,11 @@ const CSS = `
   background: #07080b; border: 1px solid color-mix(in srgb, var(--c) 55%, #000); font-size: var(--gw-t-s); font-weight: 700;
   color: var(--gw-bone); white-space: nowrap; }
 .gw-state > i { display: block; width: max(13px, calc(17 * var(--gw-u))); height: max(13px, calc(17 * var(--gw-u))); }
-.gw-chain { display: flex; gap: 6px; align-items: flex-start; font-size: var(--gw-t-s); font-weight: 700; color: var(--gw-gold);
-  border-top: 1px solid color-mix(in srgb, var(--gw-gold) 35%, transparent); padding-top: calc(7 * var(--gw-u)); line-height: 1.25; }
+/* The chain line is what the card is selling: a gold-edged foot, flush with the card's sides. */
+.gw-chain { display: flex; gap: 7px; align-items: flex-start; font-size: var(--gw-t-s); font-weight: 700; color: var(--gw-gold);
+  margin: 0 calc(-16 * var(--gw-u)) calc(-14 * var(--gw-u)); padding: calc(9 * var(--gw-u)) calc(16 * var(--gw-u)) calc(11 * var(--gw-u));
+  border-top: 1px solid color-mix(in srgb, var(--gw-gold) 45%, transparent); border-radius: 0 0 7px 7px; line-height: 1.25;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gw-gold) 13%, transparent), color-mix(in srgb, var(--gw-gold) 4%, transparent)); }
 .gw-chain::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: .35em; transform: rotate(45deg); background: var(--gw-gold);
   box-shadow: 0 0 6px var(--gw-gold); }
 .gw-rule { font-size: var(--gw-t-m); font-weight: 700; line-height: 1.3; color: var(--gw-bone); }
@@ -287,6 +385,14 @@ const CSS = `
   padding-top: calc(8 * var(--gw-u)); }
 .gw-panel[data-panel="rite"] .gw-card, .gw-panel[data-panel="reliquary"] .gw-card { min-height: max(44px, calc(210 * var(--gw-u))); }
 .gw-panel[data-panel="rite"] .gw-card { gap: calc(10 * var(--gw-u)); }
+/* Dusk: the rite is chosen before the night, over a darker, still yard with no HUD. */
+.tc-panel.gw-stack-panel:has(.gw-panel[data-dusk]) { width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
+.gw-panel[data-dusk] { width: 100%; height: 100%; justify-content: center;
+  background: radial-gradient(ellipse at 50% 46%, #07080cb0 0%, #05060aec 78%); }
+.gw-dusk-kicker { font: 700 var(--gw-t-s) var(--gw-display); letter-spacing: .42em; text-indent: .42em; text-transform: uppercase;
+  color: var(--gw-muted); display: flex; align-items: center; gap: calc(14 * var(--gw-u)); }
+.gw-dusk-kicker::before, .gw-dusk-kicker::after { content: ""; width: calc(54 * var(--gw-u)); height: 1px; background: var(--gw-line); }
+.gw-feel { margin-top: auto; font: italic 600 var(--gw-t-s) var(--gw-body); color: var(--gw-bone); opacity: .92; }
 .gw-card .gw-pips { gap: 3px; }
 .gw-card .gw-pip { width: max(6px, calc(8 * var(--gw-u))); height: max(6px, calc(8 * var(--gw-u))); }
 .gw-pip[data-next] { background: transparent; border-color: var(--gw-gold); box-shadow: 0 0 6px var(--gw-gold); }
@@ -315,6 +421,12 @@ const CSS = `
 :root[data-gw-input="pad"] .gw-key[data-pad]::after { content: attr(data-pad); font-size: var(--gw-t-xs); }
 :root[data-gw-input="pad"] .gw-key[data-pad] { border-radius: 50%; }
 :root[data-gw-input="pad"] .gw-card .gw-key { visibility: hidden; }
+:root[data-gw-input="pad"] .gw-card:focus .gw-key { visibility: visible; border-color: var(--gw-bone); }
+/* Keys with no pad button are not shown to a pad; the focused button says A. */
+:root[data-gw-input="pad"] .gw-key:not([data-pad]) { display: none; }
+:root[data-gw-input="pad"] .gw-btn:focus:not(:has(.gw-key[data-pad]))::after { content: 'A'; display: grid; place-items: center;
+  width: max(20px, calc(26 * var(--gw-u))); height: max(20px, calc(26 * var(--gw-u))); border-radius: 50%; border: 1px solid var(--gw-bone);
+  background: #14171d; color: var(--gw-bone); font: 700 var(--gw-t-s) var(--gw-body); letter-spacing: 0; }
 .gw-count { font: 600 var(--gw-t-s) var(--gw-body); color: var(--gw-parch); letter-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
 .gw-btn:disabled .gw-count { color: var(--gw-muted); }
 .gw-hint { font-size: var(--gw-t-s); color: var(--gw-muted); text-align: center; margin: 0; text-shadow: 0 2px 4px #000; }
@@ -329,7 +441,8 @@ const CSS = `
 .gw-stats { display: flex; gap: calc(28 * var(--gw-u)); justify-content: center; }
 .gw-stat { text-align: center; font-family: var(--gw-display); }
 .gw-stat b { display: block; font-size: max(18px, calc(30 * var(--gw-u))); font-weight: 800; font-variant-numeric: tabular-nums lining-nums; }
-.gw-stat small { font-size: var(--gw-t-xs); letter-spacing: .16em; color: var(--gw-muted); text-transform: uppercase; }
+.gw-stat b { line-height: 1.05; }
+.gw-stat small { display: block; margin-top: calc(2 * var(--gw-u)); font-size: var(--gw-t-xs); letter-spacing: .16em; color: var(--gw-muted); text-transform: uppercase; }
 .gw-build { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(150px, calc(200 * var(--gw-u))), 1fr));
   gap: calc(6 * var(--gw-u)) calc(10 * var(--gw-u)); width: min(100%, calc(720 * var(--gw-u))); }
 .gw-entry { display: flex; align-items: center; gap: 8px; font-size: var(--gw-t-s); color: var(--gw-parch); min-width: 0; }
@@ -404,10 +517,19 @@ const CSS = `
 @media (max-height: 520px) {
   .gw-panel { gap: 6px; padding: 2px; }
   .gw-plate[data-boss] { width: 230px; }
-  .gw-line { top: 22%; }
-  .gw-chaintag { top: 24%; }
-  .gw-hud[data-plate] .gw-line { top: 31%; }
-  .gw-hud[data-plate] .gw-chaintag { top: 33%; }
+  .gw-top { padding: 6px 10px; }
+  .gw-centre { gap: 3px; }
+  .gw-plate small { display: none; }
+  .gw-plate[data-boss] span { font-size: 13px; }
+  .gw-chip { width: auto; }
+  .gw-chip-name { display: none; }
+  .gw-gain { max-width: 190px; padding: 3px 8px 4px; }
+  .gw-gain span { font-size: 11px; line-height: 1.15; }
+  .gw-line { padding-top: 2px; padding-bottom: 4px; }
+  .gw-line b { font-size: 16px; }
+  .gw-teach { top: 58%; }
+  .gw-teach-step { padding: 6px 16px 7px; }
+  .gw-slot-name { bottom: calc(100% + 22px); }
   :root[data-gw-modal] .gw-hud { opacity: .1; }
   .gw-sheet { padding: 10px 14px; }
   .gw-banner { font-size: 24px; }
@@ -420,7 +542,7 @@ const CSS = `
   .gw-body { font-size: 12px; line-height: 1.22; }
   .gw-state { font-size: 11px; padding: 0 6px 0 2px; }
   .gw-state > i { width: 12px; height: 12px; }
-  .gw-chain { font-size: 11.5px; padding-top: 4px; }
+  .gw-chain { font-size: 11.5px; padding: 4px 10px 6px; margin: 0 -10px -8px; }
   .gw-with { font-size: 11px; }
   .gw-rule { font-size: 12.5px; }
   .gw-detail { font-size: 11.5px; padding-top: 5px; }
@@ -470,6 +592,6 @@ export function ensureUiStyles(doc: Document): void {
   if (doc.getElementById(STYLE_ID)) return;
   const style = doc.createElement('style');
   style.id = STYLE_ID;
-  style.textContent = CSS;
+  style.textContent = CSS + BANDS_CSS;
   doc.head.append(style);
 }

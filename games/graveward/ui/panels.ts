@@ -23,6 +23,7 @@ import { STATE_COLOR } from '../rules/types';
 import {
   buildOf,
   type CardText,
+  CHAIN_COUNT,
   canBanish,
   cardCopy,
   chainCopy,
@@ -72,6 +73,33 @@ function panel(doc: Document, kind: string): HTMLElement {
 
 /** The pad button that does what a key does in a panel (the shell maps X to R and Y to B). */
 const PAD_FOR_KEY: Readonly<Record<string, string>> = { R: 'X', B: 'Y' };
+
+/**
+ * A hint in three voices: keys, a pad, a finger. The stylesheet shows the one that fits what
+ * the player last used (`.gw-for-keys`, `.gw-for-pad`, `.gw-for-touch`); `rest` is said to all.
+ */
+function setHint(
+  doc: Document,
+  hint: HTMLElement,
+  keys: string,
+  pad: string,
+  touch: string,
+  rest = '',
+): void {
+  hint.replaceChildren(
+    el(doc, 'span', 'gw-for-keys', keys),
+    el(doc, 'span', 'gw-for-pad', pad),
+    el(doc, 'span', 'gw-for-touch', touch),
+  );
+  if (rest) hint.append(` ${rest}`);
+}
+
+/** A card's number cap. On a pad the focused card shows A in its place. */
+function cardKey(doc: Document, index: number): HTMLElement {
+  const b = keyBadge(doc, String(index + 1));
+  b.dataset.pad = 'A';
+  return b;
+}
 
 function keyBadge(doc: Document, k: string): HTMLElement {
   const b = el(doc, 'span', 'gw-key', k);
@@ -124,8 +152,23 @@ function stateLine(doc: Document, links: readonly StateLink[], word: 'for' | 'fr
       continue;
     }
     chip.dataset.lit = '';
+    // "for your [glyph] Passing Bell and [glyph] Pallbearers": the words are quiet, the skills
+    // are yours, so they are the gold part, each with the glyph its slot wears.
     const group = el(doc, 'span', 'gw-link');
-    group.append(chip, el(doc, 'span', 'gw-with', `${word} your ${joinNames(l.partners)}`));
+    const whose = el(doc, 'span', 'gw-with', `${word} your `);
+    l.partners.forEach((name, i) => {
+      if (i > 0) whose.append(i === l.partners.length - 1 ? ' and ' : ', ');
+      const mine = el(doc, 'b', 'gw-mine');
+      const id = l.partnerIds[i];
+      if (id) {
+        const g = el(doc, 'i');
+        g.append(skillGlyph(doc, id));
+        mine.append(g);
+      }
+      mine.append(name);
+      whose.append(mine);
+    });
+    group.append(chip, whose);
     box.append(group);
   }
   return box;
@@ -187,7 +230,7 @@ interface FaceParts {
 function fillFace(doc: Document, b: HTMLElement, index: number, f: FaceParts): string {
   const { text, links } = f;
   if (text.chainLine) b.dataset.chain = '';
-  b.append(keyBadge(doc, String(index + 1)));
+  b.append(cardKey(doc, index));
   b.append(el(doc, 'span', 'gw-kicker', text.kicker));
   const head = el(doc, 'span', 'gw-head');
   if (f.glyph) head.append(bigGlyph(doc, f.glyph));
@@ -341,18 +384,25 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
   banish.setAttribute('aria-pressed', 'false');
   actions.append(reroll, banish);
   p.append(actions);
-  const hint = el(doc, 'div', 'gw-hint', defaultHint());
+  const hint = el(doc, 'div', 'gw-hint');
+  defaultHint();
   p.append(hint);
 
-  function defaultHint(): string {
-    const how = n > 1 ? `Press 1 to ${n}, or tap a card.` : 'Press 1, or tap the card.';
+  function defaultHint(): void {
     const re =
       blocked && rerolls > 0
         ? n === 1
           ? 'This is the only card left, so Reroll is off.'
           : 'These are the only cards left, so Reroll is off.'
         : 'Reroll deals new cards.';
-    return `${how} ${re} Banish removes one for the night.`;
+    setHint(
+      doc,
+      hint,
+      n > 1 ? `Press 1 to ${n}, or tap a card.` : 'Press 1, or tap the card.',
+      n > 1 ? 'Stick to look, A to take.' : 'A to take it.',
+      n > 1 ? 'Tap a card to take it.' : 'Tap the card to take it.',
+      `${re} Banish removes one for the night.`,
+    );
   }
 
   function setBanish(on: boolean): void {
@@ -361,11 +411,18 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
     banishing = on;
     flag(p, 'banish', on);
     banish.setAttribute('aria-pressed', on ? 'true' : 'false');
-    hint.textContent = on
-      ? `Pick a card to banish it for the rest of the night.${
+    if (on) {
+      setHint(
+        doc,
+        hint,
+        'Esc to cancel.',
+        'Y to cancel.',
+        'Tap Banish again to cancel.',
+        `Pick a card to banish it for the rest of the night.${
           banishable.includes(false) ? ' Only new skills and keepsakes can be banished.' : ''
-        } Esc to cancel.`
-      : defaultHint();
+        }`,
+      );
+    } else defaultHint();
     o.onBanishMode?.(on);
   }
 
@@ -447,7 +504,7 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
     const b = el(doc, 'button', 'gw-card gw-item');
     b.type = 'button';
     b.dataset.gearId = id;
-    b.append(keyBadge(doc, String(i + 1)));
+    b.append(cardKey(doc, i));
     const sl = el(doc, 'span', 'gw-slotline');
     if (slot) {
       const g = el(doc, 'span', 'gw-bigglyph');
@@ -502,7 +559,13 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
   }
   p.append(row);
   const actions = el(doc, 'div', 'gw-actions');
-  actions.append(btn(doc, 'Salvage: +1 reroll', () => o.pick({ kind: 'salvage' }), { key: 'S' }));
+  // Numbers only: S is a move key, and a held move key must never answer a panel.
+  const salvageIndex = unionIndex + (o.union ? 1 : 0);
+  actions.append(
+    btn(doc, 'Salvage: +1 reroll', () => o.pick({ kind: 'salvage' }), {
+      key: String(salvageIndex + 1),
+    }),
+  );
   p.append(actions);
 
   return {
@@ -518,7 +581,7 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
         o.pick({ kind: 'union' });
         return true;
       }
-      if (code === 'KeyS') {
+      if (i === salvageIndex) {
         o.pick({ kind: 'salvage' });
         return true;
       }
@@ -536,9 +599,21 @@ export function ritePanel(
   const p = panel(doc, 'rite');
   p.dataset.intro = '';
   const second = (o.hud?.rites.length ?? 0) > 0;
+  // The first rite is chosen at dusk, before the night: its own step, with the yard still.
+  if (!second) {
+    p.dataset.dusk = '';
+    p.append(el(doc, 'div', 'gw-dusk-kicker', 'Dusk'));
+  }
   p.append(el(doc, 'h2', 'gw-heading', second ? 'Midnight rite' : 'Choose a rite'));
   p.append(
-    el(doc, 'p', 'gw-lede', 'A rite changes one rule for the rest of the night. Choose one.'),
+    el(
+      doc,
+      'p',
+      'gw-lede',
+      second
+        ? 'A rite changes one rule for the rest of the night. Choose one.'
+        : 'One rule of tonight is yours to change. Then the night begins.',
+    ),
   );
   const row = el(doc, 'div', 'gw-cards');
   const faces: HTMLButtonElement[] = [];
@@ -547,12 +622,16 @@ export function ritePanel(
     const b = el(doc, 'button', 'gw-card');
     b.type = 'button';
     b.dataset.rite = id;
-    b.append(keyBadge(doc, String(i + 1)), el(doc, 'span', 'gw-kicker', 'Rite'));
+    b.append(cardKey(doc, i), el(doc, 'span', 'gw-kicker', 'Rite'));
     const head = el(doc, 'span', 'gw-head');
     head.append(bigGlyph(doc, riteGlyph(doc, id)), el(doc, 'span', 'gw-title', copy.name));
     b.append(head, el(doc, 'span', 'gw-rule', copy.rule));
     if (copy.detail) b.append(el(doc, 'span', 'gw-detail', copy.detail));
-    b.setAttribute('aria-label', `${i + 1}: ${copy.name}. ${copy.rule} ${copy.detail}`.trim());
+    if (copy.feel) b.append(el(doc, 'span', 'gw-feel', copy.feel));
+    b.setAttribute(
+      'aria-label',
+      `${i + 1}: ${copy.name}. ${copy.rule} ${copy.detail} ${copy.feel}`.trim(),
+    );
     b.addEventListener('click', () => o.pick({ kind: 'rite', rite: id }));
     faces.push(b);
     row.append(b);
@@ -600,10 +679,10 @@ export function dawnPanel(
       : 'There is no way out after this one.';
   sheet.append(el(doc, 'p', 'gw-lede', stayText));
   const actions = el(doc, 'div', 'gw-actions');
-  const leave = btn(doc, 'Leave', () => o.pick({ kind: 'leave' }), { key: 'L', primary: true });
+  const leave = btn(doc, 'Leave', () => o.pick({ kind: 'leave' }), { key: '1', primary: true });
   actions.append(leave);
   if (o.nextExitAt !== null) {
-    actions.append(btn(doc, 'Stay', () => o.pick({ kind: 'stay' }), { key: 'S' }));
+    actions.append(btn(doc, 'Stay', () => o.pick({ kind: 'stay' }), { key: '2' }));
   }
   sheet.append(actions);
   p.append(sheet);
@@ -611,11 +690,13 @@ export function dawnPanel(
     element: p,
     focus: leave,
     key(code) {
-      if (code === 'KeyL' || code === 'Digit1') {
+      // 1 and 2 (or Enter on the lit button): never a letter that also moves the Warden.
+      const i = digitIndex(code);
+      if (i === 0) {
         o.pick({ kind: 'leave' });
         return true;
       }
-      if ((code === 'KeyS' || code === 'Digit2') && o.nextExitAt !== null) {
+      if (i === 1 && o.nextExitAt !== null) {
         o.pick({ kind: 'stay' });
         return true;
       }
@@ -642,6 +723,8 @@ export function bestLine(bests: readonly EndBest[] | undefined): string | null {
 
 export interface EndPanelOptions {
   result: RunResult;
+  /** How many chains fired tonight, every one. Left out, only the kinds found are shown. */
+  chainsFired?: number;
   /** chainId → name, from tonight's chain events. Missing names fall back to the id. */
   chainNames?: ReadonlyMap<string, string>;
   /** The player ended the night from the pause menu. Defaults to a loss with no killer. */
@@ -719,11 +802,13 @@ export function endPanel(doc: Document, o: EndPanelOptions): PanelView {
   stat(clock(r.time), 'Time');
   stat(String(r.level), 'Level');
   stat(String(r.kills), 'Slain');
-  stat(String(r.chainsSeen.length), 'Chains');
+  // Two different counts, so each is named: how many fired, and how many kinds were found.
+  if (o.chainsFired !== undefined) stat(String(o.chainsFired), 'Chains fired');
+  stat(`${r.chainsSeen.length} of ${CHAIN_COUNT}`, 'Kinds found');
   sheet.append(stats);
   sheet.append(el(doc, 'div', 'gw-section', 'Your build'));
   sheet.append(buildList(doc, r.build));
-  sheet.append(el(doc, 'div', 'gw-section', 'Chains discovered'));
+  sheet.append(el(doc, 'div', 'gw-section', 'Kinds of chain you found'));
   const chains = el(doc, 'div', 'gw-chainlist');
   if (r.chainsSeen.length === 0) {
     chains.append(

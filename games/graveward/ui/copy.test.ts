@@ -123,7 +123,9 @@ describe('stateLinks', () => {
   it('names the skill of yours that leaves what a card uses', () => {
     const b = buildOf(NAILS);
     const links = stateLinks(WHEEL, cardCopy(WHEEL, b), b);
-    expect(links.uses).toEqual([{ state: 'pinned', partners: ['Coffin Nails'] }]);
+    expect(links.uses).toEqual([
+      { state: 'pinned', partners: ['Coffin Nails'], partnerIds: ['coffin-nails'] },
+    ]);
     expect(links.leaves).toEqual([]);
   });
 
@@ -138,7 +140,9 @@ describe('stateLinks', () => {
       chainsWith: [],
     };
     const links = stateLinks(nails, cardCopy(nails, b), b);
-    expect(links.leaves).toEqual([{ state: 'pinned', partners: ['Hearse Wheel'] }]);
+    expect(links.leaves).toEqual([
+      { state: 'pinned', partners: ['Hearse Wheel'], partnerIds: ['hearse-wheel'] },
+    ]);
   });
 
   it('never pairs a skill with itself, and reads chainsWith when the HUD is missing', () => {
@@ -193,7 +197,13 @@ describe('small copy', () => {
     expect(salt.name.length).toBeGreaterThan(0);
     expect(salt.rule.length).toBeGreaterThan(0);
     expect(salt.detail.length).toBeGreaterThan(0);
-    expect(riteCopy('nope' as never)).toEqual({ name: 'Nope', rule: '', detail: '' });
+    expect(riteCopy('nope' as never)).toEqual({
+      name: 'Nope',
+      rule: '',
+      detail: '',
+      feel: '',
+    });
+    expect(salt.feel.length).toBeGreaterThan(0);
     expect(keepsakeText('tallow', 1)).not.toBe(keepsakeText('tallow', 3));
     expect(keepsakeText('tallow', 9)).toBe(keepsakeText('tallow', 3));
     expect(skillMaxRank('coffin-nails')).toBeGreaterThan(0);

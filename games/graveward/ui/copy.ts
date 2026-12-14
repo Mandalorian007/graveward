@@ -78,13 +78,22 @@ export interface RiteCopy {
   rule: string;
   /** Exactly what changes, in plain numbers. */
   detail: string;
+  /** How the night will feel with it, so a first-time player can judge. */
+  feel: string;
 }
+
+/** One plain line each on what kind of night a rite makes (the rules' numbers are in `detail`). */
+const RITE_FEEL: Record<RiteId, string> = {
+  salt: 'A steady night. Good for your first.',
+  'open-gate': 'A harder night. You level up faster.',
+  mourning: 'A slow start. Strong by dawn.',
+};
 
 export function riteCopy(id: RiteId): RiteCopy {
   const r = RITES[id];
   return r
-    ? { name: r.name, rule: r.rule, detail: r.detail }
-    : { name: humanize(id), rule: '', detail: '' };
+    ? { name: r.name, rule: r.rule, detail: r.detail, feel: RITE_FEEL[id] ?? '' }
+    : { name: humanize(id), rule: '', detail: '', feel: '' };
 }
 
 /** The top rank a skill reaches through cards (the pips on its card and slot). */
@@ -178,6 +187,8 @@ export interface StateLink {
   state: StateId;
   /** Names of your skills on the other end of the chain; empty when nothing you own matches. */
   partners: string[];
+  /** The same skills by id, in the same order (for their glyphs). */
+  partnerIds: SkillId[];
 }
 
 /**
@@ -193,10 +204,10 @@ export function stateLinks(
   const mine: SkillId[] = [];
   for (const s of build.skills) if (s.id !== card.skill && !mine.includes(s.id)) mine.push(s.id);
   for (const id of card.chainsWith) if (id !== card.skill && !mine.includes(id)) mine.push(id);
-  const link = (state: StateId, side: 'leaves' | 'uses'): StateLink => ({
-    state,
-    partners: mine.filter((id) => SKILLS[id]?.[side].includes(state)).map(skillName),
-  });
+  const link = (state: StateId, side: 'leaves' | 'uses'): StateLink => {
+    const partnerIds = mine.filter((id) => SKILLS[id]?.[side].includes(state));
+    return { state, partners: partnerIds.map(skillName), partnerIds };
+  };
   return {
     leaves: text.leaves.map((st) => link(st, 'uses')),
     uses: text.uses.map((st) => link(st, 'leaves')),

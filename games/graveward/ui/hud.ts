@@ -1,10 +1,17 @@
 /**
- * The in-night HUD: life and Guard orbs, level and XP, six skill slots (glyph, rank pips,
- * cooldown sweep), the dawn clock, kills, carried keepsakes, gear and rites, the elite/boss
- * plate, damage numbers, hurt numbers and the one-off lines (a first chain, an elite rising).
+ * The in-night HUD: life and Guard, level and XP, six skill slots (glyph, rank pips, a cooldown
+ * shade that drains, a flash when the skill casts, a gold link when it takes part in a chain),
+ * the dawn clock, kills, what you carry (named, and explained once when you gain it), the
+ * elite/boss plate, damage numbers, hurt numbers, the one-off lines (a first chain, an elite
+ * rising) and the first night's prompts (`teach.ts`).
+ *
+ * The HUD owns reserved bands of the screen (`bands.ts`): its own lines sit in the banner band,
+ * and a damage number that would start or end in a band is not spawned.
  *
  * Every DOM write is cached: `update` compares against the last value written and quantizes
  * fractions to a fixed string table, so a steady frame writes nothing and allocates nothing.
+ * Movement is transforms and opacity only (CSS variables on transforms, Web Animations for the
+ * one-shot flashes); nothing here reads layout.
  */
 import type { AnchorCamera, Floats } from '@thunderclap-engine/engine/ui';
 import { SKILLS } from '../content/skills';
@@ -20,6 +27,8 @@ import type {
   StateId,
 } from '../rules/types';
 import { STATE_COLOR } from '../rules/types';
+import { HERO } from '../rules/world';
+import { bandsFor, type HudBands } from './bands';
 import {
   ATTACK_WORD,
   CHAIN_COUNT,
@@ -27,6 +36,7 @@ import {
   clock,
   eliteName,
   GEAR_SLOTS,
+  gearCopy,
   gearName,
   isVow,
   keepsakeName,
@@ -42,6 +52,7 @@ import { el, flag, fractionTable, numStr, quantize } from './dom';
 import { emptyGlyph, gearGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';
 import { shared, type UiShared } from './shared';
 import { ensureUiStyles } from './style';
+import { buildTeach } from './teach';
 
 /** What `createHud` needs from the game context (the engine overlay). */
 export interface HudCtx {
@@ -58,7 +69,29 @@ const CD = fractionTable(CD_STEPS);
 const SLOT_COUNT = SKILL_SLOTS;
 const KEEP_COUNT = 4;
 const MAX_PIPS = 6;
-const FLOATS_PER_FRAME = 14;
+/**
+ * Damage numbers, so a crowd never becomes a wall of them: hits on one of the dead inside
+ * `MERGE_FIRST` seconds are one number, the same target speaks again only after `MERGE_NEXT`,
+ * at most `FLOATS_PER_SECOND` are born (a crit or a chain's payoff may jump the queue), and at
+ * most `FLOATS_LIVE_MAX` are up at once (small chip numbers stop at `FLOATS_CHIP_MAX`).
+ */
+const MERGE_SLOTS = 32;
+const MERGE_FIRST = 0.1;
+const MERGE_NEXT = 0.45;
+const FLOATS_PER_SECOND = 11;
+const FLOAT_BURST = 4;
+const FLOATS_LIVE_MAX = 14;
+const FLOATS_CHIP_MAX = 7;
+/** A merged number under this share of the running average is a chip: small and dim. */
+const CHIP_SHARE = 0.7;
+/** A chain's payoff: hits by the chain's second skill this near where it fired, this soon. */
+const CHAIN_MARKS = 6;
+const CHAIN_MARK_R2 = 3.5 * 3.5;
+const CHAIN_MARK_SECONDS = 0.35;
+/** Numbers keep off the Warden (the middle of the frame), so you can always see yourself. */
+const HERO_BOX_X = 0.045;
+const HERO_BOX_TOP = 0.36;
+const HERO_BOX_BOTTOM = 0.57;
 const LINE_SECONDS = 3.2;
 /** The first time a chain fires it is named big and stays; after that, small and brief. */
 const FIRST_CHAIN_SECONDS = 4.5;
@@ -75,11 +108,90 @@ const CRIT_COLOR = '#fffaf0';
 /** Shared spawn options: the engine reads them and keeps nothing, so a hit allocates nothing. */
 const HIT_FLOAT = { crit: false, color: HIT_COLOR, size: 1 } as const;
 const CRIT_FLOAT = { crit: true, color: CRIT_COLOR, size: 1.6 } as const;
+const CHIP_FLOAT = { crit: false, color: '#8f8a7c', size: 0.72, life: 0.55, rise: 30 } as const;
+/**
+ * A chain's payoff is the one number that wears a state's colour: it is that state being
+ * spent, so the colour tells the truth. Bigger, and it lasts a little longer.
+ */
+const STATE_ORDER: readonly StateId[] = ['grave', 'pinned', 'candlelight', 'named'];
+const PAY_FLOAT = STATE_ORDER.map((id) => ({
+  crit: true,
+  color: STATE_COLOR[id],
+  size: 1.75,
+  life: 1,
+}));
+/** How far a damage number rises over its life, as a fraction of the frame height. */
+const FLOAT_RISE = 0.08;
+/** Guard at its cap fills the meter. */
+const GUARD_CAP = HERO.guardCapMax;
+/** Guard is first drawn when it takes this many percent off a hit. */
+const GUARD_SHOW = 5;
+const GAIN_SECONDS = 5.5;
+/** A slot flashes at most this often, and links at most this often (seconds). */
+const FLASH_GAP = 0.2;
+const LINK_GAP = 0.5;
+/** A skill's name shows over its slot for its first casts, so the glyph gets a name. */
+const NAMED_CASTS = 2;
+
+// One-shot animations: shared keyframes and options, so a flash allocates only its Animation.
+const FLASH_KEYS: Keyframe[] = [
+  { opacity: 0.9, transform: 'scale(0.82)' },
+  { opacity: 0, transform: 'scale(1.42)' },
+];
+const FLASH_OPTS: KeyframeAnimationOptions = { duration: 420, easing: 'ease-out' };
+const POP_KEYS: Keyframe[] = [{ transform: 'scale(1.22)' }, { transform: 'scale(1)' }];
+const POP_OPTS: KeyframeAnimationOptions = { duration: 260, easing: 'ease-out' };
+const RING_KEYS: Keyframe[] = [
+  { opacity: 0, transform: 'scale(1.3)' },
+  { opacity: 1, transform: 'scale(1)', offset: 0.14 },
+  { opacity: 1, transform: 'scale(1)', offset: 0.7 },
+  { opacity: 0, transform: 'scale(1)' },
+];
+const RING_OPTS: KeyframeAnimationOptions = { duration: 1600, easing: 'ease-out' };
+const NAME_KEYS: Keyframe[] = [
+  { opacity: 0, transform: 'translate(-50%, 5px)' },
+  { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.08 },
+  { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.84 },
+  { opacity: 0, transform: 'translate(-50%, -3px)' },
+];
+const NAME_LONG: KeyframeAnimationOptions = { duration: 4200, easing: 'linear' };
+const NAME_SHORT: KeyframeAnimationOptions = { duration: 1700, easing: 'linear' };
+const PULSE_KEYS: Keyframe[] = [
+  { transform: 'scale(1.5)', textShadow: '0 0 16px currentColor' },
+  { transform: 'scale(1)', textShadow: '0 0 0 transparent' },
+];
+const PULSE_OPTS: KeyframeAnimationOptions = { duration: 900, easing: 'ease-out' };
+
+function animate(e: HTMLElement, keys: Keyframe[], opts: KeyframeAnimationOptions): void {
+  if (typeof e.animate === 'function') e.animate(keys, opts);
+}
+
+const PCT: string[] = [];
+/** "27%", cached. */
+function pctStr(n: number): string {
+  const i = Math.max(0, Math.min(100, Math.round(n)));
+  let v = PCT[i];
+  if (v === undefined) {
+    v = `${i}%`;
+    PCT[i] = v;
+  }
+  return v;
+}
 
 interface SlotEls {
   root: HTMLElement;
   glyph: HTMLElement;
   cd: HTMLElement;
+  flash: HTMLElement;
+  ring: HTMLElement;
+  mark: HTMLElement;
+  markState: StateId | null;
+  name: HTMLElement;
+  /** Index among the six, or -1 for the vow. */
+  index: number;
+  casts: number;
+  flashAt: number;
+  linkAt: number;
   pips: HTMLElement[];
   id: SkillId | null;
   rank: number;
@@ -90,6 +202,7 @@ interface SlotEls {
 interface ChipEls {
   root: HTMLElement;
   glyph: HTMLElement;
+  name: HTMLElement;
   pips: HTMLElement[];
   id: string | null;
   rank: number;
@@ -152,8 +265,8 @@ function makeOrb(doc: Document, kind: 'life' | 'guard', label: string) {
   figure.append(num, max);
   figure.hidden = kind !== 'life';
   orb.append(figure);
-  wrap.append(orb, el(doc, 'small', '', label));
-  return { wrap, orb, trail, fill, num, max, q: -1 };
+  wrap.append(orb, el(doc, 'small', 'gw-orb-label', label));
+  return { wrap, orb, trail, fill, num, max, figure, q: -1 };
 }
 
 export function buildHud(ctx: HudCtx): HudView {
@@ -168,33 +281,54 @@ export function buildHud(ctx: HudCtx): HudView {
   // ----- top row
   const top = el(doc, 'div', 'gw-top');
   const carried = el(doc, 'div', 'gw-carried');
+  // Only what you hold is drawn, each thing with its name under it: no rows of empty boxes.
   const keepRow = el(doc, 'div', 'gw-row');
-  keepRow.append(el(doc, 'span', 'gw-row-label', 'Keepsakes'));
+  keepRow.dataset.row = 'keepsakes';
+  keepRow.hidden = true;
   const keeps: ChipEls[] = [];
   for (let i = 0; i < KEEP_COUNT; i++) {
     const chip = el(doc, 'span', 'gw-chip');
     chip.dataset.empty = '';
+    const box = el(doc, 'span', 'gw-chip-box');
     const glyph = glyphBox(doc, emptyGlyph(doc));
     const { row, pips } = pipsRow(doc, 3);
-    chip.append(glyph, row);
+    box.append(glyph, row);
+    const name = el(doc, 'small', 'gw-chip-name');
+    chip.append(box, name);
     keepRow.append(chip);
-    keeps.push({ root: chip, glyph, pips, id: null, rank: 0 });
+    keeps.push({ root: chip, glyph, name, pips, id: null, rank: 0 });
   }
   const gearRow = el(doc, 'div', 'gw-row');
-  gearRow.append(el(doc, 'span', 'gw-row-label', 'Gear'));
-  const gears = new Map<GearSlot, { root: HTMLElement; id: GearId | null }>();
+  gearRow.dataset.row = 'gear';
+  gearRow.hidden = true;
+  const gears = new Map<GearSlot, { root: HTMLElement; name: HTMLElement; id: GearId | null }>();
   for (const slot of GEAR_SLOTS) {
     const chip = el(doc, 'span', 'gw-chip');
     chip.dataset.empty = '';
     chip.title = `${SLOT_NAME[slot]}: empty`;
-    chip.append(glyphBox(doc, gearGlyph(doc, slot)));
+    const box = el(doc, 'span', 'gw-chip-box');
+    box.append(glyphBox(doc, gearGlyph(doc, slot)));
+    const name = el(doc, 'small', 'gw-chip-name');
+    chip.append(box, name);
     gearRow.append(chip);
-    gears.set(slot, { root: chip, id: null });
+    gears.set(slot, { root: chip, name, id: null });
   }
+  let keepCount = -1;
+  let gearCount = -1;
   const riteLine = el(doc, 'div', 'gw-rite');
   riteLine.hidden = true;
   const riteIds: RiteId[] = [];
-  carried.append(keepRow, gearRow, riteLine);
+  // What you just gained, in words, once: the glyph in the row above then has a meaning.
+  const gain = el(doc, 'div', 'gw-gain');
+  gain.setAttribute('role', 'status');
+  const gainKicker = el(doc, 'small');
+  const gainTitle = el(doc, 'b');
+  const gainText = el(doc, 'span');
+  gain.append(gainKicker, gainTitle, gainText);
+  let gainLeft = 0;
+  /** False until the first model has been drawn: what a night starts with is not "gained". */
+  let primed = false;
+  carried.append(keepRow, gearRow, riteLine, gain);
 
   const centre = el(doc, 'div', 'gw-centre');
   const clockEl = el(doc, 'div', 'gw-clock');
@@ -233,7 +367,8 @@ export function buildHud(ctx: HudCtx): HudView {
   const lineText = el(doc, 'span');
   lineMark.hidden = true;
   lineBig.append(lineMark, lineText);
-  line.append(lineSmall, lineBig);
+  const lineSub = el(doc, 'span', 'gw-line-sub');
+  line.append(lineSmall, lineBig, lineSub);
   let lineLeft = 0;
   let linePriority = 0;
   let lineState: StateId | null = null;
@@ -268,22 +403,49 @@ export function buildHud(ctx: HudCtx): HudView {
   const levelEl = el(doc, 'div', 'gw-level', 'Level 1');
   const slotsEl = el(doc, 'div', 'gw-slots');
   const slots: SlotEls[] = [];
-  const makeSlot = (className: string): SlotEls => {
+  const makeSlot = (className: string, index: number): SlotEls => {
     const s = el(doc, 'div', className);
     const glyph = glyphBox(doc, emptyGlyph(doc));
     const cd = el(doc, 'i', 'gw-cd');
+    const flash = el(doc, 'i', 'gw-slot-flash');
+    const ring = el(doc, 'i', 'gw-slot-ring');
+    const mark = el(doc, 'i', 'gw-slot-mark');
+    const name = el(doc, 'span', 'gw-slot-name');
     const { row, pips } = pipsRow(doc, MAX_PIPS);
-    s.append(glyph, cd, row);
+    s.append(glyph, cd, flash, ring, mark, row, name);
     setPips(pips, 0, MAX_PIPS, false);
-    return { root: s, glyph, cd, pips, id: null, rank: -1, oath: null, cdq: -1 };
+    return {
+      root: s,
+      glyph,
+      cd,
+      flash,
+      ring,
+      mark,
+      markState: null,
+      name,
+      index,
+      casts: 0,
+      flashAt: -1,
+      linkAt: -1,
+      pips,
+      id: null,
+      rank: -1,
+      oath: null,
+      cdq: -1,
+    };
   };
   for (let i = 0; i < SLOT_COUNT; i++) {
-    const s = makeSlot('gw-slot');
+    const s = makeSlot('gw-slot', i);
     slotsEl.append(s.root);
     slots.push(s);
   }
+  // A chain joins two of the six: a gold bar from the slot that set it up to the one that used it.
+  const linkBar = el(doc, 'i', 'gw-linkbar');
+  slotsEl.append(linkBar);
+  let linkA = -1;
+  let linkB = -1;
   // The vow (Ossuary Choir) stands beside the six in a slot of its own, once it is earned.
-  const vowSlot = makeSlot('gw-slot gw-vowslot');
+  const vowSlot = makeSlot('gw-slot gw-vowslot', -1);
   const vowWrap = el(doc, 'div', 'gw-vow');
   vowWrap.append(vowSlot.root, el(doc, 'small', '', 'Vow'));
   vowWrap.hidden = true;
@@ -314,14 +476,176 @@ export function buildHud(ctx: HudCtx): HudView {
   }
   let hurtNext = 0;
 
-  root.append(hurt, top, line, tag, bottom, ...hurtNums);
+  const teach = buildTeach(doc, share);
+  root.append(hurt, top, line, tag, teach.root, bottom, ...hurtNums);
   host.append(root);
+
+  // ----- bands
+  const win = doc.defaultView;
+  let bands: HudBands = bandsFor(win?.innerHeight ?? 0);
+  const onResize = () => {
+    bands = bandsFor(win?.innerHeight ?? 0);
+  };
+  win?.addEventListener('resize', onResize);
 
   // ----- floats
   let cam: AnchorCamera | null = null;
   const camFn = () => cam as AnchorCamera;
   const floats = ctx.ui.floats(camFn, { max: 48, life: 0.8 });
   const at = new Float32Array(3);
+  // Merge table: one row per target being hit (see MERGE_SLOTS).
+  const mId = new Int32Array(MERGE_SLOTS).fill(-1);
+  const mSum = new Float32Array(MERGE_SLOTS);
+  const mX = new Float32Array(MERGE_SLOTS);
+  const mZ = new Float32Array(MERGE_SLOTS);
+  const mHold = new Float32Array(MERGE_SLOTS);
+  const mCrit = new Uint8Array(MERGE_SLOTS);
+  /** 0, or 1 + the index in STATE_ORDER of the chain this number pays off. */
+  const mPay = new Uint8Array(MERGE_SLOTS);
+  const mSkill: (SkillId | null)[] = new Array(MERGE_SLOTS).fill(null);
+  let mLive = 0;
+  const cX = new Float32Array(CHAIN_MARKS);
+  const cZ = new Float32Array(CHAIN_MARKS);
+  const cLeft = new Float32Array(CHAIN_MARKS);
+  const cPay = new Uint8Array(CHAIN_MARKS);
+  const cTo: (SkillId | null)[] = new Array(CHAIN_MARKS).fill(null);
+  let cNext = 0;
+  let floatTokens = FLOAT_BURST;
+  let hitAvg = 0;
+
+  /** True when a number born at this world point would sit in a band the HUD owns. */
+  function numberBlocked(x: number, z: number, big: boolean): boolean {
+    const m = cam?.viewProjection;
+    if (!m) return false;
+    const w = (m[3] ?? 0) * x + (m[7] ?? 0) * 1.5 + (m[11] ?? 0) * z + (m[15] ?? 0);
+    if (w <= 1e-6) return false;
+    const px = (m[0] ?? 0) * x + (m[4] ?? 0) * 1.5 + (m[8] ?? 0) * z + (m[12] ?? 0);
+    const py = (m[1] ?? 0) * x + (m[5] ?? 0) * 1.5 + (m[9] ?? 0) * z + (m[13] ?? 0);
+    const x01 = (px / w) * 0.5 + 0.5;
+    const y01 = 0.5 - (py / w) * 0.5;
+    // Where it starts and where it ends its rise: not in a band.
+    if (y01 - FLOAT_RISE < bands.top) return true;
+    const off = x01 > 0.5 ? x01 - 0.5 : 0.5 - x01;
+    if (off < bands.centre) {
+      if (y01 > bands.bottom) return true;
+      if ((lineLeft > 0 || tagLeft > 0) && y01 - FLOAT_RISE < bands.bannerBottom) return true;
+    }
+    if (!big && off < HERO_BOX_X && y01 > HERO_BOX_TOP && y01 < HERO_BOX_BOTTOM) return true;
+    return false;
+  }
+
+  function payOf(x: number, z: number, skill: SkillId | null): number {
+    if (skill === null) return 0;
+    for (let c = 0; c < CHAIN_MARKS; c++) {
+      if ((cLeft[c] ?? 0) <= 0 || cTo[c] !== skill) continue;
+      const dx = x - (cX[c] ?? 0);
+      const dz = z - (cZ[c] ?? 0);
+      if (dx * dx + dz * dz < CHAIN_MARK_R2) return cPay[c] ?? 0;
+    }
+    return 0;
+  }
+
+  function noteHit(e: Extract<RunEvent, { type: 'hit' }>): void {
+    let slot = -1;
+    let free = -1;
+    for (let k = 0; k < MERGE_SLOTS; k++) {
+      const id = mId[k];
+      if (id === e.enemyId) {
+        slot = k;
+        break;
+      }
+      if (id === -1 && free < 0) {
+        free = k;
+        if (mLive === 0) break;
+      }
+    }
+    if (slot < 0) {
+      // Every row busy: this target's hits go unsaid. That is the rate limit.
+      if (free < 0) return;
+      slot = free;
+      mId[slot] = e.enemyId;
+      mSum[slot] = 0;
+      mCrit[slot] = 0;
+      mPay[slot] = 0;
+      mHold[slot] = MERGE_FIRST;
+      mLive++;
+    }
+    mSum[slot] = (mSum[slot] ?? 0) + e.amount;
+    mX[slot] = e.x;
+    mZ[slot] = e.z;
+    mSkill[slot] = e.skill;
+    if (e.crit) mCrit[slot] = 1;
+    if (mPay[slot] === 0) mPay[slot] = payOf(e.x, e.z, e.skill);
+  }
+
+  function noteChain(x: number, z: number, to: SkillId, state: StateId | null): void {
+    const pay = state ? STATE_ORDER.indexOf(state) + 1 : 0;
+    if (pay === 0) return;
+    const c = cNext;
+    cNext = (cNext + 1) % CHAIN_MARKS;
+    cX[c] = x;
+    cZ[c] = z;
+    cLeft[c] = CHAIN_MARK_SECONDS;
+    cPay[c] = pay;
+    cTo[c] = to;
+    // The blow may have landed before the chain was told: colour what is waiting.
+    for (let k = 0; k < MERGE_SLOTS && mLive > 0; k++) {
+      if (mId[k] === -1 || mPay[k] !== 0 || mSkill[k] !== to || (mSum[k] ?? 0) <= 0) continue;
+      const dx = (mX[k] ?? 0) - x;
+      const dz = (mZ[k] ?? 0) - z;
+      if (dx * dx + dz * dz < CHAIN_MARK_R2) mPay[k] = pay;
+    }
+  }
+
+  function flushNumbers(dt: number): void {
+    for (let c = 0; c < CHAIN_MARKS; c++) if ((cLeft[c] ?? 0) > 0) cLeft[c] = (cLeft[c] ?? 0) - dt;
+    floatTokens = Math.min(FLOAT_BURST, floatTokens + dt * FLOATS_PER_SECOND);
+    if (mLive === 0) return;
+    for (let k = 0; k < MERGE_SLOTS; k++) {
+      if (mId[k] === -1) continue;
+      const hold = (mHold[k] ?? 0) - dt;
+      mHold[k] = hold;
+      if (hold > 0) continue;
+      const sum = mSum[k] ?? 0;
+      if (sum <= 0) {
+        mId[k] = -1;
+        mSkill[k] = null;
+        mLive--;
+        continue;
+      }
+      const pay = mPay[k] ?? 0;
+      const big = pay > 0 || mCrit[k] === 1;
+      const chip = !big && hitAvg > 0 && sum < hitAvg * CHIP_SHARE;
+      if (!big) hitAvg = hitAvg === 0 ? sum : hitAvg + (sum - hitAvg) * 0.08;
+      const live = floats.live;
+      const room = big
+        ? live < FLOATS_LIVE_MAX + 4 && floatTokens > -2
+        : floatTokens >= 1 && live < (chip ? FLOATS_CHIP_MAX : FLOATS_LIVE_MAX);
+      if (
+        room &&
+        share.config.damageNumbers !== false &&
+        !numberBlocked(mX[k] ?? 0, mZ[k] ?? 0, big)
+      ) {
+        floatTokens -= 1;
+        at[0] = mX[k] ?? 0;
+        at[1] = 1.5;
+        at[2] = mZ[k] ?? 0;
+        const opts =
+          pay > 0
+            ? PAY_FLOAT[pay - 1]
+            : mCrit[k] === 1
+              ? CRIT_FLOAT
+              : chip
+                ? CHIP_FLOAT
+                : HIT_FLOAT;
+        floats.spawn(numStr(Math.round(sum)), at, opts);
+      }
+      mSum[k] = 0;
+      mCrit[k] = 0;
+      mPay[k] = 0;
+      mHold[k] = MERGE_NEXT;
+    }
+  }
 
   // ----- caches
   let lastNow = -1;
@@ -337,6 +661,81 @@ export function buildHud(ctx: HudCtx): HudView {
   let lowHp = false;
   let hpShown = -1;
   let hpMaxShown = -1;
+  let guardShown = -1;
+  let guardSeen = false;
+  let lastTime = -1;
+  let camX = Number.NaN;
+  let camY = Number.NaN;
+  /** The slot whose name is up, and until when: one name at a time. */
+  let nameUntil = 0;
+  guard.max.textContent = 'less hurt';
+
+  function showGain(kicker: string, title: string, text: string): void {
+    gainKicker.textContent = kicker;
+    gainTitle.textContent = title;
+    gainText.textContent = text;
+    flag(gain, 'show', true);
+    gainLeft = GAIN_SECONDS;
+  }
+
+  function slotOf(id: SkillId): SlotEls | null {
+    if (vowSlot.id === id) return vowSlot;
+    for (let i = 0; i < SLOT_COUNT; i++) if (slots[i]!.id === id) return slots[i]!;
+    return null;
+  }
+
+  function showName(s: SlotEls, long: boolean): void {
+    if (ran < nameUntil) return;
+    nameUntil = ran + (long ? 4.2 : 1.7);
+    animate(s.name, NAME_KEYS, long ? NAME_LONG : NAME_SHORT);
+  }
+
+  /** The slot fires: a bone flash and a pop on the glyph. Its first casts also say its name. */
+  function castFlash(id: SkillId): void {
+    const s = slotOf(id);
+    if (!s) return;
+    if (s.casts < NAMED_CASTS) {
+      s.casts++;
+      showName(s, false);
+    }
+    if (ran - s.flashAt < FLASH_GAP) return;
+    s.flashAt = ran;
+    if (!share.config.reducedFlashes) animate(s.flash, FLASH_KEYS, FLASH_OPTS);
+    animate(s.glyph, POP_KEYS, POP_OPTS);
+  }
+
+  function ringSlot(s: SlotEls, state: StateId | null): void {
+    animate(s.ring, RING_KEYS, RING_OPTS);
+    if (state === null) return;
+    if (s.markState !== state) {
+      s.markState = state;
+      s.mark.replaceChildren(stateMark(doc, state));
+    }
+    animate(s.mark, RING_KEYS, RING_OPTS);
+  }
+
+  /** A chain fired: both slots ring gold, the user wears the state's mark, a bar joins them. */
+  function linkSlots(from: SkillId, to: SkillId, state: StateId | null): void {
+    const a = slotOf(from);
+    const b = slotOf(to);
+    const lead = b ?? a;
+    if (!lead || ran - lead.linkAt < LINK_GAP) return;
+    lead.linkAt = ran;
+    if (b) ringSlot(b, state);
+    if (!a || a === b) return;
+    a.linkAt = ran;
+    ringSlot(a, null);
+    if (!b || a.index < 0 || b.index < 0) return;
+    const lo = Math.min(a.index, b.index);
+    const hi = Math.max(a.index, b.index);
+    if (lo !== linkA || hi !== linkB) {
+      linkA = lo;
+      linkB = hi;
+      linkBar.style.setProperty('--a', numStr(lo));
+      linkBar.style.setProperty('--n', numStr(hi - lo));
+    }
+    animate(linkBar, RING_KEYS, RING_OPTS);
+  }
 
   function setOrb(o: ReturnType<typeof makeOrb>, v: number): void {
     const q = quantize(v, BAR_STEPS);
@@ -355,10 +754,12 @@ export function buildHud(ctx: HudCtx): HudView {
     pri: number,
     seconds: number = LINE_SECONDS,
     state: StateId | null = null,
+    sub = '',
   ): boolean {
     if (lineLeft > 0 && pri < linePriority) return false;
     lineSmall.textContent = small;
     lineText.textContent = big;
+    if (lineSub.textContent !== sub) lineSub.textContent = sub;
     if (state !== lineState) {
       lineState = state;
       lineMark.hidden = state === null;
@@ -444,8 +845,13 @@ export function buildHud(ctx: HudCtx): HudView {
       const data = id ? SKILLS[id] : undefined;
       if (data) s.root.dataset.school = data.school;
       else delete s.root.dataset.school;
-      s.root.title = id ? skillName(id) : 'Empty slot';
+      const label = id ? skillName(id) : '';
+      s.root.title = id ? label : 'Empty slot';
+      s.name.textContent = label;
       s.rank = -1;
+      s.casts = 0;
+      // A skill you just took: its name stands over its slot for a moment.
+      if (id && primed) showName(s, true);
     }
     if (s.rank !== rank || s.oath !== oath) {
       s.rank = rank;
@@ -461,9 +867,11 @@ export function buildHud(ctx: HudCtx): HudView {
   }
 
   function setKeep(c: ChipEls, id: KeepsakeId | null, rank: number) {
-    if (c.id !== id) {
+    const fresh = c.id !== id;
+    if (fresh) {
       c.id = id;
       c.glyph.replaceChildren(id ? keepsakeGlyph(doc, id) : emptyGlyph(doc));
+      c.name.textContent = id ? keepsakeName(id) : '';
       flag(c.root, 'empty', id === null);
       flag(c.root, 'on', id !== null);
       c.rank = -1;
@@ -472,6 +880,13 @@ export function buildHud(ctx: HudCtx): HudView {
       c.rank = rank;
       setPips(c.pips, id ? rank : 0, 3, false);
       c.root.title = id ? `${keepsakeName(id)}: ${keepsakeText(id, rank)}` : 'Empty keepsake slot';
+      if (id && primed) {
+        showGain(
+          fresh ? 'New keepsake' : `Keepsake rank ${numStr(rank)}`,
+          keepsakeName(id),
+          keepsakeText(id, rank),
+        );
+      }
     }
   }
 
@@ -492,6 +907,8 @@ export function buildHud(ctx: HudCtx): HudView {
       riteLine.append(entry);
     }
     riteLine.hidden = rites.length === 0;
+    const last = rites[rites.length - 1];
+    if (last && primed) showGain('Rite', riteCopy(last).name, riteCopy(last).rule);
   }
 
   const view: HudView = {
@@ -520,11 +937,7 @@ export function buildHud(ctx: HudCtx): HudView {
       }
 
       if (hud.level !== level) {
-        if (level > 0 && hud.level > level) {
-          flag(levelEl, 'pulse', false);
-          void levelEl.offsetWidth;
-          flag(levelEl, 'pulse', true);
-        }
+        if (level > 0 && hud.level > level) animate(levelEl, PULSE_KEYS, PULSE_OPTS);
         level = hud.level;
         levelEl.textContent = `Level ${numStr(level)}`;
       }
@@ -538,7 +951,25 @@ export function buildHud(ctx: HudCtx): HudView {
         killsNum.textContent = numStr(kills);
       }
       setOrb(life, hud.hp01);
-      setOrb(guard, hud.guard01);
+      // Guard: how much less each hit hurts, as a figure. Not drawn until it first does anything.
+      setOrb(guard, hud.guard01 / GUARD_CAP);
+      const gp = Math.round(hud.guard01 * 100);
+      if (gp !== guardShown) {
+        guardShown = gp;
+        guard.num.textContent = pctStr(gp);
+        flag(guard.wrap, 'idle', gp === 0);
+      }
+      // It comes up the first time Guard is worth reading, and never while a first-night
+      // prompt is talking: one new thing at a time.
+      if (!guardSeen && gp >= GUARD_SHOW && !teach.showing) {
+        guardSeen = true;
+        guard.figure.hidden = false;
+        flag(guard.wrap, 'on', true);
+        if (!share.guardTold && primed) {
+          share.guardTold = true;
+          showLine('Guard', 'The dead close to you blunt each hit', 'bone', 1, 4.5);
+        }
+      }
       // Life as a figure: rounded up, so it never reads 0 while you still stand.
       const hp = hud.hp > 0 ? Math.ceil(hud.hp) : 0;
       if (hp !== hpShown) {
@@ -574,22 +1005,43 @@ export function buildHud(ctx: HudCtx): HudView {
         vowWrap.hidden = !vow;
         if (!vow) setSlot(vowSlot, null, 0, null, 0);
       }
+      let held = 0;
       for (let i = 0; i < KEEP_COUNT; i++) {
         const k = hud.keepsakes[i];
+        if (k) held++;
         setKeep(keeps[i]!, k ? k.id : null, k ? k.rank : 0);
       }
+      if (held !== keepCount) {
+        keepCount = held;
+        keepRow.hidden = held === 0;
+      }
+      held = 0;
       for (let i = 0; i < GEAR_SLOTS.length; i++) {
         const slot = GEAR_SLOTS[i]!;
         const g = gears.get(slot)!;
         const id = hud.gear[slot] ?? null;
+        if (id) held++;
         if (g.id !== id) {
           g.id = id;
           flag(g.root, 'empty', id === null);
           flag(g.root, 'on', id !== null);
+          g.name.textContent = id ? gearName(id) : '';
           g.root.title = `${SLOT_NAME[slot]}: ${id ? gearName(id) : 'empty'}`;
+          if (id && primed) {
+            showGain(
+              `New ${SLOT_NAME[slot].toLowerCase()}`,
+              gearName(id),
+              gearCopy(id)?.text ?? '',
+            );
+          }
         }
       }
+      if (held !== gearCount) {
+        gearCount = held;
+        gearRow.hidden = held === 0;
+      }
       setRites(hud.rites);
+      primed = true;
 
       // Plate.
       const boss = hud.boss;
@@ -617,6 +1069,21 @@ export function buildHud(ctx: HudCtx): HudView {
       }
 
       ran += dt;
+      if (gainLeft > 0) {
+        gainLeft -= dt;
+        if (gainLeft <= 0) flag(gain, 'show', false);
+      }
+      // The first night's prompts run on the night's clock (they wait while a panel is open),
+      // and "moved" is the view moving: the camera follows the Warden.
+      const gdt = lastTime < 0 ? 0 : Math.max(0, Math.min(0.25, hud.time - lastTime));
+      lastTime = hud.time;
+      const vp = camera.viewProjection;
+      const cx = vp[12] ?? 0;
+      const cy = vp[13] ?? 0;
+      const moved = Math.abs(cx - camX) + Math.abs(cy - camY) > 1e-4;
+      camX = cx;
+      camY = cy;
+      teach.update(gdt, hud, moved);
       if (lineLeft > 0) {
         lineLeft -= dt;
         if (lineLeft <= 0) {
@@ -628,24 +1095,22 @@ export function buildHud(ctx: HudCtx): HudView {
         tagLeft -= dt;
         if (tagLeft <= 0) flag(tag, 'show', false);
       }
+      flushNumbers(dt);
       floats.update(dt);
     },
 
     onEvents(events, count, camera) {
       cam = camera;
       const numbers = share.config.damageNumbers !== false;
-      let spawned = 0;
       for (let i = 0; i < count; i++) {
         const e = events[i]!;
         switch (e.type) {
           case 'hit':
-            if (!numbers || e.amount <= 0) break;
-            if (spawned >= FLOATS_PER_FRAME && !e.crit) break;
-            spawned++;
-            at[0] = e.x;
-            at[1] = 1.5;
-            at[2] = e.z;
-            floats.spawn(numStr(e.amount), at, e.crit ? CRIT_FLOAT : HIT_FLOAT);
+            if (numbers && e.amount > 0) noteHit(e);
+            break;
+          case 'cast':
+            castFlash(e.skill);
+            teach.cast();
             break;
           case 'hurt':
             if (e.amount > 0) hurtFlash(e.amount, e.attack);
@@ -656,6 +1121,10 @@ export function buildHud(ctx: HudCtx): HudView {
             const chainName = c ? c.name : e.name;
             if (!share.chains.has(e.chainId)) share.chains.set(e.chainId, chainName);
             const index = c ? c.index : CHAIN_COUNT;
+            linkSlots(e.from, e.to, c ? c.state : null);
+            noteChain(e.x, e.z, e.to, c ? c.state : null);
+            share.chainsFired++;
+            teach.chain();
             if (e.first) {
               const up = showLine(
                 'New chain',
@@ -664,6 +1133,9 @@ export function buildHud(ctx: HudCtx): HudView {
                 2,
                 FIRST_CHAIN_SECONDS,
                 c ? c.state : null,
+                SKILLS[e.from] && SKILLS[e.to]
+                  ? `${skillName(e.from)} sets it up. ${skillName(e.to)} sets it off.`
+                  : '',
               );
               if (up) chainNextAt[index] = ran + TAG_REPEAT;
             } else {
@@ -718,6 +1190,7 @@ export function buildHud(ctx: HudCtx): HudView {
       root.hidden = true;
     },
     dispose() {
+      win?.removeEventListener('resize', onResize);
       floats.dispose();
       root.remove();
     },

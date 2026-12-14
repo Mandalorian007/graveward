@@ -177,7 +177,7 @@ describe('HUD', () => {
     view.update(model({ slots: [...six, vow] }), CAM);
     const wrap = layer.querySelector<HTMLElement>('.gw-vow')!;
     expect(wrap.hidden).toBe(false);
-    expect(wrap.textContent).toBe('Vow');
+    expect(wrap.querySelector(':scope > small')!.textContent).toBe('Vow');
     expect(wrap.querySelector<HTMLElement>('.gw-vowslot')!.title).toBe('Ossuary Choir');
     expect(layer.querySelectorAll('.gw-slots .gw-slot[data-filled]')).toHaveLength(6);
     // With room left in the six, the vow still does not take one of them.
@@ -194,7 +194,231 @@ describe('HUD', () => {
     expect(layer.querySelector('.gw-orb-figure')!.textContent).toBe('86of 120');
     view.update(model({ hp: 0.3, hpMax: 120 }), CAM);
     expect(layer.querySelector('.gw-orb-num')!.textContent).toBe('1');
-    expect(layer.querySelectorAll('.gw-orb-figure:not([hidden])')).toHaveLength(1);
+    expect(layer.querySelectorAll('.gw-orb-figure:not([hidden])')).toHaveLength(2);
+  });
+
+  it('keeps Guard out of sight until it does something, then says what it takes off', () => {
+    const { layer, view } = setup();
+    const guard = layer.querySelector<HTMLElement>('.gw-orbwrap[data-kind="guard"]')!;
+    view.update(model({ guard01: 0 }), CAM);
+    expect(guard.hasAttribute('data-on')).toBe(false);
+    expect(guard.querySelector<HTMLElement>('.gw-orb-figure')!.hidden).toBe(true);
+    view.update(model({ guard01: 0.27 }), CAM);
+    expect(guard.hasAttribute('data-on')).toBe(true);
+    expect(guard.querySelector('.gw-orb-figure')!.textContent).toBe('27%less hurt');
+    // The one line that explains it, the first time.
+    expect(layer.querySelector('.gw-line')!.textContent).toContain('Guard');
+    // It stays drawn, dimmed, when the dead step away.
+    view.update(model({ guard01: 0 }), CAM);
+    expect(guard.hasAttribute('data-on')).toBe(true);
+    expect(guard.hasAttribute('data-idle')).toBe(true);
+  });
+
+  it('draws only what you carry, by name, and says once what a new thing does', () => {
+    const { layer, view } = setup();
+    view.update(model({ keepsakes: [], gear: {}, rites: [] }), CAM);
+    const rows = layer.querySelectorAll<HTMLElement>('.gw-row');
+    expect([...rows].every((r) => r.hidden)).toBe(true);
+    const gain = layer.querySelector<HTMLElement>('.gw-gain')!;
+    expect(gain.hasAttribute('data-show')).toBe(false);
+    view.update(model({ keepsakes: [{ id: 'tallow', rank: 1 }], gear: {}, rites: [] }), CAM);
+    expect(layer.querySelector<HTMLElement>('.gw-row[data-row="keepsakes"]')!.hidden).toBe(false);
+    expect(layer.querySelector('.gw-chip[data-on] .gw-chip-name')!.textContent).toBe('Tallow');
+    expect(gain.hasAttribute('data-show')).toBe(true);
+    expect(gain.textContent).toContain('New keepsake');
+    expect(gain.textContent).toContain('Tallow');
+    pass(view, 6, { keepsakes: [{ id: 'tallow', rank: 1 }], gear: {}, rites: [] });
+    expect(gain.hasAttribute('data-show')).toBe(false);
+  });
+
+  it('flashes a slot when its skill casts and joins the two slots of a chain', () => {
+    const { layer, view } = setup();
+    const calls: string[] = [];
+    const real = HTMLElement.prototype.animate;
+    HTMLElement.prototype.animate = function (this: HTMLElement) {
+      calls.push(this.className);
+      return {} as Animation;
+    };
+    try {
+      view.update(model(), CAM);
+      view.onEvents([{ type: 'cast', skill: 'pallbearers', x: 0, z: 0, yaw: 0 }], 1, CAM);
+      expect(calls).toContain('gw-slot-flash');
+      // Its first casts say its name over the slot.
+      expect(calls).toContain('gw-slot-name');
+      expect(layer.querySelectorAll('.gw-slot-name')[1]!.textContent).toBe('Pallbearers');
+      calls.length = 0;
+      view.onEvents(
+        [
+          {
+            type: 'chain',
+            chainId: 'x',
+            name: 'X',
+            from: 'coffin-nails',
+            to: 'pallbearers',
+            x: 0,
+            z: 0,
+            sx: 0,
+            sz: 0,
+            first: false,
+          },
+        ],
+        1,
+        CAM,
+      );
+      expect(calls.filter((c) => c === 'gw-slot-ring')).toHaveLength(2);
+      expect(calls).toContain('gw-linkbar');
+      const bar = layer.querySelector<HTMLElement>('.gw-linkbar')!;
+      expect(bar.style.getPropertyValue('--a')).toBe('0');
+      expect(bar.style.getPropertyValue('--n')).toBe('1');
+    } finally {
+      HTMLElement.prototype.animate = real;
+    }
+  });
+
+  it('keeps damage numbers out of the bands the HUD owns', () => {
+    const { spawn, view } = setup();
+    // A camera that maps world x to screen x and world z to screen y (down), w = 1.
+    const vp = new Float32Array(16);
+    vp[0] = 1;
+    vp[9] = -1;
+    vp[15] = 1;
+    const cam = { viewProjection: vp, screen: CAM.screen };
+    view.update(model(), cam);
+    const hit = (x: number, z: number): RunEvent => ({
+      type: 'hit',
+      enemyId: 1,
+      x,
+      z,
+      amount: 10,
+      crit: false,
+      skill: null,
+    });
+    // Centre of the frame: drawn. Top band and the bottom band's middle: not drawn.
+    const hits = [hit(0.3, 0), hit(0, -0.9), hit(0, 0.8), hit(0.9, 0.8), hit(0, 0)];
+    hits.forEach((h, i) => {
+      if (h.type === 'hit') h.enemyId = i + 1;
+    });
+    view.onEvents(hits, hits.length, cam);
+    const now = vi.spyOn(performance, 'now');
+    for (let i = 0; i < 4; i++) {
+      clockMs += 100;
+      now.mockReturnValue(clockMs);
+      view.update(model(), cam);
+    }
+    now.mockRestore();
+    // Drawn: beside the Warden, and the bottom corner. Not drawn: the top band, the bottom
+    // band's middle, and the Warden's own place in the middle of the frame.
+    expect(spawn).toHaveBeenCalledTimes(2);
+  });
+
+  it('says one number per target, small for a chip, and a chain payoff in its state colour', () => {
+    const { spawn, view } = setup();
+    view.update(model(), CAM);
+    const hit = (enemyId: number, amount: number, x = 0): RunEvent => ({
+      type: 'hit',
+      enemyId,
+      x,
+      z: 0,
+      amount,
+      crit: false,
+      skill: 'hearse-wheel',
+    });
+    // Three hits on one of the dead in one moment are one number.
+    view.onEvents([hit(1, 20), hit(1, 20), hit(1, 20)], 3, CAM);
+    pass(view, 0.2);
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(spawn.mock.calls[0]![0]).toBe('60');
+    // The same target does not speak again at once; a much smaller hit is a chip.
+    view.onEvents([hit(1, 20), hit(2, 9, 20)], 2, CAM);
+    pass(view, 0.2);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    expect(spawn.mock.calls[1]![0]).toBe('9');
+    expect(spawn.mock.calls[1]![2].size).toBeLessThan(1);
+    pass(view, 0.5);
+    expect(spawn).toHaveBeenCalledTimes(3);
+    // A storm: far fewer numbers than hits.
+    spawn.mockClear();
+    const storm: RunEvent[] = [];
+    for (let i = 0; i < 200; i++) storm.push(hit(100 + i, 30, 20));
+    view.onEvents(storm, storm.length, CAM);
+    pass(view, 0.3);
+    expect(spawn.mock.calls.length).toBeLessThan(10);
+    pass(view, 1);
+    // The blow that sets a chain off wears the state's colour, and is the biggest number.
+    spawn.mockClear();
+    view.onEvents(
+      [
+        hit(900, 70, 40),
+        {
+          type: 'chain',
+          chainId: 'nailed-and-broken',
+          name: 'Nailed and broken',
+          from: 'coffin-nails',
+          to: 'hearse-wheel',
+          x: 40,
+          z: 0,
+          sx: 0,
+          sz: 0,
+          first: false,
+        },
+      ],
+      2,
+      CAM,
+    );
+    pass(view, 0.2);
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(spawn.mock.calls[0]![2].color).toBe(STATE_COLOR.pinned);
+    expect(spawn.mock.calls[0]![2].size).toBeGreaterThan(1.6);
+  });
+
+  it('teaches the first night in three short prompts, each one going away by itself', () => {
+    const { ctx, layer } = setup();
+    layer.replaceChildren();
+    configureUi(ctx, { teach: true });
+    const view = buildHud(ctx);
+    const teach = layer.querySelector<HTMLElement>('.gw-teach')!;
+    const now = vi.spyOn(performance, 'now');
+    let time = 0;
+    let kills = 0;
+    const vp = new Float32Array(16);
+    const step = (seconds: number, moving = false) => {
+      for (let left = seconds; left > 0; left -= 0.1) {
+        time += 0.1;
+        clockMs += 100;
+        now.mockReturnValue(clockMs);
+        if (moving) vp[12] = (vp[12] ?? 0) + 0.01;
+        view.update(model({ time, kills, guard01: 0 }), { viewProjection: vp, screen: CAM.screen });
+      }
+    };
+    step(1.2);
+    expect(teach.dataset.step).toBe('move');
+    expect(teach.hasAttribute('data-show')).toBe(true);
+    expect(teach.textContent).toContain('Move');
+    // Moving for a moment is the answer: the prompt goes.
+    step(2, true);
+    expect(teach.hasAttribute('data-show')).toBe(false);
+    step(1.5);
+    view.onEvents([{ type: 'cast', skill: 'coffin-nails', x: 0, z: 0, yaw: 0 }], 1, CAM);
+    step(0.2);
+    expect(teach.dataset.step).toBe('cast');
+    expect(teach.hasAttribute('data-show')).toBe(true);
+    step(5);
+    expect(teach.hasAttribute('data-show')).toBe(false);
+    kills = 1;
+    step(1.5);
+    expect(teach.dataset.step).toBe('chain');
+    expect(teach.querySelector('.gw-teach-step[data-step="chain"]')!.textContent).toContain(
+      'Coffin Nails leaves Pinned',
+    );
+    step(7);
+    expect(teach.hasAttribute('data-show')).toBe(false);
+    now.mockRestore();
+    // Once a session: the next night's HUD starts with nothing to say.
+    layer.replaceChildren();
+    const again = buildHud(ctx);
+    again.update(model({ time: 0 }), CAM);
+    again.update(model({ time: 2 }), CAM);
+    expect(layer.querySelector('.gw-teach')!.hasAttribute('data-show')).toBe(false);
   });
 
   it('names the blow that hurt you when it was one drawn on the ground', () => {
@@ -230,7 +454,9 @@ describe('HUD', () => {
     const send = (...e: RunEvent[]) => view.onEvents(e, e.length, CAM);
     send(chain('nailed-and-broken', true));
     // The name and the state mark come from the chain table, not the event.
-    expect(line.textContent).toBe('New chainNailed and broken');
+    expect(line.textContent).toBe(
+      'New chainNailed and brokenCoffin Nails sets it up. Hearse Wheel sets it off.',
+    );
     expect(line.querySelector('.gw-mark svg')).not.toBeNull();
     expect(tag.hasAttribute('data-show')).toBe(false);
     // While the big line is up, repeats stay quiet.
@@ -261,7 +487,7 @@ describe('HUD', () => {
     // A new chain takes the place over from the small name.
     send(chain('toll-for-the-flame', true));
     expect(tag.hasAttribute('data-show')).toBe(false);
-    expect(line.textContent).toBe('New chainToll for the flame');
+    expect(line.textContent).toContain('New chainToll for the flame');
   });
 
   it('spawns damage numbers, crits bigger, and names a first chain once', () => {
@@ -283,7 +509,11 @@ describe('HUD', () => {
         first: true,
       },
     ];
+    events[1] = { ...events[1]!, enemyId: 2 } as RunEvent;
     view.onEvents(events, events.length, CAM);
+    // Numbers are born a moment after the hit, so hits on one target can be one number.
+    expect(spawn).toHaveBeenCalledTimes(0);
+    pass(view, 0.2);
     expect(spawn).toHaveBeenCalledTimes(2);
     expect(spawn.mock.calls[0]![0]).toBe('12');
     expect(spawn.mock.calls[1]![2]).toMatchObject({ crit: true });
@@ -293,16 +523,24 @@ describe('HUD', () => {
     for (const call of spawn.mock.calls) expect(taken).not.toContain(call[2].color.toLowerCase());
     // One shared options object per kind: nothing allocated per hit.
     view.onEvents(events, 2, CAM);
+    pass(view, 0.6);
     expect(spawn.mock.calls[2]![2]).toBe(spawn.mock.calls[0]![2]);
     expect(spawn.mock.calls[3]![2]).toBe(spawn.mock.calls[1]![2]);
     spawn.mockClear();
     view.onEvents(events, events.length, CAM);
     const line = layer.querySelector<HTMLElement>('.gw-line')!;
-    expect(line.textContent).toBe('New chainNail and Wheel');
+    expect(line.textContent).toBe(
+      'New chainNail and WheelCoffin Nails sets it up. Hearse Wheel sets it off.',
+    );
     expect(line.hasAttribute('data-show')).toBe(true);
 
+    pass(view, 0.6);
+    expect(spawn).toHaveBeenCalledTimes(2);
+    // Off in settings: nothing new, and nothing that was waiting.
+    view.onEvents(events, 1, CAM);
     configureUi(ctx, { damageNumbers: false });
     view.onEvents(events, 1, CAM);
+    pass(view, 0.6);
     expect(spawn).toHaveBeenCalledTimes(2);
   });
 

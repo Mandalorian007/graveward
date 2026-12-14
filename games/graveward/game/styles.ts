@@ -12,9 +12,15 @@
  *   --gw-font-display, --gw-font-body   the bundled faces (game/fonts.ts)
  *   --gw-keepout-top  the band the touch stick never starts in (the clock and the HUD's pause
  *                     button live there), as a fraction of the frame height: 0.16
+ *   --gw-band-top, --gw-band-banner-bottom, --gw-band-bottom, --gw-band-centre
+ *                     the HUD's reserved safe bands (`ui/bands.ts`, `HUD_BANDS`): nothing drawn
+ *                     over the world in DOM may sit in them
  */
 import { scaleFontSizes, type ThemeOverrides, toFrameUnits } from '@thunderclap-engine/engine/ui';
+import { BANDS_CSS } from '../ui/bands';
 import { FONT_BODY, FONT_DISPLAY } from './fonts';
+
+export { bandsFor, HUD_BANDS, HUD_BANDS_COMPACT, type HudBands, inBands } from '../ui/bands';
 
 export const INK = '#07090d';
 export const IRON = '#12151b';
@@ -95,6 +101,6 @@ export function ensureGameStyles(doc: Document = document): void {
   injected.add(doc);
   const el = doc.createElement('style');
   el.dataset.gw = 'shell';
-  el.textContent = toFrameUnits(scaleFontSizes(CSS)) + STICK_CSS;
+  el.textContent = toFrameUnits(scaleFontSizes(CSS)) + STICK_CSS + BANDS_CSS;
   doc.head.append(el);
 }

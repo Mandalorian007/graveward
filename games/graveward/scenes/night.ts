@@ -98,6 +98,11 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   /** The run has stepped since the last pending choice was noted. */
   let stepped = true;
   let ended = false;
+  /**
+   * Dusk: the run opens holding the rite choice. It is shown as its own step before the night,
+   * with the HUD away, and the HUD comes up when the run is free to move.
+   */
+  let dusk = run.pending?.kind === 'rite';
   let unResize: (() => void) | null = null;
 
   // Camera focus (XZ), the step before and now, for interpolation; the warden's last position
@@ -225,7 +230,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     enter() {
       unResize = ctx.surface.onResize(resize);
       resize();
-      hud.show();
+      if (dusk) hud.hide();
+      else hud.show();
       sound.setMood('night');
       if (probe) {
         probe.seed = opts.seed;
@@ -287,6 +293,10 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
           }
         }
         if (probe) probe.pending = null;
+        if (dusk) {
+          dusk = false;
+          hud.show();
+        }
         if (botWalks) botInput(run, input);
         else {
           const i = ctx.input;
