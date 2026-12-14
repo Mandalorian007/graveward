@@ -38,6 +38,9 @@ export class RateGate {
   allow(key: number, now: number): boolean {
     const rule = this.rules[key];
     if (!rule) return false;
+    // The clock restarted (a new audio context): what this key remembers is in the future, and
+    // would hold it shut until time caught up. Forget it.
+    if (now < (this.last[key] as number)) this.forget(key);
     if (now - (this.last[key] as number) < rule.minGap) return false;
     const burst = rule.burst === undefined ? 0 : Math.min(rule.burst, this.slots);
     if (burst > 0) {
@@ -52,6 +55,13 @@ export class RateGate {
     }
     this.last[key] = now;
     return true;
+  }
+
+  private forget(key: number): void {
+    this.last[key] = -1e9;
+    const base = key * this.slots;
+    for (let i = 0; i < this.slots; i++) this.ring[base + i] = -1e9;
+    this.head[key] = 0;
   }
 
   /** Forget every play (a new night). */
@@ -130,12 +140,12 @@ export class FrameBatch {
 }
 
 /**
- * Gain for `count` of one sound folded into one play: louder with more, but only by a log, so
- * 300 deaths in a frame are about twice as loud as one, never 300 times.
+ * Gain for `count` of one sound folded into one play: louder with more, but only by a log and
+ * only to half as loud again (about +3.5 dB), so 300 deaths in a frame never bury a stinger.
  */
 export function crowdBoost(count: number): number {
   if (count <= 1) return 1;
-  return Math.min(2, 1 + 0.25 * Math.log2(count));
+  return Math.min(1.5, 1 + 0.125 * Math.log2(count));
 }
 
 /**
@@ -161,7 +171,8 @@ export class VoicePool {
     let bestPri = 1e9;
     let bestStart = 1e18;
     for (let i = 0; i < this.size; i++) {
-      if ((this.endsAt[i] as number) <= now) {
+      // Free: its voice has ended, or it started in the future (the clock restarted).
+      if ((this.endsAt[i] as number) <= now || (this.startedAt[i] as number) > now) {
         best = i;
         this.stole = false;
         this.take(i, now, priority, duration);
@@ -188,7 +199,9 @@ export class VoicePool {
   /** Slots playing at `now`. */
   live(now: number): number {
     let n = 0;
-    for (let i = 0; i < this.size; i++) if ((this.endsAt[i] as number) > now) n++;
+    for (let i = 0; i < this.size; i++) {
+      if ((this.endsAt[i] as number) > now && (this.startedAt[i] as number) <= now) n++;
+    }
     return n;
   }
 

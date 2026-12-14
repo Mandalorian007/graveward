@@ -44,6 +44,29 @@ describe('RateGate', () => {
   });
 });
 
+describe('RateGate when the clock restarts', () => {
+  it('a key is not held shut by plays from the old clock', () => {
+    const g = new RateGate([{ minGap: 0.5, burst: 2, window: 2 }]);
+    expect(g.allow(0, 5000)).toBe(true);
+    expect(g.allow(0, 5001)).toBe(true);
+    // A new audio context: time starts again near zero.
+    expect(g.allow(0, 0.2)).toBe(true);
+    expect(g.allow(0, 0.3)).toBe(false);
+    expect(g.allow(0, 0.8)).toBe(true);
+    // The burst cap counts again from the new clock: two in two seconds.
+    expect(g.allow(0, 1.4)).toBe(false);
+    expect(g.allow(0, 2.3)).toBe(true);
+  });
+
+  it('a restart on one key leaves the others alone', () => {
+    const g = new RateGate([{ minGap: 1 }, { minGap: 1 }]);
+    expect(g.allow(0, 100)).toBe(true);
+    expect(g.allow(1, 0.5)).toBe(true);
+    expect(g.allow(0, 0.6)).toBe(true);
+    expect(g.allow(1, 0.7)).toBe(false);
+  });
+});
+
 describe('FrameBatch', () => {
   it('folds many requests for one key into one, a little louder', () => {
     const b = new FrameBatch(4);
@@ -82,9 +105,9 @@ describe('FrameBatch', () => {
 
   it('crowd boost grows by a log and is capped', () => {
     expect(crowdBoost(1)).toBe(1);
-    expect(crowdBoost(2)).toBeCloseTo(1.25);
-    expect(crowdBoost(16)).toBeCloseTo(2);
-    expect(crowdBoost(300)).toBe(2);
+    expect(crowdBoost(2)).toBeCloseTo(1.125);
+    expect(crowdBoost(16)).toBeCloseTo(1.5);
+    expect(crowdBoost(300)).toBe(1.5);
   });
 });
 
@@ -138,5 +161,40 @@ describe('VoicePool', () => {
     p.release(0);
     expect(p.acquire(0.1, 0, 1)).toBe(0);
     expect(p.stole).toBe(false);
+  });
+
+  it('a first stinger outlives a horde that fills the pool', () => {
+    const p = new VoicePool(8);
+    const stinger = p.acquire(0, 3, 2);
+    // Kills (1), hits (0) and casts (2) arrive for two seconds, far more than there are slots.
+    for (let i = 1; i < 600; i++) {
+      const t = i / 300;
+      expect(p.acquire(t, i % 3, 0.5)).not.toBe(stinger);
+    }
+    expect(p.live(1.999)).toBe(8);
+  });
+
+  it('every slot comes free once its voice has ended', () => {
+    const p = new VoicePool(4);
+    for (let i = 0; i < 40; i++) p.acquire(i * 0.01, i % 4, 0.3);
+    expect(p.live(0.4)).toBeGreaterThan(0);
+    expect(p.live(0.4 + 0.3)).toBe(0);
+    for (let i = 0; i < 4; i++) {
+      expect(p.acquire(1, 0, 0.1)).toBe(i);
+      expect(p.stole).toBe(false);
+    }
+  });
+
+  it('a clock that restarts does not leave slots stuck', () => {
+    const p = new VoicePool(2);
+    p.acquire(5000, 3, 4);
+    p.acquire(5000, 3, 4);
+    // Time starts again near zero: the old voices are gone, whatever they were worth.
+    expect(p.live(0.1)).toBe(0);
+    expect(p.acquire(0.1, 0, 1)).toBe(0);
+    expect(p.stole).toBe(false);
+    expect(p.acquire(0.1, 0, 1)).toBe(1);
+    expect(p.stole).toBe(false);
+    expect(p.live(0.2)).toBe(2);
   });
 });
