@@ -59,6 +59,7 @@ import {
 } from '@thunderclap-engine/engine/render';
 import { createRandom, type Random } from '../rules/rng';
 import {
+  BELL_GRAVE,
   districtAt,
   mapE,
   mapN,
@@ -72,7 +73,7 @@ import {
 } from '../rules/yard';
 import { limb, Parts, sheet, trs } from './geo';
 import { HERO_LAYER, HERO_LIGHT_OFFSET } from './lights';
-import { FIRE, lin, mul, type Rgb, SURFACE } from './palette';
+import { FIRE, GLOW, lin, mul, type Rgb, SURFACE } from './palette';
 import {
   createGround,
   GATE_ANGLE,
@@ -134,7 +135,8 @@ export interface Yard {
 // ------------------------------------------------------------ stone material --
 
 /** Surface kinds of the stone mesh, carried in each vertex's `uv.x`. */
-const K = { stone: 0, earth: 1, bark: 2, leaf: 3, plain: 4, iron: 5 } as const;
+// `lamp` is grave-light: a pale surface that glows of itself (a landmark's lit top).
+const K = { stone: 0, earth: 1, bark: 2, leaf: 3, plain: 4, iron: 5, lamp: 6 } as const;
 
 function v3(c: Rgb): string {
   return `vec3f(${c[0].toFixed(5)}, ${c[1].toFixed(5)}, ${c[2].toFixed(5)})`;
@@ -230,6 +232,8 @@ fn gw_ign(p: vec2f) -> f32 {
     c *= 0.55 + 1.1 * s.g;
     bump = (sn.xy * 2.0 - 1.0) * 0.9;
     rough = 1.0;
+  } else if (kind > 5.5) {
+    rough = 0.6;
   } else if (kind > 4.5) {
     metal = 0.7;
     rough = 0.5;
@@ -264,8 +268,10 @@ fn gw_ign(p: vec2f) -> f32 {
     c, metal, rough, n, v, P, sky, vec3f(0.0), engine_instance_layers(in.flags),
   );
   var o: FragOut;
-  o.color = vec4f(lit, 1.0);
-  o.emissive = vec4f(0.0, 0.0, 0.0, 1.0);
+  // Grave-light glows of itself, with a slow uneven breath so it reads as a flame behind horn.
+  let glow = step(5.5, kind) * (1.5 + 0.35 * sin(globals.time * 1.7 + P.x * 0.9 + P.z * 1.3));
+  o.color = vec4f(lit + in.color.rgb * glow * 0.6, 1.0);
+  o.emissive = vec4f(in.color.rgb * glow, 1.0);
   engine_write_aux(&o, vec2f(rough, metal), engine_velocity(in));
   return o;
 }
@@ -840,6 +846,8 @@ function yew(
   /** The head's half width in metres at size 1, and how many lower masses lean out of it. */
   wide = 1.8,
   sides = 1,
+  /** How high the foliage starts, in metres at size 1: the dead walk under a raised crown. */
+  skirt = 1.1,
 ): void {
   const barkDark = lin(SURFACE.barkDark);
   const leaf = lin(SURFACE.yew);
@@ -853,7 +861,7 @@ function yew(
       -0.05,
       z + Math.sin(a) * out,
       x + Math.cos(a) * out * 2.2,
-      2.4 * size,
+      (skirt + 1.3) * size,
       z + Math.sin(a) * out * 2.2,
       0.26 * size,
       0.14 * size,
@@ -884,7 +892,7 @@ function yew(
     );
     p.add(g, c, trs(cx, base, cz), K.leaf, 0);
   };
-  head(x, z, 1.1 * size, 6.2 * size, wide * size, tone(leaf, 0.8));
+  head(x, z, skirt * size, (7.3 - skirt) * size, wide * size, tone(leaf, 0.8));
   for (let k = 0; k < sides; k++) {
     const a = rng.range(0, PI * 2);
     const d = wide * 0.6 * size;
@@ -1074,10 +1082,21 @@ function obelisk(p: Parts, o: YardObstacle): void {
   c.add(box({ size: [2.9, 0.35, 2.9] }), st, 0, 0.525, 0);
   c.add(box({ size: [2.1, 1.5, 2.1] }), tone(mb, 0.9), 0, 1.45, 0);
   for (const a of [0, PI / 2, PI, -PI / 2])
-    c.add(box({ size: [1.3, 0.95, 0.06] }), sd, Math.sin(a) * 1.05, 1.45, Math.cos(a) * 1.05, 0, a);
+    c.add(
+      box({ size: [1.3, 0.95, 0.06] }),
+      tone(GLOW.graveLight, 0.3),
+      Math.sin(a) * 1.05,
+      1.45,
+      Math.cos(a) * 1.05,
+      0,
+      a,
+      0,
+      K.lamp,
+    );
   c.add(box({ size: [2.4, 0.2, 2.4] }), mb, 0, 2.3, 0);
-  c.add(pyramid(0.52, 1.02, 8.2), mb, 0, 6.5, 0, 0, PI / 4);
-  c.add(pyramid(0, 0.52, 0.8), tone(mb, 1.08), 0, 11.0, 0, 0, PI / 4);
+  // Short and broad enough to stand whole in the frame from a street away; its cap is lit.
+  c.add(pyramid(0.62, 1.1, 3.6), mb, 0, 4.2, 0, 0, PI / 4);
+  c.add(pyramid(0, 0.62, 0.9), GLOW.graveLight, 0, 6.45, 0, 0, PI / 4, 0, K.lamp);
   c.emit(p, trs(o.x, 0, o.z, 0, FACE_CAMERA + PI / 4, 0));
 }
 
@@ -1134,12 +1153,14 @@ function drownedTower(p: Parts, rng: Random, o: YardObstacle): void {
   for (const a of [0.5, 2.3, 4.4]) {
     c.add(
       box({ size: [0.24, 1.3, 0.14] }),
-      dark,
+      GLOW.graveLight,
       Math.sin(a) * 3.08,
       3.6,
       Math.cos(a) * 3.08,
       0,
       a,
+      0,
+      K.lamp,
     );
   }
   c.add(box({ size: [1.3, 2.3, 0.2] }), dark, 0, 1.0, 3.25);
@@ -1151,47 +1172,141 @@ function drownedTower(p: Parts, rng: Random, o: YardObstacle): void {
   }
 }
 
-/** The field's bell tower: square, buttressed, an open belfry with the bell in it, a slate cap. */
+/**
+ * The bell house: a squat belfry, broad and low so its whole outline stands in the frame from
+ * across the field. Open on all four sides, its lantern burning where the bell hung.
+ */
 function bellTower(p: Parts, o: YardObstacle): void {
   const st = lin(SURFACE.stone);
   const sl = lin(SURFACE.stoneLight);
   const sd = lin(SURFACE.stoneDark);
   const slate = lin(SURFACE.slate);
   const dark = lin(SURFACE.socket);
+  const light = GLOW.graveLight;
   const c = new Prop();
-  c.add(box({ size: [5.0, 0.5, 5.0] }), sd, 0, 0.25, 0);
-  c.add(box({ size: [4.0, 4.8, 4.0] }), st, 0, 2.9, 0);
+  c.add(box({ size: [6.6, 0.4, 6.6] }), sd, 0, 0.2, 0);
+  c.add(box({ size: [5.6, 1.9, 5.6] }), st, 0, 1.35, 0);
+  c.add(box({ size: [5.9, 0.18, 5.9] }), sl, 0, 2.39, 0);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      c.add(box({ size: [0.9, 2.8, 0.9] }), tone(st, 0.92), sx * 2.0, 1.9, sz * 2.0);
-      c.add(pyramid(0.3, 0.64, 0.7), sl, sx * 2.0, 3.65, sz * 2.0, 0, PI / 4);
-      // The belfry's corner piers.
-      c.add(box({ size: [0.85, 2.3, 0.85] }), st, sx * 1.58, 6.65, sz * 1.58);
+      // Battered corner buttresses and the belfry's piers above them.
+      c.add(pyramid(0.5, 0.85, 2.3), tone(st, 0.9), sx * 2.8, 1.15, sz * 2.8, 0, PI / 4);
+      c.add(box({ size: [1.0, 1.7, 1.0] }), st, sx * 2.2, 3.33, sz * 2.2);
     }
   }
-  c.add(box({ size: [4.3, 0.2, 4.3] }), sl, 0, 5.4, 0);
-  c.add(box({ size: [4.1, 0.55, 4.1] }), st, 0, 8.05, 0);
-  c.add(box({ size: [4.4, 0.16, 4.4] }), sl, 0, 8.4, 0);
-  c.add(pyramid(0, 3.0, 2.5), slate, 0, 9.73, 0, 0, PI / 4);
-  c.add(box({ size: [0.09, 0.9, 0.09] }), dark, 0, 11.4, 0, 0, 0, 0, K.plain);
-  c.add(box({ size: [0.5, 0.09, 0.09] }), dark, 0, 11.55, 0, 0, 0, 0, K.plain);
-  // The bell and its yoke, seen through the openings.
+  c.add(box({ size: [5.6, 0.4, 5.6] }), st, 0, 4.38, 0);
+  c.add(box({ size: [6.0, 0.14, 6.0] }), sl, 0, 4.65, 0);
+  c.add(pyramid(0.75, 4.2, 1.5), slate, 0, 5.47, 0, 0, PI / 4);
+  // The empty yoke where the bell hung.
+  c.add(box({ size: [3.6, 0.22, 0.22] }), lin(SURFACE.wood), 0, 4.0, 0, 0, 0, 0, K.bark);
+  // The lantern of the dead on the roof: four posts, a cap, and the light between them.
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      c.add(box({ size: [0.14, 1.0, 0.14] }), dark, sx * 0.48, 6.7, sz * 0.48, 0, 0, 0, K.plain);
+    }
+  }
+  c.add(box({ size: [0.95, 0.85, 0.95] }), light, 0, 6.68, 0, 0, 0, 0, K.lamp);
+  c.add(pyramid(0, 0.95, 0.6), slate, 0, 7.5, 0, 0, PI / 4);
+  // Its light falls through the belfry: the floor under the yoke is pale with it.
+  c.add(box({ size: [3.3, 0.06, 3.3] }), tone(light, 0.05), 0, 2.52, 0, 0, 0, 0, K.lamp);
+  // A door and a slit on the two faces the camera sees.
+  c.add(box({ size: [1.3, 1.6, 0.12] }), dark, 0, 1.2, 2.8);
+  c.add(box({ size: [0.12, 0.9, 0.22] }), dark, -2.8, 1.5, 0);
+  c.emit(p, trs(o.x, 0, o.z, 0, FACE_CAMERA, 0));
+}
+
+// ------------------------------------------------------------ the bell field --
+
+/** A standing stone of the bell field's ring: a rough leaning slab, taller than the Warden. */
+function standingStone(p: Parts, rng: Random, o: YardObstacle): void {
+  const c = tone(lin(SURFACE.stoneDark), rng.range(0.85, 1.1));
+  const h = rng.range(2.5, 3.4);
+  const m = new Prop();
+  m.add(pyramid(0.4, 0.78, h), c, 0, h / 2 - 0.15, 0, 0, PI / 4);
+  m.add(pyramid(0.12, 0.42, 0.5), tone(c, 1.12), 0.05, h + 0.08, 0, 0, PI / 4 + 0.3);
+  // Packing stones at its foot.
+  for (let k = 0; k < 3; k++) {
+    const a = rng.range(0, PI * 2);
+    rock(p, rng, o.x + Math.cos(a) * 0.9, o.z + Math.sin(a) * 0.9, rng.range(0.25, 0.4), c);
+  }
+  m.emit(p, trs(o.x, 0, o.z, rng.range(-0.1, 0.1), o.yaw, rng.range(-0.12, 0.12), 1.25, 1, 0.62));
+}
+
+/**
+ * The great bell, dug out of its grave and left on its side, cracked, half sunk in the field.
+ * Its mouth faces the camera.
+ */
+function greatBell(p: Parts, o: YardObstacle): void {
+  const bronze = lin(SURFACE.bronze);
+  const dark = lin(SURFACE.socket);
+  const c = new Prop();
   c.add(
-    lathe([0.1, 1.25, 0.36, 1.2, 0.5, 0.85, 0.62, 0.32, 0.92, 0, 0.8, 0], { segments: 12 }),
-    lin(SURFACE.bronze),
+    lathe([1.75, 0, 1.9, 0.12, 1.35, 0.9, 1.1, 2.1, 0.8, 2.9, 0.1, 3.0], { segments: 14 }),
+    bronze,
     0,
-    6.0,
+    0,
     0,
     0,
     0,
     0,
     K.plain,
   );
-  c.add(box({ size: [2.6, 0.2, 0.2] }), lin(SURFACE.wood), 0, 7.35, 0, 0, 0, 0, K.bark);
-  // A door and a slit on the two faces the camera sees.
-  c.add(box({ size: [1.2, 2.2, 0.12] }), dark, 0, 1.6, 2.0);
-  c.add(box({ size: [0.12, 1.2, 0.22] }), dark, -2.0, 3.6, 0);
-  c.emit(p, trs(o.x, 0, o.z, 0, FACE_CAMERA, 0));
+  // Its clapper, fallen into the lip.
+  c.add(
+    icosphere({ radius: 0.42, subdivisions: 1 }),
+    tone(bronze, 1.25),
+    0.5,
+    -0.1,
+    -1.2,
+    0,
+    0,
+    0,
+    K.plain,
+  );
+  c.add(box({ size: [0.16, 1.5, 0.16] }), tone(bronze, 0.8), 0.4, 0.6, -0.9, 0.5, 0, 0.1, K.plain);
+  // The dark of its mouth and the crack that silenced it.
+  c.add(
+    cylinder({ radius: 1.6, height: 0.06, segments: [14, 1] }),
+    dark,
+    0,
+    0.05,
+    0,
+    0,
+    0,
+    0,
+    K.plain,
+  );
+  c.add(box({ size: [0.13, 2.1, 0.2] }), dark, 0.2, 1.1, 1.45, -0.42, 0, 0.12, K.plain);
+  c.emit(p, trs(o.x, 1.1, o.z, -1.9, FACE_CAMERA, 0.14));
+}
+
+/**
+ * The bell's own grave in the middle of the field: a long pit lined with broken slabs, flat to
+ * the ground (it is walked over, never round).
+ */
+function bellGrave(p: Parts, rng: Random): void {
+  const sd = lin(SURFACE.stoneDark);
+  const x = mapX(BELL_GRAVE[0], BELL_GRAVE[1]);
+  const z = mapZ(BELL_GRAVE[0], BELL_GRAVE[1]);
+  const c = new Prop();
+  // The stump of its headstone, at the far end.
+  c.add(box({ size: [1.7, 0.8, 0.4] }), sd, 0, 0.4, -6.9, 0.06, 0.05, 0.04);
+  c.add(box({ size: [1.0, 0.5, 0.36] }), tone(sd, 1.1), -0.3, 0.95, -6.9, 0.06, 0.05, 0.3);
+  for (let k = 0; k < 11; k++) {
+    const a = (k / 11) * PI * 2 + 0.2;
+    const w = rng.range(1.3, 2.0);
+    c.add(
+      box({ size: [w, 0.1, rng.range(0.6, 0.9)] }),
+      tone(sd, rng.range(0.75, 1.1)),
+      Math.sin(a) * 2.3,
+      0.03,
+      Math.cos(a) * 6.0,
+      rng.range(-0.02, 0.02),
+      a + rng.range(-0.2, 0.2),
+      rng.range(-0.02, 0.02),
+    );
+  }
+  c.emit(p, trs(x, 0, z, 0, FACE_CAMERA, 0));
 }
 
 // ---------------------------------------------------------- grass and reeds --
@@ -1913,7 +2028,7 @@ function plantTree(p: Parts, rng: Random, o: YardObstacle, n: number): void {
     else bareTree(p, rng, o.x, o.z, o.yaw, 1.15, 4);
   } else if (id === 'gate') {
     // The avenue: dark columns, narrow enough that nothing hides behind one for long.
-    yew(p, rng, o.x, o.z, 0.86, 0.95, 0);
+    yew(p, rng, o.x, o.z, 0.8, 1.15, 0, 3.0);
   } else if (id === 'rows') yew(p, rng, o.x, o.z, 0.9, 1.4, 1);
   else if (id === 'wood') {
     if (n % 2 === 1) bareTree(p, rng, o.x, o.z, o.yaw, 1.3, 3);
@@ -1945,7 +2060,13 @@ export function createYard(renderer: Renderer): Yard {
     else if (o.kind === 'tower') {
       if (YARD_DISTRICTS[districtAt(o.x, o.z)].id === 'mere') drownedTower(p, rng.fork('tower'), o);
       else bellTower(p, o);
-    }
+    } else if (o.kind === 'stone') standingStone(p, rng.fork(`stone-${o.yaw}`), o);
+    else if (o.kind === 'bell') greatBell(p, o);
+  }
+  {
+    const x = mapX(BELL_GRAVE[0], BELL_GRAVE[1]);
+    const z = mapZ(BELL_GRAVE[0], BELL_GRAVE[1]);
+    bellGrave(stone.at(x, z), rng.fork('bell-grave'));
   }
   const headstones = layHeadstones(stone, rng.fork('headstones'), graves);
   fence(stone, iron, rng.fork('fence'), stains);

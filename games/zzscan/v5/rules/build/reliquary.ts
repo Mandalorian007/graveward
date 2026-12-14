@@ -1,0 +1,117 @@
+/**
+ * Reliquaries (gear), the union, the vow and the rites.
+ */
+import { GEAR, GEAR_IDS, type GearItemId, isGearId } from '../../content/gear';
+import { DEALT_RITES } from '../../content/rites';
+import { SKILLS } from '../../content/skills';
+import type { Random } from '../rng';
+import type { BuildState, GearId, RiteId, SkillId } from '../types';
+
+/** Reliquary weights. */
+export const RELIC_WEIGHT = {
+  /** The item's slot is empty. */
+  emptySlot: 3,
+  /** The item touches a skill you own. */
+  touchesOwned: 2,
+  /** The second item shares the first one's slot. */
+  sameSlot: 0.25,
+} as const;
+
+function usable(build: BuildState, id: GearItemId): boolean {
+  const req = GEAR[id].requires;
+  return req.length === 0 || build.skills.some((s) => req.includes(s.id));
+}
+
+/**
+ * C13: two items for a reliquary. Never an item you wear; items you can use first (an item that
+ * needs a skill you lack only fills in when nothing else is left); empty slots and items that
+ * touch your skills are favoured; the two prefer different slots.
+ */
+export function rollReliquary(build: BuildState, rng: Random): GearId[] {
+  const worn = new Set(Object.values(build.gear));
+  const owned = new Set(build.skills.map((s) => s.id));
+  const free = GEAR_IDS.filter((id) => !worn.has(id));
+  const good = free.filter((id) => usable(build, id));
+  const rest = free.filter((id) => !usable(build, id));
+  const out: GearItemId[] = [];
+  const weight = (id: GearItemId): number => {
+    const g = GEAR[id];
+    let w = 1;
+    if (!build.gear[g.slot]) w *= RELIC_WEIGHT.emptySlot;
+    if (g.touches.some((s) => owned.has(s))) w *= RELIC_WEIGHT.touchesOwned;
+    if (out.length > 0 && GEAR[out[0]!].slot === g.slot) w *= RELIC_WEIGHT.sameSlot;
+    return w;
+  };
+  for (const pool of [good, rest]) {
+    while (out.length < 2 && pool.length > 0) {
+      let total = 0;
+      for (const id of pool) total += weight(id);
+      let roll = rng.next() * total;
+      let at = pool.length - 1;
+      for (let i = 0; i < pool.length; i++) {
+        roll -= weight(pool[i]!);
+        if (roll < 0) {
+          at = i;
+          break;
+        }
+      }
+      out.push(pool.splice(at, 1)[0]!);
+    }
+  }
+  return out;
+}
+
+/** C13: wear an item (it replaces whatever was in its slot). Unknown ids are ignored. */
+export function applyGear(build: BuildState, gearId: GearId): void {
+  if (!isGearId(gearId)) return;
+  build.gear[GEAR[gearId].slot] = gearId;
+}
+
+/** Salvage a reliquary (take neither item): refunds one reroll. */
+export function salvageReliquary(build: BuildState): void {
+  build.rerolls++;
+}
+
+/** C13: the union the next reliquary may offer: Funeral March when Bell and Bearers are rank 6. */
+export function availableUnion(build: BuildState): SkillId | null {
+  const top = (id: SkillId) => build.skills.some((s) => s.id === id && s.rank >= 6);
+  if (build.skills.some((s) => s.id === 'funeral-march')) return null;
+  return top('passing-bell') && top('pallbearers') ? 'funeral-march' : null;
+}
+
+/**
+ * C13: merge the union's parts into one slot. Funeral March takes the slot of whichever part
+ * came first, at rank 6, keeping the larger endless count; the other slot is freed.
+ */
+export function applyUnion(build: BuildState, union: SkillId): void {
+  if (union !== 'funeral-march' || availableUnion(build) !== union) return;
+  const a = build.skills.findIndex((s) => s.id === 'passing-bell');
+  const b = build.skills.findIndex((s) => s.id === 'pallbearers');
+  const first = Math.min(a, b);
+  const second = Math.max(a, b);
+  const endless = Math.max(build.skills[a]!.endless, build.skills[b]!.endless);
+  build.skills[first] = { id: 'funeral-march', rank: 6, oath: null, endless };
+  build.skills.splice(second, 1);
+}
+
+/** Bone skills at rank 6 needed to earn Ossuary Choir. */
+export const VOW_BONE_SKILLS = 2;
+
+/** True once Ossuary Choir is earned: two Bone skills at rank 6 (Funeral March counts). */
+export function vowReady(build: BuildState): boolean {
+  let n = 0;
+  for (const s of build.skills) {
+    if (s.id !== 'ossuary-choir' && SKILLS[s.id].school === 'bone' && s.rank >= 6) n++;
+  }
+  return n >= VOW_BONE_SKILLS;
+}
+
+/** C13: the rites offered at dusk (all three, in a stable order). */
+export function dealRites(_rng: Random): RiteId[] {
+  return [...DEALT_RITES];
+}
+
+/** Take a rite (once each). */
+export function applyRite(build: BuildState, rite: RiteId): void {
+  if (!build.rites.includes(rite)) build.rites.push(rite);
+}

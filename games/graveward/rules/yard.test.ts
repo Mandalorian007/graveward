@@ -3,6 +3,7 @@ import { edgeRange } from './view';
 import { HERO } from './world';
 import {
   ARENA_RADIUS,
+  BELL_GRAVE,
   clampToYard,
   districtAt,
   mapE,
@@ -10,6 +11,8 @@ import {
   mapX,
   mapZ,
   obstaclesNear,
+  pointTo,
+  SCORCH_RING,
   YARD_DISTRICTS,
   YARD_HOME_RADIUS,
   YARD_OBSTACLES,
@@ -121,12 +124,43 @@ describe('the yard', () => {
     }
   });
 
-  it('every district has a shrine or more, and no two shrines share a screen', () => {
-    const count = new Array(YARD_DISTRICTS.length).fill(0);
-    for (const s of YARD_SHRINES) count[districtAt(s.x, s.z)]++;
-    for (let k = 0; k < count.length; k++) {
-      expect(count[k], YARD_DISTRICTS[k]!.name).toBeGreaterThanOrEqual(1);
+  it('every district has a font and a power to walk to, each a walk from the next', () => {
+    const fonts = new Array(YARD_DISTRICTS.length).fill(0);
+    const powers = new Array(YARD_DISTRICTS.length).fill(0);
+    for (const s of YARD_SHRINES) (s.kind === 'font' ? fonts : powers)[districtAt(s.x, s.z)]++;
+    for (let k = 0; k < fonts.length; k++) {
+      expect(fonts[k], `${YARD_DISTRICTS[k]!.name} fonts`).toBe(1);
+      expect(powers[k], `${YARD_DISTRICTS[k]!.name} powers`).toBe(1);
     }
+    for (const a of YARD_SHRINES) {
+      for (const b of YARD_SHRINES) {
+        if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(12);
+      }
+      // None stands on the bell's grave or its burnt ring.
+      const gx = mapX(BELL_GRAVE[0], BELL_GRAVE[1]);
+      const gz = mapZ(BELL_GRAVE[0], BELL_GRAVE[1]);
+      expect(Math.hypot(a.x - gx, a.z - gz)).toBeGreaterThan(SCORCH_RING + 2);
+    }
+  });
+
+  it('points at a place off the screen, in screen directions', () => {
+    const out = { off: false, sx: 0, sy: 0, dist: 0 };
+    // The gate is straight up the screen from the court, far off it.
+    const gate = YARD_DISTRICTS.find((d) => d.id === 'gate')!;
+    pointTo(0, 0, gate.x, gate.z, out);
+    expect(out.off).toBe(true);
+    expect(out.sx).toBeCloseTo(0, 5);
+    expect(out.sy).toBeCloseTo(1, 5);
+    expect(out.dist).toBeCloseTo(70, 5);
+    // The vaults are up and to the right; a step away is on screen and needs no pointer.
+    const vaults = YARD_DISTRICTS.find((d) => d.id === 'vaults')!;
+    pointTo(0, 0, vaults.x, vaults.z, out);
+    expect(out.sx).toBeGreaterThan(0.5);
+    expect(out.sy).toBeGreaterThan(0.3);
+    expect(pointTo(5, 5, 7, 4, out).off).toBe(false);
+  });
+
+  it('keeps the court as the first district', () => {
     expect(districtAt(0, 0)).toBe(0);
     expect(YARD_DISTRICTS[0]!.r).toBe(YARD_HOME_RADIUS);
   });

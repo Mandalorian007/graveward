@@ -10,6 +10,8 @@
  * and `n` to screen up. `mapToWorld` turns them into world XZ (the camera's yaw is 45 degrees).
  */
 
+import { onScreen } from './view';
+
 const S = Math.SQRT1_2;
 
 /** Map (screen right, screen up) to world x. */
@@ -145,9 +147,20 @@ export function clampToYard(p: { x: number; z: number }, inset: number): void {
 export interface YardObstacle {
   /**
    * What stands there. `pool` is deep water (nothing tall); `mausoleum`, `tower` and `crypt` are
-   * buildings; `obelisk` is the vaults' needle.
+   * buildings; `obelisk` is the vaults' needle; `stone` is a standing stone of the bell field's
+   * ring and `bell` the great bell sunk in the middle of it.
    */
-  kind: 'crypt' | 'tree' | 'monument' | 'brazier' | 'mausoleum' | 'obelisk' | 'tower' | 'pool';
+  kind:
+    | 'crypt'
+    | 'tree'
+    | 'monument'
+    | 'brazier'
+    | 'mausoleum'
+    | 'obelisk'
+    | 'tower'
+    | 'pool'
+    | 'stone'
+    | 'bell';
   x: number;
   z: number;
   /** Collision radius. */
@@ -155,6 +168,14 @@ export interface YardObstacle {
   /** Facing in radians (art only). */
   yaw: number;
 }
+
+/** The middle of the bell field, where the bell lies buried: map (east, north). */
+export const BELL_GRAVE: readonly [number, number] = [-68, 36];
+/** The bell house at the field's far edge, whose lantern is seen from across the yard. */
+export const BELL_HOUSE: readonly [number, number] = [-88, 60];
+/** The radius of the ring of standing stones round it, and of the scorched ring inside that. */
+export const STONE_RING = 28;
+export const SCORCH_RING = 16;
 
 type Kind = YardObstacle['kind'];
 const RADIUS: Record<Kind, number> = {
@@ -166,6 +187,8 @@ const RADIUS: Record<Kind, number> = {
   obelisk: 2,
   tower: 4.5,
   pool: 6,
+  stone: 0.9,
+  bell: 1.8,
 };
 
 /** An obstacle at map (e, n). */
@@ -274,13 +297,29 @@ function build(): YardObstacle[] {
 
   // The bell field: open ground, the paupers' field. Everything stands at its edge.
   out.push(
-    at('tower', -88, 60, 2.4),
+    at('tower', BELL_HOUSE[0], BELL_HOUSE[1], 2.4),
     at('tree', -100, 40, 0.5),
     at('tree', -46, 62, 2.6),
     at('tree', -92, 14, 4.2),
     at('brazier', -44, 30),
     at('brazier', -66, 68),
+    // The bell, dug out of its grave and left cracked in the gap that faces the bell house.
+    at('bell', BELL_GRAVE[0] - 10, BELL_GRAVE[1] + 24),
   );
+  // The ring of standing stones round the bell's grave, open where the two roads come in and toward the
+  // bell house.
+  for (let k = 0; k < 12; k++) {
+    if (k === 1 || k === 4 || k === 9) continue;
+    const a = (k / 12) * Math.PI * 2;
+    out.push(
+      at(
+        'stone',
+        BELL_GRAVE[0] + Math.cos(a) * STONE_RING,
+        BELL_GRAVE[1] + Math.sin(a) * STONE_RING,
+        k * 1.9,
+      ),
+    );
+  }
   return out;
 }
 
@@ -329,7 +368,48 @@ export const YARD_SHRINES: readonly { kind: 'font' | 'pyre' | 'storm'; x: number
   { kind: 'pyre', x: mapX(72, 34), z: mapZ(72, 34) },
   { kind: 'font', x: mapX(-3, -64), z: mapZ(-3, -64) },
   { kind: 'font', x: mapX(-70, -44), z: mapZ(-70, -44) },
-  { kind: 'storm', x: mapX(-68, 40), z: mapZ(-68, 40) },
+  { kind: 'storm', x: mapX(-86, 28), z: mapZ(-86, 28) },
   { kind: 'pyre', x: mapX(76, -36), z: mapZ(76, -36) },
   { kind: 'font', x: mapX(12, 88), z: mapZ(12, 88) },
+  // Every outer district holds two: a font and a power, a walk apart.
+  { kind: 'storm', x: mapX(-16, 68), z: mapZ(-16, 68) },
+  { kind: 'font', x: mapX(60, 46), z: mapZ(60, 46) },
+  { kind: 'font', x: mapX(62, -22), z: mapZ(62, -22) },
+  { kind: 'pyre', x: mapX(4, -79), z: mapZ(4, -79) },
+  { kind: 'storm', x: mapX(-58, -20), z: mapZ(-58, -20) },
+  { kind: 'font', x: mapX(-50, 50), z: mapZ(-50, 50) },
 ];
+
+/** Where a place lies from the hero, for a mark at the edge of the screen. */
+export interface YardPointer {
+  /** True when the place is off the reference screen: only then is a pointer drawn. */
+  off: boolean;
+  /** Unit direction to it on the screen: `sx` to the right, `sy` up. */
+  sx: number;
+  sy: number;
+  /** Metres to it over the ground. */
+  dist: number;
+}
+
+/**
+ * Point from the hero at (hx, hz) to a place at (tx, tz): a shrine (`RunView.shrines`), a
+ * district's middle (`YARD_DISTRICTS`) or the bell's grave. Writes into `out`; no allocation.
+ */
+export function pointTo(
+  hx: number,
+  hz: number,
+  tx: number,
+  tz: number,
+  out: YardPointer,
+): YardPointer {
+  const dx = tx - hx;
+  const dz = tz - hz;
+  const e = mapE(dx, dz);
+  const n = mapN(dx, dz);
+  const len = Math.hypot(e, n);
+  out.dist = len;
+  out.off = !onScreen(dx, dz);
+  out.sx = len > 1e-6 ? e / len : 0;
+  out.sy = len > 1e-6 ? n / len : 1;
+  return out;
+}

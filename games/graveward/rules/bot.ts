@@ -173,8 +173,8 @@ export function kiteInput(run: Run, out: RunInput): RunInput {
   const v = run.view;
   const h = v.hero;
   const e = v.enemies;
-  // A lap of the chapel court, where the night starts, 10 m in from its edge.
-  const lap = YARD_HOME_RADIUS - 10;
+  // A lap of the chapel court, where the night starts, 6 m in from its edge.
+  const lap = YARD_HOME_RADIUS - 6;
   const r = Math.hypot(h.x, h.z);
   // Round the lap, eased back onto it.
   let fx = 1;

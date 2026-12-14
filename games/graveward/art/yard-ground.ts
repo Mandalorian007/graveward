@@ -32,14 +32,17 @@ import {
 } from '@thunderclap-engine/engine/render';
 import {
   ARENA_RADIUS,
+  BELL_GRAVE,
+  BELL_HOUSE,
   mapE,
   mapN,
   mapX,
   mapZ,
+  SCORCH_RING,
   YARD_DISTRICTS,
   YARD_OBSTACLES,
 } from '../rules/yard';
-import { lin, type Rgb, SURFACE } from './palette';
+import { GLOW, lin, type Rgb, SURFACE } from './palette';
 
 /** Ground plane size (metres): the map, and the haze's reach past it on every side. */
 export const GROUND_SIZE = 2 * (ARENA_RADIUS + 130);
@@ -761,6 +764,28 @@ fn gw_in(m: vec2f, i: i32) -> f32 {
   nxz = mix(nxz, dai.xy * 2.0 - 1.0, wd);
   rough = mix(rough, 0.72, wd);
 
+  // The bell field's burn: a ring of char round the bell's grave, ash-pale at its inner lip,
+  // and the grave itself a pit of black earth. Nothing grows on either.
+  let fm = m - vec2f(${BELL_GRAVE[0].toFixed(1)}, ${BELL_GRAVE[1].toFixed(1)});
+  let fr = length(fm);
+  let ragged = (broad.r - 0.5) * 3.0 + (soil.a - 0.5) * 1.2;
+  let ring = 1.0 - smoothstep(0.7, 1.9, abs(fr - ${SCORCH_RING.toFixed(1)} + ragged));
+  let pit_r = length(fm / vec2f(2.5, 6.4)) + (soil.a - 0.5) * 0.2;
+  let pit = 1.0 - smoothstep(0.8, 1.0, pit_r);
+  let spokes = smoothstep(0.72, 0.98, sin(atan2(fm.y, fm.x) * 9.0 + broad.g * 2.5))
+    * smoothstep(5.0, 8.0, fr) * (1.0 - smoothstep(${(SCORCH_RING - 4).toFixed(1)}, ${SCORCH_RING.toFixed(1)}, fr));
+  let burnt = max(max(ring, pit), spokes * 0.7);
+  let charC = mix(${v3(lin(SURFACE.socket))}, ${v3(lin(SURFACE.soil))} * 0.55, 0.45) * (0.35 + 1.5 * soil.b)
+    + ${v3(GLOW.ash)} * 0.16 * smoothstep(0.62, 0.8, cob.a) * smoothstep(0.5, 0.7, broad.a + soil.g * 0.4);
+  c = mix(c, charC, burnt * 0.9);
+  // The pit is deepest, and darkest, down its middle.
+  c *= 1.0 - 0.75 * pit * (1.0 - smoothstep(0.1, 0.95, pit_r));
+  let lip = (1.0 - smoothstep(0.0, 0.7, abs(fr - ${(SCORCH_RING - 1.9).toFixed(1)} + ragged)))
+    * smoothstep(0.45, 0.7, soil.g);
+  c = mix(c, ${v3(GLOW.ash)} * 0.5, lip * 0.6);
+  rough = mix(rough, 0.95, burnt);
+  nxz *= 1.0 - 0.5 * burnt;
+
   // Dug, trodden and scorched earth round every solid thing: it sits them on the ground.
   let ao = mix(1.0, bk.a, 0.8);
   c *= ao;
@@ -789,13 +814,23 @@ fn gw_in(m: vec2f, i: i32) -> f32 {
   let sheen = ${v3(lin(SURFACE.slate))} * vec3f(0.62, 0.66, 0.6) * (0.55 + 0.45 * band + 2.2 * thread) * water
     * (0.6 + 0.8 * broad.g);
 
+  // The lantern of the dead in the bell house turns, and its light crosses the whole yard: a
+  // pale bar on the ground, twice a minute, that points back at the bell field.
+  let lm = m - vec2f(${BELL_HOUSE[0].toFixed(1)}, ${BELL_HOUSE[1].toFixed(1)});
+  let ld = length(lm);
+  let turn = fract((atan2(lm.y, lm.x) - t * 0.21) / 6.2831853 + 0.5) - 0.5;
+  let bar = (1.0 - smoothstep(0.0, 1.0, abs(turn) * 6.2831853 * ld / (2.2 + ld * 0.035)))
+    * smoothstep(5.0, 12.0, ld) * (1.0 - smoothstep(120.0, 190.0, ld));
+  let beam = (c * 2.2 + vec3f(0.012)) * ${v3(GLOW.graveLight)} * bar * (0.55 + 30.0 / (ld + 30.0));
+
   let n = normalize(vec3f(nxz.x, 1.0, nxz.y));
   let v = normalize(camera.camera_pos.xyz - in.worldPos);
   let lit = engine_pbr_layers(
     c, 0.0, rough, n, v, in.worldPos, ao, vec3f(0.0), engine_instance_layers(in.flags),
   );
   var o: FragOut;
-  o.color = vec4f(lit + engine_fog(sheen, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos), 1.0);
+  o.color = vec4f(
+    lit + engine_fog(sheen + beam, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos), 1.0);
   o.emissive = vec4f(0.0, 0.0, 0.0, 1.0);
   engine_write_aux(&o, vec2f(rough, 0.0), engine_velocity(in));
   return o;
