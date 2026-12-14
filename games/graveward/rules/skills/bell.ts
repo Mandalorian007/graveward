@@ -13,8 +13,8 @@
  */
 import { GEAR } from '../../content/gear';
 import type { OwnedSkill } from '../types';
-import { placeCandle } from './candles';
 import type { World } from '../world';
+import { placeCandle } from './candles';
 import { endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './common';
 import { RING, Rings, type TollOpts } from './rings';
 

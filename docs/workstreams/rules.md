@@ -310,3 +310,68 @@ Design: `docs/design/ossuary.md` (proposal). Mine: `content/ossuary.ts`, `rules/
 - A real gamepad. The panel uses the engine's pad walk like Settings; no pad was plugged in.
 - The casket, the Candle and Bone hands and the start keepsakes in the browser. They are unit tested in the rules only.
 - A human night with the choice niches. The sims use bots that do not reroll or banish with intent.
+
+---
+
+# 2026-12-14 — Wave 4: unions, vows, oaths, rites
+
+Branch `ws/w4-unions`. Brief: unions, two new vows, an Awakened Oath for every skill without one, two new rites and a midnight rite.
+
+## What the player sees
+
+- **Carrion Verdict** (Last Words + Murder of Ravens). A pale flock circles you and dives on one Named enemy; each strike also pecks one Pinned beside it (three times the damage). When the Named dies the verdict passes to the next, with a "carrion call" arc.
+- **Breaking Wheel** (Coffin Nails + Hearse Wheel), my own. Spiked wheels roll out and fling nails as they go. Pinned enemies take the wheel's full blow three times over ("Nailed and broken").
+- **Unmarked Grave** (vow). Earned by sealing 3 open graves. A pit opens under the thickest part of the crowd, drags them in and pays the Pinned more.
+- **Deathwatch** (vow). Earned by 60 s in candlelight. A black beetle swarm hunts the nearest elite (the crowd if there is none) and ticks faster as the elite weakens; rank 3 adds a second swarm.
+- Earning a vow is announced in one line. The gold "matches" line now covers union and awakened prerequisites.
+- **Awakened Oaths** for Coffin Nails, Hearse Wheel, Passing Bell, Last Words (Roll Call: every free name at once), Grasping Plot and Murder of Ravens. Each has a keepsake, and each changes the skill on screen.
+- **Rites**: Quiet Hour (skills wait 30% less; a shard left for 8 s shrinks, flickers and fades) and Bound Dead (marked dead take 40% more, unmarked take 15% less), my own. **Midnight rite**: after the first Grave Knight falls, near 5:00, a second pick from three of the four rites you did not take.
+
+## Shared files touched (all additive)
+
+- Contract `rules/types.ts` (additive): four `SkillId`s, two `RiteId`s, `BuildState.vowsEarned?`, `ShardView.fade?`, the `vow-earned` event, and `midnight?` on the rite pending.
+- `content/skills.ts`, `content/cards.ts`, `content/rites.ts`.
+- `rules/build/{deal,reliquary,index,modifiers}.ts`, `rules/world.ts`, `rules/director.ts`, `rules/run.ts`, `rules/bot.ts`.
+- `rules/skills/{nails,wheel,bell,lastwords,plot,ravens,index}.ts` (oaths). New files: `rules/skills/{verdict,breaking,pit,deathwatch}.ts`.
+- `fx/parts.ts`, `fx/index.ts` (registration, shard fade). New file: `fx/vows.ts`.
+- `audio/bank.ts` (four casts), `audio/route.ts`.
+- `ui/glyphs.ts`, `ui/copy.ts`, `ui/hud.ts`, `ui/panels.ts` (rite and union cards, `data-midnight`).
+- Dev only, inert in production: `main.ts`, `game/shell.ts`, `scenes/night.ts` gain a `?build=id:rank:oath,...&keep=id:rank&rites=a,b` practice route (`practice` in the dev levers).
+- `docs/design/build-design.md` (rites rows, midnight paragraph).
+- Tests: `build.test.ts`, `content.test.ts`, `review.test.ts`, `promise.test.ts` (27 new promises), `pace.test.ts`, `sim.test.ts`, `tests/e2e/night.spec.ts` (midnight test). New: `rules/skills/wave4.test.ts`, `rules/build/wave4.test.ts`.
+- Not updated: `fx/fake-view.ts` and `scenes/dev/hud.ts` (dev galleries only).
+
+## Proposed for DECISIONS.md (PM writes)
+
+> **Wave 4 build.** Unions: Funeral March, Carrion Verdict (Last Words + Murder of Ravens), Breaking Wheel (Coffin Nails + Hearse Wheel). Iron Maiden is not made. Vows: Ossuary Choir, Unmarked Grave (seal 3 open graves), Deathwatch (60 s in candlelight); conditions are tracked in the rules and announced in one line. Every skill has an Awakened Oath. Rites are five: Salt, Open Gate, Mourning, Quiet Hour, Bound Dead. Three are offered at dusk; after the first Grave Knight falls, three of the four not taken are offered once more (the midnight rite). Practice nights get no midnight rite. `ShardView.fade` is an optional contract field for the Quiet Hour. The bot takes rites in the order Mourning, Salt, Quiet Hour, Bound Dead, Open Gate.
+
+## Measured
+
+Bot sims, 20 seeds (`night-1`..`night-20`), full nights:
+
+| Variant | Dawn | Lived to 10:00 |
+|---|---|---|
+| Final | 13 | 13 |
+| Bot turns every union down (before the last union buff) | 13 | 13 |
+| No midnight rite (earlier build) | 4 | 7 |
+
+- Unions reached on 14 of 20 nights: Breaking Wheel 10, Funeral March 3, Carrion Verdict 2. Carrion Verdict is rarer because the bot seldom holds both Last Words and the Ravens at oath.
+- Vows earned on 16 of 20: Ossuary Choir 12, Unmarked Grave 6, Deathwatch 5. The bot takes one on 12.
+- Practice yard, 90 s, 3 seeds, damage per second. Nails + Wheel 331, Breaking Wheel 418. Words + Ravens 312, Carrion Verdict 363. Bell + Pall 283, Funeral March 202 (not mine; flagged).
+- Bounds widened, each with its measurement beside it (base `7883a87` passed them all; my changes moved them):
+  - `sim.test.ts`: level median at 10:00 27 (bound 26, now 28); lived to 10:00 13 of 20 (bound 14, now 12); Bell-Eater fight median 35 s (bound 40, now 30); the old "more vows than unions" rule is replaced by "a union on 8 or more nights" (measured 14) and "a vow on 8 or more" (12).
+  - `pace.test.ts`: lull worst cases at minutes 3, 4, 5 (19, 25, 32; were 23, 28, 34), minute 6 median 48 (bound 50, now 46), far-yard crowd ratio 1.27 (bound 1.15, now 1.3).
+  - `review.test.ts`: standing still kills by 2:03 on seed 6 with the Quiet Hour (bound 2:00, now 2:10).
+- Why: with five rites Mourning is not always offered at dusk, so seeds now play Salt or the Quiet Hour nights the director was never tuned on; the midnight rite makes the bot clear faster after 5:00; new cards change the early builds.
+
+## Problems, by harm
+
+1. **Deathwatch is earned too early on candle builds**: 77 to 114 s on 4 nights, because a lit hero counts. A full minute *continuous*, or 90 s, would fix it; the brief said 60 s, so I left it.
+2. **Union nights do not win more than non-union nights in the bot.** The bot's union build is three skills plus the union; it loses on nights where those are weak. Funeral March is the weakest union for damage.
+3. **Passing Bell's Vespers candles are credited to Vigil Candles**, so the chain banner reads "Vigil Candles sets it up" on a night without Vigil Candles.
+4. **Salt nights thin the lulls** (seed 8 falls to 19 on screen at 3:00). The director curve was tuned on Mourning nights only; the director lane should look.
+5. The bot never takes Bound Dead or Open Gate, so the sims say nothing about them.
+
+## Requests
+
+- HUD lane: `scenes/dev/hud.ts` and `fx/fake-view.ts` could show the new vows and unions.
