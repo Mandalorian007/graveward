@@ -6,6 +6,7 @@
 import { F_ELITE } from './enemies';
 import type { Shrine, ShrineFx } from './types';
 import type { World } from './world';
+import { YARD_SHRINES } from './yard';
 
 export const SHRINE = {
   /** Step this close to use one. */
@@ -24,12 +25,9 @@ export const SHRINE = {
   stormDamage: 14,
 } as const;
 
-export const SHRINE_PLACES: readonly { kind: Shrine['kind']; x: number; z: number }[] = [
-  { kind: 'font', x: -20, z: -14 },
-  { kind: 'font', x: 20, z: 15 },
-  { kind: 'pyre', x: 13, z: -20 },
-  { kind: 'storm', x: -13, z: 7 },
-];
+/** Where they stand: the yard's layout says (`rules/yard.ts`), spread over its districts. */
+export const SHRINE_PLACES: readonly { kind: Shrine['kind']; x: number; z: number }[] =
+  YARD_SHRINES;
 
 /** Removes one effect without allocating (order does not matter to the view). */
 function drop(list: ShrineFx[], fx: ShrineFx): void {

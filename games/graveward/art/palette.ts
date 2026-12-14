@@ -45,6 +45,17 @@ export const SURFACE = {
   turf: '#4a5648',
   moss: '#3f4c42',
   wild: '#3a3c3a',
+  /** The mere: still black water and the mud at its edge; the wood's floor of old leaves. */
+  water: '#1d2124',
+  mud: '#4b453e',
+  litter: '#4d463d',
+  /** The field's long dry grass, bleached. */
+  hay: '#86866f',
+  /** The vaults: pale dressed stone for the tombs and the needle, dark slate for their roofs. */
+  marble: '#b3b4b1',
+  slate: '#4f5359',
+  /** Reeds and thorn: dry stalks at the water and along the wood's edge. */
+  reed: '#77735d',
   /** Paths and the dais: pale cold stone with dark joints. */
   cobble: '#676560',
   cobbleDark: '#504e4a',

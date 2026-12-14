@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest';
+import { edgeRange } from './view';
+import { HERO } from './world';
+import {
+  ARENA_RADIUS,
+  clampToYard,
+  districtAt,
+  mapE,
+  mapN,
+  mapX,
+  mapZ,
+  obstaclesNear,
+  YARD_DISTRICTS,
+  YARD_HOME_RADIUS,
+  YARD_OBSTACLES,
+  YARD_SHRINES,
+  yardDepth,
+} from './yard';
+
+describe('the yard', () => {
+  it('is several times the old round yard, and all of it within the bounding radius', () => {
+    let cells = 0;
+    let far = 0;
+    for (let x = -ARENA_RADIUS - 4; x <= ARENA_RADIUS + 4; x += 1) {
+      for (let z = -ARENA_RADIUS - 4; z <= ARENA_RADIUS + 4; z += 1) {
+        if (yardDepth(x, z) < 0) continue;
+        cells++;
+        far = Math.max(far, Math.hypot(x, z));
+      }
+    }
+    // The yard it replaces was a 40 m disc.
+    expect(cells / (Math.PI * 40 * 40)).toBeGreaterThan(5);
+    expect(far).toBeLessThanOrEqual(ARENA_RADIUS);
+    expect(far).toBeGreaterThan(ARENA_RADIUS - 4);
+    // A crossing takes the best part of a minute.
+    expect((2 * far) / HERO.speed).toBeGreaterThan(40);
+  });
+
+  it('is one piece: every district can be walked to from the court', () => {
+    // Flood over a 1 m grid, keeping a hero's width off the edge and out of the stones.
+    const R = ARENA_RADIUS + 2;
+    const dim = R * 2 + 1;
+    const open = (i: number, j: number) => {
+      const x = i - R;
+      const z = j - R;
+      if (yardDepth(x, z) < HERO.r + 0.5) return false;
+      for (const o of YARD_OBSTACLES) {
+        if (Math.hypot(o.x - x, o.z - z) < o.r + HERO.r) return false;
+      }
+      return true;
+    };
+    const seen = new Uint8Array(dim * dim);
+    const queue = [R * dim + R];
+    seen[queue[0]!] = 1;
+    while (queue.length) {
+      const c = queue.pop()!;
+      const i = c % dim;
+      const j = (c - i) / dim;
+      for (const [di, dj] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const ni = i + di;
+        const nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= dim || nj >= dim) continue;
+        if (seen[nj * dim + ni] || !open(ni, nj)) continue;
+        seen[nj * dim + ni] = 1;
+        queue.push(nj * dim + ni);
+      }
+    }
+    for (const d of YARD_DISTRICTS) {
+      let reached = false;
+      for (let a = 0; a < 16 && !reached; a++) {
+        const x = Math.round(d.x + Math.cos(a) * d.r * 0.5);
+        const z = Math.round(d.z + Math.sin(a) * d.r * 0.5);
+        reached = seen[(z + R) * dim + (x + R)] === 1;
+      }
+      expect(reached, d.name).toBe(true);
+    }
+    for (const s of YARD_SHRINES) {
+      expect(seen[(Math.round(s.z) + R) * dim + (Math.round(s.x) + R)], `${s.kind} shrine`).toBe(1);
+    }
+  });
+
+  it('the fence puts a point back on the nearest ground and leaves one inside alone', () => {
+    const p = { x: 3, z: -4 };
+    clampToYard(p, 1);
+    expect(p).toEqual({ x: 3, z: -4 });
+    for (let a = 0; a < 64; a++) {
+      p.x = Math.cos(a) * (ARENA_RADIUS + 20);
+      p.z = Math.sin(a) * (ARENA_RADIUS + 20);
+      clampToYard(p, 1.5);
+      expect(yardDepth(p.x, p.z)).toBeGreaterThanOrEqual(1.5 - 1e-6);
+      expect(yardDepth(p.x, p.z)).toBeLessThan(1.5 + 1e-6);
+    }
+  });
+
+  it('every stone stands inside it, clear of the others, and the start is clear', () => {
+    for (const o of YARD_OBSTACLES) {
+      expect(
+        yardDepth(o.x, o.z),
+        `${o.kind} at ${o.x.toFixed(0)}, ${o.z.toFixed(0)}`,
+      ).toBeGreaterThan(o.kind === 'tower' ? 1 : o.r);
+      expect(Math.hypot(o.x, o.z)).toBeGreaterThan(o.r + 4);
+    }
+    // Two stones never leave a gap too thin to walk and too wide to read as one wall.
+    for (const a of YARD_OBSTACLES) {
+      for (const b of YARD_OBSTACLES) {
+        if (a === b) continue;
+        const gap = Math.hypot(a.x - b.x, a.z - b.z) - a.r - b.r;
+        expect(gap, `${a.kind} and ${b.kind}`).toBeGreaterThan(1.5);
+      }
+    }
+    for (const s of YARD_SHRINES) {
+      expect(yardDepth(s.x, s.z)).toBeGreaterThan(4);
+      for (const o of YARD_OBSTACLES) {
+        expect(Math.hypot(o.x - s.x, o.z - s.z) - o.r).toBeGreaterThan(2.5);
+      }
+    }
+  });
+
+  it('every district has a shrine or more, and no two shrines share a screen', () => {
+    const count = new Array(YARD_DISTRICTS.length).fill(0);
+    for (const s of YARD_SHRINES) count[districtAt(s.x, s.z)]++;
+    for (let k = 0; k < count.length; k++) {
+      expect(count[k], YARD_DISTRICTS[k]!.name).toBeGreaterThanOrEqual(1);
+    }
+    expect(districtAt(0, 0)).toBe(0);
+    expect(YARD_DISTRICTS[0]!.r).toBe(YARD_HOME_RADIUS);
+  });
+
+  it('has open ground in the bell field wider than the screen', () => {
+    const field = YARD_DISTRICTS.find((d) => d.id === 'field')!;
+    let clear = field.r;
+    for (const o of YARD_OBSTACLES) {
+      clear = Math.min(clear, Math.hypot(o.x - field.x, o.z - field.z) - o.r);
+    }
+    expect(clear).toBeGreaterThan(edgeRange().max);
+  });
+
+  it('finds the stones near a point without looking at all of them', () => {
+    for (let k = 0; k < 400; k++) {
+      const x = Math.sin(k * 12.9898) * ARENA_RADIUS;
+      const z = Math.cos(k * 78.233) * ARENA_RADIUS;
+      const near = obstaclesNear(x, z);
+      for (const o of YARD_OBSTACLES) {
+        if (Math.hypot(o.x - x, o.z - z) < o.r + 4) expect(near).toContain(o);
+      }
+    }
+    expect(obstaclesNear(1e6, 0)).toHaveLength(0);
+  });
+
+  it('map and world coordinates turn into each other', () => {
+    expect(mapE(mapX(12, -7), mapZ(12, -7))).toBeCloseTo(12);
+    expect(mapN(mapX(12, -7), mapZ(12, -7))).toBeCloseTo(-7);
+    // Up the screen is +x, -z.
+    expect(mapX(0, 1)).toBeGreaterThan(0);
+    expect(mapZ(0, 1)).toBeLessThan(0);
+  });
+});

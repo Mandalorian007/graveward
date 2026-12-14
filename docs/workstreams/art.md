@@ -600,3 +600,27 @@ Merged `main` into the branch first (fx lane: no Pinned ground rings).
   moves the count by up to a fifth. Measured 0.79 before the inset, 0.84 after.
 - Not re-shot after the last edits: the rise with the taller headroom (7 m, was 6.2 in the
   shots), and the dense press after the outline inset.
+
+
+### Map (2026-12-14)
+
+The yard is now seven districts joined round the chapel court, about 32,800 m² (6.5x the old yard), 240 m across, 48 to 55 s to cross on foot. It stops there because a full night is ten minutes: a larger map could not be seen in one run, and shrines further apart than a 30 s walk stop being a choice.
+
+- **Districts** (map north is screen up): chapel court (crypt, dais, tidy rows, railed wall); gate road north (cobbled avenue of yews to the shut great gate); the vaults north-east (paved plaza, obelisk, temple and domed mausoleums, high wall); old rows south-east (dense straight ranks, cross paths); yew wood south (hedge edge, trees, ferns, few crosses); the mere west (pools with ripples, reeds, a hollow drowned tower, rotten piles for an edge); bell field north-west (open pale grass, drystone wall, bell tower, graves only at the rim: the Bell-Eater's ground).
+- **Edge:** each district has its own boundary, and 5 m of trees, rocks, scrub and reeds stand outside it, with the ground running on under fog. No black void at any edge walked.
+- **Ground choice:** one plane; a 1536² control bake (256 m span, 16.7 cm a texel, about 9.4 MB) carries only path, wear and tone masks, and tiling detail sheets carry the grain, so nothing blurs close up. The edge, pools, lake and district cast are analytic in the shader. Cost: a 7-disc and a pool loop per ground pixel.
+- **Props:** merged per 40 m world cell (54 cells, 583k triangles, 838 headstones in all), each cell one frustum-culled mesh, iron merged in. Flames and brazier lights are pooled to the 6 nearest braziers within 44 m, fading over the last 8 m. Mist wraps round the hero on a 76 m lattice.
+- **Measured** (headless Chromium, 1280x720, shared machine): empty yard 8 to 13 draw calls and 46k to 141k triangles a frame by district (before: 5 and about 70k); night with a crowd 15 to 18 draw calls (before 12 to 13); `art.draw` CPU 0.06 to 0.25 ms. Frame time A/B against the old yard on a second server was inside the noise (walking with a crowd 86 ms against 71 ms mean one run, 42 against 58 another; this headless path is not a real frame rate).
+- **Not verified:** frame rate on a real display or an integrated GPU; the Bell-Eater fight on the new ground; shrine-to-shrine play over a whole night by hand.
+
+#### Requests
+- **HUD lane:** draw a pointer at the screen edge to the nearest unspent shrine or reliquary (`view.shrines` already carries positions), and show the district name on entering one (`YARD_DISTRICTS[districtAt(x, z)].name`). On a map this size the player has no other way to find them.
+- **Pacing lane:** spawns must use `yardClearWalk` / `yardDepth`, never `ARENA_RADIUS`; tests that count the dead on screen at fixed times are sensitive to where the bot walks now. The Bell-Eater should rise where the hero stands with clear ground, or call the hero to the bell field.
+- **Scenes:** the game camera never shows the top of a tall landmark (the bell tower is a base and a shadow). A slightly lower pitch or a short pull-back on entering a district would sell the landmarks.
+- **Fx:** some skill flashes bloom to a full white disc over the hero near walls (seen at the vaults wall).
+
+#### Open issues
+- Bell tower and tall mausoleums read as bases from the game camera.
+- Avenue yews are large dark masses; the cut-away keeps the hero visible, but they hide the dead behind them.
+- The bell field is plain by design; it may want a few more low features at the rim.
+- **Hero lane / PM:** `tests/e2e/hero.spec.ts` (steel is not tinted, ratio > 0.85) fails under load. The Warden's breathing alone swings its pale-pixel count by about 20% over 2.5 s (546 to 734 at `at=9,10`, the same on the old yard), so two shots twelve slow frames apart can differ by more than the threshold. It failed once and passed once here with no change between. Pause the pose for the pair of shots.

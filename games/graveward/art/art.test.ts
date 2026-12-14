@@ -2,7 +2,8 @@ import { Renderer } from '@thunderclap-engine/engine/render';
 import { countAllocs, createFakeDevice, fakeRendererGpu } from '@thunderclap-engine/engine/testing';
 import { describe, expect, it } from 'vitest';
 import { ENEMY_KINDS } from '../rules/types';
-import { YARD_OBSTACLES } from '../rules/yard';
+import { VIEW } from '../rules/view';
+import { mapX, mapZ, YARD_DISTRICTS, YARD_OBSTACLES, yardDepth } from '../rules/yard';
 import { deadKinds } from './dead-bodies';
 import { createHorde, emptyRunView } from './horde';
 import {
@@ -12,14 +13,35 @@ import {
   KIND_HEIGHT,
   KIND_RADIUS,
 } from './index';
-import { bakeGround, pathAt } from './yard';
-import { GROUND_SIZE } from './yard-ground';
+import { bakeGround, MAX_FIRES, pathAt } from './yard';
+import { bakeIndex, PATH_SEGMENTS } from './yard-ground';
+
+/**
+ * The most draws a frame of art may make: the ground, the fires, the mist, the Warden's three,
+ * five kinds of dead, and the cells of the yard the camera sees. The engine budget is 40.
+ */
+const DRAW_CAP = 24;
 
 function setup() {
   const fake = createFakeDevice();
   const renderer = new Renderer(fakeRendererGpu(fake));
   const art = createWorldArtFor(renderer);
+  aim(renderer, 0, 0);
   return { fake, renderer, art };
+}
+
+/** Point the renderer's camera at (x, z) the way the night scene does. */
+function aim(renderer: Renderer, x: number, z: number): void {
+  renderer.camera.setPerspective(VIEW.fov, VIEW.aspect, 0.5, 160);
+  const flat = Math.cos(VIEW.pitch) * VIEW.dist;
+  renderer.camera.lookAt(
+    [
+      x - Math.sin(VIEW.yaw) * flat,
+      Math.sin(VIEW.pitch) * VIEW.dist,
+      z + Math.cos(VIEW.yaw) * flat,
+    ],
+    [x, 0, z],
+  );
 }
 
 describe('body sizes for fx', () => {
@@ -66,9 +88,7 @@ describe('createWorldArt', () => {
     renderer.endFrame();
     expect(fake.errors).toEqual([]);
     expect(art.crowd.drawn).toBe(300);
-    // Ground, stone, iron, flames, mist, the Warden (body, see-through outline, ground pool)
-    // and five kinds of dead.
-    expect(renderer.stats.drawCalls).toBeLessThanOrEqual(14);
+    expect(renderer.stats.drawCalls).toBeLessThanOrEqual(DRAW_CAP);
     art.dispose();
   });
 
@@ -132,8 +152,61 @@ describe('createWorldArt', () => {
     expect(art.dawn).toBeGreaterThan(0.3);
     expect(art.night.lights.ambient[0]).toBeGreaterThan(night0);
     expect(art.night.lights.points.length).toBeLessThanOrEqual(ART_POINT_LIGHTS);
-    expect(renderer.stats.drawCalls).toBeLessThanOrEqual(14);
+    expect(renderer.stats.drawCalls).toBeLessThanOrEqual(DRAW_CAP);
     art.dispose();
+  });
+});
+
+describe('the wide yard', () => {
+  it('draws only what is round the Warden, wherever he stands', () => {
+    const { fake, renderer, art } = setup();
+    const view = emptyRunView();
+    const spots: [number, number][] = [];
+    for (const d of YARD_DISTRICTS) {
+      spots.push([d.x, d.z]);
+      for (const o of YARD_DISTRICTS) if (o !== d) spots.push([(d.x + o.x) / 2, (d.z + o.z) / 2]);
+    }
+    let worst = 0;
+    let t = 0;
+    for (const [x, z] of spots) {
+      view.hero.x = x;
+      view.hero.z = z;
+      aim(renderer, x, z);
+      t += 1 / 60;
+      const frame = renderer.beginFrame(t, 1 / 60);
+      art.draw(frame, renderer.camera, view, 1, t);
+      renderer.endFrame();
+      worst = Math.max(worst, renderer.stats.drawCalls);
+      expect(art.yard.litCount).toBeLessThanOrEqual(MAX_FIRES);
+      expect(art.night.lights.points.length).toBeLessThanOrEqual(ART_POINT_LIGHTS);
+    }
+    expect(fake.errors).toEqual([]);
+    // The yard is some dozens of cells; a frame may draw the few the camera sees, plus the
+    // ground, the fires, the mist and the Warden's three.
+    expect(art.yard.chunks).toBeGreaterThan(20);
+    expect(worst).toBeLessThanOrEqual(DRAW_CAP - 5);
+    art.dispose();
+  });
+
+  it('lays no path through a solid thing or over the fence', () => {
+    for (const [ax, az, bx, bz] of PATH_SEGMENTS) {
+      const steps = Math.ceil(Math.hypot(bx - ax, bz - az));
+      for (let i = 0; i <= steps; i++) {
+        const x = ax + ((bx - ax) * i) / steps;
+        const z = az + ((bz - az) * i) / steps;
+        // The avenue alone runs on, out through the gate.
+        if ((x - z) * Math.SQRT1_2 > 100) continue;
+        expect(yardDepth(x, z), `path at ${x.toFixed(1)}, ${z.toFixed(1)}`).toBeGreaterThan(0.5);
+        for (const o of YARD_OBSTACLES) {
+          // One walk ends at the crypt's door.
+          if (o.kind === 'crypt') continue;
+          expect(
+            Math.hypot(x - o.x, z - o.z),
+            `path at ${x.toFixed(1)}, ${z.toFixed(1)} and a ${o.kind}`,
+          ).toBeGreaterThan(o.r + 0.3);
+        }
+      }
+    }
   });
 });
 
@@ -142,24 +215,20 @@ describe('the ground bake', () => {
     const data = bakeGround([10, 10, 0]);
     const size = Math.sqrt(data.length / 4);
     expect(Number.isInteger(size)).toBe(true);
-    const at = (x: number, z: number, ch: number) =>
-      data[
-        (Math.floor((z / GROUND_SIZE + 0.5) * size) * size +
-          Math.floor((x / GROUND_SIZE + 0.5) * size)) *
-          4 +
-          ch
-      ];
-    // On the crypt path and well off any path.
-    expect(pathAt(0, -8)).toBeGreaterThan(0.9);
-    expect(at(0, -8, 2)).toBeGreaterThan(200);
-    expect(pathAt(9, 13)).toBe(0);
-    expect(at(9, 13, 2)).toBeLessThan(20);
+    const at = (x: number, z: number, ch: number) => data[bakeIndex(x, z) + ch];
+    // On the avenue and well off any path.
+    const ax = mapX(0, 30);
+    const az = mapZ(0, 30);
+    expect(pathAt(ax, az)).toBeGreaterThan(0.9);
+    expect(at(ax, az, 2)).toBeGreaterThan(200);
+    expect(pathAt(17, 1)).toBe(0);
+    expect(at(17, 1, 2)).toBeLessThan(20);
     // Dug earth at the grave, scorched earth at a brazier, clean ground elsewhere.
     expect(at(10, 10, 3)).toBeLessThan(200);
     const brazier = YARD_OBSTACLES.find((o) => o.kind === 'brazier');
     if (!brazier) throw new Error('no brazier');
     expect(at(brazier.x, brazier.z, 3)).toBeLessThan(160);
-    expect(at(9, 13, 3)).toBe(255);
+    expect(at(17, 1, 3)).toBe(255);
   });
 });
 

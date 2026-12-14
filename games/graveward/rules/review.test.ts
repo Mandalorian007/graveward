@@ -13,7 +13,7 @@ import { K_BELL_EATER, K_SHAMBLER, KIND_STATS, PHASE_ACTIVE } from './enemies';
 import { createSim, MAX_FRAME } from './run';
 import type { OwnedSkill, RunEvent, RunInput, SkillId } from './types';
 import { BOSS_HIDE, GRAVE_CAP, HERO, SHARD_GATHER } from './world';
-import { ARENA_RADIUS, YARD_OBSTACLES } from './yard';
+import { YARD_HOME_RADIUS, YARD_OBSTACLES, yardDepth } from './yard';
 
 let crowd = 0;
 beforeAll(() => {
@@ -137,10 +137,12 @@ describe('the yard', () => {
     ] as const) {
       const sim = yard();
       const input: RunInput = { moveX: mx, moveZ: mz };
-      for (let k = 0; k < 60 * 12; k++) sim.run.step(input, DT);
+      // Long enough to cross the whole yard; the edge is wherever that way ends.
+      for (let k = 0; k < 60 * 60; k++) sim.run.step(input, DT);
       const h = sim.w.hero;
-      expect(Math.hypot(h.x, h.z)).toBeLessThanOrEqual(ARENA_RADIUS - 0.5 + 1e-3);
-      expect(Math.hypot(h.x, h.z)).toBeGreaterThan(ARENA_RADIUS - 6);
+      const depth = yardDepth(h.x, h.z) - HERO.r;
+      expect(depth).toBeGreaterThanOrEqual(0.5 - 1e-3);
+      expect(depth).toBeLessThan(6);
     }
   });
 
@@ -160,14 +162,17 @@ describe('the yard', () => {
     // Dead centre behind the crypt and behind a tree: the straight line to the hero is blocked.
     const crypt = YARD_OBSTACLES.find((o) => o.kind === 'crypt')!;
     const ids: number[] = [];
-    for (const o of YARD_OBSTACLES) {
+    // The stones of the chapel court, where the hero stands (the rest of the yard is out of
+    // sight, and a straight line from there crosses more than one stone).
+    const court = YARD_OBSTACLES.filter((o) => Math.hypot(o.x, o.z) < YARD_HOME_RADIUS);
+    for (const o of court) {
       const d = Math.hypot(o.x, o.z);
       const i = en.spawn(K_SHAMBLER, o.x * (1 + (o.r + 2) / d), o.z * (1 + (o.r + 2) / d), 1, 0);
       en.view.phase[i] = PHASE_ACTIVE;
       ids.push(en.view.id[i]!);
     }
     expect(crypt.r).toBeGreaterThan(1);
-    const far = Math.max(...YARD_OBSTACLES.map((o) => Math.hypot(o.x, o.z) + o.r + 2));
+    const far = Math.max(...court.map((o) => Math.hypot(o.x, o.z) + o.r + 2));
     const seconds = (far / KIND_STATS[K_SHAMBLER]!.speed) * 1.5;
     for (let k = 0; k < 60 * seconds; k++) sim.run.step({ moveX: 0, moveZ: 0 }, DT);
     for (const id of ids) {
