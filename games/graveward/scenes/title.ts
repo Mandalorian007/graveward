@@ -7,6 +7,7 @@ import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { Sound } from '../audio';
 import type { GwCtx } from '../game/ctx';
+import { warmPaint } from '../game/paintwarm';
 import type { BestNight } from '../game/save';
 import { configureUi, showPanel, type TitleOptions as TitlePanelOptions, titlePanel } from '../ui';
 import { createBackdrop } from './backdrop';
@@ -33,9 +34,13 @@ export function bestForTitle(best: BestNight): TitlePanelOptions['best'] {
   return { time: best.longestTime, level: best.highestLevel, won: best.dawns > 0 };
 }
 
+/** How long the title stands before the paint warm-up runs behind it (ms). */
+const PAINT_WARM_MS = 1200;
+
 export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown, Frame, Camera> {
   const backdrop = createBackdrop(ctx, 0.6, true);
   let close: (() => void) | null = null;
+  let warm = 0;
 
   return {
     name: 'title',
@@ -59,8 +64,12 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
         // The page's first sound should be the player's own click, not the menu arriving.
         { label: 'Graveward', sound: false },
       );
+      // Paint every HUD and panel look once while the title stands still (game/paintwarm.ts).
+      // Left to the dusk screen, its long frame landed on the click that begins the night.
+      warm = window.setTimeout(() => warmPaint(document), PAINT_WARM_MS);
     },
     exit() {
+      window.clearTimeout(warm);
       close?.();
       close = null;
       backdrop.dispose();
