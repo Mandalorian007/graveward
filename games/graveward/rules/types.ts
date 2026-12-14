@@ -399,6 +399,29 @@ export interface RunResult {
   elitesSlain?: number;
   /** The Bell-Eater fell tonight, whether or not you left at an exit afterwards. */
   bossSlain?: boolean;
+  /** What this night showed you, for the codex. Absent on results built outside the rules. */
+  codex?: NightCodex;
+}
+
+/**
+ * What one night showed the player, for the codex (the save keeps the totals). Everything here is
+ * "seen", not "owned": a card dealt and passed over still counts as met.
+ */
+export interface NightCodex {
+  /** Kinds of the dead that stood within sight of you tonight, in the order met. */
+  met: EnemyKind[];
+  /** How many of each kind you put down. */
+  slain: Partial<Record<EnemyKind, number>>;
+  /** Ids of every card dealt into a hand tonight (see `Card.id`), in the order first dealt. */
+  cards: string[];
+  /** Gear found in a reliquary tonight (taken or not). */
+  gear: GearId[];
+  /** The rites tonight offered. */
+  rites: RiteId[];
+  /** Unions a reliquary held out tonight (taken or not). */
+  unions: SkillId[];
+  /** How many times each chain fired tonight, by chain id (only those that fired). */
+  chains: Record<string, number>;
 }
 
 // ------------------------------------------------------------ C6: the run API ----

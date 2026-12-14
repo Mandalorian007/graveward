@@ -7,6 +7,7 @@
  * reliquary, dawn) pause the night until `choose` answers them.
  */
 import { GEAR } from '../content/gear';
+import { CHAIN_IDS } from '../content/skills';
 import {
   applyCard,
   applyGear,
@@ -25,7 +26,7 @@ import {
   VOW_SKILL,
 } from './build';
 import { Director, NIGHT } from './director';
-import { F_BOSS, F_ELITE, KIND_STATS, PHASE_DYING } from './enemies';
+import { F_BOSS, F_ELITE, KIND_STATS, PHASE_ACTIVE, PHASE_DYING } from './enemies';
 import { stepGround } from './ground';
 import { compactDead, moveEnemies, moveHero, updateGuard } from './motion';
 import { carryUnlocks, cleanUnlocks, NO_UNLOCKS } from './ossuary';
@@ -38,7 +39,9 @@ import type {
   Card,
   Choice,
   EnemyKind,
+  GearId,
   HurtAttack,
+  NightCodex,
   OwnedSkill,
   Pending,
   RiteId,
@@ -111,6 +114,21 @@ export const XP = {
 /** The three rites this seed's night offers, for a dusk step that asks before the night begins. */
 export function ritesFor(seed: string | number): RiteId[] {
   return dealRites(createRandom(seed).fork('rites'));
+}
+
+/** How near (metres) the dead must stand to count as met: about what the camera shows. */
+export const MET_RANGE = 14;
+/** How often (seconds of the night) the codex looks around for kinds not yet met. */
+const MET_EVERY = 0.5;
+
+const CODEX = new WeakMap<Run, () => NightCodex>();
+
+/**
+ * What the night has shown so far, for the codex: the same block a finished night carries in
+ * `RunResult.codex`. For a night ended from outside the rules (given up from the pause menu).
+ */
+export function nightCodex(run: Run): NightCodex | undefined {
+  return CODEX.get(run)?.();
 }
 
 export function createRun(opts: RunOptions): Run {
@@ -218,6 +236,69 @@ export function createSim(opts: RunOptions): {
   };
   rebuild();
 
+  // ---------------------------------------------------------------- codex ----
+  // What the night showed, kept in fixed arrays and sets so the step allocates nothing.
+  const metOrder: EnemyKind[] = [];
+  const metKind = new Uint8Array(ENEMY_KINDS.length);
+  const slainKind = new Uint32Array(ENEMY_KINDS.length);
+  const seenCards = new Set<string>();
+  const seenGear = new Set<GearId>();
+  const seenRites = new Set<RiteId>();
+  const seenUnions = new Set<SkillId>();
+  let metT = 0;
+  /** Where in `w.events` the codex has read up to. */
+  let noted = 0;
+  const meet = (k: number) => {
+    if (metKind[k]) return;
+    metKind[k] = 1;
+    metOrder.push(ENEMY_KINDS[k]!);
+  };
+  /** Counts the kills not yet read from `w.events` and, now and then, looks for kinds not yet met. */
+  const noteCodex = () => {
+    const ev = w.events;
+    const from = noted;
+    noted = ev.length;
+    for (let k = from; k < ev.length; k++) {
+      const e = ev[k]!;
+      if (e.type === 'kill') {
+        const kind = ENEMY_KINDS.indexOf(e.kind);
+        slainKind[kind]!++;
+        meet(kind);
+      } else if (e.type === 'hurt') meet(ENEMY_KINDS.indexOf(e.by));
+    }
+    if (w.time < metT) return;
+    metT = w.time + MET_EVERY;
+    if (metOrder.length === ENEMY_KINDS.length) return;
+    const v = w.en.view;
+    const h = w.hero;
+    const r2 = MET_RANGE * MET_RANGE;
+    for (let i = 0; i < v.count; i++) {
+      const kind = v.kind[i]!;
+      if (metKind[kind] || v.phase[i] !== PHASE_ACTIVE) continue;
+      if ((v.x[i]! - h.x) ** 2 + (v.z[i]! - h.z) ** 2 <= r2) meet(kind);
+    }
+  };
+  const codex = (): NightCodex => {
+    noteCodex();
+    const slain: NightCodex['slain'] = {};
+    for (let k = 0; k < slainKind.length; k++) {
+      if (slainKind[k]! > 0) slain[ENEMY_KINDS[k]!] = slainKind[k]!;
+    }
+    const chains: Record<string, number> = {};
+    for (let k = 0; k < w.chainCount.length; k++) {
+      if (w.chainCount[k]! > 0) chains[CHAIN_IDS[k]!] = w.chainCount[k]!;
+    }
+    return {
+      met: metOrder.slice(),
+      slain,
+      cards: [...seenCards],
+      gear: [...seenGear],
+      rites: [...seenRites],
+      unions: [...seenUnions],
+      chains,
+    };
+  };
+
   // -------------------------------------------------------------- choices ----
   // A head start is levels already in hand: the cards for them are dealt as the night opens.
   let level = 1 + boon.headStart;
@@ -232,6 +313,7 @@ export function createSim(opts: RunOptions): {
   let won = false;
   if (!practice) {
     const dealt = dealRites(rng.fork('rites'));
+    for (const r of dealt) seenRites.add(r);
     // The rite may be sworn before the night (the dusk step); then no choice opens at 0:00.
     if (opts.rite && dealt.includes(opts.rite)) {
       applyRite(build, opts.rite);
@@ -259,6 +341,7 @@ export function createSim(opts: RunOptions): {
       chainsFired,
       elitesSlain: w.elitesSlain,
       bossSlain: w.bossBeaten,
+      codex: codex(),
     };
     if (!didWin && w.hero.hp <= 0) {
       r.death = {
@@ -277,6 +360,7 @@ export function createSim(opts: RunOptions): {
 
   /** Shows a hand (or nothing, if there is no card left to deal). */
   const offer = (cards: Card[]) => {
+    for (const c of cards) seenCards.add(c.id);
     pending = cards.length > 0 ? { kind: 'level-up', cards } : null;
     canRerollNow = cards.length > 0 && canReroll(build, cards, level);
   };
@@ -309,6 +393,8 @@ export function createSim(opts: RunOptions): {
       const items = rollReliquary(build, lootRng);
       const union = availableUnion(build);
       if (items.length > 0 || union) {
+        for (const g of items) seenGear.add(g);
+        if (union) seenUnions.add(union);
         pending = { kind: 'reliquary', items, union };
         return;
       }
@@ -534,11 +620,13 @@ export function createSim(opts: RunOptions): {
         w.events.length = 0;
         w.flipEvents();
       }
+      noted = w.events.length;
       while (left > 1e-9 && !pending) {
         const d = Math.min(left, MAX_STEP);
         left -= d;
         stepOnce(input, d);
       }
+      noteCodex();
       syncView();
     },
     drainEvents(out: RunEvent[]) {
@@ -546,6 +634,7 @@ export function createSim(opts: RunOptions): {
       const ev = w.events;
       for (let k = 0; k < ev.length; k++) out.push(ev[k]!);
       ev.length = 0;
+      noted = 0;
       // Hits, kills, states, shards and casts are pooled: these stay as they are until the next
       // drain, then they are reused.
       w.flipEvents();
@@ -636,6 +725,7 @@ export function createSim(opts: RunOptions): {
     return plate;
   };
 
+  CODEX.set(run, codex);
   syncView();
   return { run, w, director, rebuild };
 }

@@ -30,7 +30,7 @@ import { type Perf, SEC } from '../game/perf';
 import { applyNightLook, setDawnLook } from '../game/post';
 import { createSmooth } from '../game/smooth';
 import { botChoice, botInput } from '../rules/bot';
-import { createRun } from '../rules/run';
+import { createRun, nightCodex } from '../rules/run';
 import type {
   Choice,
   Pending,
@@ -343,6 +343,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         chainsSeen: [...chains],
         chainsFired: hd.chainsFired,
         dawnAt: hd.dawnAt,
+        codex: nightCodex(run),
       };
     },
     hud: () => run.hud(),
