@@ -17,6 +17,10 @@ const PITCH_TABLE: Record<string, { leaves: StateId[]; uses: StateId[] }> = {
   pallbearers: { leaves: [], uses: ['candlelight', 'pinned'] },
   'grasping-plot': { leaves: ['pinned'], uses: ['grave'] },
   'murder-of-ravens': { leaves: [], uses: ['named', 'pinned'] },
+  // Wave 4: the three the pitch held for later.
+  'fence-line': { leaves: ['pinned'], uses: [] },
+  censer: { leaves: [], uses: ['candlelight'] },
+  'restless-hound': { leaves: [], uses: ['grave', 'named'] },
 };
 
 const ALL_SKILLS = Object.keys(SKILLS) as SkillId[];
@@ -42,7 +46,7 @@ const JARGON = /\b(half again|paces|echo(es)?|lifts?|buffs?|procs?|stacks?|aoe|c
 describe('skills content', () => {
   it('ids match their keys and are unique', () => {
     for (const [key, s] of Object.entries(SKILLS)) expect(s.id).toBe(key);
-    expect(new Set(DEALT_SKILLS).size).toBe(9);
+    expect(new Set(DEALT_SKILLS).size).toBe(12);
     for (const id of DEALT_SKILLS) expect(SKILLS[id].special).toBeNull();
     for (const id of SPECIAL_SKILLS) expect(SKILLS[id].special).not.toBeNull();
     expect(DEALT_SKILLS.length + SPECIAL_SKILLS.length).toBe(ALL_SKILLS.length);

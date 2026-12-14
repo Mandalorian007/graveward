@@ -91,6 +91,9 @@ export const SKILL_ORDER: readonly SkillId[] = [
   'murder-of-ravens',
   'funeral-march',
   'ossuary-choir',
+  'fence-line',
+  'censer',
+  'restless-hound',
 ];
 
 export function skillIndex(id: SkillId): number {

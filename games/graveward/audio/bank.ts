@@ -334,6 +334,74 @@ export const BANK = {
     0.55,
     1,
   ),
+  /** Fence Line: iron tearing up through the earth, picket after picket. */
+  'cast.fence': sfx(
+    spec(0.5, [
+      { source: noise('brown', 301), env: env(0.02, 0.3), filter: lp(520), gain: 0.7 },
+      ...[0, 0.04, 0.08, 0.12, 0.16].map(
+        (t, i): Layer => ({
+          source: sine(1180 + i * 130, { fm: { ratio: 2.41, index: 2.2, indexEnd: 0 } }),
+          env: pluck(0.11, 0.002),
+          start: t,
+          gain: 0.34,
+          pan: (i - 2) * 0.22,
+        }),
+      ),
+      { source: noise('white', 302), env: env(0.02, 0.2), filter: bp(1500, 2, 4200), gain: 0.3 },
+    ]),
+    GATE.cast,
+    2,
+    0.5,
+    1,
+  ),
+  /** Censer: the chain's clink and a slow breath of smoke going round. */
+  'cast.censer': sfx(
+    spec(0.6, [
+      { source: noise('pink', 311), env: env(0.18, 0.36), filter: bp(520, 0.9, 900), gain: 0.6 },
+      {
+        source: sine(1560, { fm: { ratio: 1.73, index: 1.1, indexEnd: 0 } }),
+        env: pluck(0.16, 0.002),
+        gain: 0.16,
+      },
+      {
+        source: sine(1890, { fm: { ratio: 1.73, index: 1.1, indexEnd: 0 } }),
+        env: pluck(0.12, 0.002),
+        start: 0.09,
+        gain: 0.11,
+      },
+      { source: sine(196), env: env(0.15, 0.35), gain: 0.14 },
+    ]),
+    GATE.cast,
+    1,
+    0.3,
+    1,
+    2,
+  ),
+  /** Restless Hound: a dry, hollow bark and the rattle of the run. */
+  'cast.hound': sfx(
+    spec(0.42, [
+      {
+        source: osc('sawtooth', 210, { freqEnd: 120, vibrato: { rate: 42, depth: 30 } }),
+        env: env(0.008, 0.1, 0.3, 0.05),
+        gate: 0.1,
+        filter: [bp(620, 2.2), hp(180)],
+        gain: 0.9,
+      },
+      {
+        source: osc('sawtooth', 190, { freqEnd: 105, vibrato: { rate: 42, depth: 30 } }),
+        env: env(0.008, 0.09, 0.3, 0.05),
+        gate: 0.09,
+        start: 0.17,
+        filter: [bp(560, 2.2), hp(180)],
+        gain: 0.7,
+      },
+      { source: crackle(70, 321, 0.006), env: env(0.02, 0.36), filter: bp(1700, 1.2), gain: 0.4 },
+    ]),
+    GATE.cast,
+    2,
+    0.45,
+    1.5,
+  ),
   /** Murder of Ravens: two caws and the beat of wings. */
   'cast.ravens': sfx(
     spec(0.7, [
@@ -457,6 +525,46 @@ export const BANK = {
     GATE.hit,
     0,
     0.28,
+    2,
+  ),
+  /** A picket going in: iron through old bone. */
+  'hit.fence': sfx(
+    spec(0.18, [
+      {
+        source: sine(820, { fm: { ratio: 2.41, index: 1.8, indexEnd: 0 } }),
+        env: pluck(0.07, 0.002),
+        gain: 0.5,
+      },
+      { source: noise('pink', 331), env: pluck(0.05), filter: bp(900, 1.2), gain: 0.6 },
+      { source: sine(120, { freqEnd: 70 }), env: pluck(0.08), gain: 0.4 },
+    ]),
+    GATE.hit,
+    1,
+    0.3,
+    2,
+  ),
+  /** The censer's bowl striking: a dull brass knock and a hiss of ash. */
+  'hit.censer': sfx(
+    spec(0.2, [
+      { source: sine(330, { freqEnd: 250 }), env: pluck(0.09), gain: 0.6 },
+      { source: sine(985), env: pluck(0.05, 0.002), gain: 0.14 },
+      { source: noise('white', 341), env: env(0.01, 0.15), filter: hp(2600), gain: 0.22 },
+    ]),
+    GATE.hit,
+    0,
+    0.26,
+    2,
+  ),
+  /** The hound's jaws: a snap and a crunch. */
+  'hit.hound': sfx(
+    spec(0.2, [
+      { source: noise('white', 351), env: pluck(0.01), filter: hp(2400), gain: 0.7 },
+      { source: crackle(120, 352, 0.008), env: env(0.01, 0.13), filter: bp(1100, 1), gain: 0.7 },
+      { source: sine(150, { freqEnd: 80 }), env: pluck(0.07), start: 0.02, gain: 0.5 },
+    ]),
+    GATE.hit,
+    1,
+    0.32,
     2,
   ),
   /** A raven's dive and peck. */

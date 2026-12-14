@@ -13,6 +13,9 @@ const NINE: SkillId[] = [
   'pallbearers',
   'grasping-plot',
   'murder-of-ravens',
+  'fence-line',
+  'censer',
+  'restless-hound',
 ];
 
 function own(id: SkillId, rank = 1, oath: OwnedSkill['oath'] = null): OwnedSkill {
@@ -68,7 +71,7 @@ function chains(t: Tally, id: ChainId): Extract<RunEvent, { type: 'chain' }>[] {
   );
 }
 
-describe('the nine skills', () => {
+describe('the dealt skills', () => {
   for (const id of NINE) {
     it(`${id} casts itself and hurts the dead`, () => {
       const t = practice([own(id)], 20);
@@ -121,6 +124,9 @@ describe('the four states', () => {
   it('Vigil Candles cast candlelight', () => {
     expect(states(practice([own('vigil-candles', 3)], 15)).has('candlelight')).toBe(true);
   });
+  it('Fence Line pins the dead', () => {
+    expect(states(practice([own('fence-line', 3)], 15)).has('pinned')).toBe(true);
+  });
   it('Last Words name the dead', () => {
     expect(states(practice([own('last-words', 3)], 15)).has('named')).toBe(true);
   });
@@ -137,6 +143,9 @@ const PAIRS: Record<ChainId, [SkillId, SkillId]> = {
   'the-bell-knows-the-name': ['last-words', 'passing-bell'],
   'carried-by-candlelight': ['vigil-candles', 'pallbearers'],
   'carrion-call': ['last-words', 'murder-of-ravens'],
+  'smoke-and-flame': ['vigil-candles', 'censer'],
+  'up-from-the-grave': ['gravediggers-arc', 'restless-hound'],
+  'run-to-ground': ['last-words', 'restless-hound'],
 };
 
 describe('the chains', () => {

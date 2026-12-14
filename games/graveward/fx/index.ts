@@ -47,6 +47,7 @@ import { createFxMeshes } from './meshes';
 import { NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
 import { actorDraw } from './parts';
 import { createWeight, type Feel, WEIGHT } from './weight';
+import { createWave4 } from './wave4';
 
 export { EXPECTED_PARTS } from './parts';
 
@@ -881,6 +882,16 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       glow.ground(x, y, z, r, r, 0);
     }
   };
+  // Fence Line, Censer and Restless Hound draw themselves (wave4.ts) with these shared batches.
+  const wave4 = createWave4(renderer, solidMat, {
+    nails,
+    glow,
+    dark,
+    basis,
+    dust: (x, y, z, n) => emit(pDust, x, y, z, n),
+    bone: (x, y, z, n) => emitLow(pBone, x, y, z, n),
+  });
+  solids.push(...wave4.solids);
   const quiet = (n: number, soft: number, floor: number) =>
     n <= soft ? 1 : Math.max(floor, soft / n);
 
@@ -1597,6 +1608,12 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         glow.bill(b, a.x, 2.1 * sc + bob, a.z, 0.5, 0.5, time);
         break;
       }
+      case 'fence':
+      case 'censer':
+      case 'smoke':
+      case 'hound':
+        wave4.draw(kind, a, dtd, time);
+        break;
       default: {
         // An unknown part still shows: a glowing shape at the actor.
         const y = a.y > 0 ? a.y : 1;
@@ -2126,6 +2143,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       meshes.mound.destroy();
       meshes.shard.destroy();
       stoneMesh.destroy();
+      wave4.dispose();
       glowMat.add.destroy();
       glowMat.top.destroy();
       glowMat.dark.destroy();

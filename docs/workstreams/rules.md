@@ -555,3 +555,77 @@ Shared files this pass (additive only):
 - `audio/route.ts`: stone and earth use it.
 
 Gate (second pass, unmerged branch): `NODE_ENV=development pnpm check` 714/714, `pnpm build` ok, `pnpm test:e2e` 28 passed.
+
+## 2026-12-14 · Wave 4: three new skills (ws/w4-skills)
+
+Fence Line (Iron), Censer (Candle) and Restless Hound (Bone). They are dealt with the nine (DEALT_SKILLS is now 12). Each has rules, content, a procedural look (`fx/wave4.ts`), sound, a glyph, three chains, six ranks and an Oath, and every card line is checked in `promise.test.ts`. The lane was started by an agent that hit its limit (commit 3f28780) and finished by a second.
+
+**What each does, as the player sees it**
+- **Fence Line** leaves Pinned. A row of silver iron pickets bursts up across the thickest of the dead, or across a brute that comes within 6 m. The row spears and pins what it lands on, and the common dead cannot cross it while it stands. Numbers: 85 damage, every 2.5 s, 7 pickets (11 at rank 3), stands 2.5 s. *Why it leaves Pinned:* three skills cash Pinned in and only two leave it. A pinned row is also the shape the Wheel and the coffin want.
+- **Censer** uses Candlelight. Pale thuribles orbit you and leave dark ash smoke that slows the dead. Smoke over candlelight catches fire in the Candlelight amber ("Smoke and flame"). Damage 16.
+- **Restless Hound** uses Fresh graves and Named. A bone-white quadruped runs down the toughest common dead and drags it back. Bite 95. It now drops its prey 3.2 m out, not at your feet, and the prey stays dazed for 2 s. At 1.9 m and 1 s it was feeding "A Brute's touch" deaths.
+
+**Rule found while tuning.** At rank 1 a fence must not stand longer than its cooldown. A row that never comes down makes standing still safe: review.test "standing still does kill you" failed on seed 4. Rank 4's +2 s does make a lasting wall, and that is the reward.
+
+**Balance (bot, `scoreCard` picks)**
+- Branch, 20 `night-N` seeds: 13/20 see dawn, the same as the old 9-skill pool on these seeds (13/20). 15/20 reach 10:00.
+- Merged with main b366bbc (pace3), 40 `bal-N` seeds: 15/40 see dawn, against 12/40 for main alone.
+- How each skill did when the bot took it:
+
+| Skill | Tree | Nights taken | Dawn | Share of damage | Mean rank |
+|---|---|---|---|---|---|
+| Fence | branch | 7 | 2 | 31% | 3.9 |
+| Hound | branch | 3 | 2 | 33% | 6.0 |
+| Censer | branch | 1 | 1 | 4% | — |
+| Fence | merged | 20 | 5 (25%) | 18% | 1.9 |
+| Hound | merged | 12 | 4 (33%) | 19% | 4.2 |
+| Censer | merged | 5 | 3 (60%) | 6% | — |
+
+- On the merged tree, for comparison: Plot 42%, Arc 71% and Wheel 14% dawn rates. Viable, none dominant.
+- The bot likes the fence for its Pinned chains, so it is the most-picked new skill. It is also the one most often stuck at rank 1.
+- The censer is rarely dealt into a build that has candles. Its numbers are thin.
+
+**Gate (branch):** `NODE_ENV=development pnpm check` passes (33 files, 614 tests). Plain `pnpm build` passes (check-dist ok). Plain `pnpm test:e2e`: 24 passed, none skipped.
+
+**Merge note for the PM**
+- `git merge-tree` shows one conflict, in the `fx/index.ts` imports. Keep both lines (`createWave4` and main's `createWeight`).
+- The merged tree typechecks.
+- On the merged tree, main's `pace.test.ts` "the danger of the night" fails at every fence damage I tried. The cause is that the 12-skill deal reshuffles the 8 walker seeds, so each value flips a different 8-seed threshold. Main alone passes all 23 pace tests.
+
+| Fence damage | Failing pace tests on the merged tree |
+|---|---|
+| 75 | minute 5 low 0.48 < 0.55, and deaths spread 3 < 4 |
+| 85 | minute 8 low 0.907 > 0.90, and deaths spread 3 < 4 |
+| 95 | minute 8 low 0.909 > 0.90 only |
+| 105 | minute 8 low 0.94 > 0.90 only |
+| 115 | minute 8 low 0.93 > 0.90 only |
+
+- Main's sim and review tests pass on the merged tree.
+- Those thresholds belong to the pace lane and were measured on the 9-skill pool. They need re-measuring with 12 skills dealt. I did not edit them.
+
+**Edits outside rules/skills** (all additive):
+- `rules/types.ts`: SkillId gains three ids (contract, additive).
+- `rules/world.ts`: SKILL_ORDER.
+- `content/skills.ts`
+- `content/content.test.ts`
+- `fx/index.ts`
+- `fx/parts.ts`
+- `fx/wave4.ts` (new)
+- `audio/bank.ts`
+- `audio/route.ts`
+- `ui/glyphs.ts`
+- `rules/skills/skills.test.ts`
+- `rules/promise.test.ts`
+
+**Proposed for DECISIONS.md (PM):**
+- "Wave 4 deals Fence Line, Censer and Restless Hound with the nine. Fence leaves Pinned (it does not use it). Hound drops its prey short of the hero."
+- "A ground skill at rank 1 never stands longer than its cooldown."
+
+**Played in the browser** (`?scene=night&seed=N&bot=walk`; the bot takes the skill first and ranks it at every level-up; shots about 2.5 s after ranks 1, 3, 5 and the Oath, in `docs/design/screens/local/w4-skills/`, git-ignored):
+- Fence Line, seed 5 (Oath at 3:44, 2079 slain, life full): silver picket rows, the dead caught in them marked blue, the Oath row crossing the pack.
+- Restless Hound, seed 17 (Oath at 1:16): a white bone quadruped that runs at the pack, bites and drags prey back to the Warden.
+- Censer, seed 19 (Oath at 3:21): two pale thuribles circle the Warden on chains, grey smoke behind them, candle flames where the smoke has passed.
+
+**Frame time at the Oath** (headless Chromium, software WebGPU, two captures running at once; 5 s at speed 1): fence 71 frames (median 83 ms), hound 81 frames (67 ms), censer 95 frames (67 ms). This renderer cannot reach 60 fps, so the numbers compare the skills with each other and say nothing about a real GPU. A coffin-nails baseline died at 9:18 before its Oath, so there is no like-for-like control. The fx pool is allocated at setup; `update`/`render` do not allocate.
+
+**Not verified:** frame time on an integrated GPU; real hands.
