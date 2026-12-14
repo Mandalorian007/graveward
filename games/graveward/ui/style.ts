@@ -280,6 +280,7 @@ const CSS = `
 /* Phones in landscape and short windows: the same panels, tighter. */
 @media (max-height: 520px) {
   .gw-panel { gap: 6px; padding: 2px; }
+  :root[data-gw-modal] .gw-hud { opacity: .1; }
   .gw-sheet { padding: 10px 14px; }
   .gw-banner { font-size: 24px; }
   .gw-heading { font-size: 18px; }
@@ -297,7 +298,8 @@ const CSS = `
   .gw-btn { font-size: 12px; padding: 0 12px; }
   .gw-hint { display: none; }
   .gw-stat b { font-size: 18px; }
-  .gw-build { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 8px; }
+  .gw-build { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 8px; width: 100%; }
+  .gw-entry { font-size: 11px; gap: 6px; }
   .gw-title-word { font-size: 34px; }
   .gw-field { min-height: 36px; font-size: 13px; }
 }

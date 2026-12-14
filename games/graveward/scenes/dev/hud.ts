@@ -263,6 +263,8 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     }
   };
 
+  let initialPanel: string | null = null;
+
   return {
     name: 'hud',
     enter() {
@@ -271,9 +273,8 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       ctx.camera.lookAt(new Float32Array([-9, 17, 9]), new Float32Array([0, 0, 0]));
       document.addEventListener('keydown', onKey);
       hud.show();
-      const p = q.get('panel');
-      // After the first rendered frame, as in the night (the HUD model is known by then).
-      if (p) setTimeout(() => open(p), 100);
+      // Opened after the first HUD update, as in the night (the HUD model is known by then).
+      initialPanel = q.get('panel');
       if (q.get('chain') === '1') onKey(new KeyboardEvent('keydown', { code: 'KeyC' }));
       if (q.get('elite') === '1') onKey(new KeyboardEvent('keydown', { code: 'KeyE' }));
     },
@@ -321,6 +322,11 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     render(frame, camera) {
       frame.clear(0.035, 0.04, 0.055);
       hud.update(state, camera);
+      if (initialPanel) {
+        const p = initialPanel;
+        initialPanel = null;
+        open(p);
+      }
     },
   };
 }
