@@ -68,6 +68,10 @@ export interface DevHandle {
   begin(seed?: number, classId?: ClassId): void;
   pause(): void;
   toTitle(): void;
+  /** Open the codex from wherever the flow is. */
+  toCodex(): void;
+  /** Replace the save with a made-up one (`some`: a few nights in; `all`: everything met). */
+  seedSave(kind: 'some' | 'all'): void;
   /** Answer the night's open choice (false when there is none). */
   choose(choice: Choice): boolean;
   /** What the rules bot would pick for the open choice, or null. */

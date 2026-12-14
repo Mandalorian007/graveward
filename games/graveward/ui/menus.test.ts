@@ -14,6 +14,30 @@ describe('title panel', () => {
   });
 });
 
+describe('codex button', () => {
+  it('is on the title and the pause menu only when there is a codex to open', () => {
+    const onCodex = vi.fn();
+    const bare = titlePanel({ onBegin: vi.fn(), onSettings: vi.fn(), version: 'v0', best: null });
+    expect(bare.element.querySelector('[data-action="codex"]')).toBeNull();
+    const title = titlePanel({
+      onBegin: vi.fn(),
+      onSettings: vi.fn(),
+      onCodex,
+      version: 'v0',
+      best: null,
+    });
+    title.element.querySelector<HTMLButtonElement>('[data-action="codex"]')!.click();
+    const paused = pausePanel({
+      onResume: vi.fn(),
+      onSettings: vi.fn(),
+      onGiveUp: vi.fn(),
+      onCodex,
+    });
+    paused.element.querySelector<HTMLButtonElement>('[data-action="codex"]')!.click();
+    expect(onCodex).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('pause panel', () => {
   it('asks twice before giving up, and Esc resumes', () => {
     const onGiveUp = vi.fn();

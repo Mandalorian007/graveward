@@ -231,6 +231,11 @@ export interface HudView {
   dispose(): void;
   /** Re-reads the shared config (pause button, damage numbers). */
   refresh(): void;
+  /**
+   * A one-off line that explains something new (a class's passive), in the Guard line's place.
+   * Waits for any first-night prompt and any line already up: false means try again later.
+   */
+  tell(small: string, big: string, sub?: string, seconds?: number): boolean;
 }
 
 function glyphBox(doc: Document, svg: SVGSVGElement): HTMLElement {
@@ -1254,6 +1259,10 @@ export function buildHud(ctx: HudCtx): HudView {
     refresh() {
       pauseBtn.hidden = !share.config.onPause;
       if (share.config.damageNumbers === false) floats.clear();
+    },
+    tell(small, big, sub = '', seconds = 6) {
+      if (!primed || teach.showing || lineLeft > 0) return false;
+      return showLine(small, big, 'bone', 1, seconds, null, sub);
     },
   };
   view.refresh();

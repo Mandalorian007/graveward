@@ -152,15 +152,16 @@ export const HERO_HEX = {
 } as const;
 
 /**
- * The Lamplighter's coat: a lamp-oil green (hue ~87), the one hue left that sits 45° or more
- * from every state hue and from the Warden's violet, and 40° from UI gold. Darker and yellower
- * than Fresh graves' mint, and far more saturated than the yard's grey-green turf.
+ * The Lamplighter's coat: a warm olive drab, an old oilskin. Not green: its hue sits on the
+ * yellow side of the yard's turf, far from Fresh graves' soul green, and it is low in chroma
+ * so it reads as cloth, not as a state. Twice the yard's chroma, so she is found in a crowd;
+ * darker and far greyer than UI gold, and nowhere near candlelight's orange.
  */
 export const LAMP_HEX = {
-  coat: '#4f7322',
-  coatDark: '#263616',
-  /** The braid on her cape and cuffs: the same green, washed pale. */
-  coatLight: '#a6bf82',
+  coat: '#6e6a34',
+  coatDark: '#3a381e',
+  /** The braid on her cape and cuffs: pale ash. */
+  coatLight: '#a29e84',
 } as const;
 
 function linearAll<T extends Record<string, string>>(hex: T): Record<keyof T, Rgb> {

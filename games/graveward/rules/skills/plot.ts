@@ -27,8 +27,12 @@ export const PLOT = {
   /** A fresh grave within this range of the spot takes the plot. */
   graveReach: 9,
   graveRadius: 2,
-  /** Potter's Field: at most this many new graves a step (the rest of the dead just die). */
-  fieldPerStep: 4,
+  /**
+   * Potter's Field: one new grave at most every this many seconds (the rest of the dead just
+   * die). Each grave is a wider plot later, so an open tap here fed itself: the field covered the
+   * screen and did half of all the harm in the night.
+   */
+  fieldEvery: 0.7,
 } as const;
 
 const RANK_DAMAGE = [
@@ -38,6 +42,7 @@ const RANK_DAMAGE = [
 
 export function createPlot(): SkillRuntime {
   const timer = new Timer(0.9);
+  let fieldT = 0;
   const rt: SkillRuntime = {
     id: 'grasping-plot',
     cooldown01: 0,
@@ -71,15 +76,15 @@ export function createPlot(): SkillRuntime {
       // Potter's Field: anything that died on a plot since the last step leaves a fresh grave.
       if (oathOf(s)) {
         const live = w.ground.live;
-        let made = 0;
-        for (let d = 0; d < w.deathCount && made < PLOT.fieldPerStep; d++) {
+        fieldT -= dt;
+        for (let d = 0; d < w.deathCount && fieldT <= 0; d++) {
           const x = w.deaths[d * 2]!;
           const z = w.deaths[d * 2 + 1]!;
           for (let gi = 0; gi < live.length; gi++) {
             const g = live[gi]!;
             if (g.kind !== 'plot' || (g.x - x) ** 2 + (g.z - z) ** 2 > g.r * g.r) continue;
             w.addGrave(x, z);
-            made++;
+            fieldT = PLOT.fieldEvery;
             break;
           }
         }

@@ -1,10 +1,14 @@
 /**
- * The save: one slot, version 1, through the engine save store (localStorage on the web).
- * `{ settings, best }`. Volumes are not here: the engine's audio mixer keeps them itself under
+ * The save: one slot, version 2, through the engine save store (localStorage on the web).
+ * `{ settings, best, ossuary, codex }`. Volumes are not here: the engine's audio mixer keeps them itself under
  * the same game id (`mixerKey`), so the sliders and the mixer can never disagree.
  *
  * Every field is repaired on load (a bad or missing field falls back to its default, the rest is
- * kept), so the version stays 1 while fields are added.
+ * kept). Version 1 grew the Ossuary additively (a v1 save without it repairs to an empty one).
+ * Version 2 added the codex (`game/codex-save.ts`); a version-1 save is carried over by
+ * `MIGRATIONS[1]` with its settings, bests and Ossuary untouched. The class picked last
+ * (`settings.heroClass`) is folded in additively at version 2: a save without it, of either
+ * version, repairs to the Warden and keeps everything else.
  */
 import {
   createSaveStore,
@@ -13,11 +17,13 @@ import {
   type SaveStoreOptions,
 } from '@thunderclap-engine/engine/save';
 import { isClassId } from '../content/classes';
+import { emptyOssuary, type OssuaryState, repairOssuary } from '../rules/ossuary';
 import type { ClassId, RunResult } from '../rules/types';
+import { type CodexSave, codexFromV1, defaultCodex, repairCodex } from './codex-save';
 
 export const SAVE_GAME_ID = 'graveward';
 export const SAVE_SLOT = 'main';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface Settings {
   /** Camera shake on heavy hits and the Bell-Eater: 0 (off) to 1 (full). */
@@ -51,6 +57,10 @@ export interface BestNight {
 export interface SaveData {
   settings: Settings;
   best: BestNight;
+  /** The Ossuary: remembrance and what it has bought (rules/ossuary.ts owns the shape). */
+  ossuary: OssuaryState;
+  /** Everything met across every night, and your record against it. */
+  codex: CodexSave;
 }
 
 export const defaultSettings = (): Settings => ({
@@ -70,7 +80,12 @@ export const defaultBest = (): BestNight => ({
   chainsSeen: [],
 });
 
-export const defaultSave = (): SaveData => ({ settings: defaultSettings(), best: defaultBest() });
+export const defaultSave = (): SaveData => ({
+  settings: defaultSettings(),
+  best: defaultBest(),
+  ossuary: emptyOssuary(),
+  codex: defaultCodex(),
+});
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -116,7 +131,13 @@ export function repairBest(raw: unknown): BestNight {
 /** Make any loaded value a valid SaveData. */
 export function repairSave(raw: unknown): SaveData {
   const r = isObject(raw) ? raw : {};
-  return { settings: repairSettings(r.settings), best: repairBest(r.best) };
+  return {
+    settings: repairSettings(r.settings),
+    best: repairBest(r.best),
+    // A save from before the Ossuary has none: it starts empty and the bests are kept.
+    ossuary: repairOssuary(r.ossuary),
+    codex: repairCodex(r.codex),
+  };
 }
 
 /** Fold one finished night into the bests. Returns what it beat, for the end panel. */
@@ -144,8 +165,16 @@ export function recordNight(
   };
 }
 
-/** Version N's migration turns a version-N save into version N+1. None yet. */
-export const MIGRATIONS: Migrations = {};
+/**
+ * Version N's migration turns a version-N save into version N+1.
+ * 1 → 2: the codex arrives, seeded from the chains the bests already remembered.
+ */
+export const MIGRATIONS: Migrations = {
+  1: (data) => {
+    const d = isObject(data) ? data : {};
+    return { ...d, codex: isObject(d.codex) ? d.codex : codexFromV1(d.best) };
+  },
+};
 
 export type GwSave = SaveStore<SaveData>;
 

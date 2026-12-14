@@ -2,7 +2,7 @@
  * The Lamplighter must be found at a glance from every side, and must never be taken for the
  * Warden or for a state. Her colour is checked against the four states, the Warden's violet and
  * the UI's gold; her model is drawn from the game camera at eight facings (a small software
- * rasteriser, no GPU) and what is in view is counted: her green, and the one thing that glows.
+ * rasteriser, no GPU) and what is in view is counted: her olive coat, and the one thing that glows.
  */
 import { describe, expect, it } from 'vitest';
 import { CLASSES } from '../content/classes';
@@ -10,38 +10,61 @@ import { STATE_COLOR, UI_GOLD } from '../rules/types';
 import { WARDEN_HEIGHT } from './bodies';
 import { LANTERN_POWER, LANTERN_RADIUS } from './lamplighter';
 import { LAMPLIGHTER_HEIGHT, lamplighterBody } from './lamplighter-body';
-import { HERO_HEX, LAMP_HEX } from './palette';
+import { HERO_HEX, LAMP_HEX, SURFACE } from './palette';
 
-function hue(hex: string): number {
+/** OKLab (L, a, b) of an sRGB hex: distances here are distances the eye sees. */
+function oklab(hex: string): [number, number, number] {
   const n = Number.parseInt(hex.slice(1), 16);
-  const r = ((n >> 16) & 255) / 255;
-  const g = ((n >> 8) & 255) / 255;
-  const b = (n & 255) / 255;
-  const max = Math.max(r, g, b);
-  const d = max - Math.min(r, g, b);
-  if (d === 0) return 0;
-  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return (h * 60 + 360) % 360;
+  const lin = (c: number) => {
+    const v = c / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const r = lin((n >> 16) & 255);
+  const g = lin((n >> 8) & 255);
+  const bl = lin(n & 255);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * bl);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * bl);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * bl);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
 }
-
-function gap(a: number, b: number): number {
+const chroma = (hex: string) => Math.hypot(oklab(hex)[1], oklab(hex)[2]);
+const hueOf = (hex: string) => (Math.atan2(oklab(hex)[2], oklab(hex)[1]) * 180) / Math.PI;
+const dist = (x: string, y: string) => {
+  const [a, b] = [oklab(x), oklab(y)];
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+};
+const gap = (a: number, b: number) => {
   const d = Math.abs(a - b) % 360;
   return Math.min(d, 360 - d);
-}
+};
 
 describe("the Lamplighter's colour", () => {
   it.each(Object.entries(LAMP_HEX))(
-    '%s (%s) is far from every state, the violet and the gold',
+    '%s (%s) cannot be taken for a state, the violet or the gold',
     (_n, hex) => {
-      const h = hue(hex);
       for (const state of Object.values(STATE_COLOR))
-        expect(gap(h, hue(state))).toBeGreaterThanOrEqual(45);
+        expect(dist(hex, state)).toBeGreaterThan(0.15);
+      // The Warden's violet, in every shade of it, is half the wheel away.
       for (const violet of Object.values(HERO_HEX))
-        expect(gap(h, hue(violet))).toBeGreaterThanOrEqual(90);
-      // Gold is in the UI only, never in the yard beside her; 40 degrees keeps them apart on a card.
-      expect(gap(h, hue(UI_GOLD))).toBeGreaterThanOrEqual(40);
+        expect(gap(hueOf(hex), hueOf(violet))).toBeGreaterThan(90);
+      expect(dist(hex, UI_GOLD)).toBeGreaterThan(0.15);
+      // Cloth, not a light: well under the chroma of any state colour.
+      expect(chroma(hex)).toBeLessThan(0.09);
+      // Olive, not green: on the yellow side of the yard's turf, far round from soul green.
+      expect(gap(hueOf(hex), hueOf(STATE_COLOR.grave))).toBeGreaterThan(55);
+      expect(hueOf(hex)).toBeLessThan(115);
     },
   );
+
+  it('the coat stands out from the yard: more chroma than its turf, and far from the gold', () => {
+    expect(chroma(LAMP_HEX.coat)).toBeGreaterThan(chroma(SURFACE.turf) * 1.6);
+    expect(dist(LAMP_HEX.coat, UI_GOLD)).toBeGreaterThan(0.3);
+    expect(dist(LAMP_HEX.coat, STATE_COLOR.candlelight)).toBeGreaterThan(0.25);
+  });
 });
 
 const PITCH = (52 * Math.PI) / 180;
@@ -85,7 +108,8 @@ function look(yaw: number): Seen {
     const gr = v[i * 12 + 9];
     const b = v[i * 12 + 10];
     if (v[i * 12 + 7] > 0) return 3;
-    if (gr > r * 1.25 && gr > b * 1.6) return 2;
+    // Her coat: olive, so red and green well over blue.
+    if (b < 0.45 * Math.min(r, gr)) return 2;
     const lum = 0.2126 * r + 0.7152 * gr + 0.0722 * b;
     return lum > 0.16 ? 1 : 4;
   };
@@ -133,7 +157,7 @@ describe('the Lamplighter from the game camera', () => {
   const seen = facings.map((deg) => look((deg * Math.PI) / 180));
 
   it.each(facings.map((deg, i) => [deg, i] as const))(
-    'facing %i: her green is most of her, and only the lantern glows',
+    'facing %i: her coat is most of her, and only the lantern glows',
     (_deg, i) => {
       const s = seen[i];
       expect(s.total).toBeGreaterThan(300);

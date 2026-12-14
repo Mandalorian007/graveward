@@ -138,9 +138,9 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0, hero = false, dawn = false)
         // Close on the figure from in front, a little above. Wide screens keep the figure left of
         // the middle (the cards stand on the right); tall ones keep it in the upper part.
         const wide = aspect >= 1 && !tall;
-        const dist = wide ? 5.8 : 4.3;
+        const dist = wide ? 5.8 : 4.8;
         const side = wide ? 1.35 * Math.min(1, aspect / 1.6) : 0;
-        const lift = wide ? 1.1 : 1.0;
+        const lift = wide ? 1.1 : 1.3;
         nearAt[0] = side;
         nearAt[1] = lift;
         nearAt[2] = 0;

@@ -104,7 +104,7 @@ export function createLamplighter(renderer: Renderer): Lamplighter {
     tint: new Float32Array([...GLOW.ash, 1]) as ArrayLike<number>,
     params: new Float32Array([0.035, 0.1, 0, 0]) as ArrayLike<number>,
   };
-  const reachParams = new Float32Array([0.012, 0.3, 0, 0]);
+  const reachParams = new Float32Array([0.012, 0.22, 0, 0]);
   const reachInst = {
     tint: new Float32Array([...FIRE.brazierLight, 1]) as ArrayLike<number>,
     params: reachParams as ArrayLike<number>,
@@ -190,7 +190,7 @@ export function createLamplighter(renderer: Renderer): Lamplighter {
       trs(hero.x, HALO_Y, hero.z, 0, 0, 0, FOOT_RING, 1, FOOT_RING, ringM);
       rings.set(0, ringM, footInst);
       trs(hero.x, HALO_Y, hero.z, 0, 0, 0, reachSize, 1, reachSize, ringM);
-      reachParams[1] = 0.3 * lit;
+      reachParams[1] = 0.22 * lit;
       rings.set(1, ringM, reachInst);
       frame.list(rings);
       if (model.showThrough && ash <= 0) {

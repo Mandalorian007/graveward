@@ -1,0 +1,352 @@
+/**
+ * Nothing fx draws may hide the Warden. Two pieces, both pure:
+ *
+ * `HeroGuard` is the rule, applied to every glow quad as it is placed: a quad that would sit over
+ * the box round the Warden (drawn on top of everything, or standing nearer the camera than he
+ * does) is dimmed by how much of the box it would fill. Thin lines and rings pass nearly
+ * untouched; a star, a cloud or a plate across him is cut to a fraction.
+ *
+ * `HeroProbe` is the check, for the tests: it casts a grid of rays through the same box and
+ * evaluates the glow shader's shapes on the CPU for every quad they cross, so a test can say what
+ * share of the Warden was washed out or blacked out on any frame.
+ */
+import type { ViewBasis } from './batch';
+
+/** Half the width and half the height (m) of the box round the Warden, facing the camera. */
+export const HERO_HALF_W = 0.6;
+export const HERO_HALF_H = 1.15;
+
+/** The least a guarded quad keeps of its alpha. */
+const GUARD_FLOOR = 0.12;
+
+/** How much of its quad each glow shape lights (glow.ts shapes, by index), roughly. */
+function fillOf(shape: number, k: number, core: number, w: number): number {
+  switch (shape) {
+    case 0:
+      return 0.8;
+    case 1:
+      return Math.min(1, 2.2 * k);
+    case 2:
+      return 0.4;
+    case 3:
+      return 0.5;
+    case 4:
+      return 0.4;
+    case 5:
+      return 0.3;
+    case 6:
+      return Math.min(1, 2.2 * k) * Math.min(1, w / Math.PI);
+    case 7:
+      return 0.2;
+    default:
+      // Warnings: the flat underlay fills its area; the lit shape is lines and a faint fill.
+      return core < -0.5 ? 1 : 0.16;
+  }
+}
+
+function smooth(a: number, b: number, v: number): number {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+export class HeroGuard {
+  x = 0;
+  y = 0;
+  z = 0;
+  on = false;
+  constructor(readonly basis: ViewBasis) {}
+
+  /** Centre the box on the Warden standing at (x, z), `height` tall. */
+  set(x: number, z: number, height: number): void {
+    this.x = x;
+    this.y = height * 0.5;
+    this.z = z;
+    this.on = true;
+  }
+
+  /**
+   * What share of its alpha a quad keeps (1 = untouched). `m` is the instance's 3x4 matrix, `prm`
+   * its shape params, `onTop` whether its batch ignores depth.
+   */
+  keep(m: Float32Array, prm: Float32Array, onTop: boolean): number {
+    if (!this.on) return 1;
+    const b = this.basis;
+    const dx = m[3]! - this.x;
+    const dy = m[7]! - this.y;
+    const dz = m[11]! - this.z;
+    const ar = m[0]! * b.rx + m[4]! * b.ry + m[8]! * b.rz;
+    const au = m[0]! * b.ux + m[4]! * b.uy + m[8]! * b.uz;
+    const cr = m[2]! * b.rx + m[6]! * b.ry + m[10]! * b.rz;
+    const cu = m[2]! * b.ux + m[6]! * b.uy + m[10]! * b.uz;
+    const hw = (Math.abs(ar) + Math.abs(cr)) * 0.5;
+    const hh = (Math.abs(au) + Math.abs(cu)) * 0.5;
+    const ox = hw + HERO_HALF_W - Math.abs(dx * b.rx + dy * b.ry + dz * b.rz);
+    if (ox <= 0) return 1;
+    const oy = hh + HERO_HALF_H - Math.abs(dx * b.ux + dy * b.uy + dz * b.uz);
+    if (oy <= 0) return 1;
+    if (!onTop) {
+      // Depth-tested: the ground never covers him, nor does anything standing behind him.
+      if (m[5]! > 0.9) return 1;
+      if (dx * b.bx + dy * b.by + dz * b.bz < -HERO_HALF_W) return 1;
+    }
+    const area = Math.abs(ar * cu - au * cr);
+    const bound = 4 * hw * hh;
+    const lit = fillOf(Math.round(prm[0]!), prm[1]!, prm[2]!, prm[3]!);
+    const share =
+      ((Math.min(ox, 2 * HERO_HALF_W, 2 * hw) * Math.min(oy, 2 * HERO_HALF_H, 2 * hh)) /
+        (4 * HERO_HALF_W * HERO_HALF_H)) *
+      Math.min(1, area / Math.max(bound, 1e-6)) *
+      lit;
+    return 1 - (1 - GUARD_FLOOR) * smooth(0.03, 0.3, share);
+  }
+
+  /** How much a point light at (x, y, z) may keep: lights are capped where they would bleach him. */
+  light(x: number, z: number, radius: number): number {
+    if (!this.on) return 1;
+    const d = Math.hypot(x - this.x, z - this.z);
+    return 0.3 + 0.7 * smooth(0.15 * radius, 0.7 * radius, d);
+  }
+
+  /** 0 on the Warden, 1 at `far` metres or more: for effects that shrink as they reach him. */
+  away(x: number, z: number, near: number, far: number): number {
+    if (!this.on) return 1;
+    return smooth(near, far, Math.hypot(x - this.x, z - this.z));
+  }
+}
+
+const COLS = 5;
+const ROWS = 9;
+export const PROBE_SAMPLES = COLS * ROWS;
+
+// The glow shader's shapes, on the CPU (see GLOW_WGSL). Returns the shape's alpha at uv (0..1).
+function ss(a: number, b: number, v: number): number {
+  if (a === b) return v < a ? 0 : 1;
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+export function shapeAlpha(
+  shape: number,
+  k: number,
+  core: number,
+  w: number,
+  u: number,
+  v: number,
+) {
+  const px = u * 2 - 1;
+  const py = v * 2 - 1;
+  const r = Math.hypot(px, py);
+  let g = 0;
+  switch (shape) {
+    case 0:
+      g = (1 - ss(1 - Math.max(k, 0.02), 1, r)) * (0.6 + 0.4 * (1 - r));
+      break;
+    case 1: {
+      g = 1 - ss(0, k, Math.abs(r - (1 - k)));
+      g *= g;
+      break;
+    }
+    case 2: {
+      const a = Math.abs(px);
+      const ends = Math.max(1 - ss(0.8, 1, Math.abs(py)), w >= 0.5 ? 1 : 0);
+      g = Math.exp(-a * a * 5) * ends * (1 - ss(0.85, 1, a));
+      break;
+    }
+    case 3: {
+      const a = 0.7;
+      const bb = 0.92;
+      const d = (Math.abs(px) / a + Math.abs(py) / bb - 1) * ((a * bb) / Math.hypot(a, bb));
+      const edge = 1 - ss(0.05, 0.1, Math.abs(d + 0.1));
+      const inside = 1 - ss(-0.02, 0.02, d);
+      const up = (1 - ss(0.05, 0.09, Math.abs(px))) * (1 - ss(0.4, 0.46, Math.abs(py)));
+      const bar = (1 - ss(0.05, 0.09, Math.abs(py - 0.1))) * (1 - ss(0.26, 0.32, Math.abs(px)));
+      const halo = Math.exp(-Math.max(d, 0) * 14) * 0.3;
+      g = Math.max(edge, up, bar, halo) + inside * 0.3;
+      break;
+    }
+    case 4: {
+      const c = -0.45;
+      let d = 0;
+      let tt = 0;
+      if (py < c) d = Math.hypot(px, (py - c) * 1.1) / 0.55;
+      else {
+        tt = (py - c) / (1 - c);
+        d = Math.abs(px) / Math.max(0.55 * (1 - tt * tt * 0.2) * (1 - tt), 0.0005);
+      }
+      g = (1 - ss(0.45, 1, d)) * (1 - ss(0.75, 1, tt));
+      break;
+    }
+    case 5: {
+      const ax = Math.abs(px);
+      const ay = Math.abs(py);
+      g =
+        Math.exp(-ax * 16) * Math.exp(-ay * 2.6) +
+        Math.exp(-ay * 16) * Math.exp(-ax * 2.6) +
+        Math.exp(-r * r * 10);
+      g *= 1 - ss(0.75, 1, r);
+      break;
+    }
+    case 6: {
+      const band = 1 - ss(0, k, Math.abs(r - (1 - k)));
+      const ang = Math.atan2(px, py);
+      const inArc = 1 - ss(w - 0.12, w, Math.abs(ang));
+      const lead = Math.min(1, Math.max(0, (ang + w) / Math.max(2 * w, 0.001)));
+      g = band * inArc * (0.25 + 0.75 * lead * lead);
+      break;
+    }
+    case 7: {
+      const t = Math.min(1, Math.max(0, py * 0.5 + 0.5));
+      const cx = Math.sin(t * 5.5 + w) * 0.3 * t;
+      const ww = 0.2 + (0.07 - 0.2) * t;
+      const thread =
+        (1 - ss(ww * 0.4, ww, Math.abs(px - cx))) * ss(0, 0.12, t) * (1 - ss(0.55, 1, t));
+      const bead = 1 - ss(0.1, 0.26, Math.hypot(px, py + 0.7));
+      g = Math.max(thread * 0.85, bead);
+      break;
+    }
+    case 8: {
+      const whole = w >= 3.5 ? 1 : 0;
+      const da = w - Math.abs(Math.atan2(px, py));
+      const inA = Math.max(whole, ss(0, 0.02, da));
+      const inR = 1 - ss(0.985, 1, r);
+      const rim = 1 - ss(0, 0.045, Math.abs(r - 0.955));
+      const side = (1 - ss(0, 0.04, r * Math.sin(Math.min(1.57, Math.max(0, da))))) * (1 - whole);
+      const front = (1 - ss(0, 0.05, Math.abs(r - k))) * (k >= 0.02 ? 1 : 0);
+      const fill = 1 - ss(k - 0.02, k, r);
+      const line = Math.max(rim, side, front * 0.8);
+      g = inA * inR * (core <= -0.5 ? 1 : Math.max(line, 0.008 + 0.07 * fill));
+      break;
+    }
+    case 9: {
+      const ax = Math.abs(px);
+      const e = 0.14;
+      const ev = e * w * 0.5;
+      const rim = Math.max(
+        ss(1 - e, 1 - e * 0.5, ax),
+        ss(1 - ev, 1 - ev * 0.5, v),
+        1 - ss(ev * 0.5, ev, v),
+      );
+      const front = (1 - ss(0, ev, Math.abs(v - k))) * (k >= 0.02 ? 1 : 0);
+      const fill = 1 - ss(k - ev * 0.5, k, v);
+      const line = Math.max(rim, front * 0.8);
+      g = core <= -0.5 ? 1 : Math.max(line, 0.008 + 0.07 * fill);
+      break;
+    }
+    default:
+      g = Math.exp(-r * r * 3) * (1 - ss(0.7, 1, r));
+  }
+  return Math.min(1, Math.max(0, g));
+}
+
+/** Light added over a sample past which the Warden's own colours are gone. */
+export const WASH = 0.6;
+/** Alpha of dark fx over a sample past which he is blacked out. */
+export const BLACK = 0.5;
+
+export class HeroProbe {
+  /** Light added over each sample this frame (the brightest channel, after alpha). */
+  readonly lit = new Float32Array(PROBE_SAMPLES);
+  /** Dark alpha laid over each sample this frame. */
+  readonly dim = new Float32Array(PROBE_SAMPLES);
+  /**
+   * What did it: light summed over the box per glow shape (index = shape, +16 when drawn over
+   * everything, +32 when dark). For reading a failure, not for asserting.
+   */
+  readonly by = new Float32Array(48);
+  private readonly sx = new Float32Array(PROBE_SAMPLES);
+  private readonly sy = new Float32Array(PROBE_SAMPLES);
+  private readonly sz = new Float32Array(PROBE_SAMPLES);
+  private x = 0;
+  private y = 0;
+  private z = 0;
+
+  constructor(readonly basis: ViewBasis) {}
+
+  /** Start a frame: the box stands on the Warden at (x, z). Call after the basis is read. */
+  begin(x: number, z: number, height: number): void {
+    const b = this.basis;
+    this.x = x;
+    this.y = height * 0.5;
+    this.z = z;
+    this.lit.fill(0);
+    this.dim.fill(0);
+    this.by.fill(0);
+    let i = 0;
+    for (let r = 0; r < ROWS; r++) {
+      const v = ((r + 0.5) / ROWS - 0.5) * 2 * HERO_HALF_H;
+      for (let c = 0; c < COLS; c++) {
+        const u = ((c + 0.5) / COLS - 0.5) * 2 * HERO_HALF_W;
+        this.sx[i] = this.x + b.rx * u + b.ux * v;
+        this.sy[i] = this.y + b.ry * u + b.uy * v;
+        this.sz[i] = this.z + b.rz * u + b.uz * v;
+        i++;
+      }
+    }
+  }
+
+  /** One glow quad, as drawn (after the guard). `dark` quads are alpha-blended, the rest add. */
+  add(m: Float32Array, tint: Float32Array, prm: Float32Array, onTop: boolean, dark: boolean): void {
+    const b = this.basis;
+    const ax = m[0]!;
+    const ay = m[4]!;
+    const az = m[8]!;
+    const cx = m[2]!;
+    const cy = m[6]!;
+    const cz = m[10]!;
+    const a2 = ax * ax + ay * ay + az * az;
+    const c2 = cx * cx + cy * cy + cz * cz;
+    if (a2 < 1e-10 || c2 < 1e-10) return;
+    // Quick reject: the quad's middle is further from the box's than both could reach.
+    const reach = Math.sqrt(a2 + c2) * 0.5 + HERO_HALF_H + HERO_HALF_W;
+    const qx = m[3]! - this.x;
+    const qy = m[7]! - this.y;
+    const qz = m[11]! - this.z;
+    const across = qx * b.rx + qy * b.ry + qz * b.rz;
+    const up = qx * b.ux + qy * b.uy + qz * b.uz;
+    if (across * across + up * up > reach * reach) return;
+    const nx = ay * cz - az * cy;
+    const ny = az * cx - ax * cz;
+    const nz = ax * cy - ay * cx;
+    const bright = Math.max(tint[0]!, tint[1]!, tint[2]!) * tint[3]!;
+    const alpha = tint[3]!;
+    if (alpha <= 0.002) return;
+    const shape = Math.round(prm[0]!);
+    for (let i = 0; i < PROBE_SAMPLES; i++) {
+      const dx = this.sx[i]! - b.ex;
+      const dy = this.sy[i]! - b.ey;
+      const dz = this.sz[i]! - b.ez;
+      const dn = dx * nx + dy * ny + dz * nz;
+      if (Math.abs(dn) < 1e-9) continue;
+      const t = ((m[3]! - b.ex) * nx + (m[7]! - b.ey) * ny + (m[11]! - b.ez) * nz) / dn;
+      // Depth-tested quads count only where they pass in front of him.
+      if (t <= 0 || (!onTop && t > 0.997)) continue;
+      const hx = b.ex + dx * t - m[3]!;
+      const hy = b.ey + dy * t - m[7]!;
+      const hz = b.ez + dz * t - m[11]!;
+      const u = (hx * ax + hy * ay + hz * az) / a2 + 0.5;
+      const v = (hx * cx + hy * cy + hz * cz) / c2 + 0.5;
+      if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+      const g = shapeAlpha(shape, prm[1]!, prm[2]!, prm[3]!, u, v);
+      if (dark) this.dim[i] = this.dim[i]! + g * alpha * (1 - this.dim[i]!);
+      else this.lit[i] = this.lit[i]! + g * bright;
+      const slot = (shape & 15) + (dark ? 32 : onTop ? 16 : 0);
+      this.by[slot] = this.by[slot]! + g * (dark ? alpha : bright);
+    }
+  }
+
+  /** The share of the box washed out or blacked out this frame, 0..1. */
+  share(): number {
+    let n = 0;
+    for (let i = 0; i < PROBE_SAMPLES; i++) {
+      if (this.lit[i]! > WASH || this.dim[i]! > BLACK) n++;
+    }
+    return n / PROBE_SAMPLES;
+  }
+
+  /** The mean light added over the box. */
+  mean(): number {
+    let s = 0;
+    for (let i = 0; i < PROBE_SAMPLES; i++) s += this.lit[i]!;
+    return s / PROBE_SAMPLES;
+  }
+}

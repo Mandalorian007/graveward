@@ -22,6 +22,13 @@ function button(
   return b;
 }
 
+/** The way into the codex, from the title and from pause. */
+function codexButton(doc: Document, onClick: () => void): HTMLButtonElement {
+  const b = button(doc, 'Codex', onClick);
+  b.dataset.action = 'codex';
+  return b;
+}
+
 function sheet(doc: Document, kind: string): { root: HTMLElement; body: HTMLElement } {
   ensureUiStyles(doc);
   const root = el(doc, 'div', 'gw-root gw-panel');
@@ -36,10 +43,14 @@ function sheet(doc: Document, kind: string): { root: HTMLElement; body: HTMLElem
 export interface TitleOptions {
   onBegin: () => void;
   onSettings: () => void;
+  /** Opens the codex. The button is only there when this is given. */
+  onCodex?: () => void;
   /** Shown small under the menu, e.g. "v0.1.0". */
   version?: string;
   /** The best night so far, from the save store; omit or null before the first night. */
   best?: { time: number; level: number; won: boolean } | null;
+  /** The Ossuary's door: shown when given, with the remembrance in hand beside it. */
+  ossuary?: { remembrance: number; onOpen: () => void } | null;
   doc?: Document;
 }
 
@@ -67,7 +78,17 @@ export function titlePanel(o: TitleOptions): PanelView {
   }
   const menu = el(doc, 'div', 'gw-menu');
   const begin = button(doc, 'Begin the night', o.onBegin, true);
-  menu.append(begin, button(doc, 'Settings', o.onSettings));
+  menu.append(begin);
+  if (o.ossuary) {
+    const door = button(doc, 'The Ossuary', o.ossuary.onOpen);
+    door.dataset.action = 'ossuary';
+    const count = el(doc, 'span', 'gw-count', `${o.ossuary.remembrance} remembrance`);
+    count.dataset.ossuaryCount = '';
+    door.append(count);
+    menu.append(door);
+  }
+  if (o.onCodex) menu.append(codexButton(doc, o.onCodex));
+  menu.append(button(doc, 'Settings', o.onSettings));
   body.append(menu);
   body.append(el(doc, 'p', 'gw-hint', 'Move with WASD, the arrow keys, a stick or a finger.'));
   if (o.version) body.append(el(doc, 'span', 'gw-version', o.version));
@@ -79,6 +100,8 @@ export function titlePanel(o: TitleOptions): PanelView {
 export interface PauseOptions {
   onResume: () => void;
   onSettings: () => void;
+  /** Opens the codex over the paused night. The button is only there when this is given. */
+  onCodex?: () => void;
   /** Ends the night as a loss. The button asks once more before it calls this. */
   onGiveUp: () => void;
   /** The current HUD model: a one-line summary and the build, by name. */
@@ -147,7 +170,9 @@ export function pausePanel(o: PauseOptions): PanelView {
     giveUp.textContent = 'Give up? Press again';
   });
   giveUp.dataset.action = 'give-up';
-  menu.append(resume, button(doc, 'Settings', o.onSettings), giveUp);
+  menu.append(resume);
+  if (o.onCodex) menu.append(codexButton(doc, o.onCodex));
+  menu.append(button(doc, 'Settings', o.onSettings), giveUp);
   body.append(menu);
   return {
     element: root,

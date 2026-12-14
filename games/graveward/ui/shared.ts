@@ -45,6 +45,8 @@ export interface UiShared {
   taught: boolean;
   /** Guard has been explained this session (said once, the first time it does anything). */
   guardTold: boolean;
+  /** The Lamplighter's lantern has been explained this session (game scene asks, HUD says). */
+  lanternTold: boolean;
 }
 
 const SHARED = new WeakMap<object, UiShared>();
@@ -60,6 +62,7 @@ export function shared(ctx: object): UiShared {
       counts: null,
       taught: false,
       guardTold: false,
+      lanternTold: false,
     };
     SHARED.set(ctx, s);
   }

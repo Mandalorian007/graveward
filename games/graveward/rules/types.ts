@@ -395,6 +395,33 @@ export interface RunResult {
   dawnAt: number;
   /** What killed you, when something did. `text` is a plain line, e.g. "A Grave Knight's cleave". */
   death?: { by: EnemyKind; attack: HurtAttack; text: string };
+  /** Elites killed tonight (Grave Knights; not the Bell-Eater). For the Ossuary's remembrance. */
+  elitesSlain?: number;
+  /** The Bell-Eater fell tonight, whether or not you left at an exit afterwards. */
+  bossSlain?: boolean;
+  /** What this night showed you, for the codex. Absent on results built outside the rules. */
+  codex?: NightCodex;
+}
+
+/**
+ * What one night showed the player, for the codex (the save keeps the totals). Everything here is
+ * "seen", not "owned": a card dealt and passed over still counts as met.
+ */
+export interface NightCodex {
+  /** Kinds of the dead that stood within sight of you tonight, in the order met. */
+  met: EnemyKind[];
+  /** How many of each kind you put down. */
+  slain: Partial<Record<EnemyKind, number>>;
+  /** Ids of every card dealt into a hand tonight (see `Card.id`), in the order first dealt. */
+  cards: string[];
+  /** Gear found in a reliquary tonight (taken or not). */
+  gear: GearId[];
+  /** The rites tonight offered. */
+  rites: RiteId[];
+  /** Unions a reliquary held out tonight (taken or not). */
+  unions: SkillId[];
+  /** How many times each chain fired tonight, by chain id (only those that fired). */
+  chains: Record<string, number>;
 }
 
 // ------------------------------------------------------------ C6: the run API ----
@@ -415,6 +442,33 @@ export interface RunOptions {
    * night starts with it applied and no `rite` choice opens at 0:00.
    */
   rite?: RiteId;
+  /**
+   * What the Ossuary sends into the night (docs/design/ossuary.md). Leaving it out, or passing
+   * an empty object, is the plain night exactly. Ignored in the practice yard.
+   */
+  unlocks?: RunUnlocks;
+}
+
+/**
+ * Progress kept between nights, as the night sees it. Every field is optional and is cleaned by
+ * `cleanUnlocks` (rules/ossuary.ts): a value out of range is clamped, an unknown id is ignored.
+ */
+export interface RunUnlocks {
+  /** Start with this skill instead of a random Iron one. Any dealt skill; not a union or vow. */
+  startSkill?: SkillId;
+  /** Start carrying this keepsake at rank 1. */
+  startKeepsake?: KeepsakeId;
+  /** Extra rerolls and banishes on top of the night's own. */
+  rerolls?: number;
+  banishes?: number;
+  /** Extra full life, in points. */
+  life?: number;
+  /** Extra shard reach, in metres. */
+  reach?: number;
+  /** Levels already in hand at dusk: the night starts at level 1 + this, with the cards owed. */
+  headStart?: number;
+  /** A reliquary is owed at dusk. */
+  casket?: boolean;
 }
 
 /**
