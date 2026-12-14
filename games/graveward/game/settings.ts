@@ -7,6 +7,8 @@
  *   data-reduced-flashes        fewer, softer full-screen flashes
  *   data-screen-shake="off"     no camera shake
  *
+ * `adaptive` ("Lower detail when slow") has no CSS: the shell hands it to game/quality.ts.
+ *
  * `values()` and `patch()` speak the settings panel's shape (`ui/menus.ts` `SettingsValues`).
  * The Sounds slider moves the `sfx` and `ui` buses together: a menu click is a sound too.
  */
@@ -32,6 +34,7 @@ export class SettingsController {
     damageNumbers: true,
     reducedFlashes: false,
   };
+  private adaptiveOn = true;
 
   constructor(
     private readonly save: Pick<GwSave, 'get' | 'update'>,
@@ -57,7 +60,13 @@ export class SettingsController {
       shake: s.shake,
       damageNumbers: s.damageNumbers,
       reducedFlashes: s.reducedFlashes,
+      adaptive: s.adaptive,
     };
+  }
+
+  /** Whether the picture's detail follows the frame rate. */
+  get adaptive(): boolean {
+    return this.adaptiveOn;
   }
 
   /** A change from the settings panel: applied at once and kept. */
@@ -68,13 +77,19 @@ export class SettingsController {
       this.audio.setVolume('sfx', clamp01(p.sfx));
       this.audio.setVolume('ui', clamp01(p.sfx));
     }
-    if (p.shake === undefined && p.damageNumbers === undefined && p.reducedFlashes === undefined) {
+    if (
+      p.shake === undefined &&
+      p.damageNumbers === undefined &&
+      p.reducedFlashes === undefined &&
+      p.adaptive === undefined
+    ) {
       return;
     }
     this.save.update((d) => {
       if (p.shake !== undefined) d.settings.shake = clamp01(p.shake);
       if (p.damageNumbers !== undefined) d.settings.damageNumbers = p.damageNumbers;
       if (p.reducedFlashes !== undefined) d.settings.reducedFlashes = p.reducedFlashes;
+      if (p.adaptive !== undefined) d.settings.adaptive = p.adaptive;
       return d;
     });
     this.apply();
@@ -96,6 +111,7 @@ export class SettingsController {
     v.screenShake = s.shake > 0;
     v.damageNumbers = s.damageNumbers;
     v.reducedFlashes = s.reducedFlashes;
+    this.adaptiveOn = s.adaptive;
     const root = this.root;
     if (root) {
       if (v.damageNumbers) delete root.dataset.damageNumbers;

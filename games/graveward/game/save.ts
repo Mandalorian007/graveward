@@ -25,6 +25,8 @@ export interface Settings {
   damageNumbers: boolean;
   /** Softer, fewer full-screen flashes (level up, chains, the dawn bell). */
   reducedFlashes: boolean;
+  /** Draw the scene with fewer pixels while frames run late (game/quality.ts). */
+  adaptive: boolean;
 }
 
 /** The best night so far, field by field (each is its own best, not one night's). */
@@ -49,6 +51,7 @@ export const defaultSettings = (): Settings => ({
   shake: 1,
   damageNumbers: true,
   reducedFlashes: false,
+  adaptive: true,
 });
 
 export const defaultBest = (): BestNight => ({
@@ -83,6 +86,7 @@ export function repairSettings(raw: unknown): Settings {
     shake,
     damageNumbers: bool(raw.damageNumbers, d.damageNumbers),
     reducedFlashes: bool(raw.reducedFlashes, d.reducedFlashes),
+    adaptive: bool(raw.adaptive, d.adaptive),
   };
 }
 

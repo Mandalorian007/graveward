@@ -25,7 +25,10 @@ import { createFx } from '../fx';
 import type { GwCtx } from '../game/ctx';
 import type { NightProbe } from '../game/dev';
 import { CAM_YAW, screenToWorld } from '../game/input';
+import { warmPaint } from '../game/paintwarm';
+import { type Perf, SEC } from '../game/perf';
 import { applyNightLook, setDawnLook } from '../game/post';
+import { createSmooth } from '../game/smooth';
 import { botChoice, botInput } from '../rules/bot';
 import { createRun } from '../rules/run';
 import type { Choice, Pending, RunEvent, RunHud, RunInput, RunResult } from '../rules/types';
@@ -77,6 +80,8 @@ export interface NightOptions {
   onEnd(result: RunResult): void;
   /** Fields the tests read (game/dev.ts). */
   probe?: NightProbe;
+  /** Dev: the frame meter (game/perf.ts). */
+  perf?: Perf;
   bot?: 'full' | 'walk' | null;
   speed?: number;
 }
@@ -115,12 +120,20 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   const botWalks = opts.bot === 'full' || opts.bot === 'walk';
   const botPicks = opts.bot === 'full';
   const probe = opts.probe;
+  const perf = opts.perf;
   let time = 0;
   let choosing = false;
   let closeChoice: (() => void) | null = null;
   let lastPending: Pending | null = null;
   /** The run has stepped since the last pending choice was noted. */
   let stepped = true;
+  // Drawing between steps (game/smooth.ts). `blendTick` is the loop tick whose step the blend
+  // leads up to: on any other tick (a choice is open, the pause menu is up) nothing is blended,
+  // or the picture would swing between two stale steps.
+  const smooth = createSmooth();
+  let blendTick = -1;
+  /** Length of the last step (s): the art's clock runs `1 - alpha` of it behind, as the view does. */
+  let blendDt = 0;
   let ended = false;
   /**
    * Dusk: the run opens holding the rite choice. It is shown as its own step before the night,
@@ -220,9 +233,11 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         if (probe) probe.chains++;
       }
     }
+    perf?.begin();
     fx.onEvents(events, n);
     hud.onEvents(events, n, ctx.camera);
     sound.onEvents(events, n);
+    perf?.end(SEC.events);
   };
 
   const followCamera = (dt: number) => {
@@ -333,6 +348,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       resize();
       if (dusk) hud.hide();
       else hud.show();
+      // The first night: paint every look the HUD and panels can take while the screen is still.
+      warmPaint(document);
       sound.setMood('night');
       if (probe) {
         probe.seed = opts.seed;
@@ -375,6 +392,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     },
     update(dt) {
       if (ended) return;
+      perf?.tick();
       for (let k = 0; k < speed; k++) {
         const p = run.pending;
         if (p) {
@@ -399,16 +417,24 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
           dusk = false;
           hud.show();
         }
+        perf?.begin();
         if (botWalks) botInput(run, input);
         else {
           const i = ctx.input;
           screenToWorld(i.axis('left', 'right'), i.axis('up', 'down'), CAM_YAW, input);
         }
+        smooth.capture(run.view);
         run.step(input, dt);
         stepped = true;
+        blendTick = ctx.loop.time.tick;
+        blendDt = dt;
         time += dt;
-        onEvents(run.drainEvents(events));
+        const drained = run.drainEvents(events);
+        perf?.end(SEC.sim);
+        onEvents(drained);
+        perf?.begin();
         fx.update(dt);
+        perf?.end(SEC.fxUpdate);
         followCamera(dt);
       }
       const hd = run.hud();
@@ -422,8 +448,10 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         probe.boss = run.view.bossPhase;
       }
     },
-    render(frame, camera, alpha) {
+    render(frame, camera, stepAlpha) {
       frame.clear(0.03, 0.035, 0.05);
+      const alpha = blendTick === ctx.loop.time.tick ? stepAlpha : 1;
+      const view = smooth.present(run.view, alpha);
       const fx0 = prevCamX + (camX - prevCamX) * alpha;
       const fz0 = prevCamZ + (camZ - prevCamZ) * alpha;
       let sx = 0;
@@ -449,10 +477,36 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         devCam.fz = at[2];
         devCam.dist = dist;
       }
-      art.draw(frame, camera, run.view, alpha, time);
+      perf?.begin();
+      // The art reads speeds off how far the blended view moved since its last frame, so its
+      // clock is blended the same way: a walk cycle keeps its pace on any refresh rate.
+      art.draw(frame, camera, view, alpha, time - (1 - alpha) * blendDt);
       setDawnLook(ctx, art.dawn);
-      fx.draw(frame, camera, run.view, alpha);
+      perf?.end(SEC.art);
+      perf?.begin();
+      fx.draw(frame, camera, view, alpha);
+      perf?.end(SEC.fx);
+      perf?.begin();
       hud.update(run.hud(), camera, run.view);
+      perf?.end(SEC.ui);
+      if (perf) {
+        const e = view.enemies;
+        perf.dead(e.count);
+        const some = e.count > 0;
+        const mid = e.count >> 1;
+        perf.drawn(
+          alpha,
+          view.hero.x,
+          view.hero.z,
+          at[0] - sx,
+          at[2] - sz,
+          dist,
+          some ? e.id[mid] : -1,
+          some ? e.x[mid] : 0,
+          some ? e.z[mid] : 0,
+          ctx.loop.time.tick,
+        );
+      }
     },
   };
   return scene;

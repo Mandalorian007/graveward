@@ -173,6 +173,8 @@ export interface SettingsValues {
   shake: number;
   damageNumbers: boolean;
   reducedFlashes: boolean;
+  /** Lower the picture's detail while frames run late. */
+  adaptive: boolean;
 }
 
 export interface SettingsOptions {
@@ -185,7 +187,7 @@ export interface SettingsOptions {
 }
 
 type Num = 'master' | 'music' | 'sfx' | 'shake';
-type Bool = 'damageNumbers' | 'reducedFlashes';
+type Bool = 'damageNumbers' | 'reducedFlashes' | 'adaptive';
 
 export function settingsPanel(o: SettingsOptions): PanelView {
   const doc = o.doc ?? document;
@@ -249,6 +251,7 @@ export function settingsPanel(o: SettingsOptions): PanelView {
   range('shake', 'Screen shake');
   check('damageNumbers', 'Damage numbers');
   check('reducedFlashes', 'Fewer flashes');
+  check('adaptive', 'Lower detail when slow');
   body.append(groups);
   if (!o.persistent) {
     body.append(el(doc, 'p', 'gw-hint', 'This browser will not keep these after you close it.'));

@@ -266,6 +266,7 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     shake: 0.5,
     damageNumbers: true,
     reducedFlashes: false,
+    adaptive: true,
   };
   const pctx = ctx as unknown as PanelCtx;
   const log = (c: Choice | string) => console.info('[hud gallery]', c);
