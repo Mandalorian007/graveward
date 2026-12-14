@@ -365,3 +365,119 @@ bot), `r7-g400.png` (400 in the dev horde), `00-*.png` (before).
 - **fx:** quieten the Pinned ring and its bloom; at 560 s the screen is a field of blue.
 - **hero/shell:** the Warden reads as a flat pink shape next to the new dead.
 - **pacing/bot:** the bot stood on the crypt roof at 60 s on seed 1.
+## Wave 3: the yard (2026-12-14)
+
+Lane: `art/yard.ts`, `art/yard-ground.ts` (new, the ground half of the yard), `art/lights.ts`,
+world entries in `art/palette.ts`. `game/post.ts` and `scenes/backdrop.ts` were not changed.
+
+### What the player sees
+- **A place with four sides.** North (up the screen): the crypt with columns, pediment and
+  urns, chest tombs and tall pointed stones, the obelisk. East: tidy rows of round and
+  shouldered stones under a yew. West: stone crosses, broken slabs and a bare oak. South
+  (nearest the camera): the poor ground, low wooden crosses and stubs. A cobbled lane runs
+  from the gate to a flagged dais at the centre, with spokes to the landmarks and a ring walk.
+- **Ground with material.** Turf, moss, bare soil at the plots, wet earth, cobbles and flags
+  are painted once at startup into sheets; the shader reads them. Grave mounds, 560 grass
+  tufts.
+- **Moonlight with a direction.** The moon is over the camera's left shoulder; faces the
+  player sees are lit and shadows fall long to the right. Fill is up so shadows stay readable.
+  Fires are pale tallow, not orange. The world is greyer and lower in contrast than the actors.
+- **The world goes on past the wall.** Ground runs 50 m beyond the fence with a lane of yews
+  outside the gate, a ruined chapel gable to the east, bare trees, rocks and haze. No black
+  void at any edge (`d1-edgeN/S/E/W`).
+- **Nothing hides the Warden.** Stone, wood and leaf between the camera and the Warden are
+  cut away with a dithered hole and a pale rim (`e-cut-crypt`). Wall piers on the camera side
+  are low; nothing tall stands outside the wall on the camera side.
+
+### PM critic findings
+1. **Tall props hid the hero.** Fixed by the cut-away, in the stone material itself: the
+   vertex stage finds the Warden from his own light (the point light on `HERO_LAYER`, minus
+   `HERO_LIGHT_OFFSET`) and the fragment stage discards on a dither. No uniform upload, no
+   extra draw, no frame of lag. Measured with a ray-cast model of the real meshes and the
+   shader's own formula: 21 body points, eight lines walked north in 0.2 m steps, 1966
+   positions. Before the cut-away 41 positions were under 60% visible (worst 0%, behind the
+   gate pier). With it, none; the worst is 85%. This is a model, not a pixel count; stills
+   behind the crypt, oak and gate pier agree. Iron railings are not cut away (they are thin
+   and counted as solid in the model).
+2. **The world ended in black.** Fixed, see above. Cost: about 4k triangles in the same stone
+   draw; the ground quad is simply larger.
+3. **Larger arena.** The wall, gate, paths, ring walk, headstone rows, the outside and the
+   ground size all derive from `ARENA_RADIUS` and the obstacle list in rules. Not tested at
+   another radius (rules are not mine to edit). Still fixed in metres: the dais (5.2), the
+   inner clear ring for headstones (9) and grass (6.5), 14 mist cards, shadow extent 32.
+
+### Measured
+- Draw calls: unchanged. Empty yard 5; the seeded night at 300 s 12.
+- Triangles: empty yard 57k to 73k; night at 300 s 144k to 160k.
+- Frame CPU, headless Chromium, unthrottled, Apple GPU (not an integrated-GPU figure):
+  empty 1.5 to 1.6 ms, night at 300 s 2.3 to 2.5 ms. Taken before the last 30 headstones went
+  in; not re-measured.
+- Ground paint at startup: about 300 ms in Chromium (five runs, 299 to 353 ms), 400 to 510 ms
+  in Node. Whole `createYard` in Node: 430 to 560 ms. It is one blocking step at load.
+- No new full-screen pass. Zero-allocation tests in `art.test.ts` still pass.
+
+### Requests
+- **art/index.ts (bodies lane):** the Warden's light offset is hardcoded there. Please import
+  `HERO_LIGHT_OFFSET` from `art/lights.ts`; the cut-away depends on the two agreeing. If the
+  hero light is ever removed or shares its layer, the cut-away stops (fails safe: no holes).
+- **shell / contracts:** a direct "focus point" for world materials would be cleaner than
+  reading the hero from a light.
+- **rules:** headstones are not obstacles, so the Warden walks through them. The cut-away
+  opens them when he does, but they should either collide or be lower.
+- **shell:** `NIGHT_POST` is now exposure 1.1, saturation 0.96, contrast 1.04, vignette 0.5,
+  mist 0.18. Fog starts at 30 m and ends at 92 m.
+- **fx:** brazier light is now pale (`#ffe6cc`), so a Candlelight mark by a fire no longer
+  fights an orange pool.
+
+### Open issues, by harm
+1. Grave mounds read as brown ribbed lumps, not as turned earth.
+2. Yews are stacks of lumps; the oak's boughs are blocky up close.
+3. The cut-away hole is wide when the Warden stands under the crypt roof: readable, but
+   it looks like a hole, not a faded roof.
+4. Cobbles are still busy next to the actors.
+5. Bare wet earth in the east plot takes a bright sheen at dawn.
+6. The dawn was checked only in the dev scene, not at the end of a real night.
+
+## Wave 3: the yard, second round (2026-12-14)
+
+After the PM's review of the first round (flat grey mood, coarse cut-away, mounds, yew).
+
+### Changed
+- **Mood.** The sky fill is darker with a teal cast (`sky #4d5e62` at 0.76, was a neutral grey
+  at 0.85), the moon stays the cool key, the fog is a dark teal. The fires are a washed-out
+  amber (`brazierLight #ffdc9e`, hue 38, chroma 0.38 against Candlelight's 0.82 at hue 30) at
+  five times the old strength and radius 10 m, so each throws a pool that falls off across
+  ground, stone and bodies. `NIGHT_POST`: vignette 0.8, exposure 1.08, saturation 0.9,
+  contrast 1.03. Cobbles and flags are darker and warmer so the paths are no longer a pale
+  blue sheet; bare earth is lighter so the plots do not go black under the lower fill.
+  A first try with saturation and contrast above 1 turned the cobbles Pinned-blue and the
+  grass vivid green; it was backed out. Bloom was left to the shell's values (the flames
+  already bloom).
+- **Cut-away.** A tight circle (full inside 0.85 to 1.15 m of the sight line, gone by 1.2 to
+  1.6 m) with a narrow dithered edge, per-pixel noise and a fainter rim; it was up to 3.6 m
+  wide. The gates along the sight line and in height did not change, and every body point
+  lies within 0.6 m of the sight line, so the first round's occlusion figures should hold;
+  the model was not re-run. The crypt is a rules obstacle (r 4 at 0,-16): the Warden cannot
+  stand under its roof, only behind it.
+- **Mounds.** Only new graves keep a heap (about a quarter of the plots); it is half the
+  height, wider, varied in size and tone. The rest are a stain in the turf.
+- **Yew.** One smooth, folded, flame-shaped head with two lower masses leaning out of it, on
+  the same stems. No lumps.
+
+### Measured
+- Draw calls unchanged (5 empty, 12 in the seeded night). Triangles in the empty yard 73k to
+  70k. Frame time not re-measured this round; nothing was added per frame.
+
+### Requests
+- **bodies / fx:** the brazier light is now `BRAZIER_POWER` 6 at radius 10 and amber. The
+  dead inside a pool turn warm and bright; a Candlelight mark inside a pool is told from it
+  by saturation and shape, not by hue alone. Please check your marks against a pool.
+- **shell:** `NIGHT_LOOK` spreads `NIGHT_POST`, so the vignette (0.8) and grade arrive with it.
+
+### Open issues, by harm
+1. Away from a fire the centre of the yard is still mostly cool grey stone; the pitch scene
+   has a fire by the dais. The braziers' places belong to rules.
+2. The yew reads as a clipped evergreen, close to a haystack in outline from above.
+3. The bare oak stands between camera and Warden in some frames; it is cut away only where
+   it covers him, so its boughs still cross the foreground.
+4. The dawn was checked only in the dev scene.
