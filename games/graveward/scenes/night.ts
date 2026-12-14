@@ -318,6 +318,9 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   const scene: NightScene = {
     name: 'night',
     giveUpResult() {
+      // The rules' own result carries the night's numbers for the report.
+      const full = run.result?.();
+      if (full) return full;
       const hd = run.hud();
       return {
         won: false,

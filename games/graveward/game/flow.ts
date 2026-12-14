@@ -20,6 +20,8 @@ export interface EndInfo {
   result: RunResult;
   /** The bests after this night was recorded. */
   best: BestNight;
+  /** The bests as they stood before this night (absent from older callers). */
+  prev?: BestNight;
   /** Which bests this night beat (empty on a first night). */
   newBests: ('time' | 'level' | 'kills')[];
   seed: number;
@@ -103,7 +105,8 @@ export class Flow<S> {
 
   /** The night is over (death, or leaving at dawn): record it, then show the end. */
   end(result: RunResult, gaveUp = false): void {
-    const r = recordNight(this.save.get().best, result);
+    const prev = this.save.get().best;
+    const r = recordNight(prev, result);
     const paid = afterNight(this.save.get().ossuary, result);
     this.save.update((d) => {
       d.best = r.best;
@@ -113,6 +116,7 @@ export class Flow<S> {
     const info: EndInfo = {
       result,
       best: r.best,
+      prev,
       newBests: r.newBests,
       seed: this.seedNow ?? 0,
       gaveUp,

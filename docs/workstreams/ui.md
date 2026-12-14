@@ -100,3 +100,54 @@ Done in `ui/hud.ts`: numbers merge per target, are rate-limited (11 a second, at
 Round 2: `NODE_ENV=development pnpm check`: 30 files, 535 tests pass. `pnpm build`: ok. `pnpm test:e2e`: 22 pass.
 
 Round 3: `NODE_ENV=development pnpm check`: 34 files, 581 tests pass. `pnpm build`: ok. `pnpm test:e2e`: 25 pass.
+
+## Wave 4: end-of-night report (2026-12-14)
+Branch `ws/w4-summary`. The end of a night is now a report: `scenes/end.ts` opens `ui/report-view.ts` in place of the old end panel (`endPanel` in `ui/panels.ts` is left as it was, unused by the scene).
+
+**What the player sees**
+- Top: the banner, one sentence on what killed you ("A Brute's touch killed you", "An elite Grave Knight's cleave killed you"), then where, among how many and how fast ("You were out in the open yard, surrounded by 46 dead. Life fell from 26 to 0 in 8 s. Dawn was 02:25 away."), then what dealt the blows of the last 10 seconds, three at most, each with a bar.
+- Five tiles: time, level, slain, chains fired, shards. A beaten record turns gold with "New best" and "Was 01:12"; an unbeaten one says "Best 99". Nothing on a first night.
+- The night: one chart of life (line) and the dead on screen (area), with marks for level-ups, elites, reliquaries, the Bell-Eater rising, dawn, staying on, and the death. Drawn as SVG and HTML, no image files.
+- Your build: a row a skill with rank or Oath, share of damage (bar), damage, kills, chains started and finished. Skills spent in a union stay listed as "Joined into …". Keepsakes, gear and the rite sit in a strip under it.
+- The dead by kind, best moment (most slain in 5 s), biggest chain (most in one second), elites put down, life lost, and the chains found with counts; a kind of chain never seen on an earlier night is tagged "New" in gold.
+- "Another night" (focused, Enter / A) and "Title" (Esc). On a phone the sheet scrolls and the buttons stay at the foot.
+
+**Where the numbers come from** (rules, deterministic, preallocated)
+- `rules/tally.ts` (new) and `rules/tally.test.ts`: the `Tally` on `World`. Fixed arrays; the timeline samples every 2 s and halves itself when full (512 samples); a ring of the last 64 blows taken.
+- `rules/types.ts` (contract, additive): `RunResult.stats?: RunStats`, `RunResult.death.detail?: DeathDetail`, `Run.result?()`, and the types they need. Nothing renamed or removed.
+- `rules/run.ts`: fills both in `result()`, samples the timeline, marks reliquaries, staying on and the death.
+- The UI reads only `RunResult` and content data (`ui/report.ts` is the pure model, `ui/report-chart.ts`, `ui/report-view.ts`, `ui/report-style.ts`).
+
+**Files touched outside the lane** (each small and additive)
+- `rules/world.ts`: a `tally` field and five one-line hooks, in `emit`, `hit`, `kill`, `chain` and `hurt`. No rule changed.
+- `game/flow.ts`: `EndInfo.prev?: BestNight`, the records as they stood before this night, read before `recordNight`. No save schema change.
+- `scenes/night.ts`: `giveUpResult()` uses `run.result?.()` when the run has it, so a night given up has the same stats and the rules' own chain count (this closes Request 5 above).
+- `docs/architecture.md`: C5 names the new optional fields.
+- `rules/review.test.ts`: one assertion on `result.death` went from `toEqual` to `toMatchObject`, because `death` now also carries `detail`.
+
+**Requests**
+1. ~~(rules) Every fresh grave is owned by `gravediggers-arc`.~~ Done in the port below: graves carry their owner.
+2. (rules) Damage with no skill (`hit(…, null)`) is shrines only today; the report says "Shrines did the other n%". If another source appears, it needs its own name.
+3. (codex lane) "New" on a chain reads `best.chainsSeen`; if the save gains per-skill or per-kind records, the tiles can show them with no change to the rules.
+
+**Proposed DECISIONS.md text** (for the PM)
+> The end of a night is a report built from `RunResult.stats` and `RunResult.death.detail`, both optional and counted in the rules by `rules/tally.ts`. The UI does no counting. `Run.result()` gives the result of a night in progress; a night given up uses it.
+
+**Screens** (git-ignored, `docs/design/screens/local/w4-summary/`): `stand3-*` (death at about 01:12), `mid2-*` (death at 07:35), `boss8-*` (death at 09:37), `win1-*` (dawn), `giveup3-*`, `second2-*` and `worst8-*` (a second night, with records beaten and new chains), each at 1366x768, 1920x1080, 667x375 and 390x844.
+
+**Not verified**
+- A death to the Bell-Eater and a death after staying past dawn were not seen in the browser (the bot left at dawn in every capture). The marks and words for both are unit-tested.
+- A real pad and a real phone: keyboard and Chromium's touch emulation only.
+- A build with more than eight skill rows plus beaten records may run a few pixels past one screen at 1366x768; the sheet then scrolls and the buttons stay in view. The largest seen (eight rows, records beaten) fits with 14 px to spare.
+- The cost of the tally in a frame was not profiled; it is a handful of array writes a hit and allocates nothing after the run is made.
+
+**Gate** `NODE_ENV=development pnpm check`: 41 files, 630 tests pass. `pnpm build`: ok. `pnpm test:e2e`: 26 pass (two new in `tests/e2e/report.spec.ts`: a death, and a dawn that must fit one screen at 1366x768 and 1920x1080).
+
+## Wave 4: report ported onto main (2026-12-14)
+Branch `ws/w4-summary2`: `31e6989` cherry-picked onto main after the Ossuary, pacing round 3, impact fx, audio and perf merges.
+- The report carries the Ossuary's remembrance line ("+41 remembrance. 41 to spend in the Ossuary.") as a quiet line under the tiles, in `.gw-rnotes > .gw-end-note` (the Ossuary e2e's hook). `ReportPanelOptions.notes` is a list: the Codex's "N new in the codex" can be one more entry from `scenes/end.ts`, no layout change.
+- `RunResult` keeps both `elitesSlain` (Ossuary) and `stats.elitesKilled` (report); they count the same thing.
+- Grave owner (rules, additive): `World.addGrave(x, z, owner = 'gravediggers-arc')`. Potter's Field digs as `grasping-plot`, the Grave Shroud as `null` (no skill). `World.chain` takes an optional `credit` (default `from`) that only the tally reads; the chain event's `from` is unchanged, so the HUD still links the chain's own two skills. `GroundPool.removeOldest(kind, skill?)`: absent skill means any owner, so the grave cap holds for every grave. Tests in `rules/tally.test.ts`.
+- `fx/hero.test.ts` negative control ("with the rule off, the same night covers him") failed on main after pacing round 3: seed 1's late night went quiet (3 frames over a tenth with the guard off and on). A scan of seeds 1-5 at 545 s and 598 s: seed 4 at 545 s gives off 41 frames vs on 35, light 3.61 vs 1.08. The control now reads seed 4; the assertions are unchanged.
+
+**Gate** see the commit's report.
