@@ -18,7 +18,7 @@ import type { EnemyView, HeroView } from '../rules/types';
 import { type Body, deadBodies, wardenBody } from './bodies';
 import { trs } from './geo';
 import { HERO_LAYER } from './lights';
-import { createRigMaterial } from './rig';
+import { createRigMaterial, packRig } from './rig';
 
 /**
  * Seconds each kind takes to climb out of the ground (phase 0) and to dissolve (phase 2), in
@@ -37,11 +37,20 @@ const TABLE = 4096; // power of two, well above the live count
 const MASK = TABLE - 1;
 const EMPTY = 0xffffffff;
 
+function smooth01(x: number): number {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+}
+
 export interface Crowd {
   readonly bodies: readonly Body[];
   readonly lists: readonly InstanceList[];
   /** Instances drawn last frame, all kinds. */
   readonly drawn: number;
+  /** How enraged the Bell-Eater is drawn, 0..1 (eased toward `bossPhase` 2). */
+  readonly rage: number;
+  /** 0..1 while a Grave Knight (0) or the Bell-Eater (1) is climbing out; 0 when none is. */
+  readonly rising: Float32Array;
   draw(
     frame: Frame,
     enemies: EnemyView,
@@ -49,6 +58,7 @@ export interface Crowd {
     heroZ: number,
     dt: number,
     time: number,
+    bossPhase: number,
   ): void;
   dispose(): void;
 }
@@ -68,6 +78,15 @@ export function createCrowd(renderer: Renderer): Crowd {
     mats.push(mat);
     lists.push(list);
   }
+  // The Bell-Eater's two outlines, calm and enraged, and the blend of them now on the GPU.
+  const BOSS = bodies.length - 1;
+  const boss = bodies[BOSS];
+  const calmRig = packRig(boss.look, boss.joints);
+  const rageRig = packRig(boss.look, boss.chargedJoints ?? boss.joints);
+  const mixRig = new Float32Array(calmRig.length);
+  let rage = 0;
+  let rageSent = 0;
+  const rising = new Float32Array(2);
   const strideK = new Float32Array(bodies.map((b) => (2 * Math.PI) / b.stride));
   const heights = new Float32Array(bodies.map((b) => b.height));
 
@@ -119,8 +138,22 @@ export function createCrowd(renderer: Renderer): Crowd {
     get drawn() {
       return drawn;
     },
-    draw(frame, e, hx, hz, dt, time) {
+    get rage() {
+      return rage;
+    },
+    rising,
+    draw(frame, e, hx, hz, dt, time, bossPhase) {
       stamp++;
+      rage += ((bossPhase >= 2 ? 1 : 0) - rage) * Math.min(1, dt * 1.6);
+      if (Math.abs(rage - rageSent) > 0.004 || (rage < 0.004 && rageSent !== 0)) {
+        rageSent = rage < 0.004 ? 0 : rage;
+        const k = rageSent * rageSent * (3 - 2 * rageSent);
+        for (let i = 0; i < mixRig.length; i++)
+          mixRig[i] = calmRig[i] + (rageRig[i] - calmRig[i]) * k;
+        mats[BOSS].setUniforms(mixRig);
+      }
+      rising[0] = 0;
+      rising[1] = 0;
       fill.fill(0);
       for (const l of lists) l.clear();
       const idt = dt > 1e-4 ? 1 / dt : 0;
@@ -146,37 +179,92 @@ export function createCrowd(renderer: Renderer): Crowd {
         const ph = e.phase[i];
         const t = e.phaseT[i];
         const h = heights[k];
+        const big = k >= 3;
         let y = 0;
         let pitch = 0;
+        let yaw = e.yaw[i];
         let reach = 0;
         let dissolve = 0;
+        let gait = tGait[s];
+        let grow = 1;
         if (ph === 0) {
-          // Climbing out: up from below, pitched forward, arms reaching.
           const r = Math.min(1, t / RISE_TIME[k]);
-          const ease = 1 - (1 - r) * (1 - r);
-          y = -(1 - ease) * h * 0.95;
-          pitch = (1 - ease) * 0.55;
-          reach = 1 - r * r;
+          gait = 0;
+          if (!big) {
+            // Climbing out: up from below, pitched forward, arms reaching.
+            const ease = 1 - (1 - r) * (1 - r);
+            y = -(1 - ease) * h * 0.95;
+            pitch = (1 - ease) * 0.55;
+            reach = 1 - r * r;
+          } else if (k === 3) {
+            // The Grave Knight: the blade stands out of the earth first, upright and lit; then
+            // he hauls himself out bent over it, and straightens with it back on his shoulder.
+            const a = smooth01(r / 0.3);
+            const b = smooth01((r - 0.3) / 0.45);
+            const c = smooth01((r - 0.75) / 0.25);
+            y = -h * (0.98 - 0.4 * a - 0.5 * b - 0.08 * c);
+            pitch = 0.6 * b * (1 - c);
+            reach = 0.55 * b * (1 - c);
+            // The earth shakes him as he breaks it.
+            yaw += Math.sin(t * 31) * 0.05 * (1 - c) * b;
+            rising[0] = Math.max(rising[0], Math.sin(r * Math.PI));
+          } else {
+            // The Bell-Eater: horns and claws break the ground and hold; it drags the hump up
+            // bent double; then it rears to its full height and past it, and settles.
+            const a = smooth01(r / 0.28);
+            const b = smooth01((r - 0.28) / 0.42);
+            const c = smooth01((r - 0.7) / 0.3);
+            y = -h * (0.96 - 0.3 * a - 0.58 * b - 0.08 * c);
+            pitch = 0.5 * a * (1 - b) + 0.35 * b * (1 - c) - 0.22 * Math.sin(c * Math.PI);
+            reach = a * (1 - c);
+            grow = 1 + 0.1 * Math.sin(c * Math.PI);
+            yaw += Math.sin(t * 23) * 0.04 * b * (1 - c);
+            rising[1] = Math.max(rising[1], Math.sin(r * Math.PI));
+          }
         } else if (ph === 2) {
           dissolve = Math.min(1, 0.06 + t / DIE_TIME[k]);
           y = -dissolve * 0.12 * h;
           pitch = dissolve * 0.25;
+          if (big) {
+            // The great ones go to their knees before they go to ash.
+            const fall = smooth01(t / (DIE_TIME[k] * 0.6));
+            y = -fall * 0.3 * h;
+            pitch = fall * 0.6;
+            dissolve = Math.min(1, Math.max(0, (t / DIE_TIME[k] - 0.25) / 0.75));
+          }
+          gait *= 1 - dissolve;
         } else {
           // Reaching for the Warden when close.
           const d = Math.hypot(hx - x, hz - z);
           reach = Math.max(0, Math.min(1, (1.4 + h * 0.25 - d) / 0.8));
+          if (k === BOSS && rage > 0) {
+            // Enraged it cannot stand still: it stamps on the spot, sways and heaves.
+            tPhase[s] = (tPhase[s] + dt * 5.5 * rage) % 6283.185;
+            gait = Math.max(gait, 0.5 * rage);
+            yaw += Math.sin(time * 2.3) * 0.16 * rage;
+            grow = 1 + (0.05 + 0.03 * Math.sin(time * 5.1)) * rage;
+            pitch = -0.06 * rage;
+          }
         }
         if (k === 1) y += 0.22 + 0.1 * Math.sin(time * 2.2 + id); // wraiths float
-        const sc = 1 + ((id * 0.618) % 1) * 0.08 - 0.04;
-        trs(x, y, z, pitch, e.yaw[i], 0, sc, sc, sc, m);
+        // No two alike: each is a little taller or shorter, broader or thinner, lighter or
+        // darker than its neighbour, so a press of them is a crowd of bodies and not a texture.
+        const h1 = (id * 0.618034) % 1;
+        const h2 = (id * 0.414214) % 1;
+        const h3 = (id * 0.732051) % 1;
+        const vary = big ? 0.25 : 1;
+        const sy = (1 + (h1 - 0.5) * 0.16 * vary) * grow;
+        const sx = (1 + (h2 - 0.5) * 0.14 * vary) * grow;
+        trs(x, y, z, pitch, yaw, 0, sx, sy, sx, m);
         pose[0] = tPhase[s];
-        pose[1] = ph === 1 ? tGait[s] : ph === 0 ? 0 : tGait[s] * (1 - dissolve);
+        pose[1] = gait;
         pose[2] = dissolve;
         pose[3] = reach;
         uv[0] = (id * 0.754877) % 1;
+        uv[1] = k === BOSS ? rage : 0;
         // Subtle wear: the hurt fade toward ash-grey, never a state hue.
         const hp = e.hp01[i];
-        const wear = 1 - (1 - hp) * 0.22;
+        const wear = (1 - (1 - hp) * 0.22) * (1 + (h3 - 0.5) * 0.3 * vary);
         tint[0] = wear;
         tint[1] = wear;
         tint[2] = wear * (1 + (1 - hp) * 0.05);
@@ -224,6 +312,7 @@ export function createWarden(renderer: Renderer): Warden {
   let lastZ = 0;
   let phase = 0;
   let gait = 0;
+  let ward = 0;
   const k = (2 * Math.PI) / body.stride;
   return {
     body,
@@ -244,7 +333,11 @@ export function createWarden(renderer: Renderer): Warden {
       pose[1] = gait;
       pose[2] = 0;
       pose[3] = 0;
-      inst.emissive = hero.hurtT < HURT_FLASH ? (1 - hero.hurtT / HURT_FLASH) * 0.45 : 0;
+      inst.emissive = hero.hurtT < HURT_FLASH ? 1 - hero.hurtT / HURT_FLASH : 0;
+      // The ward: full while he is untouchable, easing out over its last third of a second.
+      const w = hero.untouchableT > 0 ? Math.min(1, hero.untouchableT / 0.3) : 0;
+      ward += (w - ward) * Math.min(1, dt * 14);
+      uv[1] = ward;
       list.set(0, m, inst);
       frame.list(list);
       // The blade rides the right (-x) hand, forward of the body.

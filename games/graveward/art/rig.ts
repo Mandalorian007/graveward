@@ -7,7 +7,13 @@
  *
  * - `params.x` walk phase (radians), `params.y` gait 0..1 (idle to full stride),
  * - `params.z` dissolve 0..1 (death), `params.w` reach 0..1 (rising, attacking),
- * - `uv.x` (the instance uvRect) a per-instance seed, `emissive` the hit flash.
+ * - `uv.x` (the instance uvRect) a per-instance seed, `uv.y` a per-instance charge 0..1 (the
+ *   Warden's ward, the Bell-Eater's rage), `emissive` the hit flash.
+ *
+ * A vertex's `uv.y` has three readings: above 0 it glows by that much; 10 and over it glows only
+ * with the instance's charge (cracks that open); below 0 it is cloth, and its size is how far the
+ * vertex is from where the cloth is pinned (a cloak's hem, a banner's tail), so it trails and
+ * ripples with the walk.
  *
  * So the whole crowd of one kind is one `InstanceList` and one draw, posed on the GPU, with no
  * per-frame allocation and no skinning palette. The fragment does the dissolve (with an ash
@@ -20,7 +26,7 @@ import { GLOW, type Rgb } from './palette';
 /** Most joints one body may have. */
 export const MAX_JOINTS = 12;
 /** vec4 rows before the joint table in the uniform block. */
-const HEADER_ROWS = 4;
+const HEADER_ROWS = 6;
 /** vec4 rows per joint. */
 const JOINT_ROWS = 3;
 const UNIFORM_FLOATS = (HEADER_ROWS + MAX_JOINTS * JOINT_ROWS) * 4;
@@ -67,6 +73,20 @@ export interface RigLook {
   flutter?: number;
   /** Tattered hem: vertices below this height are cut by noise (wraiths). 0: none. */
   hem?: number;
+  /**
+   * Cloth (vertices with a negative `uv.y`): metres the free end hangs back at rest, metres more
+   * it trails at a full walk, ripple amplitude, and metres it lifts at a full walk.
+   */
+  cloth?: readonly [number, number, number, number];
+  /** The Warden: a hurt flash that brightens his edge and keeps his colour, and the pale ward. */
+  hero?: boolean;
+  /**
+   * How dark a body is at the ground, 0..1 (default 0.5): bodies fade to shadow toward their
+   * feet, so in a press each head and pair of shoulders stands off the legs of the one behind.
+   */
+  ground?: number;
+  /** How much the instance's charge multiplies the glow (the Bell-Eater's rage). */
+  chargeGlow?: number;
 }
 
 const RIG_WGSL = /* wgsl */ `
@@ -82,10 +102,13 @@ struct Rig {
   edge: vec4f,  // rgb, width
   surf: vec4f,  // roughness, metallic, rim, flutter
   shape: vec4f, // height, hem, joint count, lit colour ceiling
+  cloth: vec4f, // hang back at rest, trail at a walk, ripple, lift at a walk
+  mode: vec4f,  // hero, darkness at the ground, charge glow, unused
   joints: array<RigJoint, ${MAX_JOINTS}>,
 };
 @group(1) @binding(0) var<uniform> rig: Rig;
 const RIG_FLASH = vec3f(${GLOW.flash.map((c) => c.toFixed(4)).join(', ')});
+const RIG_WARD = vec3f(${GLOW.sword.map((c) => c.toFixed(4)).join(', ')});
 
 fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   let cx = cos(ax);
@@ -113,6 +136,18 @@ fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
     p.x += wave * flutter * low;
     p.z += cos(t * 2.3 + p.y * 2.9 + seed * 4.1) * flutter * low * 0.8;
   }
+  // Cloth: pinned where the weight is 0, trailing behind (-z) and rippling toward the free end.
+  let cw = max(0.0, -v.uv.y);
+  if (cw > 0.0) {
+    let c2 = cw * cw;
+    let ripple = rig.cloth.z * cw;
+    p.z -= c2 * (rig.cloth.x + rig.cloth.y * gait);
+    p.y += c2 * rig.cloth.w * gait;
+    let live = 0.45 + 0.55 * gait;
+    p.x += sin(walk + p.y * 2.3 + p.z * 3.0) * ripple * 1.4 * gait
+      + sin(t * 2.1 + p.y * 3.1 + p.z * 4.0 + seed * 6.28) * ripple * live;
+    p.z += sin(t * 2.7 + p.x * 5.0 + p.y * 2.0 + seed * 3.1) * ripple * live;
+  }
   var j = i32(v.uv.x + 0.5);
   for (var k = 0; k < 4; k++) {
     if (j < 0 || j >= ${MAX_JOINTS}) { break; }
@@ -129,7 +164,7 @@ fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   w.normal = n;
   var o = engine_vertex(w);
   // The rest position drives the dissolve noise, so the pattern sticks to the body.
-  o.tangent = vec4f(v.pos, 0.0);
+  o.tangent = vec4f(v.pos, v.uvRect.y);
   return o;
 }
 
@@ -171,6 +206,9 @@ fn rig_cut(in: VSOut) -> bool {
     base, rig.surf.y, rig.surf.x, n, v, in.worldPos, 1.0, vec3f(0.0),
     engine_instance_layers(in.flags),
   );
+  // Darker toward the ground: a body's legs sit in the shadow of the crowd, its head in the moon.
+  let floorK = rig.mode.y;
+  lit *= mix(1.0 - floorK, 1.0, smoothstep(0.0, rig.shape.x * 0.55, in.worldPos.y));
   // Rim light, in the lit colour and not the bloom target: an edge, never a halo.
   let rim = pow(1.0 - saturate(dot(n, v)), 2.5) * rig.surf.z;
   lit += engine_fog(rig.glow.rgb * rim, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos);
@@ -181,8 +219,24 @@ fn rig_cut(in: VSOut) -> bool {
   if (peak > cap) { lit *= cap / peak; }
   // Hit flash: the body turns pale ash for a moment. It is a colour, not light, so a crowd
   // struck at once shows as pale bodies and never stacks into a white bloom.
-  lit = mix(lit, RIG_FLASH, saturate(in.emissive) * 0.7);
-  var glow = rig.glow.rgb * in.local.y;
+  let charge = in.tangent.w;
+  let hit = saturate(in.emissive);
+  var glow = vec3f(0.0);
+  if (rig.mode.x > 0.5) {
+    // The Warden. Hurt: his edge flares pale and he brightens, but his colour holds.
+    let fres = pow(1.0 - saturate(dot(n, v)), 1.5);
+    lit = lit * (1.0 + 0.3 * hit) + RIG_WARD * fres * hit * 0.55;
+    // The ward (untouchable): a pale shell over him, brightest at the edge, slowly breathing.
+    let breath = 0.85 + 0.15 * sin(globals.time * 9.0);
+    lit = mix(lit, RIG_WARD * 0.8, charge * (0.3 + 0.6 * fres) * breath);
+    glow = RIG_WARD * charge * fres * 0.5 * breath;
+  } else {
+    lit = mix(lit, RIG_FLASH, hit * 0.7);
+  }
+  let gv = in.local.y;
+  var gk = max(gv, 0.0) * (1.0 + rig.mode.z * charge);
+  if (gv >= 9.5) { gk = (gv - 10.0) * charge; }
+  glow += rig.glow.rgb * gk;
   let da = in.params.z;
   if (da > 0.0) {
     let dv = rig_dissolve_value(in.tangent.xyz);
@@ -214,6 +268,10 @@ export function packRig(look: RigLook, joints: readonly Joint[]): Float32Array<A
   u[13] = look.hem ?? 0;
   u[14] = joints.length;
   u[15] = look.cap ?? 0.6;
+  if (look.cloth) u.set(look.cloth, 16);
+  u[20] = look.hero ? 1 : 0;
+  u[21] = look.ground ?? 0.5;
+  u[22] = look.chargeGlow ?? 0;
   for (let i = 0; i < joints.length; i++) {
     const j = joints[i];
     const o = (HEADER_ROWS + i * JOINT_ROWS) * 4;

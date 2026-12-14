@@ -153,6 +153,9 @@ export default function artScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     'white-space:pre';
 
   const apply = () => {
+    const dawn = q.get('dawn');
+    art.dawnOverride = dawn === null ? -1 : Number(dawn);
+    if (q.get('rage') === '1') horde.view.bossPhase = 2;
     if (mode === 'sim') {
       art.showHero = true;
       stats.mode = mode;
