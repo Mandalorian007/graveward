@@ -41,28 +41,35 @@ export function mul(c: Rgb, k: number): [number, number, number] {
 /** Surfaces, sRGB hex. All near-grey: cold for stone and iron, a touch warm for earth and bone. */
 export const SURFACE = {
   /** Ground: bare earth, turf and moss. Mid values, so dark bodies stand off it. */
-  soil: '#5a5650',
-  turf: '#565a50',
-  moss: '#4a4e46',
+  soil: '#5d564d',
+  turf: '#525a4a',
+  moss: '#465044',
   wild: '#3a3c3a',
   /** Paths and the dais: pale cold stone with dark joints. */
-  cobble: '#6e7379',
-  cobbleDark: '#575b61',
-  flag: '#777b80',
+  cobble: '#74777c',
+  cobbleDark: '#56595e',
+  flag: '#7d8085',
   grout: '#343536',
   /** Headstones, the crypt, the wall. */
   stone: '#8c9094',
   stoneLight: '#a6a9ab',
   stoneDark: '#666a6f',
   lichen: '#807f76',
-  mound: '#4f4d47',
+  mound: '#554d44',
+  /** A warmer, older stone for the worn markers and the ruin. */
+  stoneWarm: '#96928a',
+  /** Yew: the one evergreen, a dark grey-green. */
+  yew: '#434a3a',
+  yewLight: '#585f4b',
+  /** Weathered wood: the poor ground's crosses. */
+  wood: '#655c51',
   iron: '#262729',
   ironWorn: '#3d3f43',
-  bark: '#5a554f',
-  barkDark: '#423e3a',
+  bark: '#6b635b',
+  barkDark: '#4b4540',
   /** Dry grass, two tones. */
-  grassDry: '#5c6156',
-  grassPale: '#75796b',
+  grassDry: '#646753',
+  grassPale: '#7b7d6a',
   /** Bone: a matt warm grey, never white (white is the Warden's) and never gold. */
   bone: '#b5ad9b',
   boneDark: '#8d8676',
@@ -91,12 +98,12 @@ export const SURFACE = {
 
 /** Light and glow colours as sRGB hex (`GLOW` holds them linear). All pale and near-grey. */
 export const GLOW_HEX = {
-  /** Moonlight: cold, but grey enough not to read as Pinned blue. */
-  moon: '#b4b8c0',
+  /** Moonlight: a cold grey-blue (hue ~207, a sixth of Pinned's chroma), so it cannot read as Pinned. */
+  moon: '#a9b9c6',
   /** Ambient sky fill. */
-  sky: '#64666a',
+  sky: '#5b6670',
   /** Fog colour: the night air. */
-  fog: '#202123',
+  fog: '#262d34',
   /** First light: the cold grey before the sun, for the sky fill, the low light and the haze. */
   dawnSky: '#8e959c',
   dawnSun: '#cfd6dc',
@@ -122,10 +129,10 @@ export const GLOW_HEX = {
  * and warm, not red. The states own saturation; the fires own only warmth.
  */
 export const FIRE_HEX = {
-  brazier: '#ffc49a',
-  brazierCore: '#ffe6cf',
+  brazier: '#ffd9b0',
+  brazierCore: '#fff0dc',
   /** The light the fires throw: paler than the flame, so what it lights keeps its own colour. */
-  brazierLight: '#ffd9bd',
+  brazierLight: '#ffe6cc',
 } as const;
 
 /** The Warden's cloak: a violet (hue ~270) that sits 45° or more from every state hue. */

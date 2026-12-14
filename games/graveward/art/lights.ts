@@ -10,9 +10,10 @@
  * | 2      | spare | unused, held back                                             |
  * | 6      | fx    | skill flashes                                                 |
  *
- * The moon is low and does the modelling: it rakes long shadows across the yard, and the sky
- * fill is kept down so those shadows are dark. The fires throw wide warm pools on the ground
- * and on the dead who cross them. Far ground goes into the haze. Nothing art lights is
+ * The moon stands over the camera's left shoulder and does the modelling: the faces the player
+ * sees are lit, and long soft shadows fall to the right and a little up the screen. The sky
+ * fill keeps those shadows readable, never black. The fires throw wide pale pools on the
+ * ground and on the dead who cross them. Far ground, beyond the wall, goes into the haze. Nothing art lights is
  * saturated except the fires. At dawn (`setDawn`) the fill comes up cold and the fires pale.
  */
 import type { PostSettingsPatch } from '@thunderclap-engine/engine/post';
@@ -43,14 +44,14 @@ export const NIGHT_POST: PostSettingsPatch = {
   mist: {
     enabled: true,
     color: mul(lin(SURFACE.mist), 0.6),
-    density: 0.22,
+    density: 0.18,
     top: 0.62,
     bottom: 1.05,
     lightScatter: 0.15,
   },
   godRays: { enabled: false },
-  vignette: { intensity: 0.7 },
-  grade: { exposure: 1.12, saturation: 0.9, contrast: 1.1 },
+  vignette: { intensity: 0.5 },
+  grade: { exposure: 1.1, saturation: 0.96, contrast: 1.04 },
 };
 
 function point(color: ArrayLike<number>, radius: number): PointLight {
@@ -67,15 +68,19 @@ export const HERO_LIGHT_POWER = 2.2;
 export const HERO_LAYER = 2;
 export const GRAVE_LIGHT_POWER = [0.45, 0.6] as const;
 
-const NIGHT_AMBIENT = mul(GLOW.sky, 0.8);
-const NIGHT_SUN = mul(GLOW.moon, 1.15);
-/** The moon, low in the north-west: long cool shadows toward the camera's right. */
-const NIGHT_SUN_DIR = [0.62, -0.74, 0.4] as const;
+const NIGHT_AMBIENT = mul(GLOW.sky, 0.85);
+const NIGHT_SUN = mul(GLOW.moon, 1.2);
+/**
+ * The moon, 38 degrees up over the camera's left shoulder: shadows a quarter longer than the
+ * thing that casts them, falling to the right and a little up the screen. Every upright face
+ * turned to the camera is lit, its right flank is dark, and no figure stands in its own shadow.
+ */
+const NIGHT_SUN_DIR = [0.77, -0.62, 0.13] as const;
 const DAWN_AMBIENT = mul(GLOW.dawnSky, 1.25);
 const DAWN_SUN = mul(GLOW.dawnSun, 1.3);
 /** First light comes in low from the east, across the moon's shadows. */
 const DAWN_SUN_DIR = [-0.8, -0.42, 0.3] as const;
-const NIGHT_FOG = [0.85, 26, 78] as const;
+const NIGHT_FOG = [0.8, 30, 92] as const;
 const DAWN_FOG = [1.0, 20, 62] as const;
 
 function mix3(out: Float32Array, a: ArrayLike<number>, b: ArrayLike<number>, t: number): void {
@@ -110,11 +115,19 @@ export function setDawn(lights: Lights, dawn: number): void {
   lights.fog.far = NIGHT_FOG[2] + (DAWN_FOG[2] - NIGHT_FOG[2]) * t;
 }
 
+/**
+ * Where the Warden's light hangs relative to him. `index.ts` places it; the yard's stone
+ * material finds him from it (`yard.ts`, `vs_stone`), so the two must agree.
+ */
+export const HERO_LIGHT_OFFSET = [-0.7, 2.9, 0.7] as const;
+
 export function createNightLights(brazierCount: number): NightLights {
   const lights = new Lights();
   lights.sun.direction = new Float32Array(3);
   lights.sun.color = new Float32Array(3);
-  lights.sun.shadow = { size: 2048, extent: 34, bias: 0.0012 };
+  // 1024 texels over 64 m: the 3x3 filter then spreads an edge over about 20 cm, which is the
+  // soft moon shadow the yard wants, at a quarter of the fill cost of 2048.
+  lights.sun.shadow = { size: 1024, extent: 32, bias: 0.0016 };
   lights.fog.color = new Float32Array(3);
   // The camera sits 22 m from the hero: the haze starts just behind the play area, so the
   // ground he stands on stays clear and the far fence, trees and crypt step back into it.
