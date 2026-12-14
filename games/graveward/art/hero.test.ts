@@ -5,7 +5,9 @@
  * software rasteriser, no GPU) and counts what is in view: bright steel, his violet, and anything that glows (nothing may).
  */
 import { describe, expect, it } from 'vitest';
+import { GEAR, GEAR_IDS, GEAR_SLOTS } from '../content/gear';
 import { wardenBody } from './bodies';
+import { KIT_ITEMS, kitKey, kitSkips, type WardenKit } from './gear';
 import { WARDEN_BODY_ORDER, WARDEN_GHOST_ORDER } from './warden';
 
 const PITCH = (52 * Math.PI) / 180;
@@ -18,11 +20,13 @@ interface Seen {
   steel: number;
   violet: number;
   glow: number;
+  /** What each pixel shows: 0 nothing, 1 bright, 2 violet, 3 glow, 4 dark. */
+  map: Uint8Array;
 }
 
 /** What the camera sees of the body when it faces `yaw` round from the camera (0 = toward it). */
-function look(yaw: number): Seen {
-  const g = wardenBody().geometry;
+function look(yaw: number, kit?: WardenKit): Seen {
+  const g = wardenBody(false, kit).geometry;
   const v = g.vertices;
   const idx = g.indices;
   const count = v.length / 12;
@@ -83,7 +87,7 @@ function look(yaw: number): Seen {
       }
     }
   }
-  const seen: Seen = { total: 0, steel: 0, violet: 0, glow: 0 };
+  const seen: Seen = { total: 0, steel: 0, violet: 0, glow: 0, map: kind };
   for (let o = 0; o < kind.length; o++) {
     if (kind[o] === 0) continue;
     seen.total++;
@@ -123,5 +127,99 @@ describe('the Warden from the game camera', () => {
     // over him as a violet wash at every facing.
     expect(WARDEN_GHOST_ORDER).toBeGreaterThan(0);
     expect(WARDEN_BODY_ORDER).toBeGreaterThan(WARDEN_GHOST_ORDER);
+  });
+
+  // ------------------------------------------------------------------ gear ----
+
+  const wearing = (id: string): WardenKit => ({ [GEAR[id as keyof typeof GEAR].slot]: id });
+  /** Pixels that differ between two views. */
+  const differ = (a: Seen, b: Seen): number => {
+    let n = 0;
+    for (let o = 0; o < a.map.length; o++) if (a.map[o] !== b.map[o]) n++;
+    return n;
+  };
+  /** The violets a body is painted with (cloth only, on the plain Warden). */
+  const violets = (kit?: WardenKit): Set<string> => {
+    const v = wardenBody(false, kit).geometry.vertices;
+    const out = new Set<string>();
+    for (let i = 0; i < v.length; i += 12) {
+      const [r, g, b] = [v[i + 8], v[i + 9], v[i + 10]];
+      if (b > g * 1.25 && r > g) out.add(v[i + 7] < 0 ? 'cloth' : 'solid');
+    }
+    return out;
+  };
+
+  it('every gear item has a shape of its own on him', () => {
+    expect([...KIT_ITEMS].sort()).toEqual([...GEAR_IDS].sort());
+    const keys = new Set(GEAR_IDS.map((id) => kitKey(wearing(id))));
+    expect(keys.size).toBe(GEAR_IDS.length);
+    expect(kitKey(undefined)).toBe(kitKey({}).replaceAll('|', ''));
+    expect(kitSkips(undefined)).toEqual({
+      sword: false,
+      helm: false,
+      plume: false,
+      pauldrons: false,
+    });
+  });
+
+  it.each(GEAR_IDS.map((id) => [id] as const))(
+    '%s: is seen from every side, does not glow, and keeps violet for his cloth',
+    (id) => {
+      const kit = wearing(id);
+      // The item changes what the camera sees of him, by more than a detail: at the side it
+      // shows best from, at least forty pixels of this 128-pixel view (a 22 m frame is finer).
+      let most = 0;
+      for (let i = 0; i < facings.length; i++) {
+        const s = look((facings[i] * Math.PI) / 180, kit);
+        expect(s.glow).toBe(0);
+        expect(s.steel / s.total).toBeGreaterThan(0.25);
+        expect(s.violet / s.total).toBeGreaterThan(0.08);
+        expect(s.violet / s.total).toBeLessThan(0.55);
+        most = Math.max(most, differ(s, seen[i]));
+      }
+      expect(most).toBeGreaterThan(40);
+      // No part of the gear is violet: the only violet on him is still cloth and his shield's
+      // field, as on the plain Warden.
+      expect(violets(kit)).toEqual(violets());
+      // And no vertex of it is a light.
+      const v = wardenBody(false, kit).geometry.vertices;
+      for (let i = 7; i < v.length; i += 12) expect(v[i]).toBeLessThanOrEqual(0);
+    },
+  );
+
+  it('the four items of a slot do not look alike', () => {
+    for (const slot of GEAR_SLOTS) {
+      const ids = GEAR_IDS.filter((id) => GEAR[id].slot === slot);
+      expect(ids.length).toBe(4);
+      for (let a = 0; a < ids.length; a++) {
+        for (let b = a + 1; b < ids.length; b++) {
+          let most = 0;
+          for (const deg of [0, 90, 180, 270]) {
+            const yaw = (deg * Math.PI) / 180;
+            most = Math.max(most, differ(look(yaw, wearing(ids[a])), look(yaw, wearing(ids[b]))));
+          }
+          expect(most, `${ids[a]} against ${ids[b]}`).toBeGreaterThan(40);
+        }
+      }
+    }
+  });
+
+  it('a full kit still shows steel and violet from every side', () => {
+    const kits: WardenKit[] = [0, 1, 2, 3].map((n) => {
+      const kit: Record<string, string> = {};
+      for (const slot of GEAR_SLOTS) {
+        kit[slot] = GEAR_IDS.filter((id) => GEAR[id].slot === slot)[n];
+      }
+      return kit;
+    });
+    for (const kit of kits) {
+      for (const deg of facings) {
+        const s = look((deg * Math.PI) / 180, kit);
+        expect(s.glow).toBe(0);
+        expect(s.steel / s.total, kitKey(kit)).toBeGreaterThan(0.25);
+        expect(s.violet / s.total, kitKey(kit)).toBeGreaterThan(0.08);
+        expect(s.violet / s.total, kitKey(kit)).toBeLessThan(0.55);
+      }
+    }
   });
 });

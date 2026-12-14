@@ -22,6 +22,7 @@ import { plane } from '@thunderclap-engine/engine/geom';
 import type { Frame, Renderer } from '@thunderclap-engine/engine/render';
 import type { HeroView } from '../rules/types';
 import { type Body, wardenBody } from './bodies';
+import { kitKey, type WardenKit } from './gear';
 import { trs } from './geo';
 import { HERO_LAYER } from './lights';
 import { GLOW } from './palette';
@@ -70,13 +71,17 @@ export interface Warden {
 
 export function createWarden(renderer: Renderer): Warden {
   const body = wardenBody();
-  const mesh = renderer.createMesh({ ...body.geometry, label: 'gw-warden' });
+  let mesh = renderer.createMesh({ ...body.geometry, label: 'gw-warden' });
   const mat = createRigMaterial(renderer, 'gw-warden', body.look, body.joints);
-  const list = renderer.createInstanceList(mesh, mat, 1);
-  list.castShadow = true;
-  // He alone (with the ground) is in the layer his own light reaches.
-  list.layerBits = 1 | HERO_LAYER;
-  list.order = WARDEN_BODY_ORDER;
+  const bodyList = (of: typeof mesh) => {
+    const l = renderer.createInstanceList(of, mat, 1);
+    l.castShadow = true;
+    // He alone (with the ground) is in the layer his own light reaches.
+    l.layerBits = 1 | HERO_LAYER;
+    l.order = WARDEN_BODY_ORDER;
+    return l;
+  };
+  let list = bodyList(mesh);
   const ghostMat = createGhostMaterial(
     renderer,
     'gw-warden-ghost',
@@ -85,13 +90,50 @@ export function createWarden(renderer: Renderer): Warden {
   );
   // The outline is drawn where the surface turns from the eye, which wants round normals: the
   // same body, built without its flat facets.
-  const ghostMesh = renderer.createMesh({
+  let ghostMesh = renderer.createMesh({
     ...wardenBody(true).geometry,
     label: 'gw-warden-ghost',
   });
-  const ghost = renderer.createInstanceList(ghostMesh, ghostMat, 1);
-  ghost.castShadow = false;
-  ghost.order = WARDEN_GHOST_ORDER;
+  const ghostList = (of: typeof ghostMesh) => {
+    const l = renderer.createInstanceList(of, ghostMat, 1);
+    l.castShadow = false;
+    l.order = WARDEN_GHOST_ORDER;
+    return l;
+  };
+  let ghost = ghostList(ghostMesh);
+  // What he wears is part of his one mesh (`gear.ts`). The five slots are compared each frame
+  // (five string compares, nothing allocated); the mesh is rebuilt only when one changes, which
+  // is when a reliquary closes.
+  let wWeapon: string | undefined;
+  let wHelm: string | undefined;
+  let wArmor: string | undefined;
+  let wBoots: string | undefined;
+  let wRelic: string | undefined;
+  const wear = (kit: WardenKit | undefined): void => {
+    if (
+      kit?.weapon === wWeapon &&
+      kit?.helm === wHelm &&
+      kit?.armor === wArmor &&
+      kit?.boots === wBoots &&
+      kit?.relic === wRelic
+    ) {
+      return;
+    }
+    wWeapon = kit?.weapon;
+    wHelm = kit?.helm;
+    wArmor = kit?.armor;
+    wBoots = kit?.boots;
+    wRelic = kit?.relic;
+    list.destroy();
+    ghost.destroy();
+    mesh.destroy();
+    ghostMesh.destroy();
+    const label = `gw-warden:${kitKey(kit)}`;
+    mesh = renderer.createMesh({ ...wardenBody(false, kit).geometry, label });
+    ghostMesh = renderer.createMesh({ ...wardenBody(true, kit).geometry, label: `${label}:ghost` });
+    list = bodyList(mesh);
+    ghost = ghostList(ghostMesh);
+  };
   const haloMesh = renderer.createMesh({ ...plane({ size: 1 }), label: 'gw-warden-halo' });
   const haloMat = renderer.createMaterial({
     label: 'gw-warden-halo',
@@ -120,6 +162,7 @@ export function createWarden(renderer: Renderer): Warden {
     showThrough: true,
     still: false,
     draw(frame, hero, dt) {
+      wear(hero.gear);
       if (Number.isNaN(lastX)) {
         lastX = hero.x;
         lastZ = hero.z;

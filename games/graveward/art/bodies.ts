@@ -18,6 +18,7 @@ import {
   lathe,
   transformGeometry,
 } from '@thunderclap-engine/engine/geom';
+import { addKit, kitSkips, type WardenKit } from './gear';
 import { limb, Parts, sheet, trs } from './geo';
 import { GLOW, HERO, lin, mul, type Rgb, SURFACE } from './palette';
 import type { Joint, RigLook } from './rig';
@@ -141,8 +142,10 @@ function bake(g: Geometry, height: number, sky = 0.2, feet = 0.12): Geometry {
  * - Above all of it: the plume on the helm and the pennon on his back-standard, both violet,
  *   both streaming when he runs.
  */
-export function wardenBody(smooth = false): Body {
+export function wardenBody(smooth = false, kit?: WardenKit): Body {
   const p = new Parts(true);
+  // What he wears takes the place of some of his own plate (`gear.ts`).
+  const skip = kitSkips(kit);
   // Plate is hammered to planes: every steel part is flat-shaded, so each facet takes the moon
   // or a fire at its own angle and the edge between two of them is a hard line.
   const F = (g: Geometry): Geometry => (smooth ? g : flatShade(g));
@@ -313,7 +316,7 @@ export function wardenBody(smooth = false): Body {
       joint,
     );
   };
-  for (const side of [1, -1]) {
+  for (const side of skip.pauldrons ? [] : [1, -1]) {
     const arm = side > 0 ? J_ARM_L : J_ARM_R;
     lameOf(
       S,
@@ -421,26 +424,28 @@ export function wardenBody(smooth = false): Body {
   // comb; and a plume of his colour that runs back off the crown.
   const hy = 1.75;
   const helmM = trs(0, hy, -0.01, 0, 0, 0, 1, 1, 1.16);
-  p.add(
-    plate(
-      [0.1, -0.165, 0.144, -0.11, 0.168, -0.02, 0.164, 0.06, 0.13, 0.14, 0.07, 0.185, 0, 0.195],
-      8,
-    ),
-    S,
-    helmM,
-    J_HEAD,
-  );
-  p.add(plate([0.15, -0.12, 0.176, -0.035, 0.168, -0.02], 8), T, helmM, J_HEAD);
-  for (let i = 0; i < 8; i++) {
-    const a = (i + 0.5) * (PI / 4);
-    rivet(Math.sin(a) * 0.172, hy - 0.06, -0.01 + Math.cos(a) * 0.172 * 1.16, J_HEAD, 0.011);
+  if (!skip.helm) {
+    p.add(
+      plate(
+        [0.1, -0.165, 0.144, -0.11, 0.168, -0.02, 0.164, 0.06, 0.13, 0.14, 0.07, 0.185, 0, 0.195],
+        8,
+      ),
+      S,
+      helmM,
+      J_HEAD,
+    );
+    p.add(plate([0.15, -0.12, 0.176, -0.035, 0.168, -0.02], 8), T, helmM, J_HEAD);
+    for (let i = 0; i < 8; i++) {
+      const a = (i + 0.5) * (PI / 4);
+      rivet(Math.sin(a) * 0.172, hy - 0.06, -0.01 + Math.cos(a) * 0.172 * 1.16, J_HEAD, 0.011);
+    }
+    // The tail of the sallet, out over the back of the neck.
+    p.add(F(ball(0.15, 1)), S, trs(0, hy - 0.085, -0.13, -0.45, 0, 0, 0.92, 0.3, 1.05), J_HEAD);
+    // The visor: a four-sided beak, darker than the skull, so he has a face.
+    bar(Sd, [0, hy - 0.03, 0.07], [0, hy - 0.08, 0.29], 0.132, 0.016, J_HEAD, 4);
+    p.add(box({ size: [0.25, 0.03, 0.09] }), dark, trs(0, hy + 0.035, 0.14), J_HEAD);
+    p.add(F(box({ size: [0.03, 0.07, 0.34] })), T, trs(0, hy + 0.185, -0.03, -0.1), J_HEAD);
   }
-  // The tail of the sallet, out over the back of the neck.
-  p.add(F(ball(0.15, 1)), S, trs(0, hy - 0.085, -0.13, -0.45, 0, 0, 0.92, 0.3, 1.05), J_HEAD);
-  // The visor: a four-sided beak, darker than the skull, so he has a face.
-  bar(Sd, [0, hy - 0.03, 0.07], [0, hy - 0.08, 0.29], 0.132, 0.016, J_HEAD, 4);
-  p.add(box({ size: [0.25, 0.03, 0.09] }), dark, trs(0, hy + 0.035, 0.14), J_HEAD);
-  p.add(F(box({ size: [0.03, 0.07, 0.34] })), T, trs(0, hy + 0.185, -0.03, -0.1), J_HEAD);
   const plume = sheet(
     2,
     6,
@@ -453,7 +458,7 @@ export function wardenBody(smooth = false): Body {
     },
     (_u, v) => v * 0.55,
   );
-  p.cloth(plume, cloak, J_HEAD, 0.14);
+  if (!skip.plume) p.cloth(plume, cloak, J_HEAD, 0.14);
   // A second leaf of the plume at right angles, so it has a body from every side.
   const plumeEdge = sheet(
     1,
@@ -467,7 +472,7 @@ export function wardenBody(smooth = false): Body {
     },
     (_u, v) => v * 0.55,
   );
-  p.cloth(plumeEdge, cloak, J_HEAD, 0.1);
+  if (!skip.plume) p.cloth(plumeEdge, cloak, J_HEAD, 0.1);
   // Arms: dark mail above the elbow, a bright faceted couter with a wing, a six-sided vambrace,
   // a flared gauntlet with a bright cuff.
   for (const side of [1, -1]) {
@@ -551,43 +556,65 @@ export function wardenBody(smooth = false): Body {
   const dy = Math.cos(lie);
   const dz = Math.sin(lie);
   const on = (d: number): V3 => [gx, gy + dy * d, 0.01 + dz * d];
-  const pommel = on(-0.15);
-  const cross = on(0.11);
-  seg(p, leather, on(-0.13), on(0.1), 0.024, 0.024, J_FORE_R, 6);
-  p.add(F(ball(0.044, 0)), T, trs(pommel[0], pommel[1], pommel[2], 0, 0, 0, 0.6, 1, 1), J_FORE_R);
-  p.add(F(box({ size: [0.36, 0.05, 0.045] })), T, trs(cross[0], cross[1], cross[2], lie), J_FORE_R);
-  // The blade is steel, not light: a bright polished flat with a dark fuller down it, ground to
-  // a brighter edge on both sides. It lies flat to the sky, so it takes the moon along its
-  // whole length and the camera sees its width.
-  const bladeLen = 1.16;
-  const b0 = on(0.12);
-  const bladeM = trs(b0[0], b0[1], b0[2], lie);
-  const edgeC = mul(lin(SURFACE.steel), 1.0);
-  p.add(
-    F(
-      cut([-0.058, 0, 0.058, 0, 0.046, bladeLen * 0.8, 0, bladeLen, -0.046, bladeLen * 0.8], 0.016),
-    ),
-    edgeC,
-    bladeM,
-    J_FORE_R,
-  );
-  p.add(
-    F(
-      cut(
-        [-0.036, 0, 0.036, 0, 0.027, bladeLen * 0.78, 0, bladeLen * 0.93, -0.027, bladeLen * 0.78],
-        0.024,
+  if (!skip.sword) {
+    const pommel = on(-0.15);
+    const cross = on(0.11);
+    seg(p, leather, on(-0.13), on(0.1), 0.024, 0.024, J_FORE_R, 6);
+    p.add(F(ball(0.044, 0)), T, trs(pommel[0], pommel[1], pommel[2], 0, 0, 0, 0.6, 1, 1), J_FORE_R);
+    p.add(
+      F(box({ size: [0.36, 0.05, 0.045] })),
+      T,
+      trs(cross[0], cross[1], cross[2], lie),
+      J_FORE_R,
+    );
+    // The blade is steel, not light: a bright polished flat with a dark fuller down it, ground to
+    // a brighter edge on both sides. It lies flat to the sky, so it takes the moon along its
+    // whole length and the camera sees its width.
+    const bladeLen = 1.16;
+    const b0 = on(0.12);
+    const bladeM = trs(b0[0], b0[1], b0[2], lie);
+    const edgeC = mul(lin(SURFACE.steel), 1.0);
+    p.add(
+      F(
+        cut(
+          [-0.058, 0, 0.058, 0, 0.046, bladeLen * 0.8, 0, bladeLen, -0.046, bladeLen * 0.8],
+          0.016,
+        ),
       ),
-    ),
-    T,
-    bladeM,
-    J_FORE_R,
-  );
-  p.add(
-    F(cut([-0.011, 0.02, 0.011, 0.02, 0.008, bladeLen * 0.62, -0.008, bladeLen * 0.62], 0.03)),
-    Sd,
-    bladeM,
-    J_FORE_R,
-  );
+      edgeC,
+      bladeM,
+      J_FORE_R,
+    );
+    p.add(
+      F(
+        cut(
+          [
+            -0.036,
+            0,
+            0.036,
+            0,
+            0.027,
+            bladeLen * 0.78,
+            0,
+            bladeLen * 0.93,
+            -0.027,
+            bladeLen * 0.78,
+          ],
+          0.024,
+        ),
+      ),
+      T,
+      bladeM,
+      J_FORE_R,
+    );
+    p.add(
+      F(cut([-0.011, 0.02, 0.011, 0.02, 0.008, bladeLen * 0.62, -0.008, bladeLen * 0.62], 0.03)),
+      Sd,
+      bladeM,
+      J_FORE_R,
+    );
+  }
+  addKit({ p, smooth, on, lie, face, hy, shX, shY, hipX, kneeY }, kit);
   const joints: Joint[] = [
     { pivot: [0, 0, 0] },
     {

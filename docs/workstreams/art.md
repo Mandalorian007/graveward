@@ -711,3 +711,17 @@ From the owner's play: "the purple glowing main character is weird".
   machine. By the code it eases with a 62 ms time constant and cannot snap.
 - Fine brushing and weave show only in close-ups; at the night's distance the worn patches, the
   straps, the belt and the shield cross are what carry.
+
+## 2026-12-14: Wave 4: gear on the body (branch ws/w4-gear2)
+
+- Twenty pieces, each built in `art/gear.ts` and merged into the one Warden mesh by
+  `wardenBody(smooth, kit)`; a worn piece replaces the plain kit part it covers (`kitSkips`).
+- Gear never glows: nothing writes to the bloom target (`art/hero.test.ts`). Violet stays on the
+  cloth only; no piece uses a STATE_COLOR hue.
+- Each piece has its own glyph (`GLYPH_GEAR` in `ui/glyphs.ts`): unique, never its slot's glyph,
+  an unknown id falls back to the slot glyph (`ui/glyphs.test.ts`).
+- Captures in `docs/design/screens/local/w4-gear2/` (git-ignored): `sheet-*-close.png`,
+  `sheet-kits-7m.png`, `sheet-kits-22m.png`, `t-*.png` turnarounds, `night-1366-s4-*.png`,
+  `panel-gear-390.png`, `panel-gear-1366.png`.
+- Still wrong: at 8:00 with Lamplighter's candles the scene is busy; the Warden reads, but only
+  just. Small pieces (relics) read at 7 m, not at 22 m.

@@ -48,6 +48,8 @@ export {
   applyUnion,
   availableUnion,
   dealRites,
+  gearMatches,
+  gearUsable,
   RELIC_WEIGHT,
   rollReliquary,
   SALVAGE_REROLLS,
