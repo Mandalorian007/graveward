@@ -59,7 +59,7 @@ export function openSettings(
   onClose?: () => void,
 ): PanelHandle {
   const s = settings.get();
-  const rows: HTMLElement[] = [h('h3', null, 'Sound')];
+  const sound: HTMLElement[] = [h('h3', null, 'Sound')];
   for (const bus of VOLUME_BUSES) {
     const sl = slider(VOLUME_LABEL[bus], settings.volume(bus), (v) => settings.setVolume(bus, v), {
       min: 0,
@@ -68,14 +68,22 @@ export function openSettings(
       format: pct,
     });
     sl.input.dataset.setting = bus;
-    rows.push(sl.element);
+    sound.push(sl.element);
   }
-  rows.push(h('h3', null, 'Screen'));
+  const screen: HTMLElement[] = [h('h3', null, 'Screen')];
   for (const t of TOGGLES) {
     const tg = toggle(t.label, s[t.key], (v) => settings.set(t.key, v));
     tg.input.dataset.setting = t.key;
-    rows.push(tg.element);
+    screen.push(tg.element);
   }
+  const rows: HTMLElement[] = [
+    h(
+      'div',
+      { class: 'gw-settings-cols' },
+      h('div', { class: 'gw-settings-col' }, ...sound),
+      h('div', { class: 'gw-settings-col' }, ...screen),
+    ),
+  ];
   if (!persistent) {
     rows.push(
       h(

@@ -73,7 +73,15 @@ const CSS = `
 
 /* Settings */
 .gw-settings { display: flex; flex-direction: column; gap: 16px; font-size: 22px; }
+.gw-settings-cols { display: flex; flex-direction: column; gap: 16px; }
+.gw-settings-col { display: flex; flex-direction: column; gap: 16px; }
 .gw-settings .tc-field { font-size: 22px; }
+.gw-settings .tc-field:has(> input[type="range"]) {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  align-items: center;
+  gap: 16px;
+}
 .gw-settings h3 {
   font-family: var(--gw-font-display);
   font-size: 18px;
@@ -88,8 +96,9 @@ const CSS = `
 .gw-title .gw-name {
   font-family: var(--gw-font-display);
   font-weight: 800;
-  font-size: 104px;
-  letter-spacing: 0.14em;
+  font-size: 112px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
   color: ${BONE};
   text-shadow: 0 0 28px rgba(0, 0, 0, 0.9), 0 4px 10px #000;
   margin: 0;
@@ -105,8 +114,11 @@ const CSS = `
   background: transparent;
   border: 0;
   box-shadow: none;
-  min-width: 560px;
+  width: 1100px;
+  max-width: 1100px;
+  overflow: visible;
 }
+.gw-title .gw-menu { width: 560px; margin: 0 auto; }
 .gw-version {
   position: absolute;
   right: 24px;
@@ -149,6 +161,36 @@ const CSS = `
   color: ${BONE};
 }
 .gw-end-why { font-size: 24px; text-align: center; margin: 0 0 18px; color: #d7cfbd; }
+
+/* Phones (the overlay's css units: 1px is a CSS px in panels), smaller type throughout */
+.tc-overlay[data-units="css"] .tc-panel.gw-panel { min-width: 0; max-width: 94vw; }
+.tc-overlay[data-units="css"] .tc-panel.gw-title-panel { width: 94vw; max-width: 94vw; }
+.tc-overlay[data-units="css"] .gw-title .gw-name { font-size: 48px; }
+.tc-overlay[data-units="css"] .gw-title .gw-tag { font-size: 16px; margin: 2px 0 14px; }
+.tc-overlay[data-units="css"] .gw-title .gw-menu { width: 300px; }
+.tc-overlay[data-units="css"] .gw-menu { gap: 8px; }
+.tc-overlay[data-units="css"] .gw-menu .tc-button,
+.tc-overlay[data-units="css"] .gw-row .tc-button { min-height: 44px; font-size: 18px; }
+.tc-overlay[data-units="css"] .gw-row .tc-button { min-width: 150px; }
+.tc-overlay[data-units="css"] .gw-note { font-size: 14px; }
+.tc-overlay[data-units="css"] .gw-end-why { font-size: 16px; margin-bottom: 8px; }
+.tc-overlay[data-units="css"] .gw-end-stats { margin: 2px 0 8px; }
+.tc-overlay[data-units="css"] .gw-end-stats b { font-size: 28px; }
+.tc-overlay[data-units="css"] .gw-end-stats span,
+.tc-overlay[data-units="css"] .gw-end-stats [data-best]::after { font-size: 12px; }
+.tc-overlay[data-units="css"] .gw-settings { font-size: 16px; gap: 6px; }
+.tc-overlay[data-units="css"] .gw-settings-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.tc-overlay[data-units="css"] .gw-settings-col { gap: 6px; }
+.tc-overlay[data-units="css"] .tc-panel.gw-settings-panel .tc-panel-title { font-size: 20px; }
+.tc-overlay[data-units="css"] .gw-settings .tc-field { font-size: 16px; }
+.tc-overlay[data-units="css"] .gw-settings .tc-field:has(> input[type="range"]) {
+  grid-template-columns: 90px 1fr;
+}
+.tc-overlay[data-units="css"] .gw-settings h3 { font-size: 13px; margin: 2px 0 0; }
 
 /* Touch: the pause button (top right, inside the HUD's top band) */
 .gw-touch-pause {
