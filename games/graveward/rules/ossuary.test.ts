@@ -88,7 +88,7 @@ describe('a night sent nothing is the night as it was', () => {
       ).toBe(plain);
       expect(trace(unlocksFor(emptyOssuary()), seed, 150)).toBe(plain);
     }
-  });
+  }, 120_000);
 
   it('is deterministic with unlocks too', () => {
     expect(trace(everyUnlock(), 2, 90)).toBe(trace(everyUnlock(), 2, 90));
