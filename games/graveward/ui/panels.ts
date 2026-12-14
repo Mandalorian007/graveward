@@ -25,14 +25,18 @@ import {
   type CardText,
   canBanish,
   cardCopy,
+  chainCopy,
   clock,
+  endCopy,
   GEAR_SLOTS,
   gearCopy,
   gearName,
   humanize,
+  isVow,
   joinNames,
   KEEPSAKE_MAX_RANK,
   keepsakeName,
+  rerollBlock,
   riteCopy,
   SLOT_NAME,
   STATE_NAME,
@@ -76,13 +80,14 @@ function btn(
   doc: Document,
   label: string,
   onClick: () => void,
-  opts: { key?: string; primary?: boolean; left?: number } = {},
+  opts: { key?: string; primary?: boolean; left?: number; note?: string } = {},
 ): HTMLButtonElement {
   const b = el(doc, 'button', 'gw-btn');
   b.type = 'button';
   if (opts.primary) b.dataset.primary = '';
   b.append(doc.createTextNode(label));
-  if (opts.left !== undefined) b.append(el(doc, 'span', 'gw-count', `${opts.left} left`));
+  if (opts.note !== undefined) b.append(el(doc, 'span', 'gw-count', opts.note));
+  else if (opts.left !== undefined) b.append(el(doc, 'span', 'gw-count', `${opts.left} left`));
   if (opts.key) b.append(keyBadge(doc, opts.key));
   b.addEventListener('click', onClick);
   return b;
@@ -219,7 +224,14 @@ export function cardFace(
   const b = el(doc, 'button', 'gw-card');
   b.type = 'button';
   const keepsake = card.kind === 'keepsake' || card.kind === 'keepsake-rank';
-  b.dataset.kind = keepsake ? 'keepsake' : card.kind === 'oath' ? 'oath' : 'skill';
+  const vow = card.kind === 'skill' && card.skill !== undefined && isVow(card.skill);
+  b.dataset.kind = keepsake
+    ? 'keepsake'
+    : vow
+      ? 'vow'
+      : card.kind === 'oath' || card.kind === 'endless'
+        ? card.kind
+        : 'skill';
   const glyph = keepsake
     ? card.keepsake
       ? keepsakeGlyph(doc, card.keepsake)
@@ -242,6 +254,8 @@ export interface LevelUpOptions {
   /** Rerolls and banishes left (default: from `hud`). */
   rerolls?: number;
   banishes?: number;
+  /** False when a reroll could not change the hand. Defaults to the HUD model's `canReroll`. */
+  canReroll?: boolean;
   /** Play the "Level up" banner and the deal (false after a reroll or banish). */
   intro: boolean;
   pick: (choice: Choice) => void;
@@ -257,11 +271,20 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
   const build = buildOf(o.hud);
   p.append(el(doc, 'div', 'gw-banner', 'Level up'));
   const lede = el(doc, 'p', 'gw-lede');
-  lede.textContent = o.hud ? `Level ${o.hud.level}. Choose one.` : 'Choose one.';
+  // A late build can leave one or two cards to deal: say so, so a short hand is not a surprise.
+  const n = o.cards.length;
+  const ask =
+    n === 1
+      ? 'One card is left to take.'
+      : n === 2
+        ? 'Two cards are left. Choose one.'
+        : 'Choose one.';
+  lede.textContent = o.hud ? `Level ${o.hud.level}. ${ask}` : ask;
   p.append(lede);
 
   let banishing = false;
   const row = el(doc, 'div', 'gw-cards');
+  row.dataset.count = String(n);
   const faces: HTMLButtonElement[] = [];
   const banishable: boolean[] = [];
   let anyChain = false;
@@ -286,9 +309,22 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
 
   const canBanishAny = banishes > 0 && banishable.includes(true);
   const actions = el(doc, 'div', 'gw-actions');
-  const reroll = btn(doc, 'Reroll', () => doReroll(), { key: 'R', left: rerolls });
-  reroll.disabled = rerolls <= 0;
-  reroll.setAttribute('aria-label', `Reroll: deal new cards. ${rerolls} left`);
+  // Reroll is grey when none are left, and when the dealer has nothing else to deal: a press
+  // would hand back the same cards.
+  const blocked = rerollBlock(rerolls, o.canReroll ?? o.hud?.canReroll ?? true);
+  const reroll = btn(doc, 'Reroll', () => doReroll(), {
+    key: 'R',
+    left: rerolls,
+    note: blocked && rerolls > 0 ? blocked : undefined,
+  });
+  reroll.disabled = blocked !== null;
+  if (blocked) reroll.dataset.why = blocked;
+  reroll.setAttribute(
+    'aria-label',
+    blocked && rerolls > 0
+      ? `Reroll: ${blocked.toLowerCase()}. ${rerolls} left`
+      : `Reroll: deal new cards. ${rerolls} left`,
+  );
   const banish = btn(doc, 'Banish', () => setBanish(!banishing), { key: 'B', left: banishes });
   banish.disabled = !canBanishAny;
   banish.setAttribute(
@@ -304,9 +340,14 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
   p.append(hint);
 
   function defaultHint(): string {
-    const n = o.cards.length;
     const how = n > 1 ? `Press 1 to ${n}, or tap a card.` : 'Press 1, or tap the card.';
-    return `${how} Reroll deals new cards. Banish removes one for the night.`;
+    const re =
+      blocked && rerolls > 0
+        ? n === 1
+          ? 'This is the only card left, so Reroll is off.'
+          : 'These are the only cards left, so Reroll is off.'
+        : 'Reroll deals new cards.';
+    return `${how} ${re} Banish removes one for the night.`;
   }
 
   function setBanish(on: boolean): void {
@@ -331,7 +372,7 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
   }
 
   function doReroll(): void {
-    if (rerolls > 0) o.pick({ kind: 'reroll' });
+    if (!blocked) o.pick({ kind: 'reroll' });
   }
 
   return {
@@ -584,11 +625,16 @@ export interface EndPanelOptions {
   result: RunResult;
   /** chainId → name, from tonight's chain events. Missing names fall back to the id. */
   chainNames?: ReadonlyMap<string, string>;
+  /** The player ended the night from the pause menu. Defaults to a loss with no killer. */
+  gaveUp?: boolean;
   onAgain?: () => void;
   onTitle?: () => void;
 }
 
-/** A build as a list: skills with rank or Oath, keepsakes, gear, rites. */
+/**
+ * A build as a list: the six skills with rank or Oath (and endless ranks past it), the vow
+ * marked as one, then keepsakes, gear and rites.
+ */
 export function buildList(doc: Document, build: BuildState): HTMLElement {
   const list = el(doc, 'div', 'gw-build');
   const entry = (svg: SVGSVGElement, name: string, detail: string) => {
@@ -599,13 +645,22 @@ export function buildList(doc: Document, build: BuildState): HTMLElement {
     t.append(el(doc, 'b', '', name));
     if (detail) t.append(doc.createTextNode(` ${detail}`));
     e.append(i, t);
+    e.title = detail ? `${name} ${detail}` : name;
     list.append(e);
+    return e;
   };
   for (const s of build.skills) {
     const data = SKILLS[s.id];
     const oath =
       s.oath === 'awakened' ? data?.awakened?.name : s.oath === 'oath' ? data?.oath?.name : null;
-    entry(skillGlyph(doc, s.id), skillName(s.id), oath ? `· ${oath}` : `· rank ${s.rank}`);
+    const vow = isVow(s.id);
+    let detail = oath ? `· ${oath}` : `· rank ${s.rank}`;
+    // The vow sits outside the six; a union is one skill made of two.
+    if (vow) detail = `· vow ${detail}`;
+    else if (data?.special === 'union') detail = `· union ${detail}`;
+    if (s.endless > 0) detail += ` · endless ${s.endless}`;
+    const e = entry(skillGlyph(doc, s.id), skillName(s.id), detail);
+    if (vow) e.dataset.vow = '';
   }
   for (const k of build.keepsakes) {
     entry(keepsakeGlyph(doc, k.id), keepsakeName(k.id), `· rank ${k.rank}`);
@@ -624,17 +679,13 @@ export function endPanel(doc: Document, o: EndPanelOptions): PanelView {
   p.dataset.intro = '';
   p.dataset.won = r.won ? 'true' : 'false';
   const sheet = el(doc, 'div', 'gw-sheet gw-panel');
-  sheet.append(el(doc, 'div', 'gw-banner', r.won ? 'You saw the dawn' : 'You fell'));
-  sheet.append(
-    el(
-      doc,
-      'p',
-      'gw-lede',
-      r.won
-        ? `You walked out of the graveyard at ${clock(r.time)}.`
-        : `The dead took you at ${clock(r.time)}.`,
-    ),
-  );
+  const words = endCopy(r, o.gaveUp);
+  sheet.append(el(doc, 'div', 'gw-banner', words.banner));
+  // What ended the night, then when, measured against dawn.
+  const lede = el(doc, 'p', 'gw-lede gw-cause');
+  lede.append(el(doc, 'b', '', words.cause), ' ', doc.createTextNode(words.when));
+  sheet.append(lede);
+  if (words.tip) sheet.append(el(doc, 'p', 'gw-hint gw-tip', words.tip));
   const stats = el(doc, 'div', 'gw-stats');
   const stat = (v: string, label: string) => {
     const s = el(doc, 'div', 'gw-stat');
@@ -660,8 +711,18 @@ export function endPanel(doc: Document, o: EndPanelOptions): PanelView {
       ),
     );
   }
-  for (const id of r.chainsSeen)
-    chains.append(el(doc, 'span', '', o.chainNames?.get(id) ?? humanize(id)));
+  for (const id of r.chainsSeen) {
+    // The name from the chain table, behind the mark of the state the chain passes through.
+    const c = chainCopy(id);
+    const pill = el(doc, 'span');
+    if (c) {
+      const mark = el(doc, 'i');
+      mark.append(stateMark(doc, c.state));
+      pill.append(mark);
+    }
+    pill.append(doc.createTextNode(c?.name ?? o.chainNames?.get(id) ?? humanize(id)));
+    chains.append(pill);
+  }
   sheet.append(chains);
   let focus: HTMLElement | null = null;
   if (o.onAgain || o.onTitle) {

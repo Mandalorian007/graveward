@@ -1,16 +1,32 @@
 /**
  * Dev gallery for the hud lane (`?scene=hud`): a fake, animating night HUD and every panel with
  * realistic fake data. Keys (with no panel open):
- *   1 level-up (chains)   2 level-up (ranks, Oath, keepsake)   3 reliquary with a union
- *   4 rite   5 dawn   6 end (won)   7 end (fell)   8 title   9 pause   0 settings
- *   C first chain line   E elite plate on/off   K boss rises   H hurt   N damage numbers on/off
- * `&panel=<levelup|levelup2|reliquary|rite|dawn|won|fell|title|pause|settings>` opens one at load,
- * `&t=<seconds>` sets the clock, `&low=1` shows low life. Never ships (dev glob only).
+ *   1 level-up (chains)   2 level-up (rank, Oath, keepsake)   3 reliquary with a union
+ *   4 rite   5 dawn   6 end (won)   7 end (fell, with its cause)   8 title   9 pause   0 settings
+ *   V level-up with the vow card   L late hand (Awakened Oath, keepsake rank, endless rank)
+ *   O one-card hand (Reroll grey: nothing else to deal)   T two-card hand   U reliquary, no union
+ *   G end (gave up)   X end (fell to a touch, past dawn)
+ *   C a chain (first time big, then small)   S a storm of chains (rate limit)
+ *   E elite plate on/off   K the Bell-Eater rises (boss plate)   R it enrages   D it dies
+ *   H hurt by a touch   J hurt by a cleave   W the vow slot on/off   N damage numbers on/off
+ * `&panel=<levelup|levelup2|vow|late|one|two|reliquary|gear|rite|dawn|won|fell|felltouch|gaveup|
+ * title|pause|settings>` opens one at load. `&t=<seconds>` sets the clock, `&low=1` shows low
+ * life, `&chain=1|2` a first or a repeat chain, `&elite=1`, `&boss=1|2` (2 = enraged, with the
+ * line), `&vow=1`, `&hurt=cleave`. Never ships (dev glob only).
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
+import { CHAINS } from '../../content/skills';
 import type { GwCtx } from '../../game/ctx';
-import type { Card, Choice, Pending, RunEvent, RunHud, RunResult } from '../../rules/types';
+import type {
+  Card,
+  Choice,
+  HurtAttack,
+  Pending,
+  RunEvent,
+  RunHud,
+  RunResult,
+} from '../../rules/types';
 import type { PanelCtx } from '../../ui';
 import {
   configureUi,
@@ -40,6 +56,38 @@ const MIXED_CARDS: Card[] = [
   { id: 'keep:spare-nails', kind: 'keepsake', keepsake: 'spare-nails', chainsWith: [] },
 ];
 
+const VOW_CARDS: Card[] = [
+  { id: 'skill:ossuary-choir', kind: 'skill', skill: 'ossuary-choir', chainsWith: [] },
+  { id: 'rank:passing-bell:3', kind: 'rank', skill: 'passing-bell', rank: 3, chainsWith: [] },
+  { id: 'keep:tallow', kind: 'keepsake', keepsake: 'tallow', chainsWith: [] },
+];
+
+const LATE_CARDS: Card[] = [
+  {
+    id: 'oath:gravediggers-arc:awakened',
+    kind: 'oath',
+    skill: 'gravediggers-arc',
+    chainsWith: [],
+  },
+  {
+    id: 'keep-rank:whetstone:3',
+    kind: 'keepsake-rank',
+    keepsake: 'whetstone',
+    rank: 3,
+    chainsWith: [],
+  },
+  { id: 'endless:pallbearers', kind: 'endless', skill: 'pallbearers', chainsWith: [] },
+];
+
+const ONE_CARD: Card[] = [
+  { id: 'endless:pallbearers', kind: 'endless', skill: 'pallbearers', chainsWith: [] },
+];
+
+const TWO_CARDS: Card[] = [
+  { id: 'rank:coffin-nails:4', kind: 'rank', skill: 'coffin-nails', rank: 4, chainsWith: [] },
+  { id: 'endless:pallbearers', kind: 'endless', skill: 'pallbearers', chainsWith: [] },
+];
+
 function fakeHud(t: number): RunHud {
   return {
     time: t,
@@ -47,6 +95,8 @@ function fakeHud(t: number): RunHud {
     level: 7,
     xp01: 0.35,
     kills: 412,
+    hp: 86,
+    hpMax: 120,
     hp01: 0.72,
     guard01: 0.4,
     slots: [
@@ -64,25 +114,36 @@ function fakeHud(t: number): RunHud {
     rites: ['salt'],
     rerolls: 2,
     banishes: 1,
+    canReroll: true,
     boss: null,
   };
 }
 
-function fakeResult(won: boolean): RunResult {
+type EndCase = 'won' | 'fell' | 'felltouch' | 'gaveup';
+
+function fakeResult(how: EndCase): RunResult {
+  const won = how === 'won';
   return {
     won,
-    time: won ? 623 : 431,
+    time: won ? 683 : how === 'felltouch' ? 652 : 431,
+    dawnAt: 600,
+    ...(how === 'fell'
+      ? { death: { by: 'grave-knight', attack: 'cleave', text: "A Grave Knight's cleave" } }
+      : how === 'felltouch'
+        ? { death: { by: 'shambler', attack: 'touch', text: 'A Shambler' } }
+        : {}),
     level: won ? 21 : 14,
     kills: won ? 3870 : 1912,
     build: {
       classId: 'warden',
       skills: [
-        { id: 'gravediggers-arc', rank: 6, oath: 'oath', endless: 0 },
+        { id: 'gravediggers-arc', rank: 6, oath: 'oath', endless: won ? 3 : 0 },
         { id: 'coffin-nails', rank: 5, oath: null, endless: 0 },
         { id: 'hearse-wheel', rank: 4, oath: null, endless: 0 },
         { id: 'vigil-candles', rank: 6, oath: 'awakened', endless: 0 },
         { id: 'passing-bell', rank: 3, oath: null, endless: 0 },
         { id: 'grasping-plot', rank: 2, oath: null, endless: 0 },
+        { id: 'ossuary-choir', rank: 1, oath: null, endless: 0 },
       ],
       keepsakes: [
         { id: 'whetstone', rank: 3 },
@@ -95,13 +156,24 @@ function fakeResult(won: boolean): RunResult {
       banishes: 0,
       banished: [],
     },
-    chainsSeen: won ? ['nail-wheel', 'grave-candle', 'bell-candle'] : ['nail-wheel'],
+    chainsSeen: won
+      ? ['nailed-and-broken', 'a-light-for-the-dead', 'toll-for-the-flame', 'carrion-call']
+      : ['nailed-and-broken'],
   };
 }
 
 const PENDING: Record<string, Pending> = {
   levelup: { kind: 'level-up', cards: CHAIN_CARDS },
   levelup2: { kind: 'level-up', cards: MIXED_CARDS },
+  vow: { kind: 'level-up', cards: VOW_CARDS },
+  late: { kind: 'level-up', cards: LATE_CARDS },
+  one: { kind: 'level-up', cards: ONE_CARD },
+  two: { kind: 'level-up', cards: TWO_CARDS },
+  gear: {
+    kind: 'reliquary',
+    items: ['long-spade', 'grave-shroud', 'rosary-of-teeth'],
+    union: null,
+  },
   reliquary: {
     kind: 'reliquary',
     items: ['veiled-helm', 'bell-ringers-rope'],
@@ -109,8 +181,10 @@ const PENDING: Record<string, Pending> = {
   },
   rite: { kind: 'rite', rites: ['salt', 'open-gate', 'mourning'] },
   dawn: { kind: 'dawn', nextExitAt: 900 },
-  won: { kind: 'ended', result: fakeResult(true) },
-  fell: { kind: 'ended', result: fakeResult(false) },
+  won: { kind: 'ended', result: fakeResult('won') },
+  fell: { kind: 'ended', result: fakeResult('fell') },
+  felltouch: { kind: 'ended', result: fakeResult('felltouch') },
+  gaveup: { kind: 'ended', result: fakeResult('gaveup') },
 };
 
 const KEY_PANEL: Record<string, string> = {
@@ -124,6 +198,22 @@ const KEY_PANEL: Record<string, string> = {
   Digit8: 'title',
   Digit9: 'pause',
   Digit0: 'settings',
+  KeyV: 'vow',
+  KeyL: 'late',
+  KeyO: 'one',
+  KeyT: 'two',
+  KeyU: 'gear',
+  KeyG: 'gaveup',
+  KeyX: 'felltouch',
+};
+
+/** The hero's own death story for the hurt events: who and how. */
+const HURT_BY: Record<HurtAttack, RunEvent & { type: 'hurt' }> = {
+  touch: { type: 'hurt', amount: 9, by: 'shambler', attack: 'touch', x: 1, z: 0 },
+  cleave: { type: 'hurt', amount: 23, by: 'grave-knight', attack: 'cleave', x: 2, z: 0 },
+  slam: { type: 'hurt', amount: 31, by: 'bell-eater', attack: 'slam', x: 0, z: 3 },
+  charge: { type: 'hurt', amount: 18, by: 'brute', attack: 'charge', x: 3, z: 1 },
+  toll: { type: 'hurt', amount: 14, by: 'bell-eater', attack: 'toll', x: 0, z: 4 },
 };
 
 export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
@@ -140,6 +230,10 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   let hitClock = 0;
   let hurtClock = 2;
   let elite = false;
+  let boss = false;
+  let rage = false;
+  let vow = false;
+  let chainAt = 0;
   let numbers = true;
   let close: (() => void) | null = null;
   const settings: SettingsValues = {
@@ -185,7 +279,7 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
         pausePanel({
           onResume: () => closeAll(),
           onSettings: () => open('settings'),
-          onGiveUp: () => open('fell'),
+          onGiveUp: () => open('gaveup'),
           hud: state,
         }),
         { label: 'Paused' },
@@ -210,6 +304,8 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     }
     const pending = PENDING[name];
     if (!pending) return;
+    // As the run does: a hand that is all there is cannot be rerolled.
+    state.canReroll = name !== 'one' && name !== 'two';
     close = openChoice(ctx, pending, (choice) => {
       log(choice);
       closeAll();
@@ -226,6 +322,28 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     if (n < events.length) events[n++] = e;
   };
 
+  const chain = (i: number, first: boolean) => {
+    const c = CHAINS[i % CHAINS.length]!;
+    push({
+      type: 'chain',
+      chainId: c.id,
+      name: c.name,
+      from: 'coffin-nails',
+      to: c.to,
+      x: 0,
+      z: 0,
+      first,
+    });
+  };
+
+  /** The vow is always last in the slots, outside the six. */
+  const setVow = (on: boolean) => {
+    if (vow === on) return;
+    vow = on;
+    if (on) state.slots.push({ id: 'ossuary-choir', rank: 1, oath: null, cooldown01: 0 });
+    else state.slots.pop();
+  };
+
   const onKey = (e: KeyboardEvent) => {
     if (e.repeat || ctx.ui.stack.size > 0) return;
     const panel = KEY_PANEL[e.code];
@@ -235,26 +353,41 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     }
     switch (e.code) {
       case 'KeyC':
-        push({
-          type: 'chain',
-          chainId: 'nail-wheel',
-          name: 'Nail and Wheel',
-          from: 'coffin-nails',
-          to: 'hearse-wheel',
-          x: 0,
-          z: 0,
-          first: true,
-        });
+        // The same chain twice is the repeat; press again for the next one.
+        chain(chainAt >> 1, (chainAt & 1) === 0);
+        chainAt = (chainAt + 1) % (CHAINS.length * 2);
+        break;
+      case 'KeyS':
+        for (let i = 0; i < CHAINS.length; i++) chain(i, false);
         break;
       case 'KeyE':
         elite = !elite;
         if (elite) push({ type: 'elite-rise', enemyId: 9, kind: 'grave-knight', x: 2, z: 0 });
         break;
       case 'KeyK':
+        boss = true;
+        rage = false;
         push({ type: 'boss', phase: 'rise' });
         break;
+      case 'KeyR':
+        boss = true;
+        rage = true;
+        push({ type: 'boss', phase: 'rage' });
+        break;
+      case 'KeyD':
+        boss = false;
+        rage = false;
+        push({ type: 'boss', phase: 'dead' });
+        break;
       case 'KeyH':
-        push({ type: 'hurt', amount: 23 });
+        push(HURT_BY.touch);
+        break;
+      case 'KeyJ':
+        push(HURT_BY.cleave);
+        break;
+      case 'KeyW':
+        setVow(!vow);
+        if (vow) push({ type: 'vow', skill: 'ossuary-choir' });
         break;
       case 'KeyN':
         numbers = !numbers;
@@ -275,8 +408,18 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       hud.show();
       // Opened after the first HUD update, as in the night (the HUD model is known by then).
       initialPanel = q.get('panel');
-      if (q.get('chain') === '1') onKey(new KeyboardEvent('keydown', { code: 'KeyC' }));
-      if (q.get('elite') === '1') onKey(new KeyboardEvent('keydown', { code: 'KeyE' }));
+      const key = (code: string) => onKey(new KeyboardEvent('keydown', { code }));
+      if (q.get('vow') === '1') setVow(true);
+      if (q.get('chain') === '1') chain(3, true);
+      if (q.get('chain') === '2') chain(6, false);
+      if (q.get('elite') === '1') key('KeyE');
+      if (q.get('boss') === '1') key('KeyK');
+      if (q.get('boss') === '2') key('KeyR');
+      const hurt = q.get('hurt');
+      if (hurt && hurt in HURT_BY) {
+        push(HURT_BY[hurt as HurtAttack]);
+        hurtClock = 99;
+      }
     },
     exit() {
       document.removeEventListener('keydown', onKey);
@@ -288,14 +431,30 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       state.time += dt;
       state.xp01 = (state.xp01 + dt * 0.03) % 1;
       state.hp01 = low ? 0.18 : 0.62 + 0.22 * Math.sin(t * 0.7);
+      state.hp = state.hp01 * state.hpMax;
       state.guard01 = 0.5 + 0.4 * Math.sin(t * 0.4 + 1);
       for (let i = 0; i < state.slots.length; i++) {
         const period = 1.2 + i * 0.7;
         state.slots[i]!.cooldown01 = 1 - ((t + i * 0.37) % period) / period;
       }
-      state.boss = elite
-        ? { name: 'Grave Knight', hp01: 0.5 + 0.45 * Math.cos(t * 0.3), enemyId: 9 }
-        : null;
+      // The plate is the run's: the Bell-Eater when it stands, else the nearest elite.
+      state.boss = boss
+        ? {
+            name: 'The Bell-Eater',
+            hp01: rage ? 0.34 + 0.1 * Math.cos(t * 0.3) : 0.78 + 0.1 * Math.cos(t * 0.3),
+            enemyId: 1,
+            kind: 'bell-eater',
+            boss: true,
+          }
+        : elite
+          ? {
+              name: 'Grave Knight',
+              hp01: 0.5 + 0.45 * Math.cos(t * 0.3),
+              enemyId: 9,
+              kind: 'grave-knight',
+              boss: false,
+            }
+          : null;
       hitClock -= dt;
       if (hitClock <= 0 && ctx.ui.stack.size === 0) {
         hitClock = 0.12;
@@ -314,7 +473,7 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       hurtClock -= dt;
       if (hurtClock <= 0) {
         hurtClock = 4.5;
-        push({ type: 'hurt', amount: 9 + Math.round(Math.random() * 8) });
+        push(HURT_BY.touch);
       }
       hud.onEvents(events, n, ctx.camera);
       n = 0;

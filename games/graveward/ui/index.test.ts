@@ -39,6 +39,8 @@ const HUD: RunHud = {
   level: 5,
   xp01: 0,
   kills: 0,
+  hp: 100,
+  hpMax: 100,
   hp01: 1,
   guard01: 1,
   slots: [],
@@ -47,6 +49,7 @@ const HUD: RunHud = {
   rites: [],
   rerolls: 2,
   banishes: 1,
+  canReroll: true,
   boss: null,
 };
 
@@ -55,6 +58,7 @@ const ENDED: Pending = {
   result: {
     won: true,
     time: 620,
+    dawnAt: 600,
     level: 20,
     kills: 3000,
     chainsSeen: [],

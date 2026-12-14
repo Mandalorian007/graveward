@@ -22,6 +22,8 @@ const hud = (slots: RunHud['slots']): RunHud => ({
   level: 3,
   xp01: 0,
   kills: 0,
+  hp: 100,
+  hpMax: 100,
   hp01: 1,
   guard01: 1,
   slots,
@@ -30,6 +32,7 @@ const hud = (slots: RunHud['slots']): RunHud => ({
   rites: [],
   rerolls: 1,
   banishes: 1,
+  canReroll: true,
   boss: null,
 });
 
