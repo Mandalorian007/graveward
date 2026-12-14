@@ -23,7 +23,7 @@ import type { Action, GwCtx } from './ctx';
 import { createProbe, type DevHandle, exposeDev, exposeOverflows } from './dev';
 import { Flow, type SceneName } from './flow';
 import { BINDINGS, BUTTON_KEYS, latchHeld } from './input';
-import { PadKeys } from './pad-keys';
+import { PadKeys, padPressed } from './pad-keys';
 import { openSettings } from './panels';
 import { installPauseAudio } from './pause-audio';
 import { createGwSave, type GwSave, SAVE_GAME_ID } from './save';
@@ -186,8 +186,19 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
   });
   const NO_PADS: (Gamepad | null)[] = [];
 
+  // The panels show pad buttons on their key caps while a pad was the last thing pressed. The
+  // keys `padKeys` sends are not the player's (`isTrusted` is false) and do not count.
+  const docRoot = document.documentElement;
+  const notPad = (e: Event) => {
+    if (e.isTrusted) delete docRoot.dataset.gwInput;
+  };
+  document.addEventListener('keydown', notPad, true);
+  document.addEventListener('pointerdown', notPad, true);
+
   hooks.update = () => {
-    padKeys.poll(navigator.getGamepads?.() ?? NO_PADS, ui.stack.hasModal);
+    const pads = navigator.getGamepads?.() ?? NO_PADS;
+    if (padPressed(pads)) docRoot.dataset.gwInput = 'pad';
+    padKeys.poll(pads, ui.stack.hasModal);
     if (swallowPause) swallowPause = input.held('pause');
     else if (!ui.stack.hasModal && flow.state === 'night' && input.pressed('pause')) pause();
     touch.setEnabled(flow.state === 'night' && !pauseScene && !ui.stack.hasModal);

@@ -1,5 +1,5 @@
 /**
- * The title: the empty graveyard under a slow drifting camera, with the HUD lane's title panel
+ * The title: the graveyard with the Warden alone in it, under a slow drifting camera, with the HUD lane's title panel
  * over it (the name, one line of what the game is, two buttons, the best night once there is
  * one, the build's version).
  */
@@ -26,7 +26,7 @@ export function bestForTitle(best: BestNight): TitlePanelOptions['best'] {
 }
 
 export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown, Frame, Camera> {
-  const backdrop = createBackdrop(ctx, 0.6);
+  const backdrop = createBackdrop(ctx, 0.6, true);
   let close: (() => void) | null = null;
 
   return {

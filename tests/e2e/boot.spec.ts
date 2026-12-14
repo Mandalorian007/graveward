@@ -123,6 +123,9 @@ test('a night given up shows on the title as the best night', async ({ page }) =
   await giveUp.click();
   await expect(screen(page, 'end')).toBeAttached();
   await expect(panel(page, 'end')).toContainText('You gave up the night');
+  // Nothing killed a Warden who gave up.
+  await expect(panel(page, 'end')).not.toContainText(/took you|killed you/);
+  await expect(page.locator('[data-shell-note]')).toHaveCount(0);
   await armed(page, 'end');
   await tap(page, 'Escape');
   await expect(screen(page, 'title')).toBeAttached();
@@ -135,6 +138,8 @@ test('the title and settings fit a phone held sideways', async ({ page }) => {
   await armed(page, 'title');
   await expect(button(page, 'Begin the night')).toBeInViewport({ ratio: 1 });
   await expect(button(page, 'Settings')).toBeInViewport({ ratio: 1 });
+  // A phone is told how to move too.
+  await expect(panel(page, 'title').getByText('Move with WASD')).toBeInViewport({ ratio: 1 });
   await shot(page, 'shell/title-667');
   await button(page, 'Settings').click();
   await armed(page, 'settings');

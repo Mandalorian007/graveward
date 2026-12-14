@@ -70,9 +70,14 @@ function panel(doc: Document, kind: string): HTMLElement {
   return p;
 }
 
+/** The pad button that does what a key does in a panel (the shell maps X to R and Y to B). */
+const PAD_FOR_KEY: Readonly<Record<string, string>> = { R: 'X', B: 'Y' };
+
 function keyBadge(doc: Document, k: string): HTMLElement {
   const b = el(doc, 'span', 'gw-key', k);
   b.setAttribute('aria-hidden', 'true');
+  const pad = PAD_FOR_KEY[k];
+  if (pad) b.dataset.pad = pad;
   return b;
 }
 
@@ -621,12 +626,28 @@ export function dawnPanel(
 
 // -------------------------------------------------------------------------- end
 
+export type EndBest = 'time' | 'level' | 'kills';
+
+const BEST_WORDS: Record<EndBest, string> = {
+  time: 'longest night',
+  level: 'highest level',
+  kills: 'most slain',
+};
+
+/** "New best: longest night, most slain." or null when the night beat none. */
+export function bestLine(bests: readonly EndBest[] | undefined): string | null {
+  if (!bests || bests.length === 0) return null;
+  return `New best: ${bests.map((b) => BEST_WORDS[b]).join(', ')}.`;
+}
+
 export interface EndPanelOptions {
   result: RunResult;
   /** chainId → name, from tonight's chain events. Missing names fall back to the id. */
   chainNames?: ReadonlyMap<string, string>;
   /** The player ended the night from the pause menu. Defaults to a loss with no killer. */
   gaveUp?: boolean;
+  /** Which of the player's bests this night beat (from the save), said in one gold line. */
+  newBests?: readonly EndBest[];
   onAgain?: () => void;
   onTitle?: () => void;
 }
@@ -678,6 +699,7 @@ export function endPanel(doc: Document, o: EndPanelOptions): PanelView {
   const p = panel(doc, 'end');
   p.dataset.intro = '';
   p.dataset.won = r.won ? 'true' : 'false';
+  p.dataset.gaveUp = (o.gaveUp ?? (!r.won && !r.death)) ? 'true' : 'false';
   const sheet = el(doc, 'div', 'gw-sheet gw-panel');
   const words = endCopy(r, o.gaveUp);
   sheet.append(el(doc, 'div', 'gw-banner', words.banner));
@@ -686,6 +708,8 @@ export function endPanel(doc: Document, o: EndPanelOptions): PanelView {
   lede.append(el(doc, 'b', '', words.cause), ' ', doc.createTextNode(words.when));
   sheet.append(lede);
   if (words.tip) sheet.append(el(doc, 'p', 'gw-hint gw-tip', words.tip));
+  const best = bestLine(o.newBests);
+  if (best) sheet.append(el(doc, 'p', 'gw-best', best));
   const stats = el(doc, 'div', 'gw-stats');
   const stat = (v: string, label: string) => {
     const s = el(doc, 'div', 'gw-stat');

@@ -65,8 +65,8 @@ function model(over: Partial<RunHud> = {}): RunHud {
     hp01: 0.8,
     guard01: 0.5,
     slots: [
-      { id: 'coffin-nails', rank: 3, oath: null, cooldown01: 0.5 },
-      { id: 'pallbearers', rank: 6, oath: 'oath', cooldown01: 0 },
+      { id: 'coffin-nails', rank: 3, oath: null, endless: 0, cooldown01: 0.5 },
+      { id: 'pallbearers', rank: 6, oath: 'oath', endless: 0, cooldown01: 0 },
     ],
     keepsakes: [{ id: 'tallow', rank: 2 }],
     gear: { weapon: 'long-spade' },
@@ -170,9 +170,10 @@ describe('HUD', () => {
       )[i]!,
       rank: 2,
       oath: null,
+      endless: 0,
       cooldown01: 0,
     }));
-    const vow = { id: 'ossuary-choir' as const, rank: 1, oath: null, cooldown01: 0.25 };
+    const vow = { id: 'ossuary-choir' as const, rank: 1, oath: null, endless: 0, cooldown01: 0.25 };
     view.update(model({ slots: [...six, vow] }), CAM);
     const wrap = layer.querySelector<HTMLElement>('.gw-vow')!;
     expect(wrap.hidden).toBe(false);

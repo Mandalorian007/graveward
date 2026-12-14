@@ -36,7 +36,7 @@ const hud = (slots: RunHud['slots']): RunHud => ({
   boss: null,
 });
 
-const NAILS = hud([{ id: 'coffin-nails', rank: 2, oath: null, cooldown01: 0 }]);
+const NAILS = hud([{ id: 'coffin-nails', rank: 2, oath: null, endless: 0, cooldown01: 0 }]);
 const WHEEL: Card = {
   id: 'skill:hearse-wheel',
   kind: 'skill',
@@ -128,7 +128,9 @@ describe('stateLinks', () => {
   });
 
   it('names the skill of yours that uses what a card leaves', () => {
-    const b = buildOf(hud([{ id: 'hearse-wheel', rank: 1, oath: null, cooldown01: 0 }]));
+    const b = buildOf(
+      hud([{ id: 'hearse-wheel', rank: 1, oath: null, endless: 0, cooldown01: 0 }]),
+    );
     const nails: Card = {
       id: 'skill:coffin-nails',
       kind: 'skill',
@@ -171,6 +173,17 @@ describe('small copy', () => {
     expect(b.rites).toEqual(['salt']);
     expect(b.rerolls).toBe(3);
     expect(buildOf(null).skills).toEqual([]);
+  });
+
+  it('counts the endless ranks a slot already holds', () => {
+    const b = buildOf(
+      hud([{ id: 'coffin-nails', rank: 6, oath: 'oath', endless: 2, cooldown01: 0 }]),
+    );
+    const next = cardCopy(
+      { id: 'endless:coffin-nails', kind: 'endless', skill: 'coffin-nails', chainsWith: [] },
+      b,
+    );
+    expect(next.kicker).toBe('Endless rank 3');
   });
 
   it('reads gear, rites and keepsakes by id, and unknown ids as plain words', () => {

@@ -32,9 +32,15 @@ function hueGap(a: number, b: number): number {
  */
 const WORLD_CHROMA = 0.13;
 const WORLD_SAT = 0.22;
-/** The cloak and the fires keep at least this far from every state hue. */
+/** The cloak keeps at least this far from every state hue. */
 const HERO_GAP = 45;
-const FIRE_GAP = 18;
+/**
+ * The fires are warm, so their hue sits near Candlelight's and not far from Named's. They are
+ * told apart by chroma instead: a fire may show at most this share of the weakest state's.
+ */
+const FIRE_CHROMA_SHARE = 0.72;
+/** And the fires stay warm: between red and yellow. */
+const FIRE_HUE = [10, 50] as const;
 
 describe('world palette', () => {
   const world = [...Object.entries(SURFACE), ...Object.entries(GLOW_HEX)];
@@ -59,10 +65,15 @@ describe('world palette', () => {
     expect(hueGap(h, hsv(UI_GOLD)[0])).toBeGreaterThanOrEqual(HERO_GAP);
   });
 
-  it.each(fire)('%s (%s), the fire, is redder than candlelight and not crimson', (_name, hex) => {
-    const [h] = hsv(hex);
-    expect(h).toBeLessThan(hsv(STATE_COLOR.candlelight)[0] - FIRE_GAP);
-    for (const sh of states) expect(hueGap(h, sh)).toBeGreaterThanOrEqual(FIRE_GAP);
+  it.each(fire)('%s (%s), the fire, is warm but far paler than any state colour', (_name, hex) => {
+    const [h, , v, chroma] = hsv(hex);
+    const weakest = Math.min(...Object.values(STATE_COLOR).map((c) => hsv(c)[3]));
+    expect(chroma).toBeLessThanOrEqual(weakest * FIRE_CHROMA_SHARE);
+    expect(chroma).toBeLessThanOrEqual(hsv(STATE_COLOR.candlelight)[3] * 0.5);
+    expect(chroma).toBeLessThanOrEqual(hsv(STATE_COLOR.named)[3] * 0.55);
+    expect(h).toBeGreaterThanOrEqual(FIRE_HUE[0]);
+    expect(h).toBeLessThanOrEqual(FIRE_HUE[1]);
+    expect(v).toBeGreaterThan(0.9);
   });
 
   it('never uses the state colours or UI gold themselves', () => {

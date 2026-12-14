@@ -119,14 +119,14 @@ const EMPTY_BUILD: BuildState = {
 
 /**
  * The build as the HUD model shows it, in the shape `cardText` reads. The panels only ever see
- * `RunHud` (C11), which carries everything card copy needs except endless ranks and the banish
- * list; those read as none.
+ * `RunHud` (C11), which carries everything card copy needs except the banish
+ * list, which reads as empty.
  */
 export function buildOf(hud: RunHud | null | undefined): BuildState {
   if (!hud) return EMPTY_BUILD;
   return {
     classId: 'warden',
-    skills: hud.slots.map((s) => ({ id: s.id, rank: s.rank, oath: s.oath, endless: 0 })),
+    skills: hud.slots.map((s) => ({ id: s.id, rank: s.rank, oath: s.oath, endless: s.endless })),
     keepsakes: hud.keepsakes.map((k) => ({ id: k.id, rank: k.rank })),
     gear: { ...hud.gear },
     rites: [...hud.rites],

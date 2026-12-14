@@ -173,12 +173,22 @@ test('settings open over the pause menu, and Esc closes only settings', async ({
   await expect(panel(page, 'pause')).toHaveCount(0);
 });
 
-test('the HUD pause button opens the pause menu', async ({ page }) => {
+test('the HUD pause button is for fingers: a desktop does not show it', async ({ page }) => {
   await boot(page, night('seed=3&bot=1'));
   await expect.poll(async () => (await gw(page)).time).toBeGreaterThan(0.2);
-  await button(page, 'Pause').click();
-  await armed(page, 'pause');
-  expect((await gw(page)).paused).toBe(true);
+  await expect(page.locator('.gw-pause')).toBeHidden();
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('the HUD pause button opens the pause menu', async ({ page }) => {
+    await boot(page, night('seed=3&bot=1'));
+    await expect.poll(async () => (await gw(page)).time).toBeGreaterThan(0.2);
+    await button(page, 'Pause').click();
+    await armed(page, 'pause');
+    expect((await gw(page)).paused).toBe(true);
+  });
 });
 
 test('giving up from the pause menu asks once, then ends the night', async ({ page }) => {

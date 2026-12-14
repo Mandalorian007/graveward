@@ -5,11 +5,11 @@
  * here (`lin`), because vertex colours, tints and light colours are linear in the shaders.
  *
  * The rule (D-004): the four state colours are the only saturated things in the night besides
- * fire. So the palette has three groups, and `palette.test.ts` holds each to its own limit:
+ * the Warden's cloak. So the palette has three groups, and `palette.test.ts` holds each to its own limit:
  *
  * - `SURFACE` and `GLOW_HEX`: the world. Greys with a little temperature and nothing more. Every
  *   entry stays under a chroma ceiling, so no light or bloom can push it into a state hue.
- * - `FIRE_HEX`: the braziers, the only saturated light art makes. Redder than candlelight.
+ * - `FIRE_HEX`: the braziers, the only warm light art makes. Pale: far less chroma than a state.
  * - `HERO_HEX`: the Warden's cloak, the one saturated surface, in a hue nothing else may use and
  *   far from all four state hues.
  *
@@ -115,12 +115,17 @@ export const GLOW_HEX = {
   ash: '#a9a8b0',
 } as const;
 
-/** Fire, sRGB hex: the braziers. A deep red-orange (hue ~8), well clear of candlelight's ~30. */
+/**
+ * Fire, sRGB hex: the braziers. A pale tallow flame, warm but washed out: about half the chroma
+ * of the weakest state colour, so a fire and the pool it throws can never be read as Candlelight
+ * (a saturated orange) or Named (a saturated crimson), and the dead who cross a pool turn pale
+ * and warm, not red. The states own saturation; the fires own only warmth.
+ */
 export const FIRE_HEX = {
-  brazier: '#ff2e0e',
-  brazierCore: '#ff4216',
+  brazier: '#ffc49a',
+  brazierCore: '#ffe6cf',
   /** The light the fires throw: paler than the flame, so what it lights keeps its own colour. */
-  brazierLight: '#ff5632',
+  brazierLight: '#ffd9bd',
 } as const;
 
 /** The Warden's cloak: a violet (hue ~270) that sits 45° or more from every state hue. */

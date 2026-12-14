@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PadKeys, type PadLike } from './pad-keys';
+import { PadKeys, type PadLike, padPressed } from './pad-keys';
 
 const pad = (...down: number[]): PadLike => ({
   buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: down.includes(i) })),
@@ -26,5 +26,11 @@ describe('pad keys', () => {
     keys.poll([pad()], true);
     keys.poll([pad(2)], true);
     expect(sent).toEqual(['KeyR']);
+  });
+
+  it('knows when a pad is in the hand', () => {
+    expect(padPressed([])).toBe(false);
+    expect(padPressed([null, pad()])).toBe(false);
+    expect(padPressed([null, pad(0)])).toBe(true);
   });
 });

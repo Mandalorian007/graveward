@@ -22,3 +22,18 @@ export function applyNightLook(ctx: GwCtx): void {
   const post = ctx.renderer.post;
   if (post instanceof PostStack) post.set(NIGHT_LOOK);
 }
+
+/** How much brighter the grade is at full dawn than in the night. */
+export const DAWN_EXPOSURE = 0.15;
+const NIGHT_EXPOSURE = NIGHT_LOOK.grade?.exposure ?? 1;
+
+/**
+ * First light lifts the whole picture: `dawn` is the art lane's 0..1 (`art.dawn`). Writes one
+ * number into the live settings; call it every frame after `art.draw`.
+ */
+export function setDawnLook(ctx: GwCtx, dawn: number): void {
+  const post = ctx.renderer.post;
+  if (post instanceof PostStack) {
+    post.settings.grade.exposure = NIGHT_EXPOSURE + DAWN_EXPOSURE * dawn;
+  }
+}
