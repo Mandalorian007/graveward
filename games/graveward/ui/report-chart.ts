@@ -15,10 +15,15 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const W = 1000;
 const H = 100;
 
-function points(list: readonly { t: number; v: number }[], span: number, top: number): string {
+function points(
+  list: readonly { t: number; v: number }[],
+  from: number,
+  span: number,
+  top: number,
+): string {
   let out = '';
   for (const p of list) {
-    const x = (p.t / span) * W;
+    const x = ((p.t - from) / span) * W;
     const y = H - (Math.max(0, p.v) / top) * H;
     out += `${out ? ' ' : ''}${x.toFixed(1)},${y.toFixed(1)}`;
   }
@@ -38,7 +43,7 @@ export function nightChart(
   root.setAttribute('role', 'img');
   root.setAttribute(
     'aria-label',
-    `Life and the dead on screen over ${clock(c.span)}. Most dead at once: ${c.deadMax}.`,
+    `Life and the dead on screen over ${clock(c.span)}${c.from > 0 ? ` from ${clock(c.from)}` : ''}. Most dead at once: ${c.deadMax}.`,
   );
 
   const legend = el(doc, 'div', 'gw-rlegend');
@@ -62,7 +67,7 @@ export function nightChart(
   const deadTop = c.deadMax * 1.12;
   const area = doc.createElementNS(SVG_NS, 'polygon');
   area.setAttribute('class', 'gw-rdead');
-  area.setAttribute('points', `0,${H} ${points(c.dead, c.span, deadTop)} ${W},${H}`);
+  area.setAttribute('points', `0,${H} ${points(c.dead, c.from, c.span, deadTop)} ${W},${H}`);
   const half = doc.createElementNS(SVG_NS, 'line');
   half.setAttribute('class', 'gw-rgrid');
   half.setAttribute('x1', '0');
@@ -71,7 +76,7 @@ export function nightChart(
   half.setAttribute('y2', String(H / 2));
   const line = doc.createElementNS(SVG_NS, 'polyline');
   line.setAttribute('class', 'gw-rlife');
-  line.setAttribute('points', points(c.life, c.span, 1.12));
+  line.setAttribute('points', points(c.life, c.from, c.span, 1.12));
   svg.append(area, half, line);
   plot.append(svg);
 
@@ -95,9 +100,9 @@ export function nightChart(
 
   const axis = el(doc, 'div', 'gw-raxis');
   axis.append(
-    el(doc, 'span', '', '00:00'),
-    el(doc, 'span', '', clock(c.span / 2)),
-    el(doc, 'span', '', clock(c.span)),
+    el(doc, 'span', '', c.from > 0 ? `from ${clock(c.from)}` : '00:00'),
+    el(doc, 'span', '', clock(c.from + c.span / 2)),
+    el(doc, 'span', '', clock(c.from + c.span)),
   );
   root.append(plot, axis);
   return { chart: root, legend };

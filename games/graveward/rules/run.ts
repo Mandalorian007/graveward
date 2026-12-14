@@ -86,10 +86,17 @@ const ATTACK_WORD: Record<HurtAttack, string> = {
   slam: 'slam',
   charge: 'charge',
   toll: 'toll',
+  stone: 'thrown headstone',
+  earth: 'grasping earth',
 };
 
-/** "A Grave Knight's cleave", "The Bell-Eater's slam", "A shambler's touch". */
+/**
+ * "A Grave Knight's cleave", "The Bell-Eater's slam", "A shambler's touch", "A Brute's thrown
+ * headstone", "The grasping earth".
+ */
 export function deathText(by: EnemyKind, attack: HurtAttack): string {
+  // The earth is the yard's, not one of the dead's.
+  if (attack === 'earth') return 'The grasping earth';
   const name = KIND_STATS[ENEMY_KINDS.indexOf(by)]!.name;
   const who = by === 'bell-eater' ? name : `${/^[AEIOU]/i.test(name) ? 'An' : 'A'} ${name}`;
   return `${who}'s ${ATTACK_WORD[attack]}`;
@@ -184,6 +191,7 @@ export function createSim(opts: RunOptions): {
     // Whole seconds before dawn; the night opens there with that minute's table.
     const at = yard ? Math.max(0, Math.min(NIGHT.dawn - 60, Math.floor(yard.startAt))) : 0;
     w.time = at;
+    w.tally.startAt(at);
     director.startAt(at, rule?.firstKnight);
   }
   /** "Can't die" in the practice yard: the blows that would have ended you. */
@@ -577,6 +585,7 @@ export function createSim(opts: RunOptions): {
     moveHero(w, input, dt);
     director.elites.step(dt);
     director.lunges.step(dt, director.lungeAllowed(), director.rampScale());
+    director.hazards.step(dt, !practice, director.rampScale());
     moveEnemies(w, dt);
     w.grid.rebuild(w.en, w.hero.x, w.hero.z);
     updateGuard(w);
@@ -602,8 +611,8 @@ export function createSim(opts: RunOptions): {
     compactDead(w);
     if (w.lifeDirty) syncLife();
 
-    if (w.hero.hp > 0) {
-      w.heal(HERO.mend * (1 - w.hero.hp / w.hero.hpMax) * dt);
+    if (w.hero.hp > 0 && w.hero.hurtT >= HERO.mendWait) {
+      w.heal(HERO.mend * (1 - w.hero.hp / w.hero.hpMax) ** HERO.mendCurve * dt);
     }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
     // The Lamplighter's lantern: candlelight she stands in mends her.

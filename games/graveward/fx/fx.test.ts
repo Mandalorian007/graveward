@@ -425,7 +425,15 @@ describe('warnings, shrines and the boss', () => {
       expect(lights.points.length).toBeLessThanOrEqual(FX_LIGHTS);
       expect(s.fx.stats.dropped).toBe(0);
     }
-    expect([...kinds].sort()).toEqual(['charge', 'cleave', 'rise', 'slam', 'toll']);
+    expect([...kinds].sort()).toEqual([
+      'charge',
+      'cleave',
+      'earth',
+      'rise',
+      'slam',
+      'stone',
+      'toll',
+    ]);
     expect([...gifts].sort()).toEqual(['arc', 'beam']);
     expect(rage).toBe(true);
     expect(loud).toBeGreaterThan(quiet);

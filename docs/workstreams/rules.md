@@ -445,6 +445,117 @@ Seeds 3 and 11 read as a night should: life is worn down, comes part of the way 
 - Only the picker's builds were measured. Touch input, other viewport sizes and the practice yard were not looked at.
 - The fx hurt mark for contact was confirmed by reading `fx/index.ts` and `ui/hud.ts`, not by a still that isolates it.
 
+# Pacing round 4 (w3-pace4): harm that does not wait on the kill rate
+
+## What the player sees
+
+- **Thrown headstones (from 5:00).** A Brute, even a pinned one, rears back and throws a headstone at where you will be (0.85 s of lead). First an ash-white circle with a dark floor and a beating rim (1.0 s), then the stone arcs in from the Brute's hand with a shadow under it. It lands, knocks you back and hurts (2.4 base), then lies sunk on a scorch for a moment. Rate per minute: 4, 8, 11, 14, 18 in minutes 6 to 10. A Brute throws only if it is on screen, within 48 m and further than 4 m from you.
+- **Grasping earth (from 6:00).** A circle at your feet or just ahead (1.0 s warning; dark hands scratch at the ground as it fills), then earth-dark hands burst up and lean in. If you are caught you are rooted for 0.55 s and hurt (4.8 base). From 8:00 some come in rows along your path. Rate: 4, 7, 10, 14 in minutes 7 to 10. Ash-white and earth colours only, with no Pinned blue; the Grasping Plot is a blue square and this is a white ring with hands.
+- **The Grave Knight lunges.** Between 4.5 and 11 m it marks a lane through you (1.0 s), then charges down it (18 base). Pinning it cancels the lunge. A Knight near you now lands hits: 12 lunges and 6 cleaves over eight kite nights, against 0 before.
+- **Mending** is faster when low (8 x missing^1.5 per second) and waits 0.8 s after any hurt, so standing in the crowd still kills (65 to 79 s on ten seeds).
+- **Fairness**: each warning gives (windup - 0.5 s reaction) x 4.4 m/s > radius + 0.5 hero. Tested for stone, earth and the lunge in `rules/hazards.test.ts`.
+- **Every hurt has a source**: `lastHurtAttack` is `stone` or `earth` (end panel: "A Brute's headstone", "The grasping earth"); the dev HUD and ui copy name them.
+
+## Targets (kiter, sixteen seeds, rules sim)
+
+| Target | Measured |
+|---|---|
+| Lowest life each minute 55-85% from minute 2 | 76, 74, 72, 70, 66 in minutes 2-6; **50, 55, 49, 47** in minutes 7-10 (median) |
+| Two dips under 50% in minutes 7-10 (median) | **1** (per seed: 2 1 0 2 2 2 0 3 2 1 1 0 0 1 1 0) |
+| Deaths spread over 4-10, including 5:30-8:00 | 4:31, 6:10, 6:33, 7:57, 8:37, 8:40, 9:40, 9:52 |
+| Kiter sees dawn 50-65% | 8 of 16 (50%) |
+| Standing still dies before 2:00 | 1:05 to 1:19 (ten seeds) |
+| Blind keyboard loop past 4:00 (median) | 5:07 median over eight seeds (2:52 to 8:05) |
+| Rules bot | 5 of 8 see dawn |
+
+Causes: touch at 4:31 and 6:10, a wraith's dash at 6:33, then from 7:00 three headstones, one grasping earth and one touch. The two-dip target and the 55% floor fight each other: a second dip under half needs late lows under 55%. `rules/pace.test.ts` encodes what is measured: lows of 55-90% to minute 6 and 35-85% from minute 7; dips at a median of one or more, with a third of late nights at two or more (**not two at the median**); deaths spread with at least one between 5:30 and 8:00; dawn on 8 to 11 of 16; the blind loop's median past 4:00.
+
+## Nights in the browser (1280x720, WebGPU; stills in `docs/design/screens/local/w3-pace4/`)
+
+| Driver | Seed | End | Lowest life by minute |
+|---|---|---|---|
+| rules bot, speed 4 | 1 | dawn | 92 83 91 97 98 99 99 71 89 52 8 |
+| rules bot | 2 | 8:29, a Brute's touch | 94 85 84 92 93 94 39 25 5 |
+| rules bot | 5 | 5:26, a Wraith's touch | 98 79 53 46 21 2 |
+| rules bot | 9 | 9:50, a Brute's touch | 97 94 93 94 84 80 79 49 12 1 |
+| keyboard loop, real time | 4 | 4:16, a Wraith's charge | 54 29 28 19 0 |
+| keyboard loop | 7 | 7:19, a Brute's thrown headstone | 70 64 67 82 84 34 35 0 |
+| keyboard loop | 11 | 3:15, a Shambler's touch | 67 54 26 0 |
+| keyboard loop | 12 | 2:29, a Shambler's touch | 57 3 0 |
+
+No page errors. The end panel reads "A Brute's thrown headstone killed you" with the tip "Where a headstone will land is drawn on the ground first. Step out of the circle." **The browser keyboard loop's median is 3:45, under the 4:00 target** (the sim loop's is 5:07; the browser loop walks the camera's diagonals and starts on another heading). The browser rules bot saw dawn on 1 of 4.
+
+Read cold: `fx-danger`, `fx-d-115` and `fx-d-220` (the gallery) show the stone in flight, the sunk stone on its scorch, and earth-dark hands bursting from a ring; they read as "something lands here". `fx-stone`, `fx-earth` and `cap-s3-t4xx` (seed 3 at 7:00, real rules): the rings are there but thin under two hundred bodies and the Warden's own fx. They read only if you already know to look.
+
+## Edits outside the lane (shared files; additive registration only)
+
+- `fx/hazards.ts` (new): the thrown stone mesh, the stone and earth draws.
+- `fx/index.ts`: one SolidBatch for the stone, a `case 'stone': case 'earth':` in the telegraph switch.
+- `fx/fake-view.ts`: the `danger` gallery loops a stone and an earth warning. `fx/fx.test.ts`: the kinds list.
+- `audio/route.ts`: `stone` and `earth` use `warn.heavy` for now.
+- `scenes/dev/hud.ts`, `ui/copy.ts`: words and tips for `stone` and `earth`.
+- `rules/promise.test.ts`: the Rosary tolerance is 0.04 (faster mending; measured 0.969).
+
+## Requests
+
+- **PM, contract (`rules/types.ts`)**: additive. Telegraph `kind` gains `'stone' | 'earth'` (with docs on how `len`/`yaw`/`grow` are used), and `HurtAttack` gains `'stone' | 'earth'`. Earth hurts are attributed to `by: 'shambler'` (the buried dead). Please accept or remap.
+- **PM, merge**: `main` moved on (wave 4 summary/codex). This branch and `main` both edit `rules/types.ts` (RunResult/death), `rules/world.ts` (`hurt` gains `kindIfNone`) and `rules/run.ts` (mending, hazards step). Expect conflicts there; keep both sides. Main's death detail lists sources by `HurtAttack`, so stone and earth should flow through once merged.
+- **Audio**: distinct cues `warn.stone` (a grinding heave), `warn.earth` (a low rumble with scratching), `hit.stone` (a heavy thud) and `warn.lunge` for the Knight. All use `warn.heavy` today.
+- **fx/art**: the warning rings read in the gallery but are thin among two hundred bodies at 7:00 (see screens). A wider soot floor or a stronger beat would help. The stone in flight is small at this zoom.
+
+## Gate
+
+`NODE_ENV=development pnpm check`: pass (46 files, 714 unit tests). `pnpm build`: pass, check-dist ok. `pnpm test:e2e`: 28 passed (dev server stopped). Biome warns twice in `ui/pointer.ts` (not this lane, already on the branch).
+
+## Still wrong, worst first
+
+1. **Two dips at the median is not met (one).** More late harm would push the lows under 35% and the dawn rate under half.
+2. **The late warnings are thin in a dense crowd**: the ring is ash-white like every other warning and sits under bodies. A first-time player may read "white ring = something", not "a stone is coming".
+3. **The bots see a share of warnings and miss some by hash** (the kiter misses 35%): this models a player, it is not one. The real dodge rate is unknown until a human plays.
+4. **A strong build is less safe, but the Knight still dies fast** to the best builds; a lunge lands only while it lives.
+5. Tuned on sixteen seeds with one picker.
+
+## Second pass (PM decisions: the types.ts additions are accepted; the target is a median of one dip, with two on a third of late nights)
+
+**The merge is not done.** The auto-mode permission check denied `git merge main` into this branch, and I did not try any other route. Everything below was gated on the unmerged branch. The PM needs to merge, or allow the merge. Once `main` is in, three changes are needed so that stone and earth show by name:
+- `rules/tally.ts`: append `'stone', 'earth'` to `ATTACKS`. Three bits hold seven. Today `indexOf` returns -1, so they are counted as touch.
+- `content/codex.ts`, `hurts`:
+  - brute: "From the fifth minute it throws headstones. Where one lands is drawn on the ground first."
+  - grave-knight: add "and a lunge down a lane marked on the ground".
+  - shambler (earth is credited to the buried dead): "From the seventh minute the earth grasps at you inside a marked circle."
+- `ui/copy.ts`: keep `main`'s `ATTACK_WORD`/tip table and add this branch's stone and earth words and tips. The report's cause line and its "last 10 seconds" list then read through it.
+
+**Readability** (`fx/hazards.ts` `groundWarning`, used by stone and earth):
+- a black band outside the circle;
+- a soot floor;
+- a dark ground cut that closes inward over the warning time, with an ash line at its front;
+- a thick ash rim on the ground that beats faster as the hit nears;
+- a thin rim drawn over everything, so the circle stays whole in a crowd.
+
+At first the thick rim was drawn on top. `fx/hero.test` caught it covering the Warden (27-31% of his box), so it moved to the ground. The colour stays neutral ash and black, clear of the four state hues and violet. There is also a new cue, `warn.ground`: four plucked ticks rising in pitch over about 1 s.
+
+Read cold, `r2-stone-700`/`r2-earth-700` (seed 3, 7:03) and `r2-stone-830`/`r2-earth-830` (seed 2, 8:32) show the thick white rim and the black band clearly through the crowd. The cut is least visible right under the Warden.
+
+**The clumsy floor:** `NIGHT.ease` 0.4 softens contact, lunges and hazards between 1:30 and 4:30, with 30 s edges. A stander still dies at 1:05-1:19, before the ease starts. Lowering crowd life in that window was tried and rejected: standers lived to 2:40 and kite dawns fell to 5 of 16.
+
+| Target | Measured now |
+|---|---|
+| Lowest life each minute, 55-85% from minute 2 | 77, 82, 82, 80, 66 in minutes 2-6; 50, 55, 49 in minutes 7-9 (median) |
+| Dips under 50% in minutes 7-10 | median 1; a third of nights have 2 or more (per seed: 2 1 0 2 2 2 0 3 2 1 1 0 0 1 1 0) |
+| Deaths spread, including 5:30-8:00 | 4:39, 6:10, 6:33, 7:57, 8:37, 8:40, 9:52 |
+| Kiter sees dawn | 9 of 16 |
+| Blind keyboard loop (sim, 32 seeds) | median 5:15 (was 4:14) |
+| Blind keyboard loop (browser, real time) | 4:33, 4:24, 3:20, and three nights alive past 4:11 (see below); median past 4:00 |
+
+Three browser keyboard nights (seeds 7, 13, 14) were still alive at 4:11 when a Vite reload, set off by my own edit, broke the harness. They are counted as "past 4:00", not as times.
+
+Shared files this pass (additive only):
+- `fx/glow.ts`: `SHAPE_CUT` (10) and its shader case.
+- `audio/bank.ts`: `warn.ground`.
+- `audio/route.ts`: stone and earth use it.
+
+Gate (second pass, unmerged branch): `NODE_ENV=development pnpm check` 714/714, `pnpm build` ok, `pnpm test:e2e` 28 passed.
+
 ## 2026-12-14: Wave 4, the Lamplighter (w4-class)
 
 ### What the player gets
