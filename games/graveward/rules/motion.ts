@@ -15,16 +15,21 @@ import {
 import type { RunInput } from './types';
 import { STATE_BIT } from './types';
 import { HERO, type World } from './world';
-import { ARENA_RADIUS, YARD_OBSTACLES } from './yard';
+import { ARENA_RADIUS, clampToYard, obstaclesNear } from './yard';
 
 /** Seconds between one enemy's contact hits on the hero. */
 export const CONTACT_COOLDOWN = 1.0;
 /** Knockback a brute's blow gives the hero, m/s. */
 export const BRUTE_KNOCK = 7;
 
-/** Pushes a circle at (x, z) radius r out of every yard obstacle and inside the fence. */
+/**
+ * Pushes a circle at (x, z) radius r out of every yard obstacle and inside the fence. The yard
+ * is not a circle: `fence` is read as `ARENA_RADIUS` less how far inside the yard's edge to stay.
+ */
 export function collide(p: { x: number; z: number }, r: number, fence: number): void {
-  for (const o of YARD_OBSTACLES) {
+  const near = obstaclesNear(p.x, p.z);
+  for (let k = 0; k < near.length; k++) {
+    const o = near[k]!;
     const dx = p.x - o.x;
     const dz = p.z - o.z;
     const rr = o.r + r;
@@ -35,12 +40,7 @@ export function collide(p: { x: number; z: number }, r: number, fence: number): 
       p.z = o.z + (dz / d) * rr;
     }
   }
-  const d = Math.hypot(p.x, p.z);
-  const max = fence - r;
-  if (d > max) {
-    p.x *= max / d;
-    p.z *= max / d;
-  }
+  clampToYard(p, r + (ARENA_RADIUS - fence));
 }
 
 const tmp = { x: 0, z: 0 };
@@ -60,8 +60,9 @@ export function steerRound(
 ): void {
   const sp = Math.hypot(v.x, v.z);
   if (sp < 1e-6) return;
-  for (let k = 0; k < YARD_OBSTACLES.length; k++) {
-    const o = YARD_OBSTACLES[k]!;
+  const near = obstaclesNear(x, z);
+  for (let k = 0; k < near.length; k++) {
+    const o = near[k]!;
     const cx = o.x - x;
     const cz = o.z - z;
     const rr = o.r + r + 0.25;

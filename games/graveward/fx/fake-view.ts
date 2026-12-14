@@ -17,6 +17,7 @@ import type {
   Telegraph,
 } from '../rules/types';
 import { ENEMY_KINDS, STATE_BIT } from '../rules/types';
+import { ARENA_RADIUS } from '../rules/yard';
 
 export type FakeMode =
   | 'all'
@@ -168,7 +169,7 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     actors,
     shards,
     shrines,
-    arenaRadius: 30,
+    arenaRadius: ARENA_RADIUS,
     telegraphs,
     shrineFx,
     bossPhase: 0,

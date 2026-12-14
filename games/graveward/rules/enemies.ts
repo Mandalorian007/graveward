@@ -3,6 +3,7 @@
  * numbers, and a uniform-grid spatial hash. Pure data and loops: no allocation after creation.
  */
 import type { EnemyKind, EnemyView } from './types';
+import { ARENA_RADIUS } from './yard';
 
 /** Most of the dead alive at once (the brief's ~600, with headroom for summons). */
 export const ENEMY_CAP = 640;
@@ -267,7 +268,7 @@ export class Enemies {
 // ------------------------------------------------------------------ grid ----
 
 const CELL = 2;
-const HALF = 34;
+const HALF = Math.ceil(ARENA_RADIUS / CELL) * CELL + 4;
 const DIM = Math.ceil((HALF * 2) / CELL);
 
 /** A counting-sort uniform grid over the arena, rebuilt each step in O(n). */

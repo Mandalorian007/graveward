@@ -6,7 +6,7 @@
  */
 import { skillSlotsUsed, towardUnion, towardVow, VOW_SKILL } from './build';
 import type { Card, Choice, Run, RunInput } from './types';
-import { YARD_OBSTACLES } from './yard';
+import { districtAt, YARD_DISTRICTS, YARD_HOME_RADIUS, YARD_OBSTACLES, yardDepth } from './yard';
 
 /** Enemy kinds by index: 3 Grave Knight, 4 Bell-Eater. */
 const HEAVY = [1, 0.7, 2.2, 5, 8];
@@ -123,14 +123,20 @@ export function botInput(run: Run, out: RunInput): RunInput {
     }
   }
   const r = Math.hypot(h.x, h.z);
-  const fence = v.arenaRadius;
   // The fence is where nights end: the pull back in grows with the square of how close it is, so
-  // a crowd can push the bot toward the rail but not pin it there.
-  const deep = r - (fence - 12);
-  const centre = deep > 0 ? 0.12 * deep * deep : 0.01;
-  if (r > 0.01) {
-    fx -= (h.x / r) * centre;
-    fz -= (h.z / r) * centre;
+  // a crowd can push the bot toward the rail but not pin it there. The yard is several round
+  // districts: the pull is toward the middle of the one the bot stands in.
+  const deep = 12 - yardDepth(h.x, h.z);
+  if (deep > 0) {
+    const d = YARD_DISTRICTS[districtAt(h.x, h.z)]!;
+    const dx = d.x - h.x;
+    const dz = d.z - h.z;
+    const dl = Math.hypot(dx, dz) || 1;
+    fx += (dx / dl) * 0.12 * deep * deep;
+    fz += (dz / dl) * 0.12 * deep * deep;
+  } else if (r > 0.01) {
+    fx -= (h.x / r) * 0.01;
+    fz -= (h.z / r) * 0.01;
   }
 
   // Never stand still: a slow circle when nothing pushes.
@@ -155,7 +161,8 @@ export function kiteInput(run: Run, out: RunInput): RunInput {
   const v = run.view;
   const h = v.hero;
   const e = v.enemies;
-  const lap = v.arenaRadius * 0.5;
+  // A lap of the chapel court, where the night starts.
+  const lap = YARD_HOME_RADIUS - 16;
   const r = Math.hypot(h.x, h.z);
   // Round the lap, eased back onto it.
   let fx = 1;

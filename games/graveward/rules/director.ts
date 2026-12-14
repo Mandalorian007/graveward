@@ -30,7 +30,7 @@ import type { Telegraph } from './types';
 import { ENEMY_KINDS } from './types';
 import { edgeDistance, VIEW } from './view';
 import { BOSS_HIDE, type World } from './world';
-import { ARENA_RADIUS, YARD_OBSTACLES } from './yard';
+import { ARENA_RADIUS, clampToYard, YARD_OBSTACLES, yardClearWalk } from './yard';
 
 /** Open Gate: this many times the dead. Veiled Helm: seconds of warning before an elite rises. */
 const OPEN_GATE_SPAWN = RITES['open-gate'].params.spawn ?? 2;
@@ -294,7 +294,7 @@ export class Director {
     let a = this.rng.range(0, Math.PI * 2);
     for (let tries = 0; tries < 8; tries++) {
       const d = edgeDistance(a) * scale + NIGHT.edgeMin;
-      if (Math.hypot(cx + Math.sin(a) * d, cz + Math.cos(a) * d) < ARENA_RADIUS - 2) break;
+      if (yardClearWalk(cx + Math.sin(a) * d, cz + Math.cos(a) * d, cx, cz)) break;
       a = this.rng.range(0, Math.PI * 2);
     }
     for (let k = 0; k < count; k++) {
@@ -379,17 +379,15 @@ export class Director {
     const h = this.w.hero;
     const p = this.pt;
     const scale = this.viewScale();
-    const fence = ARENA_RADIUS - 1;
     for (let tries = 0; tries < 8; tries++) {
       const a = this.rng.range(0, Math.PI * 2);
       const d = edgeDistance(a) * scale + this.rng.range(NIGHT.edgeMin, NIGHT.edgeMax);
       p.x = h.x + this.leadX + Math.sin(a) * d;
       p.z = h.z + this.leadZ + Math.cos(a) * d;
-      const pd = Math.hypot(p.x, p.z);
-      if (pd > fence) {
+      // Ground with a straight walk to the hero: never behind the yard's edge.
+      if (!yardClearWalk(p.x, p.z, h.x, h.z)) {
         if (tries < 7) continue;
-        p.x *= fence / pd;
-        p.z *= fence / pd;
+        clampToYard(p, 1);
       }
       if (!this.blocked(p.x, p.z)) return p;
     }
@@ -405,12 +403,9 @@ export class Director {
       const d = this.rng.range(min, max);
       p.x = h.x + Math.sin(a) * d;
       p.z = h.z + Math.cos(a) * d;
-      const fence = ARENA_RADIUS - 1;
-      const pd = Math.hypot(p.x, p.z);
-      if (pd > fence) {
+      if (!yardClearWalk(p.x, p.z, h.x, h.z)) {
         if (tries < 7) continue;
-        p.x *= fence / pd;
-        p.z *= fence / pd;
+        clampToYard(p, 1);
       }
       if (!this.blocked(p.x, p.z)) return p;
     }
