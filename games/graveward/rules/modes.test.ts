@@ -218,6 +218,18 @@ describe('the practice yard', () => {
     expect(b.sim.w.hero.x).toBe(a.sim.w.hero.x);
   });
 
+  it('charts the night from the minute it opened at, not from dusk', () => {
+    const { sim } = play(
+      { seed: 8, classId: 'warden', yard: yard({ startAt: 480, cantDie: true }) },
+      520,
+    );
+    const t = sim.w.tally.stats(0, []).timeline;
+    expect(t.from).toBe(480);
+    // About one sample every two seconds since 8:00, none for the minutes before it.
+    expect(t.life.length).toBeGreaterThanOrEqual(18);
+    expect(t.life.length).toBeLessThanOrEqual(21);
+  });
+
   it('never opens past the last minute before dawn', () => {
     const sim = createSim({ seed: 3, classId: 'warden', yard: yard({ startAt: 9999 }) });
     expect(sim.w.time).toBe(NIGHT.dawn - 60);
