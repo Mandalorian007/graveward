@@ -151,10 +151,16 @@ export function shade(g: Geometry, y0: number, y1: number, floor: number, seed =
 export class Parts {
   private readonly list: Geometry[] = [];
 
+  /**
+   * `rigged`: every part names a joint (default 0, the still root), so no primitive's own uv is
+   * ever read as a joint index or a glow.
+   */
+  constructor(private readonly rigged = false) {}
+
   /** Add `g` (consumed: transformed and painted in place). */
   add(g: Geometry, c: Rgb, m?: ArrayLike<number>, joint = -1, glow = 0): this {
     if (m) transformGeometry(g, m);
-    paint(g, c, joint, glow);
+    paint(g, c, this.rigged && joint < 0 ? 0 : joint, glow);
     this.list.push(g);
     return this;
   }

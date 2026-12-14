@@ -195,7 +195,7 @@ function skeleton(p: Parts, k: SkeletonSpec): Joint[] {
     bone(p, B, [x, hipY, 0], [x * 1.1, kneeY, 0], 0.04 * s * th, leg);
     bone(p, B, [x * 1.1, kneeY, 0], [x * 1.1, 0.07 * s, -0.01 * s], 0.033 * s * th, shin);
     p.add(
-      box({ size: [0.08 * s * th, 0.05 * s, 0.2 * s] }),
+      box({ size: [0.08 * s * Math.min(th, 1.25), 0.05 * s, 0.18 * s] }),
       dark,
       trs(x * 1.1, 0.03 * s, 0.05 * s),
       shin,
@@ -232,7 +232,7 @@ function skeleton(p: Parts, k: SkeletonSpec): Joint[] {
 }
 
 export function shamblerBody(): Body {
-  const p = new Parts();
+  const p = new Parts(true);
   const joints = skeleton(p, {
     s: 1,
     th: 1,
@@ -253,7 +253,7 @@ export function shamblerBody(): Body {
 }
 
 export function bruteBody(): Body {
-  const p = new Parts();
+  const p = new Parts(true);
   const s = 1.5;
   const joints = skeleton(p, {
     s,
@@ -303,7 +303,7 @@ export function bruteBody(): Body {
 // ------------------------------------------------------------------- wraith --
 
 export function wraithBody(): Body {
-  const p = new Parts();
+  const p = new Parts(true);
   const C = lin(SURFACE.shroud);
   const D = lin(SURFACE.shroudDark);
   const robe = lathe(
@@ -365,7 +365,7 @@ export function wraithBody(): Body {
       edge: GLOW.ash,
       height: 2.0,
       roughness: 1,
-      rim: 0.9,
+      rim: 0.35,
       flutter: 0.07,
       hem: 0.55,
     },
@@ -377,7 +377,7 @@ export function wraithBody(): Body {
 // ------------------------------------------------------------- grave knight --
 
 export function graveKnightBody(): Body {
-  const p = new Parts();
+  const p = new Parts(true);
   const s = 1.65;
   const P = lin(SURFACE.plate);
   const E = lin(SURFACE.plateEdge);
@@ -451,7 +451,7 @@ export function graveKnightBody(): Body {
     GLOW.witch,
     trs(0, hy + 0.04 * s, 0.13 * s),
     J_HEAD,
-    3,
+    2,
   );
   p.add(
     box({ size: [0.02 * s, 0.12 * s, 0.03 * s] }),
@@ -529,7 +529,7 @@ export function graveKnightBody(): Body {
     GLOW.witch,
     limb(gx, gy - 0.04 * s, 0.2 * s, gx, gy - 0.6 * s, 1.36 * s),
     J_FORE_R,
-    2.2,
+    0.9,
   );
   const joints: Joint[] = [
     { pivot: [0, 0, 0] },
@@ -574,7 +574,7 @@ export function graveKnightBody(): Body {
 // --------------------------------------------------------------- bell-eater --
 
 export function bellEaterBody(): Body {
-  const p = new Parts();
+  const p = new Parts(true);
   const B = lin(SURFACE.boneOld);
   const Bd = lin(SURFACE.boneDark);
   const hipY = 1.9;
@@ -712,7 +712,7 @@ export function bellEaterBody(): Body {
 // ---------------------------------------------------------------- the warden --
 
 export function wardenBody(): Body {
-  const p = new Parts();
+  const p = new Parts(true);
   const S = lin(SURFACE.steel);
   const Sd = lin(SURFACE.steelDark);
   const plum = lin(SURFACE.plum);

@@ -8,15 +8,16 @@
  * `ART_POINT_LIGHTS` points; fx may push up to `FX_POINT_LIGHTS` more after it (see lights.ts).
  * An empty `RunView` (no dead, hero at the centre) still draws the whole yard: the title backdrop.
  */
+import { PostStack } from '@thunderclap-engine/engine/post';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { GwCtx } from '../game/ctx';
 import type { RunView } from '../rules/types';
 import { type Crowd, createCrowd, createWarden, type Warden } from './dead';
-import { ART_POINT_LIGHTS, createNightLights, type NightLights } from './lights';
+import { ART_POINT_LIGHTS, createNightLights, NIGHT_POST, type NightLights } from './lights';
 import { GLOW } from './palette';
 import { BRAZIER_FIRE_Y, createYard, type Yard } from './yard';
 
-export { ART_POINT_LIGHTS, FX_POINT_LIGHTS } from './lights';
+export { ART_POINT_LIGHTS, FX_POINT_LIGHTS, NIGHT_POST } from './lights';
 
 export interface WorldArt {
   /** `alpha` is the loop's interpolation factor; `time` is seconds since the scene began. */
@@ -38,6 +39,9 @@ const KNIGHT = 3;
 const BELL = 4;
 
 export function createWorldArt(ctx: GwCtx): WorldArtParts {
+  // The night's post look goes over the shell's stack (idempotent: a patch, not a blend).
+  const post = ctx.renderer.post;
+  if (post instanceof PostStack) post.set(NIGHT_POST);
   return createWorldArtFor(ctx.renderer);
 }
 

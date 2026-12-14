@@ -33,10 +33,10 @@ export function mul(c: Rgb, k: number): [number, number, number] {
 
 /** Surfaces, sRGB hex. */
 export const SURFACE = {
-  soil: '#2a2823',
-  soilDark: '#1d1c18',
-  moss: '#2c3024',
-  turf: '#33362a',
+  soil: '#36332b',
+  soilDark: '#27251f',
+  moss: '#353a2b',
+  turf: '#3d4032',
   path: '#4b4a43',
   stone: '#6b6d64',
   stoneLight: '#7d7e74',
@@ -52,41 +52,53 @@ export const SURFACE = {
   boneOld: '#8f8670',
   socket: '#0d0b0a',
   /** Wraith cloth: pale violet-grey. */
-  shroud: '#8a8296',
-  shroudDark: '#4e4858',
+  shroud: '#767083',
+  shroudDark: '#433e4c',
   /** Brute and Grave Knight harness: dark rusted iron, deliberately grey. */
   rust: '#3a3532',
   plate: '#24262d',
   plateEdge: '#3b3e47',
   cloth: '#26232a',
   /** The Bell-Eater's bell: dull old bronze, low saturation. */
-  bronze: '#6b5d45',
+  bronze: '#665c4a',
   /** The Warden. Steel, a plum cape and a leather belt. */
   steel: '#8a8f98',
   steelDark: '#555a63',
   plum: '#3d1d3b',
   leather: '#3a3029',
+  /** Dry grass, two tones. */
+  grassDry: '#3a3c2d',
+  grassPale: '#4a4a3a',
+  /** Ground mist: a grey so faint it carries no hue. */
+  mist: '#3b4352',
 } as const;
 
-/** Light and glow colours, linear, before intensity. */
-export const GLOW = {
+/** Light and glow colours as sRGB hex (`GLOW` holds them linear). */
+export const GLOW_HEX = {
   /** Moonlight: cold, but grey enough not to read as Pinned blue. */
-  moon: lin('#a3adc2'),
+  moon: '#a3adc2',
   /** Ambient sky fill. */
-  sky: lin('#3c4458'),
+  sky: '#3c4458',
   /** Fog colour: the night air, a blue-black. */
-  fog: lin('#0f1319'),
-  /** Brazier fire: a deep red-orange, well below candlelight's hue. */
-  brazier: lin('#ff3c10'),
-  brazierCore: lin('#ff5a1e'),
+  fog: '#161b24',
+  /** Brazier fire: a deep red-orange (hue ~8), well clear of candlelight's ~30. */
+  brazier: '#ff2e0e',
+  brazierCore: '#ff4216',
   /** The Warden's sword: moon-silver, nearly white. */
-  sword: lin('#dfe4ff'),
+  sword: '#dfe4ff',
   /** Eyes of the common dead: cold pale violet-white. */
-  deadEye: lin('#d8d0ff'),
+  deadEye: '#d8d0ff',
   /** Witchfire: the Grave Knight's and the Bell-Eater's violet. */
-  witch: lin('#9a5cff'),
+  witch: '#9a5cff',
   /** Wraith rim light. */
-  wraith: lin('#b9b0d6'),
+  wraith: '#b9b0d6',
   /** Dissolve edge: ash, a pale cool white. */
-  ash: lin('#d6d2e6'),
+  ash: '#d6d2e6',
 } as const;
+
+type GlowName = keyof typeof GLOW_HEX;
+
+/** Light and glow colours, linear, before intensity. */
+export const GLOW = Object.fromEntries(
+  Object.entries(GLOW_HEX).map(([k, v]) => [k, lin(v)]),
+) as Record<GlowName, Rgb>;

@@ -177,7 +177,7 @@ export function createCrowd(renderer: Renderer): Crowd {
         tint[1] = wear;
         tint[2] = wear * (1 + (1 - hp) * 0.05);
         const hit = e.hitT[i];
-        inst.emissive = hit < HIT_FLASH ? (1 - hit / HIT_FLASH) * 1.8 : 0;
+        inst.emissive = hit < HIT_FLASH ? (1 - hit / HIT_FLASH) * 1.0 : 0;
         list.set(fill[k], m, inst).setKey(fill[k], id);
         fill[k]++;
       }
@@ -238,7 +238,7 @@ export function createWarden(renderer: Renderer): Warden {
       pose[1] = gait;
       pose[2] = 0;
       pose[3] = 0;
-      inst.emissive = hero.hurtT < HURT_FLASH ? (1 - hero.hurtT / HURT_FLASH) * 1.5 : 0;
+      inst.emissive = hero.hurtT < HURT_FLASH ? (1 - hero.hurtT / HURT_FLASH) * 0.9 : 0;
       list.set(0, m, inst);
       frame.list(list);
       // The blade rides the right (-x) hand, forward of the body.

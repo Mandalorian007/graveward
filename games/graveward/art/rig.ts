@@ -173,7 +173,7 @@ fn rig_cut(in: VSOut) -> bool {
   let da = in.params.z;
   if (da > 0.0) {
     let dv = rig_dissolve_value(in.tangent.xyz);
-    glow += rig.edge.rgb * (1.0 - smoothstep(da * 1.05, da * 1.05 + rig.edge.w, dv)) * 2.0;
+    glow += rig.edge.rgb * (1.0 - smoothstep(da * 1.05, da * 1.05 + rig.edge.w, dv)) * 1.2;
   }
   let fogged = engine_fog(glow, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos);
   var o: FragOut;

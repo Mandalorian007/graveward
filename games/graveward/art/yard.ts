@@ -50,11 +50,16 @@ const FLAME_TONGUES = 3;
 
 const PI = Math.PI;
 
+/** The yard's layers, for the dev scene's toggles. */
+export const YARD_LAYER = { ground: 1, stone: 2, iron: 4, fire: 8, mist: 16, all: 31 } as const;
+
 export interface Yard {
   /** Brazier spots (x, z) in `YARD_OBSTACLES` order. */
   readonly braziers: readonly YardObstacle[];
   /** Headstones placed (for tests and the doc). */
   readonly headstones: number;
+  /** Layers to draw, a bitmask of `YARD_LAYER` (dev toggle; all by default). */
+  layers: number;
   draw(frame: Frame, time: number): void;
   dispose(): void;
 }
@@ -87,13 +92,13 @@ export function pathAt(x: number, z: number): number {
 function paintGround(): Uint8Array<ArrayBuffer> {
   const N = GROUND_TEX;
   const px = new Uint8Array(N * N * 4);
-  const soil = [0x2a, 0x28, 0x23];
-  const dark = [0x1b, 0x1a, 0x17];
-  const moss = [0x2a, 0x2f, 0x23];
-  const turf = [0x36, 0x38, 0x2b];
-  const stone = [0x4e, 0x4d, 0x46];
-  const grout = [0x22, 0x21, 0x1e];
-  const out = [0x1c, 0x1e, 0x1a];
+  const soil = [0x40, 0x3d, 0x35];
+  const dark = [0x2b, 0x29, 0x24];
+  const moss = [0x3d, 0x3f, 0x33];
+  const turf = [0x4b, 0x4a, 0x3c];
+  const stone = [0x5c, 0x5b, 0x53];
+  const grout = [0x2a, 0x29, 0x25];
+  const out = [0x28, 0x2a, 0x25];
   const c = [0, 0, 0];
   const mix = (a: number[], t: number): void => {
     c[0] += (a[0] - c[0]) * t;
@@ -120,7 +125,7 @@ function paintGround(): Uint8Array<ArrayBuffer> {
       // Paths: packed earth with a few sunk stones.
       const p = pathAt(x, z);
       if (p > 0) {
-        mix([0x30, 0x2e, 0x29], p * 0.8);
+        mix([0x4a, 0x47, 0x3f], p * 0.8);
         const s = noise2(x * 1.7, z * 1.7, 11);
         mix(stone, smooth(0.62, 0.68, s) * p * 0.8);
       }
@@ -143,7 +148,7 @@ function paintGround(): Uint8Array<ArrayBuffer> {
       }
       // Beyond the fence: wild, darker.
       mix(out, smooth(ARENA_RADIUS + 0.5, ARENA_RADIUS + 4, r) * 0.7);
-      const k = 0.9 + grain * 0.2;
+      const k = 0.95 + grain * 0.1;
       const o = (j * N + i) * 4;
       px[o] = Math.min(255, c[0] * k);
       px[o + 1] = Math.min(255, c[1] * k);
@@ -417,8 +422,8 @@ function monument(p: Parts, o: YardObstacle, tall: boolean): void {
 // ------------------------------------------------------------------- grass --
 
 function grass(p: Parts, rng: Random): void {
-  const dry = lin('#3a3c2d');
-  const pale = lin('#4a4a3a');
+  const dry = lin(SURFACE.grassDry);
+  const pale = lin(SURFACE.grassPale);
   for (let t = 0; t < 520; t++) {
     const a = rng.range(0, PI * 2);
     const r = Math.sqrt(rng.next()) * (ARENA_RADIUS + 6);
@@ -672,7 +677,7 @@ export function createYard(renderer: Renderer): Yard {
   const mist = renderer.createInstanceList(mistMesh, mistMat, MIST_CARDS);
   mist.castShadow = false;
   const mistRng = rng.fork('mist');
-  const mistTint = new Float32Array([...mul(lin('#3b4352'), 0.55), 1]);
+  const mistTint = new Float32Array([...mul(lin(SURFACE.mist), 0.55), 1]);
   const mistBase = new Float32Array(MIST_CARDS * 4);
   for (let i = 0; i < MIST_CARDS; i++) {
     const a = mistRng.range(0, PI * 2);
@@ -686,13 +691,17 @@ export function createYard(renderer: Renderer): Yard {
   const mistParams = new Float32Array(4);
   const mistInst = { tint: mistTint as ArrayLike<number>, params: mistParams as ArrayLike<number> };
 
-  return {
+  const yard: Yard = {
     braziers,
     headstones,
+    layers: YARD_LAYER.all,
     draw(frame, time) {
-      frame.mesh(groundMesh, groundMat, groundT, { castShadow: false });
-      frame.mesh(stoneMesh, stoneMat, groundT, { castShadow: true });
-      frame.mesh(ironMesh, ironMat, groundT, { castShadow: true });
+      const on = yard.layers;
+      if (on & YARD_LAYER.ground) {
+        frame.mesh(groundMesh, groundMat, groundT, { castShadow: false });
+      }
+      if (on & YARD_LAYER.stone) frame.mesh(stoneMesh, stoneMat, groundT, { castShadow: true });
+      if (on & YARD_LAYER.iron) frame.mesh(ironMesh, ironMat, groundT, { castShadow: true });
       // Fire: three tongues and a bed of coals per brazier, each flickering on its own.
       let n = 0;
       for (let b = 0; b < braziers.length; b++) {
@@ -726,7 +735,8 @@ export function createYard(renderer: Renderer): Yard {
         flameParams.emissive = 3 + Math.sin(time * 2.1 + seed);
         flames.set(n++, flameM, flameParams);
       }
-      frame.list(flames);
+      if (on & YARD_LAYER.fire) frame.list(flames);
+      if (!(on & YARD_LAYER.mist)) return;
       // Mist cards drift slowly and lie flat just above the ground.
       for (let i = 0; i < MIST_CARDS; i++) {
         const bx = mistBase[i * 4];
@@ -750,4 +760,5 @@ export function createYard(renderer: Renderer): Yard {
       groundTex.destroy();
     },
   };
+  return yard;
 }
