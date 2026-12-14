@@ -220,6 +220,8 @@ describe('HUD', () => {
       to: 'hearse-wheel',
       x: 0,
       z: 0,
+      sx: 0,
+      sz: 0,
       first,
     });
     const line = layer.querySelector<HTMLElement>('.gw-line')!;
@@ -275,6 +277,8 @@ describe('HUD', () => {
         to: 'hearse-wheel',
         x: 0,
         z: 0,
+        sx: 0,
+        sz: 0,
         first: true,
       },
     ];

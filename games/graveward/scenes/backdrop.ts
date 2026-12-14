@@ -15,7 +15,17 @@ const DRIFT = 0.025;
 
 export function emptyView(): RunView {
   return {
-    hero: { x: 0, z: 0, yaw: 0, moving: false, hp: 1, hpMax: 1, guard01: 0, hurtT: 99 },
+    hero: {
+      x: 0,
+      z: 0,
+      yaw: 0,
+      moving: false,
+      hp: 1,
+      hpMax: 1,
+      guard01: 0,
+      hurtT: 99,
+      untouchableT: 0,
+    },
     enemies: {
       count: 0,
       id: new Uint32Array(0),

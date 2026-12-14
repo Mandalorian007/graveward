@@ -332,6 +332,8 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       to: c.to,
       x: 0,
       z: 0,
+      sx: 0,
+      sz: 0,
       first,
     });
   };

@@ -151,7 +151,17 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     sfxPool.push({ id: 600 + i, kind: 'arc', x: 0, z: 0, x2: 0, z2: 0, t: 0 });
   }
   const view: RunView = {
-    hero: { x: 0, z: 0, yaw: 0, moving: false, hp: 100, hpMax: 100, guard01: 0, hurtT: 99 },
+    hero: {
+      x: 0,
+      z: 0,
+      yaw: 0,
+      moving: false,
+      hp: 100,
+      hpMax: 100,
+      guard01: 0,
+      hurtT: 99,
+      untouchableT: 0,
+    },
     enemies,
     ground,
     actors,
