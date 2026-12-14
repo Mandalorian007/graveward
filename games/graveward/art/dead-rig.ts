@@ -43,6 +43,17 @@ export const TAG_B = 8;
 export const TAG_NOT_B = 9;
 /** A ribcage: the gaps between the ribs are cut out, so the chest is a hollow cage. */
 export const TAG_RIBS = 10;
+/**
+ * What a part is made of, carried in the vertex tag as `tag + 16 * surface`. The shader paints
+ * each its own way in the body's rest space, so the detail sticks to the body and costs no
+ * vertices: 0 plain, then bone, cloth, hide, plate, bronze, stone.
+ */
+export const SURF_BONE = 1;
+export const SURF_CLOTH = 2;
+export const SURF_HIDE = 3;
+export const SURF_PLATE = 4;
+export const SURF_BRONZE = 5;
+export const SURF_STONE = 6;
 
 export interface DeadJoint extends Joint {
   /** Radians of pitch the instance's seed adds or takes (plus or minus half of it). */
@@ -66,6 +77,8 @@ export interface DeadLook extends RigLook {
   ink?: number;
   /** Ribs per metre of height on `TAG_RIBS` parts. Default 24. */
   ribs?: number;
+  /** 0..1: the share of these that have lost the left arm. Default 0. */
+  armless?: number;
 }
 
 const v3 = (c: Rgb): string => `vec3f(${c.map((x) => x.toFixed(4)).join(', ')})`;
@@ -86,7 +99,7 @@ struct Dead {
   shape: vec4f, // height, hem, darkness at the ground, lit colour ceiling
   cloth: vec4f, // hang back at rest, trail at a walk, ripple, lift at a walk
   bands: vec4f, // legs top, chest bottom, chest top, head bottom
-  misc: vec4f,  // ink, ribs per metre
+  misc: vec4f,  // ink, ribs per metre, share with no left arm
   joints: array<DeadJoint, ${DEAD_MAX_JOINTS}>,
 };
 @group(1) @binding(0) var<uniform> rig: Dead;
@@ -113,7 +126,8 @@ fn dead_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   let seed = v.uvRect.x;
   let bits = u32(v.uvRect.z + 0.5);
   let flinch = v.uvRect.w;
-  let tag = i32(v.color.a + 0.5);
+  let ta = i32(v.color.a + 0.5);
+  let tag = ta & 15;
   let t = globals.time;
   var p = v.pos;
   var n = v.normal;
@@ -153,6 +167,8 @@ fn dead_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
     p.z += sin(t * 2.7 + p.x * 5.0 + p.y * 2.0 + seed * 3.1) * ripple * live;
   }
   var j = i32(v.uv.x + 0.5);
+  // Some have lost an arm on the way up.
+  if ((j == 3 || j == 8) && fract(seed * 23.7) < rig.misc.z) { show = false; }
   for (var k = 0; k < 4; k++) {
     if (j < 0 || j >= ${DEAD_MAX_JOINTS}) { break; }
     let J = rig.joints[j];
@@ -173,7 +189,7 @@ fn dead_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   var o = engine_vertex(w);
   // The rest position drives the dissolve noise and the state bands, so both stick to the body.
   o.tangent = vec4f(v.pos, v.uvRect.y);
-  o.uv = vec2f(f32(bits), f32(tag));
+  o.uv = vec2f(f32(bits) + seed * 0.9, f32(ta));
   return o;
 }
 
@@ -204,9 +220,10 @@ fn dead_cut(in: VSOut, r: vec2f) -> bool {
   let lp = in.tangent.xyz;
   let da = in.params.z;
   if (da > 0.0 && dead_dissolve_value(lp) < da * 1.05) { return true; }
-  if (in.uv.y > 9.5 && r.y > 0.5 && r.x < 0.5) { return true; }
+  let tag = i32(in.uv.y + 0.5) & 15;
+  if (tag == 10 && r.y > 0.5 && r.x < 0.5) { return true; }
   let hem = rig.shape.y;
-  if (hem > 0.0 && lp.y < hem && in.uv.y < 1.5) {
+  if (hem > 0.0 && lp.y < hem && tag == 1) {
     let tear = engine_fbm(vec2f(atan2(lp.x, lp.z) * 2.2, lp.y * 1.5 + 3.0), 2);
     if (lp.y < hem * (0.35 + tear * 1.1)) { return true; }
   }
@@ -228,14 +245,108 @@ fn dead_fogged(c: vec3f, wp: vec3f) -> vec3f {
   var n = normalize(in.normal);
   if (!front) { n = -n; }
   let v = normalize(camera.camera_pos.xyz - in.worldPos);
-  let ndv = saturate(dot(n, v));
-  let fres = 1.0 - ndv;
-  let bits = u32(in.uv.x + 0.5);
-  let tag = i32(in.uv.y + 0.5);
+  let bits = u32(in.uv.x + 0.01);
+  let seed = fract(in.uv.x) / 0.9;
+  let ta = i32(in.uv.y + 0.5);
+  let tag = ta & 15;
+  let surface = ta >> 4;
   let lp = in.tangent.xyz;
   let charge = in.tangent.w;
   let joint = in.local.x;
   var base = in.color.rgb;
+  var rough = rig.surf.x;
+  var metal = rig.surf.y;
+
+  // ---- what it is made of ----
+  // Painted in the body's rest space, so it sticks to the body and does not swim; shifted by
+  // the body's seed, so no two wear the same stains. Three scales: blotches a hand wide that
+  // hold at the game camera, marks a finger wide that fade out past a few metres, and grain
+  // that is only there up close. Each fades before it is smaller than a pixel, so a crowd in
+  // motion does not shimmer.
+  let px = length(fwidth(lp));
+  let near = 1.0 - smoothstep(0.003, 0.009, px);
+  let mid = 1.0 - smoothstep(0.012, 0.035, px);
+  let sp = lp + vec3f(seed * 7.3, seed * 3.1, seed * 5.7);
+  let up = lp.y / max(rig.shape.x, 0.01);
+  var relief = 0.0;
+  if (surface > 0 && (tag == 1 || tag >= 6)) {
+    let m1 = dead_noise(sp * 0.9);
+    let m2 = engine_noise(vec2f(sp.x * 23.0 + sp.z * 17.0, sp.y * 23.0 - sp.z * 11.0));
+    if (surface == ${SURF_BONE}) {
+      // Old bone: brown stains, grain along its length, hairline cracks, earth on the feet.
+      let stain = smoothstep(0.34, 0.66, m1);
+      base *= mix(vec3f(0.46, 0.4, 0.31), vec3f(1.24, 1.21, 1.14), stain);
+      let grain = engine_noise(vec2f((sp.x + sp.z) * 90.0, sp.y * 8.0));
+      base *= 1.0 - 0.3 * near * grain;
+      let crack = (1.0 - smoothstep(0.0, 0.04, abs(m2 - 0.5))) * mid;
+      base *= 1.0 - 0.6 * crack;
+      base *= mix(0.5, 1.0, smoothstep(0.0, 0.22, up + (m1 - 0.5) * 0.2));
+      relief = stain * 0.3 - crack * 0.7 + grain * 0.15 * near;
+    } else if (surface == ${SURF_CLOTH}) {
+      // Rotten cloth: earth climbing from the hem, long folds, threadbare patches, a weave.
+      let dirt = 1.0 - smoothstep(0.0, 0.5, up + (m1 - 0.5) * 0.5);
+      base = mix(base, vec3f(0.05, 0.042, 0.032), dirt * 0.75);
+      let folds = engine_noise(vec2f(atan2(sp.x, sp.z) * 5.0, sp.y * 1.3));
+      base *= 0.74 + 0.62 * folds;
+      let bare = smoothstep(0.68, 0.9, m2) * mid;
+      base *= 1.0 + 0.55 * bare;
+      let weave = sin((lp.x + lp.z) * 300.0) * sin(lp.y * 300.0);
+      base *= 1.0 + 0.3 * near * weave;
+      relief = folds * 0.7 + weave * 0.12 * near;
+    } else if (surface == ${SURF_HIDE}) {
+      // Dead hide: mottled livid and pale, pocked, crossed by long scars sewn shut.
+      let mott = smoothstep(0.3, 0.7, m1);
+      base *= mix(vec3f(0.5, 0.47, 0.45), vec3f(1.28, 1.22, 1.1), mott);
+      base *= 1.0 - 0.3 * mid * smoothstep(0.62, 0.9, m2);
+      let sn = abs(engine_noise(vec2f(sp.x * 3.0 + sp.y * 1.5, sp.z * 3.0 - sp.y * 2.0)) - 0.5);
+      let scar = (1.0 - smoothstep(0.0, 0.022, sn)) * mid;
+      let sewn = (1.0 - smoothstep(0.02, 0.06, sn)) * mid
+        * step(0.6, fract(dot(sp, vec3f(31.0, 37.0, 29.0))));
+      base = mix(base, base * 1.8 + vec3f(0.02), scar * 0.8);
+      base *= 1.0 - 0.7 * sewn * (1.0 - scar);
+      relief = mott * 0.4 + scar * 0.9;
+    } else if (surface == ${SURF_PLATE}) {
+      // Old plate: rust creeping up from the ground, pits, bright scratches on what is left.
+      let rust = smoothstep(0.5, 0.72, m1 + (m2 - 0.5) * 0.25 + (1.0 - up) * 0.14);
+      base = mix(base, vec3f(0.085, 0.055, 0.038), rust * 0.85);
+      rough = mix(rough, 0.96, rust);
+      metal *= 1.0 - rust;
+      let pit = smoothstep(0.78, 0.92, m2) * mid;
+      base *= 1.0 - 0.6 * pit;
+      let scratch = engine_noise(vec2f((sp.x + sp.z * 0.6) * 140.0, sp.y * 6.0));
+      base += vec3f(0.07) * near * smoothstep(0.75, 0.95, scratch) * (1.0 - rust);
+      relief = m1 * 0.9 - pit * 0.6 - rust * 0.2;
+    } else if (surface == ${SURF_BRONZE}) {
+      // Cast bronze gone to verdigris: pale chalky runs down from the crown, and cast seams.
+      let run = engine_noise(vec2f(atan2(sp.x, sp.z) * 7.0, sp.y * 0.9));
+      let verd = smoothstep(0.45, 0.72, run * 0.7 + m1 * 0.5);
+      base = mix(base, vec3f(0.17, 0.19, 0.15), verd * 0.8);
+      rough = mix(rough, 0.95, verd);
+      metal *= 1.0 - verd * 0.9;
+      let seam = (1.0 - smoothstep(0.0, 0.035, abs(fract(lp.y * 2.5 + 0.25) - 0.5))) * mid;
+      base *= 1.0 - 0.55 * seam;
+      relief = m1 * 0.4 - seam;
+    } else {
+      // Grave stone: weathered, with pale lichen.
+      base *= 0.66 + 0.68 * m1;
+      base = mix(base, vec3f(0.2, 0.2, 0.17), smoothstep(0.72, 0.86, m2) * mid * 0.6);
+      relief = m1;
+    }
+  }
+  // The relief catches the moon: dents, folds and scars are shaded, not only painted.
+  {
+    let dpx = dpdx(in.worldPos);
+    let dpy = dpdy(in.worldPos);
+    let r1 = cross(dpy, n);
+    let r2 = cross(n, dpx);
+    let det = dot(dpx, r1);
+    let grad = sign(det) * (dpdx(relief) * r1 + dpdy(relief) * r2);
+    // Capped: a hairline is a shallow groove, never a mirror turned to the moon.
+    let g = grad * (0.012 * mid / max(abs(det), 1e-12));
+    n = normalize(n - g * min(1.0, 0.55 / max(length(g), 1e-5)));
+  }
+  let ndv = saturate(dot(n, v));
+  let fres = 1.0 - ndv;
   if (tag == 10) {
     // Inside the cage it is dark; far away the gaps are a shade and not holes.
     let r = ribs;
@@ -244,7 +355,7 @@ fn dead_fogged(c: vec3f, wp: vec3f) -> vec3f {
   }
   let hgt = smoothstep(0.0, rig.shape.x * 0.6, in.worldPos.y);
   var lit = engine_pbr_layers(
-    base, rig.surf.y, rig.surf.x, n, v, in.worldPos, 1.0, vec3f(0.0),
+    base, metal, rough, n, v, in.worldPos, 1.0, vec3f(0.0),
     engine_instance_layers(in.flags),
   );
   // Darker toward the ground and lifted where a surface faces the sky: in a press every head and
@@ -366,6 +477,7 @@ export function packDead(look: DeadLook, joints: readonly DeadJoint[]): Float32A
   u.set(look.bands, 20);
   u[24] = look.ink ?? 0.35;
   u[25] = look.ribs ?? 24;
+  u[26] = look.armless ?? 0;
   for (let i = 0; i < joints.length; i++) {
     const j = joints[i];
     const o = (HEADER_ROWS + i * JOINT_ROWS) * 4;
