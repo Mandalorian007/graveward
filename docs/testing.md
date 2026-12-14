@@ -54,23 +54,35 @@ not be the build players get.
 - `boot(page, query?, { dev })` opens the preview build, or the dev server with `dev: true`, and
   waits for `#app[data-ready="true"]`.
 - `gw(page)` reads `window.__gw.state()` (dev only): scene, paused, seed, time, level, kills,
-  hp, pending kind.
-- `screen(page)` is `#app[data-scene]` (`title`, `night`, `end`, `dev:<name>`); `action(page, id)`
-  is the `[data-action="<id>"]` button; `panel(page, cls)` is an open `.tc-panel.<cls>`.
+  hp, pending kind, and the night's counts so far: `levelUps`, `reliquaries`, `rites`, `chains`
+  (chain events), `elites` (risen), `boss` (0, or the Bell-Eater's phase), `death` (the cause, or
+  null).
+- `screen(page)` is `#app[data-scene]` (`title`, `night`, `end`, `dev:<name>`).
+- `panel(page, kind)` is the open `[data-panel="<kind>"]` (`title`, `pause`, `settings`, `end`,
+  `rite`, `level-up`, `reliquary`, `dawn`). `armed(page, kind)` waits until that panel answers
+  input: a panel ignores keys and clicks for a moment after it opens (`data-arming`), so always
+  go through `armed` before a key or a click. `button(page, name)` is a button by its words.
+- `autoPick(page)` answers every choice with the bot's pick until the night ends (for
+  `?bot=walk`).
 - `tap(page, key)` holds a key across two frames. `shot(page, name)` writes
   `docs/design/screens/local/<name>.png` (git-ignored) for reading cold.
 
 ## Dev routes (dev server only; inert in production)
-- `?seed=<n>`: the night's seed. `?bot=1`: the bot plays and picks. `?speed=<1..64>`: rules
-  steps per frame. `?scene=night` opens straight into a night.
+- `?seed=<n>`: the night's seed. `?bot=1`: the bot moves and answers every choice (no panel
+  opens). `?bot=walk`: the bot only moves, so choice panels open and a test can answer them.
+  `?speed=<1..64>`: rules steps per frame. `?scene=night` opens straight into a night.
 - `?scene=<name>`: loads `games/graveward/scenes/dev/<name>.ts` (owned by its lane) and marks
   `#app[data-scene="dev:<name>"]`. `dev-scenes.spec.ts` opens every file there with no errors.
 - `?nogpu=1`: forces the "no WebGPU" message.
-- `window.__gw`: `{ state(), ctx, begin(seed?), pause(), toTitle(), choose(choice), botPick() }`. `__gw.choose(__gw.botPick())` answers an open choice panel.
+- `window.__gw`: `{ state(), ctx, begin(seed?), pause(), toTitle(), choose(choice), botPick(),
+  speed(n) }`. `__gw.choose(__gw.botPick())` answers an open choice; `__gw.speed(n)` changes
+  the steps per frame mid-night.
+- A second Vite dev server will not start while one runs for the same checkout, so stop your
+  own dev server before `pnpm test:e2e`.
 
 ## Shell specs
 | Spec | Server | Covers |
 |---|---|---|
-| `boot.spec.ts` | preview | title boots with a version stamp and no dev handle; dev routes inert; settings opens and closes (Done, Esc); Enter begins; the title and settings fit 667x375 |
-| `night.spec.ts` | dev | a seeded bot night at speed reaches the end, and the end answers the keyboard; Esc and P pause and resume with time frozen; give up asks first, then ends; night, pause and end fit 667x375 |
+| `boot.spec.ts` | preview | title boots with a version stamp, focus on Begin and no dev handle; dev routes inert; nothing fetched from another origin and all four font faces load; settings opens and closes (Back, Esc); a setting applies at once and survives a reload; Up and Down walk settings; Enter begins; a night given up shows as the best night; the title and settings fit 667x375 |
+| `night.spec.ts` | dev | a seeded night at speed (bot walks, the test picks): the rite, a level-up by keyboard, chains, an elite, and an end that says dawn or what killed you; standing still dies and the end names the killer; R rerolls and B banishes, each spending one; Esc and P pause and resume with time frozen; settings over pause; the HUD pause button; give up asks first, then ends; night, a choice, pause and end fit 667x375 |
 | `dev-scenes.spec.ts` | dev | each `scenes/dev/*.ts` opens with no errors |

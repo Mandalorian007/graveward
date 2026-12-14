@@ -135,3 +135,60 @@
    test against `openChoice`.
 5. **Night screenshots:** the art and hud lanes are stubs here, so `night-*.png` show the sky
    only. Read them again after merge.
+
+## Wave 2 (2026-12-14)
+
+### What changed
+- **Menus are the HUD lane's panels.** Title, pause, settings and the end screen open through
+  `showPanel` / `openChoice` with `titlePanel`, `pausePanel`, `settingsPanel` and the `ended`
+  choice. The shell's own panel DOM and CSS are gone (`game/panels.ts` keeps only
+  `openSettings`; `game/styles.ts` keeps the theme vars and the touch stick). `configureUi` is
+  called once at boot and again on every settings change (`sound`, `onPause`, `onEnd`,
+  `damageNumbers`, `reducedFlashes`).
+- **Settings** speak the panel's values: Volume (master), Music, Sounds (the `sfx` and `ui`
+  buses together), Screen shake (0 to 100%), Damage numbers, Fewer flashes. The save's
+  `screenShake: boolean` became `shake: number`; an old save's `false` reads as 0.
+- **One `Sound` for the session.** `defineSounds` at boot, `createSound` on first use,
+  `setMood('title' | 'dawn' | 'silent')` from the title and end scenes, `sound.ui` to the
+  panels through `configureUi`, `ctx.audio.pause()/unpause()` around the pause menu.
+  `setIntensity` runs only while the night steps.
+- **Art owns lights and post.** No `Lights` in the shell. `game/post.ts` (`applyNightLook`) is
+  the one place the post stack is set: `NIGHT_POST` with god rays off and the mist thinned
+  (`density 0.15, top 0.85, bottom 1, lightScatter 0`). The title and end backdrops hide the
+  Warden.
+- **Night:** every `Pending` kind goes to `openChoice`; shake on hurt, elite rise, boss rise
+  and boss rage, scaled by the Screen shake slider and halved by Fewer flashes; the camera
+  pulls back (22 to 27) while the Bell-Eater is up; gamepad X / Y send R / B while a choice is
+  open (`game/pad-keys.ts`).
+- **Fonts:** four woff2 files only (Cinzel 600 and 800, Alegreya Sans 400 and 700, latin),
+  written as our own `@font-face` rules; the packages' woff fallbacks and the unused 500 no
+  longer ship (dist fonts 78 kB, was about 190 kB).
+- **Dev:** `?bot=walk`, `__gw.speed(n)`, and the probe's `rites`, `chains`, `elites`, `boss`,
+  `death`. `vite.config.ts` ignores only this checkout's own `.claude` dir, so a worktree dev
+  server hot-reloads.
+- **e2e:** 21 specs green (see `docs/testing.md`). Audio was not listened to (headless only).
+
+### For other lanes
+- `ctx.settings.get()` now returns `{ shake, screenShake, damageNumbers, reducedFlashes }`
+  (`shake` is 0..1; `screenShake` is `shake > 0`).
+
+### Requests
+1. **ui: end panel.** It has no line for the cause of death, for a night given up, or for a new
+   best. `scenes/end.ts` adds one `p.gw-lede[data-shell-note]` after the panel's first lede as
+   a shim. Please take `RunResult.death`, a `gaveUp` flag and the new bests into `endPanel`,
+   and drop "The dead took you at m:ss" when the player gave up (today both lines show).
+2. **ui: title best line.** Only time, level and won. The save also has kills, dawns and
+   nights. At 667x375 the best line and the move hint are hidden.
+3. **ui: level-up lede** reads "Level 1. Choose one." at the first level-up; it should name
+   the level reached.
+4. **ui: pad glyphs.** The shell sends R / B for pad X / Y; the reroll and banish buttons show
+   only the keyboard keys.
+5. **ui: title panel** is a boxed panel over a heavily dimmed yard; the pitch title sits on the
+   scene. The Pause button also shows on desktop.
+6. **art / fx: the Warden is hard to find** at 60 s and in the 300 s crowd: small and dark, with the
+   fx rings around it brighter than the hero (`night-060-1280`, `night-300-1280`, `night-300-667`).
+7. **art: the yard is very dark** behind the title and end panels.
+8. **rules: the Bell-Eater falls in a few seconds** to the bot's level-30 build (seed 1), and
+   standing still on seed 3 kills in 19 s.
+9. **upstream ask (engine):** a `Draw with a vertex count of 0 is unusual` console warning
+   on the first frames of a night (an empty instanced draw). Harmless; not an error.

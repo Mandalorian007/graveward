@@ -1,32 +1,42 @@
 /**
  * The night. It feeds input, steps the run, and hands the run's view, HUD and events to art,
  * fx, hud and sound; it holds no rules. It also owns the camera: an isometric follow that leads
- * the warden a little in the way they walk, eases after them, and shakes on a hit or the
- * Bell-Eater's rise (Settings > Screen shake turns that off; Fewer flashes halves it).
+ * the warden a little in the way they walk, eases after them, pulls back a little while the
+ * Bell-Eater is up, and shakes on a hit, an elite rising and the Bell-Eater rising or enraging
+ * (Settings > Screen shake scales that down to nothing; Fewer flashes halves it).
+ *
+ * Draw order: art (which owns the lights), then fx (which adds its few point lights to art's),
+ * then the HUD. The sound is the session's (`game/shell.ts`); the night only feeds it, and
+ * calls `setIntensity` only on a tick the run stepped, so a held run holds the music's clock.
  *
  * Choices (level-up, reliquary, rite, dawn) go to the hud's `openChoice`; the run does not
  * advance while one is open. When the run ends (death, or leaving at dawn) the scene hands the
  * result to the flow through `onEnd`, once.
  *
- * Dev only (main.ts passes these): `bot` walks with the rules bot and takes its choices without
- * panels; `speed` runs that many fixed steps per tick.
+ * Dev only (main.ts passes these): `bot` walks with the rules bot (`'full'` also takes its
+ * choices without panels; `'walk'` leaves them to the panels); `speed` runs that many fixed
+ * steps per tick.
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
-import { Lights } from '@thunderclap-engine/engine/render';
 import { createWorldArt } from '../art';
-import { createSound } from '../audio';
+import type { Sound } from '../audio';
 import { createFx } from '../fx';
 import type { GwCtx } from '../game/ctx';
 import type { NightProbe } from '../game/dev';
 import { CAM_YAW, screenToWorld } from '../game/input';
+import { applyNightLook } from '../game/post';
 import { botChoice, botInput } from '../rules/bot';
 import { createRun } from '../rules/run';
-import type { Choice, Pending, RunEvent, RunInput, RunResult } from '../rules/types';
-import { createHud, openChoice } from '../ui';
+import type { Choice, Pending, RunEvent, RunHud, RunInput, RunResult } from '../rules/types';
+import { createHud, openChoice, type UiConfig } from '../ui';
 
 /** Isometric camera: 45 degrees round, looking down ~52 degrees, this far from its focus. */
 const CAM_DIST = 22;
+/** Further back while the Bell-Eater is up: it is big, and so are its rings. */
+const CAM_DIST_BOSS = 27;
+/** How fast the camera moves between the two distances (1/s). */
+const ZOOM_EASE = 1.2;
 const CAM_PITCH = (52 * Math.PI) / 180;
 /** How fast the camera closes on its target (1/s): about a fifth of a second behind. */
 const FOLLOW = 7;
@@ -40,16 +50,24 @@ const SHAKE_DECAY = 1.8;
 
 export interface NightOptions {
   seed: number;
+  /** The session's sound. */
+  sound: Sound;
   onEnd(result: RunResult): void;
   /** Fields the tests read (game/dev.ts). */
   probe?: NightProbe;
-  bot?: boolean;
+  bot?: 'full' | 'walk' | null;
   speed?: number;
 }
 
 export interface NightScene extends Scene<unknown, Frame, Camera> {
   /** The night as it stands, ended by the player (pause > Give up). */
   giveUpResult(): RunResult;
+  /** The HUD model as it stands (the run's own object: read it, do not keep it). */
+  hud(): RunHud;
+  /** Settings changed: pass them to the HUD at once. */
+  configure(config: UiConfig): void;
+  /** Dev: fixed steps per tick from now on (1..64). */
+  setSpeed(n: number): void;
   /** Dev: answer the open choice as if picked in its panel. False when none is open. */
   choose(choice: Choice): boolean;
   /** Dev: what the rules bot would pick for the open choice, or null. */
@@ -59,22 +77,26 @@ export interface NightScene extends Scene<unknown, Frame, Camera> {
 export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   const run = createRun({ seed: opts.seed, classId: 'warden' });
   const art = createWorldArt(ctx);
+  applyNightLook(ctx);
   const fx = createFx(ctx);
   const hud = createHud(ctx);
-  const sound = createSound(ctx);
-  const lights = new Lights();
-  lights.ambient.set([0.05, 0.06, 0.09]);
+  const sound = opts.sound;
   const input: RunInput = { moveX: 0, moveZ: 0 };
   const events: RunEvent[] = [];
   const chains = new Set<string>();
   const eye = new Float32Array(3);
   const at = new Float32Array(3);
-  const speed = Math.max(1, Math.min(64, Math.floor(opts.speed ?? 1)));
+  const clampSpeed = (n: number) => Math.max(1, Math.min(64, Math.floor(n) || 1));
+  let speed = clampSpeed(opts.speed ?? 1);
+  const botWalks = opts.bot === 'full' || opts.bot === 'walk';
+  const botPicks = opts.bot === 'full';
   const probe = opts.probe;
   let time = 0;
   let choosing = false;
   let closeChoice: (() => void) | null = null;
   let lastPending: Pending | null = null;
+  /** The run has stepped since the last pending choice was noted. */
+  let stepped = true;
   let ended = false;
   let unResize: (() => void) | null = null;
 
@@ -90,6 +112,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   let leadX = 0;
   let leadZ = 0;
   let trauma = 0;
+  let camDist = CAM_DIST;
+  let prevCamDist = CAM_DIST;
 
   const resize = () => {
     const { width, height } = ctx.surface.backbuffer;
@@ -98,8 +122,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
 
   const shakeScale = (): number => {
     const s = ctx.settings?.get();
-    if (s && !s.screenShake) return 0;
-    return s?.reducedFlashes ? 0.5 : 1;
+    if (!s) return 1;
+    return s.shake * (s.reducedFlashes ? 0.5 : 1);
   };
 
   const showPending = () => {
@@ -118,11 +142,16 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   /** A new pending choice: count it once. Returns true while the run is held by it. */
   const notePending = (p: Pending) => {
     if (p === lastPending) return;
+    // A reroll or a banish deals the same level-up again: one choice, not two.
+    const redeal = p.kind === 'level-up' && lastPending?.kind === 'level-up' && !stepped;
     lastPending = p;
+    stepped = false;
     if (p.kind === 'level-up') {
-      if (probe) probe.levelUps++;
+      if (probe && !redeal) probe.levelUps++;
     } else if (p.kind === 'reliquary') {
       if (probe) probe.reliquaries++;
+    } else if (p.kind === 'rite') {
+      if (probe) probe.rites++;
     }
     if (probe) probe.pending = p.kind;
   };
@@ -132,9 +161,16 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       const e = events[i];
       if (!e) continue;
       if (e.type === 'hurt') trauma = Math.min(1, trauma + 0.28);
-      else if (e.type === 'boss' && e.phase === 'rise') trauma = 1;
-      else if (e.type === 'elite-rise') trauma = Math.min(1, trauma + 0.35);
-      else if (e.type === 'chain') chains.add(e.chainId);
+      else if (e.type === 'boss') {
+        if (e.phase === 'rise') trauma = 1;
+        else if (e.phase === 'rage') trauma = Math.max(trauma, 0.8);
+      } else if (e.type === 'elite-rise') {
+        trauma = Math.min(1, trauma + 0.35);
+        if (probe) probe.elites++;
+      } else if (e.type === 'chain') {
+        chains.add(e.chainId);
+        if (probe) probe.chains++;
+      }
     }
     fx.onEvents(events, n);
     hud.onEvents(events, n, ctx.camera);
@@ -157,6 +193,9 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     camX += (h.x + leadX - camX) * kf;
     camZ += (h.z + leadZ - camZ) * kf;
     trauma = Math.max(0, trauma - SHAKE_DECAY * dt);
+    prevCamDist = camDist;
+    const want = run.view.bossPhase > 0 ? CAM_DIST_BOSS : CAM_DIST;
+    camDist += (want - camDist) * (1 - Math.exp(-ZOOM_EASE * dt));
   };
 
   const scene: NightScene = {
@@ -173,6 +212,13 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         dawnAt: hd.dawnAt,
       };
     },
+    hud: () => run.hud(),
+    configure(config) {
+      hud.configure?.(config);
+    },
+    setSpeed(n) {
+      speed = clampSpeed(n);
+    },
     enter() {
       unResize = ctx.surface.onResize(resize);
       resize();
@@ -187,6 +233,11 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         probe.pending = null;
         probe.levelUps = 0;
         probe.reliquaries = 0;
+        probe.rites = 0;
+        probe.chains = 0;
+        probe.elites = 0;
+        probe.boss = 0;
+        probe.death = null;
       }
     },
     choose(choice) {
@@ -210,7 +261,6 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       art.dispose();
       fx.dispose();
       hud.dispose();
-      sound.dispose();
     },
     update(dt) {
       if (ended) return;
@@ -220,10 +270,11 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
           notePending(p);
           if (p.kind === 'ended') {
             ended = true;
+            if (probe) probe.death = p.result.death?.text ?? null;
             opts.onEnd(p.result);
             return;
           }
-          if (opts.bot) {
+          if (botPicks) {
             const c = botChoice(run);
             if (c) run.choose(c);
             if (run.pending) return;
@@ -233,12 +284,13 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
           }
         }
         if (probe) probe.pending = null;
-        if (opts.bot) botInput(run, input);
+        if (botWalks) botInput(run, input);
         else {
           const i = ctx.input;
           screenToWorld(i.axis('left', 'right'), i.axis('up', 'down'), CAM_YAW, input);
         }
         run.step(input, dt);
+        stepped = true;
         time += dt;
         onEvents(run.drainEvents(events));
         fx.update(dt);
@@ -252,11 +304,11 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         probe.level = hd.level;
         probe.kills = hd.kills;
         probe.hp = hd.hp01;
+        probe.boss = run.view.bossPhase;
       }
     },
     render(frame, camera, alpha) {
       frame.clear(0.03, 0.035, 0.05);
-      frame.lights = lights;
       const fx0 = prevCamX + (camX - prevCamX) * alpha;
       const fz0 = prevCamZ + (camZ - prevCamZ) * alpha;
       let sx = 0;
@@ -269,9 +321,10 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       at[0] = fx0 + sx;
       at[1] = 0;
       at[2] = fz0 + sz;
-      const flat = CAM_DIST * Math.cos(CAM_PITCH);
+      const dist = prevCamDist + (camDist - prevCamDist) * alpha;
+      const flat = dist * Math.cos(CAM_PITCH);
       eye[0] = at[0] - flat * Math.sin(CAM_YAW);
-      eye[1] = CAM_DIST * Math.sin(CAM_PITCH);
+      eye[1] = dist * Math.sin(CAM_PITCH);
       eye[2] = at[2] + flat * Math.cos(CAM_YAW);
       camera.lookAt(eye, at);
       art.draw(frame, camera, run.view, alpha, time);

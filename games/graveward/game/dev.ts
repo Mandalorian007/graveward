@@ -1,7 +1,7 @@
 /**
  * What the tests can see. Every build: `window.__gwOverflows()` (the layout regions that
  * overflow; expected none). Dev builds only: `window.__gw` with `state()`, the flow, the ctx and
- * a few levers (`begin(seed)`, `pause()`, `toTitle()`, `choose(choice)`, `botPick()`).
+ * a few levers (`begin(seed)`, `pause()`, `toTitle()`, `choose(choice)`, `botPick()`, `speed(n)`).
  *
  * The night writes its numbers into a `NightProbe` (plain fields, no allocation per step); in a
  * production build nothing reads it.
@@ -21,6 +21,14 @@ export interface NightProbe {
   /** Level-up and reliquary choices seen this night. */
   levelUps: number;
   reliquaries: number;
+  rites: number;
+  /** Chain and elite-rise events this night. */
+  chains: number;
+  elites: number;
+  /** The Bell-Eater's phase (0 not here, 1 risen, 2 enraged). */
+  boss: number;
+  /** What killed the warden, once something has. */
+  death: string | null;
 }
 
 export function createProbe(): NightProbe {
@@ -33,6 +41,11 @@ export function createProbe(): NightProbe {
     pending: null,
     levelUps: 0,
     reliquaries: 0,
+    rites: 0,
+    chains: 0,
+    elites: 0,
+    boss: 0,
+    death: null,
   };
 }
 
@@ -51,6 +64,8 @@ export interface DevHandle {
   choose(choice: Choice): boolean;
   /** What the rules bot would pick for the open choice, or null. */
   botPick(): Choice | null;
+  /** Fixed steps per tick for the night in play (1..64). */
+  speed(n: number): void;
 }
 
 /** The layout check the e2e guard reads, in every build. */

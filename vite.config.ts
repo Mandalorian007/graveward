@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
+const OWN_CLAUDE = `${root.replaceAll('\\', '/').replace(/\/$/, '')}/.claude`;
 
 /** The short commit this build is made from: CI's `GITHUB_SHA`, else git, else "dev". */
 function commit(): string {
@@ -45,7 +46,17 @@ export default defineConfig({
     },
   },
   server: {
-    watch: { ignored: ['**/.claude/**', '**/test-results/**', '**/docs/**', '**/dist/**'] },
+    watch: {
+      ignored: [
+        // This checkout's own `.claude` (agent worktrees are whole copies of the repo), by full
+        // path: a `**/.claude/**` glob would also match every file of a checkout that itself
+        // lives inside one, and its dev server would never see an edit.
+        (path: string) => path.replaceAll('\\', '/').startsWith(`${OWN_CLAUDE}/`),
+        '**/test-results/**',
+        '**/docs/**',
+        '**/dist/**',
+      ],
+    },
   },
   build: {
     target: 'es2022',

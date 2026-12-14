@@ -1,11 +1,12 @@
 /**
  * The empty graveyard behind the title and the end: the world art with nobody in it, under a
- * camera that drifts slowly round the yard. Title and end draw it; it holds no rules.
+ * camera that drifts slowly round the yard. Title and end draw it; it holds no rules. Art owns
+ * the lights (`art.draw` sets `frame.lights`).
  */
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
-import { Lights } from '@thunderclap-engine/engine/render';
-import { createWorldArt, type WorldArt } from '../art';
+import { createWorldArt, type WorldArtParts } from '../art';
 import type { GwCtx } from '../game/ctx';
+import { applyNightLook } from '../game/post';
 import type { RunView } from '../rules/types';
 import { ARENA_RADIUS } from '../rules/yard';
 
@@ -52,10 +53,8 @@ export interface Backdrop {
 
 /** `yaw0` starts the drift at a different angle (the end looks from elsewhere than the title). */
 export function createBackdrop(ctx: GwCtx, yaw0 = 0): Backdrop {
-  let art: WorldArt | null = null;
+  let art: WorldArtParts | null = null;
   const view = emptyView();
-  const lights = new Lights();
-  lights.ambient.set([0.05, 0.06, 0.09]);
   const eye = new Float32Array(3);
   const at = new Float32Array([0, 0.5, 0]);
   let time = 0;
@@ -69,7 +68,12 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0): Backdrop {
 
   return {
     enter() {
-      art ??= createWorldArt(ctx);
+      if (!art) {
+        art = createWorldArt(ctx);
+        // Nobody is in the yard yet: the Warden walks in when the night begins.
+        art.showHero = false;
+        applyNightLook(ctx);
+      }
       unResize = ctx.surface.onResize(resize);
       resize();
     },
@@ -86,7 +90,6 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0): Backdrop {
       eye[2] = Math.cos(yaw) * r;
       camera.lookAt(eye, at);
       frame.clear(0.03, 0.035, 0.05);
-      frame.lights = lights;
       art?.draw(frame, camera, view, alpha, t);
     },
     dispose() {
