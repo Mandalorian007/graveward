@@ -87,3 +87,9 @@ export const RITES_OFFERED = 3;
  * `latest` whatever happened.
  */
 export const MIDNIGHT_RITE = { at: 300, latest: 360 } as const;
+
+/**
+ * The rite always on the table at dusk: Mourning, the plain first-night pick. The other two
+ * dusk cards are drawn from the rest, so every first night can be the night the game was tuned on.
+ */
+export const DUSK_RITE: RiteId = 'mourning';

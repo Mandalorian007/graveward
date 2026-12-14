@@ -2,7 +2,7 @@
  * Reliquaries (gear), the union, the vow and the rites.
  */
 import { GEAR, GEAR_IDS, type GearItemId, isGearId } from '../../content/gear';
-import { DEALT_RITES, RITES_OFFERED } from '../../content/rites';
+import { DEALT_RITES, DUSK_RITE, RITES_OFFERED } from '../../content/rites';
 import { isVowSkill, SKILLS, UNION_PARTS, VOWS } from '../../content/skills';
 import type { Random } from '../rng';
 import type { BuildState, GearId, RiteId, SkillId } from '../types';
@@ -169,11 +169,13 @@ export function earnVow(build: BuildState, vow: SkillId): boolean {
 
 /**
  * C13: the rites offered at a pick: `RITES_OFFERED` of those not already taken, drawn without
- * repeats and shown in content order. The dusk pick passes no `taken`.
+ * repeats and shown in content order. The dusk pick passes no `taken` and always holds
+ * `DUSK_RITE` (Mourning); the other two are drawn.
  */
 export function dealRites(rng: Random, taken: readonly RiteId[] = []): RiteId[] {
-  const pool = DEALT_RITES.filter((r) => !taken.includes(r));
-  const out: RiteId[] = [];
+  const dusk = taken.length === 0;
+  const pool = DEALT_RITES.filter((r) => !taken.includes(r) && !(dusk && r === DUSK_RITE));
+  const out: RiteId[] = dusk ? [DUSK_RITE] : [];
   while (out.length < RITES_OFFERED && pool.length > 0) {
     out.push(pool.splice(Math.floor(rng.next() * pool.length), 1)[0]!);
   }

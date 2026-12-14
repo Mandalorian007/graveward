@@ -38,6 +38,10 @@ export const TALLY_SKILLS: readonly SkillId[] = [
   'murder-of-ravens',
   'funeral-march',
   'ossuary-choir',
+  'carrion-verdict',
+  'breaking-wheel',
+  'unmarked-grave',
+  'deathwatch',
 ];
 
 export const TALLY = {

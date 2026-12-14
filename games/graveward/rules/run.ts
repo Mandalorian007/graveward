@@ -360,7 +360,8 @@ export function createSim(opts: RunOptions): {
     const dealt = dealRites(riteRng);
     for (const r of dealt) seenRites.add(r);
     // The rite may be sworn before the night (the dusk step); then no choice opens at 0:00.
-    if (opts.rite && dealt.includes(opts.rite)) {
+    if (opts.rite) {
+      seenRites.add(opts.rite);
       applyRite(build, opts.rite);
       rebuild();
     } else pending = { kind: 'rite', rites: dealt };

@@ -6,11 +6,27 @@
  */
 import { isVowSkill } from '../content/skills';
 import { skillSlotsUsed, towardUnion, towardVow } from './build';
-import type { Card, Choice, RiteId, Run, RunInput } from './types';
+import type { Card, Choice, RiteId, Run, RunInput, Telegraph } from './types';
 import { YARD_OBSTACLES } from './yard';
 
 /** Enemy kinds by index: 3 Grave Knight, 4 Bell-Eater. */
 const HEAVY = [1, 0.7, 2.2, 5, 8];
+
+/**
+ * The drivers are people, not oracles. A warning is acted on only once it has been up for a
+ * moment (`share` of its windup), one that has already landed is not run from, and in the
+ * press of the night some are simply not seen: `missKite` of them for the kiter (a player who
+ * does not think), `missBot` for the bot. Which ones is fixed by the warning's id, so a night
+ * replays the same.
+ */
+export const BOT_SEES = { share: 0.4, missKite: 0.35, missBot: 0.1 };
+
+function seen(t: Telegraph, miss: number): boolean {
+  if (t.kind === 'rise') return false;
+  if (t.t >= 1 && t.grow > 0 && t.kind !== 'toll') return false;
+  if (t.t < BOT_SEES.share) return false;
+  return ((Math.imul(t.id, 2654435761) >>> 8) % 1000) / 1000 >= miss;
+}
 
 export function botInput(run: Run, out: RunInput): RunInput {
   const v = run.view;
@@ -37,8 +53,8 @@ export function botInput(run: Run, out: RunInput): RunInput {
   // Telegraphs: get out of the shape, fast.
   for (let k = 0; k < v.telegraphs.length; k++) {
     const t = v.telegraphs[k]!;
-    // The Veiled Helm's warning is news, not a threat.
-    if (t.kind === 'rise') continue;
+    // The Veiled Helm's warning is news, not a threat; a stone that has landed is done.
+    if (!seen(t, BOT_SEES.missBot)) continue;
     const dx = h.x - t.x;
     const dz = h.z - t.z;
     const d = Math.hypot(dx, dz) || 0.01;
@@ -185,7 +201,7 @@ export function kiteInput(run: Run, out: RunInput): RunInput {
   }
   for (let k = 0; k < v.telegraphs.length; k++) {
     const t = v.telegraphs[k]!;
-    if (t.kind === 'rise') continue;
+    if (!seen(t, BOT_SEES.missKite)) continue;
     const dx = h.x - t.x;
     const dz = h.z - t.z;
     const d = Math.hypot(dx, dz) || 0.01;
@@ -249,6 +265,15 @@ export function scoreCard(run: Run, c: Card): number {
 
 /** The order the bot takes rites in. */
 const BOT_RITES: readonly RiteId[] = ['mourning', 'salt', 'quiet-hour', 'bound-dead', 'open-gate'];
+/**
+ * At midnight the bot sometimes reaches for the rites it would otherwise never take, so the sims
+ * play them: by its kill count (fixed per seed), one night in three each.
+ */
+const BOT_MIDNIGHT: readonly (readonly RiteId[])[] = [
+  ['bound-dead', ...BOT_RITES],
+  ['open-gate', ...BOT_RITES],
+  BOT_RITES,
+];
 
 export function botChoice(run: Run): Choice | null {
   const p = run.pending;
@@ -271,8 +296,9 @@ export function botChoice(run: Run): Choice | null {
       if (p.union) return { kind: 'union' };
       return p.items[0] ? { kind: 'gear', gearId: p.items[0] } : null;
     case 'rite': {
-      // The safe rites first; the Open Gate (twice the dead) only when nothing else is left.
-      const rite = BOT_RITES.find((r) => p.rites.includes(r)) ?? p.rites[0]!;
+      // Mourning at dusk (always offered); at midnight, now and then a rite it would pass over.
+      const order = run.build.rites.length > 0 ? BOT_MIDNIGHT[run.hud().kills % 3]! : BOT_RITES;
+      const rite = order.find((r) => p.rites.includes(r)) ?? p.rites[0]!;
       return { kind: 'rite', rite };
     }
     case 'dawn':
