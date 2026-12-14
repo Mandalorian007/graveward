@@ -119,3 +119,140 @@ Read cold from the stills: at 0:03 the ring is plain and reads as "they are comi
 - Minutes 2 to 10 by hand: the keyboard schedule covers 2:00; the rest is the bot in the browser and headless drivers.
 - The yard at 40 m in the browser beyond what the stills show (the fence is in shot and in the right place in the stills I read; I did not walk the whole rail).
 - Any aspect other than 16:9.
+
+---
+
+# Round 2 (w3-pace2): lulls with the dead in them, a late night that bites
+
+Branch `ws/w3-pace2`. Item (1) of the round, the radius fallout, moved to the map lane part-way through; see "Edits outside the lane".
+
+## What changed, as the player sees it
+
+- **A lull is fewer, not none.** The night now holds a number of the dead inside the camera's frame, not only a number alive in the yard (`NightStage.screen`: 50 in minute 1, 88 in minute 5, 175 in minute 10; 80% of that in a lull). When kills or a fast walk empty the frame the dead come up four times as fast, just inside the rim of the screen, in sight. Minute 1's emptiest lull moment went from 6 of the dead (worst seed) to 23; minute 5's from 5 to 48.
+- **Running meets the dead.** 60% of the crowd rises ahead of a walking warden.
+- **Wraiths lunge.** A wraith 3 to 8 m off stops, shows the charge lane for 0.9 s, and goes down it. Before 6:00 only at a warden who is standing still: that is what now ends a standing player between 1:10 and 1:34 on every seed (it was 7 of 10 by 2:40). From 6:00 at anyone, aimed ahead of your walk, so a straight line stops being safe. No new body: it is the wraith, and the lane is the Bell-Eater's `charge` telegraph, narrower.
+- **Pinned wears off.** Nothing is held more than 3.5 s at a stretch, and it cannot be pinned again for 2 s. At 8:00 the bot stood at full life inside a ring of 400 Pinned dead; the pin skills refreshed their pins for ever. This is a change to the state (skill side), not the horde. The share of the dead Pinned late is still 37%: they are held in turns, not for good.
+- **The dead hit softly for longer and harder at the end.** There are about twice as many on screen in the first five minutes, so the soft start now runs to 6:00 (was 1:30), life grows slowly to the middle of the night and steeply after (×2.1 at 5:00, ×14 at dawn), and damage is ×2.3 at dawn (was ×1.8). Set pieces between 4:30 and 7:00 are smaller.
+- **Life reads true.** Full life is a whole number in the rules, so the HUD cannot show "111 of 110".
+- **The Bell-Eater** has 8,400 life (the fuller night levels the warden to the same 26, with XP per level raised to match) and never uses the same attack three times running when another is in reach.
+
+## Measured (eight seeds, 1 to 8; merged main before, this branch after)
+
+Fewest dead in frame during each minute's lull, after 0:20, worst seed / median seed:
+
+| Minute | Before, kiter | After, kiter | After, bot |
+|---|---|---|---|
+| 1 | 6 / 14 | 23 / 30 | 25 / 30 |
+| 2 | 12 / 20 | 24 / 34 | 24 / 35 |
+| 3 | 10 / 19 | 27 / 41 | 37 / 40 |
+| 4 | 7 / 23 | 37 / 41 | 33 / 47 |
+| 5 | 5 / 17 | 48 / 53 | 38 / 54 |
+| 7 | 19 / 31 | 60 / 64 | 41 / 62 |
+| 10 | 38 / 74 | 98 / 111 | 96 / 113 |
+
+The fewest in frame at any moment after 0:20, per seed: 25, 30, 28, 28, 19, 28, 23, 26 (before: 5, 10, 6, 10, 4, 7, 7, 6).
+
+Mean in frame per minute, median seed, kiter: 42, 53, 56, 65, 75, 81, 92, 109, 139, 161 (before: 23, 35, 35, 46, 46, 59, 86, 123, 124, 161).
+
+| | Before | After |
+|---|---|---|
+| Standing still, ten seeds | 7 of 10 dead by 2:40, three alive at 4:00 | all ten dead between 1:10 and 1:34 |
+| Kiter deaths | 4 of 8, at 4:25, 6:44, 6:52, 7:19 | 4 of 8, at 5:24, 7:21, 7:25, 9:44 |
+| Bot deaths | 1 of 8 | 3 of 8, at 7:06, 7:22, 9:50 |
+| Twenty bot nights (`sim.test.ts`) | 15 see dawn | 13 or more see dawn (the test's floor) |
+| Kiter life under 60% twice in minutes 7 to 10 | 1 seed of 8 | 1 seed of 8 |
+| Kiter's lowest life, median seed, minutes 2 to 6 | 83, 85, 59, 63, 74% | 99, 98, 95, 95, 96% |
+| Kiter's lowest life, median seed, minutes 9 and 10 | 96, 100% | 85, 80% |
+| Median level at dawn | 24 | 26 |
+
+## The targets, plainly
+
+- **Floor of about 25 at minute 1: met** (median 30, worst seed 23). **About 60 by minute 5: not met**: median 53, worst 48 (kiter) and 38 (bot). Raising the floor further put the kiter's deaths back in the 5:00 to 7:00 wall, so it stops here.
+- **A standing player dies before 2:00 on every seed: met**, and held by a test.
+- **Kiter life under 60% twice in minutes 7 to 10 on most seeds: not met** (one seed of eight). The last two minutes do cost a strong build life now (median low 80 to 85%), minutes 7 and 8 do not.
+- **The 5:20 to 6:40 death cluster softens: partly.** The same four kiter seeds still die, on average about 70 s later (two of them now at 7:21 and 7:25, one at 9:44). The night still splits into builds that are never touched and builds that die.
+
+## Is Pinned freezing the night?
+
+Yes, it was. Coffin Nails and Grasping Plot re-pin faster than a pin runs out, so late in the night a third or more of the yard stood Pinned without end and nothing reached the warden. The fix is on the state: 3.5 s at most, then 2 s free (`PIN`, `rules/world.ts`). Removing the rule in an ablation (kiter, eight seeds) changed deaths little either way, so it is not what kills weak builds; it is what lets the late dead move at all.
+
+## The far larger yard
+
+What the director does now depends on the camera and the hero only:
+
+- The floor counts the dead in the camera's frame (hero plus the camera's lead). Rises are placed from the edge of that frame. The yard only says "not past the fence" (`World.yardRadius`, a field so a test or the map lane can move it).
+- The spatial grid is centred on the hero (88 m across) and no longer reads the yard's size. It had a bug that showed only near the fence at 40 m: queries past the grid's edge found nothing. Fixed.
+- Reliquaries are spaced in time (25 s), not distance. Shards drift to the hero wherever they fell.
+- `pace.test.ts`, "a far larger yard": the same four seeds at radius 40 and at radius 110 (7.5 times the area), kiter and bot: the mean in frame over the first three minutes is within 15%, and the lulls hold the same floor.
+
+Still tied to the yard's shape, for the map lane: `collide(..., yardRadius)` in `motion.ts` and `director.ts` assumes a circle (a non-round yard needs an `inYard(x, z)` and a `pushIntoYard` in `rules/yard.ts`, and I will call those instead); `SHRINE_PLACES` and `YARD_OBSTACLES` are fixed coordinates near the middle; the kiter laps at half the radius and the bot reads `view.arenaRadius`; `run.ts` fills `view.arenaRadius` from the constant.
+
+## What would make travelling worth it (proposals, none built)
+
+1. **Districts that are held.** Each quarter of the yard (the chapel, the potter's field, the gate, the old rows) has a Grave Knight standing in it with its own pack from dusk. They do not chase past their border. Kill it and the reliquary is there, on the ground, where it fell. This turns "a knight every 90 s, wherever you are" into "there are five knights in the yard; go and get them, in the order you choose". The timed knight stays as the one that comes for you if you never go.
+2. **Bells to silence before dawn.** Four small bells hang in four corners. Each one you stand under for 3 s (as a grave is sealed now) takes one thing from the Bell-Eater: a tenth of its life, its rage summons, the third slam. The boss is then a sum of what you did with the night. The HUD's dawn clock shows the bells still ringing.
+3. **Something that pulls.** The nearest unclaimed thing (held district, bell, font, open grave) shows as a pale mark at the edge of the screen in the direction to walk, and the yard's lamps on the path toward it burn. No map needed.
+4. **Something that pushes.** The ground remembers: the longer you fight within about 15 m of one spot, the more open graves break out there (they already exist, and sealing them already pays). Standing your ground is a choice with a price; moving on is the relief.
+5. **Shrines that are spent stay spent, and the next is far.** Fonts and shrines are placed by district, not near the middle, so healing is a walk through the dead and not a step back.
+6. **Packs with a home.** Brute packs rise at the district's landmark and walk from there, so the player learns where the heavy dead come from and can choose to be elsewhere.
+
+What I would need from the map lane for any of these: district polygons or centres in `rules/yard.ts`, and `inYard`.
+
+## Edits outside the lane
+
+- Committed before the scope change (commit "Yard radius: the art test, the horde and the fake view read it from the rules"), three files that are now the map lane's: `art/art.test.ts` (reads `GROUND_SIZE` instead of a hardcoded 160), `art/horde.ts` and `fx/fake-view.ts` (`arenaRadius: ARENA_RADIUS` instead of 30). A few lines each; nothing since. Because of the first, the ground-bake test **passes on this branch**; the map lane should expect a conflict there and may drop my edit.
+- I did not edit `rules/yard.ts` or the yard art, and did not shoot the yard at 40 m (dropped with item 1).
+- `rules/promise.test.ts` (in lane): the ravens test held a pin for 5 s; now 3 s, under `PIN.most`.
+
+## Requests
+
+- **HUD (`ui/hud.ts`, near the life readout):** life is shown with `Math.ceil(hp)` over `Math.round(hpMax)`. The rules now keep full life whole, which removes "111 of 110", but showing `Math.min(ceil(hp), round(hpMax))` would make it impossible.
+- **fx:** a wraith's lunge is a `charge` telegraph with `r` 0.7 and `len` 9 (the Bell-Eater's is 1.6 and 14). It draws correctly today as a thin white lane. A wraith in its windup has speed 0 and faces down the lane; a crouch or a flare on the wraith itself would help the player find which one is coming.
+- **Audio:** a short cue when a lunge windup starts (there may be four at once late).
+- **Map lane:** `inYard(x, z)` / `pushIntoYard(p, r)` in `rules/yard.ts`; shrine and font places per district; keep `VIEW` in `rules/view.ts` as the one camera truth.
+- **fx test** (`fx/fx.test.ts`) still leans on seed 2 showing every boss warning. It failed this round on dice (no toll in a 43 s fight); the Bell-Eater's new "never three the same" rule makes it sure, not lucky.
+- **PM, for `docs/DECISIONS.md`:** the on-screen floor; the wraith's lunge; Pinned 3.5 s at most then 2 s free; soft start to 6:00; life ×14 and damage ×2.3 at dawn; XP square term 2.7; the Bell-Eater at 8,400 and no attack three times running; the practice yard at 6:00 toughness.
+- **Perf:** more of the dead are in frame all night (175 at the end, peaks over 220 for the bot). Not measured in the browser this round.
+
+## Tests
+
+`rules/threat.test.ts` (new): the lunge warns and hurts; the slowest warden walks out of it after a 0.5 s reaction; it never starts on a walking warden before 6:00; a pin calls it off; pin fatigue; whole life. `rules/pace.test.ts`: the lull floor on eight seeds for kiter and bot (worst and median per minute), the far larger yard, new rails for the count in frame, the rim rule for rises. `rules/review.test.ts`: standing dies inside two minutes on every seed.
+
+## One night on the keyboard (seed 6, real time, died at 6:03)
+
+How it was driven, honestly: a script held W, A, S and D in a browser at normal speed, in legs of 10 to 16 seconds that I chose from a paused still after each leg. Cards were taken by the bot's picker. So the route is a person's but the reflexes are not: nothing dodged inside a leg. Stills are `docs/design/screens/local/w3-pace2/hand-s6-NN-tSSS.jpg`.
+
+- **0:00 to 1:00.** Never empty. About a dozen dead at 0:10, a column of forty coming down the path by 0:40, a first pin on a group by the chapel at 0:24. Life sat at 99 to 100. Five cards in 24 seconds is fast; the fifth skill was on the bar before the first minute ended.
+- **1:00 to 2:00.** I stood still for nine seconds on purpose at 0:59. A wraith's lane drew straight through the hero, and standing cost 30 life in four seconds. It read at once as "that lane is for me". Walking again, a second lunge caught me at 1:36 (49 of 100) because the leg stopped for two seconds. A level-up brought life back to full at 1:40.
+- **2:00 to 3:00.** The quiet minute. Thirty to forty dead in frame the whole time and nothing able to hurt a walking player: life 98 to 100. It looks busy and feels safe. This is the dullest stretch.
+- **3:00 to 4:00.** The Grave Knight arrives at 2:25 and the screen fills behind it. Pressed against the east fence at 3:07 with fifty dead on the open side: 88, then a slow bleed to 77, then a three-second stop at 3:34 cost 30 more. 41 of 100 at 3:52 with a lunge lane under my feet. The first minute that felt dangerous.
+- **4:00 to 5:00.** A heal at 3:55 (back to 90) took the fear away, then a steady bleed, 83 to 50, with the knight still alive behind a crowd. I could not tell from the stills what was hitting me: no single hit, no lane, just touches in a crush.
+- **5:00 to 6:03.** Brutes. By 5:54 a wall of thirty or more brutes filled the top right of the screen, and life went 50, 35, 27, 17. I ran down and left and they caught me anyway: "A Brute's touch killed you", 6:03, level 19, 5,780 slain, three kinds of chain found.
+
+What it tells me. A night walked without dodging dies in the same 5:20 to 6:40 window as the simulated deaths, to the same thing: brutes arriving faster than a mid build clears them. The kiter gets through that window because it never stops; a person will stop. The lunge is the best new thing in the night. Minutes 7 to 10 were not reached by hand.
+
+## Gate
+
+- `NODE_ENV=development pnpm check`: pass, 33 files, 573 tests. `art.test.ts` "the ground bake" passes on this branch only because of the out-of-lane commit named above; the map lane owns it now.
+- `pnpm build`: pass, `check-dist` ok.
+- `pnpm test:e2e`: **23 pass, 1 fails.** `tests/e2e/hero.spec.ts` "the Warden in open ground is his lit body at every facing, never a wash" fails every time, alone or in the suite (six runs): bright steel 502 to 596 where it wants over 600, or the tinted share 0.78 to 0.82 where it wants over 0.85. It is the hero lane's dev scene and reads no pacing rule. It fails the same way with main's `art/horde.ts` put back, so my radius edit is not the cause. I did not run it on main itself. Left red, not skipped.
+- Run e2e without `NODE_ENV=development`: with it set, the preview build keeps the dev routes and `check-dist` rightly refuses it.
+
+## Still wrong, worst first
+
+1. **The night is decided between 5:20 and 6:40, not at the end.** Four of eight kiters and the keyboard night die there (about 70 s later than before, no fewer). The brute pack at 6:00 on top of the stage change is the cause. The softening target is not met.
+2. **A good mover is barely touched from 2:00 to 8:00.** The kiter's median low is 95 to 100% in those minutes; merged main had 59 to 85%. The soft start to 6:00 that makes the floor fair also removed the bite. The keyboard night was hurt, but by standing, not by the horde.
+3. **Late threat is short of target.** The kiter dips under 60% after 6:00 on three of eight seeds and twice on only one. The bot on seed 4 in the browser ended at full life, level 25. The empty middle is gone (the ring now presses in) but a strong build still shrugs.
+4. **Minute 5 lull is about 50 in frame, not 60** (kiter 48 worst, 53 median; bot 38 worst).
+5. **The crush hides the cause.** In minutes 4 to 6 by hand, life drained with no readable source. This needs the view (hit flashes on the dead that touch you), not the rules.
+6. **Five cards in the first 24 seconds** is a lot of reading for a new player while the first dead arrive.
+
+## Not verified
+
+- Frame rate with the higher counts in frame. Nothing was measured in a browser this round.
+- Real hands. The keyboard night was legs of held keys, not live play.
+- Minutes 7 to 10 and the Bell-Eater by keyboard; only the bot's stills cover them.
+- The lunge's sound, and whether four lanes at once late can be read.
+- The yard at radius 40 was not shot; that passed to the map lane.
+- Screens other than 16:9: the floor counts a 16:9 frame.
+- The far larger yard only as a number in the rules (2.75 times the radius); no non-round yard exists to test against.
