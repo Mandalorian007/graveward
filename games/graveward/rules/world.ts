@@ -120,9 +120,11 @@ export const HERO = {
    * sat at full life for eight minutes; this way hits add up and the last of your life comes
    * back fast. Steady harm settles you at a level you can read; a burst still kills.
    */
-  mend: 6.5,
+  mend: 8,
   /** The bend in mending: 1 is a straight line; above 1 it is slow near full life, quick near death. */
   mendCurve: 1.5,
+  /** Mending waits this long after any hurt: a warden who stands in the crowd does not mend. */
+  mendWait: 0.8,
 };
 
 export interface HeroState {

@@ -460,7 +460,7 @@ export function createSim(opts: RunOptions): {
     compactDead(w);
     if (w.lifeDirty) syncLife();
 
-    if (w.hero.hp > 0) {
+    if (w.hero.hp > 0 && w.hero.hurtT >= HERO.mendWait) {
       w.heal(HERO.mend * (1 - w.hero.hp / w.hero.hpMax) ** HERO.mendCurve * dt);
     }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
