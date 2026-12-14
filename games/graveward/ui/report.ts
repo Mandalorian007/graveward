@@ -190,6 +190,20 @@ export function percent(v01: number): string {
   return p < 1 ? '<1%' : `${p}%`;
 }
 
+/** Beside which thing, by kind. */
+const OBSTACLE_PLACE: Record<(typeof YARD_OBSTACLES)[number]['kind'], string> = {
+  crypt: 'beside the crypt',
+  monument: 'beside a monument',
+  tree: 'under a tree',
+  brazier: 'by a brazier',
+  mausoleum: 'beside a mausoleum',
+  obelisk: 'beside the obelisk',
+  tower: 'beside a tower',
+  pool: 'at the water',
+  stone: 'among the standing stones',
+  bell: 'by the bell',
+};
+
 /** Where in the yard, in plain words, from the place the warden fell. */
 export function placeWords(d: Pick<DeathDetail, 'x' | 'z' | 'fence01'>): string {
   if (d.fence01 >= 0.9) return 'at the fence';
@@ -199,14 +213,7 @@ export function placeWords(d: Pick<DeathDetail, 'x' | 'z' | 'fence01'>): string 
     const edge = Math.hypot(d.x - o.x, d.z - o.z) - o.r;
     if (edge >= bestEdge) continue;
     bestEdge = edge;
-    best =
-      o.kind === 'crypt'
-        ? 'beside the crypt'
-        : o.kind === 'monument'
-          ? 'beside a monument'
-          : o.kind === 'tree'
-            ? 'under a tree'
-            : 'by a brazier';
+    best = OBSTACLE_PLACE[o.kind];
   }
   if (best) return best;
   if (d.fence01 < 0.2) return 'in the middle of the yard';
