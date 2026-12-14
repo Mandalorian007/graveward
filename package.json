@@ -18,9 +18,12 @@
     "fix": "biome check --write .",
     "check": "pnpm typecheck && pnpm lint && pnpm check:boundaries && pnpm check:public && pnpm test",
     "check:boundaries": "node scripts/check-boundaries.mjs",
-    "check:public": "node scripts/check-public.mjs"
+    "check:public": "node scripts/check-public.mjs",
+    "e2e:lock": "node scripts/e2e-lock.mjs status"
   },
   "dependencies": {
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/cinzel": "^5.3.1",
     "@thunderclap-engine/engine": "^2.2.1"
   },
   "devDependencies": {
