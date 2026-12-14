@@ -140,3 +140,28 @@ Round 3: `NODE_ENV=development pnpm check`: 34 files, 581 tests pass. `pnpm buil
 2. The Bell-Eater fills about half the window on a tall stage because its plinth sets the width.
 3. Unmet silhouettes keep a faint pale edge from the rig's own rim light.
 4. The lit wall is a plain grey; it could carry more of the yard's mood.
+
+## Wave 4: modes (2026-12-14)
+
+**What the player gets.** Two buttons under "Begin the night" on the title: "Daily night" (with "N days in a row" beside it while a streak of 2+ is going) and "Practice yard".
+
+- **Practice yard.** A full-screen sheet with the heading "Learn a skill or a union" and the line "Nothing is kept here: no remembrance, no codex, no records." There are three columns: the night (start minute 0:00-9:00, Can't die (on by default), Level-up cards (off by default), the three rites), skills (Off, Rank 1-5, Oath, Awakened, six at most), and keepsakes (0-3, four at most) plus one gear slider per slot. A box under the sheet says what the focused pick does. When Passing Bell and Pallbearers both hold their Oaths, it says the union comes as the night opens, and the reliquary does arrive first thing. An Awakened Oath brings the keepsake it needs. The night starts at the chosen minute with that minute's spawn table, knights and open graves. With Can't die on, a killing blow leaves you whole and a toast says "You would have fallen. Can't die is on." The end screen says "Practice: nothing was kept…" and "You would have fallen N times", and the button reads "Practice again", which repeats the yard. The sheet is remembered for the session only.
+- **Daily night.** The sheet shows today's date (local), "One night, the same for everyone today. It pays remembrance.", the starting skill (glyph and blurb), tonight's rule, today's best and streak, and a note that the Ossuary's gifts stay home. It is one seed per local date: FNV hash of the date key through `rules/rng.ts`, no network. There are five rules, data in `content/daily.ts`: the fonts are dry, the dead are quicker (x1.2), two reliquaries per knight, a crowded yard (x1.25), and the knight comes early (1:30). It pays remembrance and fills the codex like a normal night. The end screen adds a gold "Today's best: …" line when the best is beaten (or on the day's first try), with the streak, and "Try again".
+
+**How it works.**
+- Rules: `RunOptions.mode / yard / rule`; `RunResult.falls` and `RunHud.falls` (additive). `Director.startAt()` skips past events and holds knights and graves 20 s after a late start. `World.rule` holds the night rule multipliers. Tests are in `rules/modes.test.ts` (14).
+- Save: version 3 adds `daily {days, streak, last}` (newest 60 dates kept). `MIGRATIONS[2]` adds it, and a test loads a v2 save. `recordDaily` keeps a best per date (won, then time, then kills). The streak goes up on consecutive dates, resets after a gap, and ignores a clock moved back.
+- Flow: `practice(yard)` and `daily(date)` set a plan that `again()` repeats. Practice writes nothing.
+- UI: `ui/modes.ts` (pure `yardFrom` / `setYardPick` with tests). The game reads local dates in `game/today.ts`.
+- E2E: `tests/e2e/modes.spec.ts` covers a practice night from 8:00 with the union to its end, a daily night to death, and both sheets plus the title at 1366x768 and 390x844.
+
+**Shared files touched (additive).** `rules/types.ts`, `rules/run.ts`, `rules/director.ts`, `rules/world.ts`, `rules/shrines.ts`, `game/save.ts` (+test), `game/codex-save.test.ts` (version assert relaxed to `>= 2`), `game/flow.ts`, `game/shell.ts`, `game/dev.ts` (`saveData()`, `mode()`), `scenes/night.ts` (`run`, `onFall`), `scenes/title.ts`, `ui/menus.ts`, `scenes/end.ts` (`modeLines`, a function appended at the end).
+
+**Proposed DECISIONS text (for the PM).** "Two more modes. The practice yard plays any build from any minute and keeps nothing (no remembrance, codex, bests or daily). The daily night is one seed per local calendar date, hashed from the date with no network. It starts with one dealt skill and one rule from `content/daily.ts`, ignores Ossuary gifts so everyone starts alike, pays remembrance and records the codex, and keeps a best per date and a streak (save version 3)."
+
+**Requests.**
+- Save version clash: any other lane that bumps `SAVE_VERSION` needs to chain after 3 when merged.
+- `scenes/night.ts` still passes `classId: 'warden'` after `...opts.run`. When class select lands, the class should come through `run` (or win over it).
+- The end-report rewrite (`scenes/end.ts`) needs to keep `modeLines` or carry its two lines: practice "nothing was kept" / falls, and daily "Today's best".
+
+**Not verified.** No real pad or phone; pad arrows on sliders were only exercised through keyboard arrows. The first-time Awakened slider was tested in unit tests only. Frame time with a late start was not measured. The title wordmark clips at 390 wide; it looks like the pre-existing 16:9 letterbox noted above, not checked against main.
