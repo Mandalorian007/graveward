@@ -488,7 +488,9 @@ export class World {
   /** The hero's full life right now: the build's, and the Rite of Mourning's share per elite. */
   fullLife(): number {
     // Whole numbers, so the HUD never shows more life than there is.
-    return Math.round(this.cls.life * this.mods.maxLife * (1 + P.mourningLife * this.mourningStacks));
+    return Math.round(
+      this.cls.life * this.mods.maxLife * (1 + P.mourningLife * this.mourningStacks),
+    );
   }
 
   /** Hands the events of the last steps to the scene; pooled ones are reused after the next call. */

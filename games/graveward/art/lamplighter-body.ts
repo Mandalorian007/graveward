@@ -13,12 +13,7 @@
  * - Back: the hood's point, the dark cape with its pale braid, the scarf's tail, the long coat
  *   split up the back, a satchel on the left hip. The pole and the lantern stand clear above.
  */
-import {
-  box,
-  flatShade,
-  type Geometry,
-  lathe,
-} from '@thunderclap-engine/engine/geom';
+import { box, flatShade, type Geometry, lathe } from '@thunderclap-engine/engine/geom';
 import {
   type Body,
   bake,

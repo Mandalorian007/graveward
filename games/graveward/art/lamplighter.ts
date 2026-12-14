@@ -118,7 +118,11 @@ export function createLamplighter(renderer: Renderer): Lamplighter {
   const inst = { uv: uv as ArrayLike<number>, params: pose as ArrayLike<number>, emissive: 0 };
   const lantern = new Float32Array(3);
   const lampColor = new Float32Array(3);
-  const lamp: PointLight = { position: new Float32Array(3), color: lampColor, radius: LANTERN_RADIUS };
+  const lamp: PointLight = {
+    position: new Float32Array(3),
+    color: lampColor,
+    radius: LANTERN_RADIUS,
+  };
   const [lx, ly, lz] = body.lantern;
   let lastX = Number.NaN;
   let lastZ = 0;

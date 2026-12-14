@@ -30,13 +30,18 @@ function gap(a: number, b: number): number {
 }
 
 describe("the Lamplighter's colour", () => {
-  it.each(Object.entries(LAMP_HEX))('%s (%s) is far from every state, the violet and the gold', (_n, hex) => {
-    const h = hue(hex);
-    for (const state of Object.values(STATE_COLOR)) expect(gap(h, hue(state))).toBeGreaterThanOrEqual(45);
-    for (const violet of Object.values(HERO_HEX)) expect(gap(h, hue(violet))).toBeGreaterThanOrEqual(90);
-    // Gold is in the UI only, never in the yard beside her; 40 degrees keeps them apart on a card.
-    expect(gap(h, hue(UI_GOLD))).toBeGreaterThanOrEqual(40);
-  });
+  it.each(Object.entries(LAMP_HEX))(
+    '%s (%s) is far from every state, the violet and the gold',
+    (_n, hex) => {
+      const h = hue(hex);
+      for (const state of Object.values(STATE_COLOR))
+        expect(gap(h, hue(state))).toBeGreaterThanOrEqual(45);
+      for (const violet of Object.values(HERO_HEX))
+        expect(gap(h, hue(violet))).toBeGreaterThanOrEqual(90);
+      // Gold is in the UI only, never in the yard beside her; 40 degrees keeps them apart on a card.
+      expect(gap(h, hue(UI_GOLD))).toBeGreaterThanOrEqual(40);
+    },
+  );
 });
 
 const PITCH = (52 * Math.PI) / 180;

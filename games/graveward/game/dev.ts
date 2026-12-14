@@ -6,7 +6,7 @@
  * The night writes its numbers into a `NightProbe` (plain fields, no allocation per step); in a
  * production build nothing reads it.
  */
-import type { Choice } from '../rules/types';
+import type { Choice, ClassId } from '../rules/types';
 import type { GwCtx } from './ctx';
 import type { SceneName } from './flow';
 import type { Perf } from './perf';
@@ -31,6 +31,9 @@ export interface NightProbe {
   boss: number;
   /** What killed the warden, once something has. */
   death: string | null;
+  /** Who walks the night, and the skill they began it with. */
+  heroClass: string;
+  startSkill: string;
 }
 
 export function createProbe(): NightProbe {
@@ -48,6 +51,8 @@ export function createProbe(): NightProbe {
     elites: 0,
     boss: 0,
     death: null,
+    heroClass: 'warden',
+    startSkill: '',
   };
 }
 
@@ -59,7 +64,8 @@ export interface GwState extends NightProbe {
 export interface DevHandle {
   state(): GwState;
   ctx: GwCtx;
-  begin(seed?: number): void;
+  /** A night; `classId` also makes it the class picked last. */
+  begin(seed?: number, classId?: ClassId): void;
   pause(): void;
   toTitle(): void;
   /** Answer the night's open choice (false when there is none). */

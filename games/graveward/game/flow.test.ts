@@ -3,7 +3,7 @@ import type { RunResult } from '../rules/types';
 import { type EndInfo, Flow, type FlowSave } from './flow';
 import { defaultSave, type SaveData } from './save';
 
-type FakeScene = { name: string; seed?: number; info?: EndInfo };
+type FakeScene = { name: string; seed?: number; classId?: string; info?: EndInfo };
 
 function setup() {
   const stack: FakeScene[] = [];
@@ -27,7 +27,8 @@ function setup() {
     save,
     {
       title: () => ({ name: 'title' }),
-      night: ({ seed }) => ({ name: 'night', seed }),
+      night: ({ seed, classId }) =>
+        classId === 'warden' ? { name: 'night', seed } : { name: 'night', seed, classId },
       end: (info) => ({ name: 'end', info }),
     },
     { latch: () => latches++, newSeed: () => nextSeed++ },
@@ -86,5 +87,18 @@ describe('flow', () => {
     t.flow.begin();
     t.flow.end(result);
     expect(seen).toEqual(['title', 'night', 'end']);
+  });
+
+  it('remembers the class chosen and keeps it for the next night', () => {
+    const t = setup();
+    t.flow.toTitle();
+    t.flow.beginAs('lamplighter', 3);
+    expect(t.stack).toEqual([{ name: 'night', seed: 3, classId: 'lamplighter' }]);
+    expect(t.data().settings.heroClass).toBe('lamplighter');
+    t.flow.end(result);
+    t.flow.again();
+    expect(t.stack).toEqual([{ name: 'night', seed: 100, classId: 'lamplighter' }]);
+    t.flow.beginAs('warden', 4);
+    expect(t.stack).toEqual([{ name: 'night', seed: 4 }]);
   });
 });

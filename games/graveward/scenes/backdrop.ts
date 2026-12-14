@@ -7,11 +7,14 @@ import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { createWorldArt, type WorldArtParts } from '../art';
 import type { GwCtx } from '../game/ctx';
 import { applyNightLook, setDawnLook } from '../game/post';
-import type { RunView } from '../rules/types';
+import type { ClassId, RunView } from '../rules/types';
 import { ARENA_RADIUS } from '../rules/yard';
 
 /** Radians a second the camera drifts round the yard. */
 const DRIFT = 0.025;
+/** The class choice: radians a second the figure turns, and how fast the camera comes to it. */
+const TURN = 0.55;
+const CLOSE_EASE = 2.2;
 
 export function emptyView(): RunView {
   return {
@@ -65,6 +68,11 @@ export interface Backdrop {
   update(dt: number): void;
   render(frame: Frame, camera: Camera, alpha: number): void;
   dispose(): void;
+  /**
+   * Draw the figure in the middle of the yard as `id`'s body. `close` (the class choice) brings
+   * the camera to it and turns it; without, the camera goes back to its drift.
+   */
+  showClass(id: ClassId, close: boolean): void;
 }
 
 /**
@@ -79,11 +87,23 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0, hero = false, dawn = false)
   const at = new Float32Array([0, 0.5, 0]);
   let time = 0;
   let prev = 0;
+  /** 0 drifting round the yard .. 1 close on the figure. */
+  let close = 0;
+  let heroClass: ClassId = 'warden';
+  let closeTo = 0;
+  let turn = 0;
+  let aspect = 16 / 9;
+  /** The page is taller than wide (the picture is then a band across the middle of it). */
+  let tall = false;
+  const near = new Float32Array(3);
+  const nearAt = new Float32Array(3);
   let unResize: (() => void) | null = null;
 
   const resize = () => {
     const { width, height } = ctx.surface.backbuffer;
-    ctx.camera.setPerspective((38 * Math.PI) / 180, width / Math.max(1, height), 0.5, 200);
+    aspect = width / Math.max(1, height);
+    tall = typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+    ctx.camera.setPerspective((38 * Math.PI) / 180, aspect, 0.5, 200);
   };
 
   return {
@@ -91,6 +111,7 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0, hero = false, dawn = false)
       if (!art) {
         art = createWorldArt(ctx);
         art.showHero = hero;
+        art.heroClass = heroClass;
         art.dawnOverride = dawn ? 1 : 0;
         applyNightLook(ctx);
       }
@@ -100,6 +121,11 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0, hero = false, dawn = false)
     update(dt) {
       prev = time;
       time += dt;
+      close += (closeTo - close) * (1 - Math.exp(-CLOSE_EASE * dt));
+      if (closeTo > 0) {
+        turn += TURN * dt;
+        view.hero.yaw = turn;
+      }
     },
     render(frame, camera, alpha) {
       const t = prev + (time - prev) * alpha;
@@ -108,11 +134,35 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0, hero = false, dawn = false)
       eye[0] = Math.sin(yaw) * r;
       eye[1] = 13 + Math.sin(t * 0.07) * 1.5;
       eye[2] = Math.cos(yaw) * r;
-      camera.lookAt(eye, at);
+      if (close > 0.001) {
+        // Close on the figure from in front, a little above. Wide screens keep the figure left of
+        // the middle (the cards stand on the right); tall ones keep it in the upper part.
+        const wide = aspect >= 1 && !tall;
+        const dist = wide ? 5.8 : 4.3;
+        const side = wide ? 1.35 * Math.min(1, aspect / 1.6) : 0;
+        const lift = wide ? 1.1 : 1.0;
+        nearAt[0] = side;
+        nearAt[1] = lift;
+        nearAt[2] = 0;
+        near[0] = side;
+        near[1] = lift + dist * 0.28;
+        near[2] = dist;
+        const k = close * close * (3 - 2 * close);
+        for (let i = 0; i < 3; i++) {
+          eye[i] = (eye[i] ?? 0) + ((near[i] ?? 0) - (eye[i] ?? 0)) * k;
+          nearAt[i] = (at[i] ?? 0) + ((nearAt[i] ?? 0) - (at[i] ?? 0)) * k;
+        }
+        camera.lookAt(eye, nearAt);
+      } else camera.lookAt(eye, at);
       frame.clear(0.03, 0.035, 0.05);
       if (!art) return;
       art.draw(frame, camera, view, alpha, t);
       setDawnLook(ctx, art.dawn);
+    },
+    showClass(id, near) {
+      heroClass = id;
+      if (art) art.heroClass = id;
+      closeTo = near ? 1 : 0;
     },
     dispose() {
       unResize?.();

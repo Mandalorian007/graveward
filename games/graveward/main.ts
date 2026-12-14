@@ -6,6 +6,7 @@
  *   ?scene=night    straight into a night (with ?seed=, ?bot=1, ?speed=N)
  *   ?seed=<n>       the night's seed (also for "Begin the night")
  *   ?bot=1          the rules bot walks and picks; no choice panels
+ *   ?class=<id>     who walks (warden, lamplighter): ?scene=night starts as them; the choice opens on them
  *   ?bot=walk       the rules bot walks; every choice still opens its panel
  *   ?speed=<n>      run n fixed steps per tick (1..64); `__gw.speed(n)` changes it mid-night
  *   ?perf=1         the frame meter's overlay (game/perf.ts); `__gw.perf.report()` has the numbers
@@ -20,9 +21,11 @@ import { createGame, installCrashScreen } from '@thunderclap-engine/engine';
 import type { Scene } from '@thunderclap-engine/engine/core';
 import { createWebHost } from '@thunderclap-engine/engine/host';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
+import { isClassId } from './content/classes';
 import type { GwCtx } from './game/ctx';
 import { createPacing } from './game/pacing';
 import { type DevLevers, engineOptions, GAME_TITLE, type GwEngine, startShell } from './game/shell';
+import type { ClassId } from './rules/types';
 
 type DevSceneModule = { default: (ctx: GwCtx) => Scene<unknown, Frame, Camera> };
 
@@ -42,6 +45,7 @@ async function main(root: HTMLElement): Promise<void> {
       perf: query.get('perf') === '1',
       night: devScene === 'night',
       devScene: devScene !== null && devScene !== 'night',
+      heroClass: isClassId(query.get('class')) ? (query.get('class') as ClassId) : undefined,
     };
   }
 

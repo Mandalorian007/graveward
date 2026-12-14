@@ -71,7 +71,16 @@ export function ball(r: number, sub = 1): Geometry {
 }
 
 /** A tapered limb from `a` (radius `ra`) to `b` (radius `rb`). */
-export function seg(p: Parts, c: Rgb, a: V3, b: V3, ra: number, rb: number, joint: number, sides = 6) {
+export function seg(
+  p: Parts,
+  c: Rgb,
+  a: V3,
+  b: V3,
+  ra: number,
+  rb: number,
+  joint: number,
+  sides = 6,
+) {
   // The unit cylinder's top (+y) lands on `b`.
   p.add(cyl(rb, ra, sides), c, limb(a[0], a[1], a[2], b[0], b[1], b[2]), joint);
 }

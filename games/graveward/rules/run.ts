@@ -445,10 +445,10 @@ export function createSim(opts: RunOptions): {
     if (w.hero.hp > 0) {
       const low = w.hero.hp < w.hero.hpMax * HERO.windBelow;
       w.heal(HERO.regen * (low ? HERO.windTimes : 1) * dt);
-      // The Lamplighter's lantern: candlelight she stands in mends her.
-      if (w.cls.lantern && w.heroLit) w.heal(w.cls.lantern.mend * dt);
     }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
+    // The Lamplighter's lantern: candlelight she stands in mends her.
+    if (w.hero.hp > 0 && w.cls.lantern && w.heroLit) w.heal(w.cls.lantern.mend * dt);
     if (w.hero.hp <= 0) {
       w.emit({ type: 'death' });
       end(false);

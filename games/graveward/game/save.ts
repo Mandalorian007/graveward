@@ -12,7 +12,8 @@ import {
   type SaveStore,
   type SaveStoreOptions,
 } from '@thunderclap-engine/engine/save';
-import type { RunResult } from '../rules/types';
+import { isClassId } from '../content/classes';
+import type { ClassId, RunResult } from '../rules/types';
 
 export const SAVE_GAME_ID = 'graveward';
 export const SAVE_SLOT = 'main';
@@ -27,6 +28,11 @@ export interface Settings {
   reducedFlashes: boolean;
   /** Draw the scene with fewer pixels while frames run late (game/quality.ts). */
   adaptive: boolean;
+  /**
+   * The class picked last: the class choice opens on it and "Another night" keeps it. A save
+   * from before the Lamplighter has none and loads as the Warden.
+   */
+  heroClass: ClassId;
 }
 
 /** The best night so far, field by field (each is its own best, not one night's). */
@@ -52,6 +58,7 @@ export const defaultSettings = (): Settings => ({
   damageNumbers: true,
   reducedFlashes: false,
   adaptive: true,
+  heroClass: 'warden',
 });
 
 export const defaultBest = (): BestNight => ({
@@ -87,6 +94,7 @@ export function repairSettings(raw: unknown): Settings {
     damageNumbers: bool(raw.damageNumbers, d.damageNumbers),
     reducedFlashes: bool(raw.reducedFlashes, d.reducedFlashes),
     adaptive: bool(raw.adaptive, d.adaptive),
+    heroClass: isClassId(raw.heroClass) ? raw.heroClass : d.heroClass,
   };
 }
 

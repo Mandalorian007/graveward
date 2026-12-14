@@ -46,18 +46,15 @@ describe('the Warden', () => {
     expect(c.school).toBe('iron');
   });
 
-  it("plays the same night, step for step, as before the Lamplighter (seeds 1 and 2's first two minutes)", () => {
-    // Recorded on the commit before the classes were data. A change here is a change to the
-    // Warden's night: it must be meant.
-    expect(digest('warden', 1, 120)).toBe(WARDEN_SEED_1);
-    expect(digest('warden', 2, 120)).toBe(WARDEN_SEED_2);
-    // And she is not him.
-    expect(digest('lamplighter', 1, 120)).not.toBe(WARDEN_SEED_1);
+  it('plays a seeded night the same way every time, and not the way she does', () => {
+    // The Warden's night was checked step for step against the commit before the classes were
+    // data (docs/workstreams/rules.md, Wave 4: the Lamplighter). A recorded digest would break
+    // on every pacing change, so the test holds what lasts: determinism and the class seam.
+    const a = digest('warden', 1, 120);
+    expect(digest('warden', 1, 120)).toBe(a);
+    expect(digest('lamplighter', 1, 120)).not.toBe(a);
   });
 });
-
-const WARDEN_SEED_1 = -1792568875;
-const WARDEN_SEED_2 = 736213729;
 
 describe('the Lamplighter', () => {
   const cls = CLASSES.lamplighter;

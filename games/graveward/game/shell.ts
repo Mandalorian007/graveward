@@ -15,6 +15,7 @@ import { withParticles } from '@thunderclap-engine/engine/kit';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { focusableWithin } from '@thunderclap-engine/engine/ui';
 import { createSound, defineSounds, type Sound } from '../audio';
+import type { ClassId } from '../rules/types';
 import { createEndScene } from '../scenes/end';
 import { createNightScene, type NightScene } from '../scenes/night';
 import { createPauseScene, type PauseScene } from '../scenes/pause';
@@ -76,6 +77,8 @@ export interface DevLevers {
   night?: boolean;
   /** main.ts is about to open a dev scene: start no scene and no session sound. */
   devScene?: boolean;
+  /** Who walks the night (`?class=lamplighter`); otherwise the class picked last. */
+  heroClass?: ClassId;
 }
 
 export interface Shell {
@@ -133,13 +136,15 @@ export function startShell(
           best: save.get().best,
           version: __APP_VERSION__,
           sound: sound(),
-          onBegin: () => flow.begin(dev?.seed),
+          heroClass: dev?.heroClass ?? save.get().settings.heroClass,
+          onBegin: (classId) => flow.beginAs(classId, dev?.seed),
           onSettings: showSettings,
         });
       },
-      night: ({ seed }) => {
+      night: ({ seed, classId }) => {
         night = createNightScene(ctx, {
           seed,
+          classId,
           sound: sound(),
           probe,
           perf,
@@ -262,7 +267,7 @@ export function startShell(
       perf,
       quality,
       state: () => ({ ...probe, scene: flow.state, paused: pauseScene !== null }),
-      begin: (seed) => flow.begin(seed),
+      begin: (seed, classId) => (classId ? flow.beginAs(classId, seed) : flow.begin(seed)),
       pause,
       toTitle: () => flow.toTitle(),
       choose: (choice) => night?.choose(choice) ?? false,
@@ -286,7 +291,9 @@ export function startShell(
 
   ctx.surface.canvas.focus();
   if (dev?.devScene) return { ctx, flow, settings, pause };
-  if (dev?.night) flow.begin(dev.seed);
-  else flow.toTitle();
+  if (dev?.night) {
+    if (dev.heroClass) flow.beginAs(dev.heroClass, dev.seed);
+    else flow.begin(dev.seed);
+  } else flow.toTitle();
   return { ctx, flow, settings, pause };
 }

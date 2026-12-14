@@ -31,7 +31,15 @@ import { applyNightLook, setDawnLook } from '../game/post';
 import { createSmooth } from '../game/smooth';
 import { botChoice, botInput } from '../rules/bot';
 import { createRun } from '../rules/run';
-import type { Choice, Pending, RunEvent, RunHud, RunInput, RunResult } from '../rules/types';
+import type {
+  Choice,
+  ClassId,
+  Pending,
+  RunEvent,
+  RunHud,
+  RunInput,
+  RunResult,
+} from '../rules/types';
 import { createHud, openChoice, type UiConfig } from '../ui';
 import { bandsFor } from '../ui/bands';
 
@@ -75,6 +83,8 @@ const SHAKE_DECAY = 1.8;
 
 export interface NightOptions {
   seed: number;
+  /** Who walks the night (the class choice). Default: the Warden. */
+  classId?: ClassId;
   /** The session's sound. */
   sound: Sound;
   onEnd(result: RunResult): void;
@@ -102,8 +112,10 @@ export interface NightScene extends Scene<unknown, Frame, Camera> {
 }
 
 export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
-  const run = createRun({ seed: opts.seed, classId: 'warden' });
+  const classId = opts.classId ?? 'warden';
+  const run = createRun({ seed: opts.seed, classId });
   const art = createWorldArt(ctx);
+  art.heroClass = classId;
   applyNightLook(ctx);
   const fx = createFx(ctx);
   const hud = createHud(ctx);
@@ -220,7 +232,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     for (let i = 0; i < n; i++) {
       const e = events[i];
       if (!e) continue;
-      if (e.type === 'hurt') trauma = Math.min(1, trauma + 0.28);
+      if (e.type === 'cast') art.heroCast();
+      else if (e.type === 'hurt') trauma = Math.min(1, trauma + 0.28);
       else if (e.type === 'boss') {
         if (e.phase === 'rise') trauma = 1;
         else if (e.phase === 'rage') trauma = Math.max(trauma, 0.8);
@@ -364,6 +377,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         probe.elites = 0;
         probe.boss = 0;
         probe.death = null;
+        probe.heroClass = classId;
+        probe.startSkill = run.build.skills[0]?.id ?? '';
       }
     },
     choose(choice) {

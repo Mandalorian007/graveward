@@ -35,6 +35,7 @@ describe('save', () => {
       damageNumbers: true,
       reducedFlashes: false,
       adaptive: true,
+      heroClass: 'warden',
     });
     expect(r.best.longestTime).toBe(61);
     expect(r.best.highestLevel).toBe(0);
@@ -71,5 +72,28 @@ describe('save', () => {
     const b = createGwSave({ storage, autoFlush: false, debounceMs: 0 });
     expect(b.get().settings.shake).toBe(0.5);
     expect(SAVE_GAME_ID).toBe('graveward');
+  });
+
+  it('loads a save from before the class choice as the Warden, and keeps a choice made since', () => {
+    const storage = new MemoryStorage();
+    // A version-1 save as the game wrote it before there was a second class.
+    const old = createGwSave({ storage, autoFlush: false, debounceMs: 0 });
+    old.update((d) => {
+      d.best.nights = 3;
+      delete (d.settings as Partial<typeof d.settings>).heroClass;
+      return d;
+    });
+    old.flush();
+    const a = createGwSave({ storage, autoFlush: false, debounceMs: 0 });
+    expect(a.get().settings.heroClass).toBe('warden');
+    expect(a.get().best.nights).toBe(3);
+    a.update((d) => {
+      d.settings.heroClass = 'lamplighter';
+      return d;
+    });
+    a.flush();
+    const b = createGwSave({ storage, autoFlush: false, debounceMs: 0 });
+    expect(b.get().settings.heroClass).toBe('lamplighter');
+    expect(repairSave({ settings: { heroClass: 'wizard' } }).settings.heroClass).toBe('warden');
   });
 });

@@ -9,7 +9,7 @@
  * scene (Enter on "Begin the night", a move key on the end panel) does nothing in the next.
  * Generic over the scene type so tests drive it against a fake stack with plain objects.
  */
-import type { RunResult } from '../rules/types';
+import type { ClassId, RunResult } from '../rules/types';
 import { type BestNight, recordNight, type SaveData } from './save';
 
 export type SceneName = 'title' | 'night' | 'end';
@@ -28,7 +28,7 @@ export interface EndInfo {
 
 export interface FlowScenes<S> {
   title(): S;
-  night(opts: { seed: number }): S;
+  night(opts: { seed: number; classId: ClassId }): S;
   end(info: EndInfo): S;
 }
 
@@ -88,7 +88,17 @@ export class Flow<S> {
   begin(seed?: number): void {
     const s = seed ?? this.opts.newSeed?.() ?? freshSeed();
     this.seedNow = s;
-    this.go('night', this.scenes.night({ seed: s }));
+    const classId = this.save.get().settings.heroClass;
+    this.go('night', this.scenes.night({ seed: s, classId }));
+  }
+
+  /** The class choice was made: remember it, then begin the night as that class. */
+  beginAs(classId: ClassId, seed?: number): void {
+    this.save.update((d) => {
+      d.settings.heroClass = classId;
+      return d;
+    });
+    this.begin(seed);
   }
 
   /** Another night straight away, on a fresh seed. */

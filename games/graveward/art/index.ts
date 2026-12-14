@@ -13,6 +13,7 @@ import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { GwCtx } from '../game/ctx';
 import type { ClassId, RunView } from '../rules/types';
 import { type Crowd, createCrowd } from './dead';
+import { createLamplighter, type Lamplighter } from './lamplighter';
 import {
   ART_POINT_LIGHTS,
   BRAZIER_POWER,
@@ -23,7 +24,6 @@ import {
   setDawn,
 } from './lights';
 import { FIRE, GLOW } from './palette';
-import { createLamplighter, type Lamplighter } from './lamplighter';
 import { createWarden, type Warden } from './warden';
 import { BRAZIER_FIRE_Y, createYard, type Yard } from './yard';
 

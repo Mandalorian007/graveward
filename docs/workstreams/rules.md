@@ -256,3 +256,43 @@ What it tells me. A night walked without dodging dies in the same 5:20 to 6:40 w
 - The yard at radius 40 was not shot; that passed to the map lane.
 - Screens other than 16:9: the floor counts a 16:9 frame.
 - The far larger yard only as a number in the rules (2.75 times the radius); no non-round yard exists to test against.
+
+## 2026-12-14: Wave 4, the Lamplighter (w4-class)
+
+### What the player gets
+- Before the night they choose who walks. **The Warden** is unchanged (iron school, Life 100, speed 5, Guard). **The Lamplighter** is candle school, Life 80, speed 5.4, and begins with Vigil Candles or Passing Bell. Her passive is **Lantern**: the dead within 3.4 m walk 25% slower, and candlelight she stands in mends her at 1.5 life a second.
+- All of it is data in `content/classes.ts` (`CLASSES`, `CLASS_ORDER`, `isClassId`). `World.cls` carries it, so life, speed, the slow and the mend are read from the class and not from `HERO`.
+- The choice is saved in `Settings.heroClass` and defaults to 'warden'. Settings is repaired on load, so a save without it loads as the Warden and keeps its bests. Unknown ids repair to warden. A test in `game/save.test.ts` covers both. "Another night" keeps the class.
+
+### The Warden path
+- Before main's pacing merge, the Warden's night was checked step for step (hp, kills, level and position digests over 120 s on two seeds) against the commit before classes: identical. `rules/class.test.ts` now checks determinism and that the Lamplighter's night differs, instead of hard-coded digests that every pacing change would break.
+
+### Win rates (8 seeds, to the end of the boss, `botChoice` picks)
+Simulated to the end of the boss or death on this branch (before main's pacing round 3). W is a win, D a death, then the time and level.
+- Warden kiter **4/8**: 641W 441D 324D 642W 445D 653W 636W 584D. Warden bot **4/8**.
+- Lamplighter kiter **7/8**: 630W 630W 635W 643W 685W 417D 655W 635W. Lamplighter bot **6/8**.
+- **She is the stronger class by a clear margin.** I tried mend 0.6, then life 65 with speed 5.25: 7/8 both times, with the same seed (6) dying. So her body numbers are not what carries her. The likely cause is the candle starters (Vigil Candles, Passing Bell) against the iron ones. That is a skill-balance call for the rules-build lane after the merge, so I left her at 80 / 5.4 / mend 1.5.
+
+### Edits outside the lane (all additive; the PM merges)
+`rules/types.ts` (`ClassId` widened: a contract, so please confirm), `rules/world.ts`, `rules/motion.ts`, `rules/run.ts`, `rules/build/index.ts`, `game/save.ts`, `game/flow.ts`, `game/shell.ts`, `game/dev.ts`, `main.ts` (`?class=` dev lever), `scenes/night.ts`, `scenes/title.ts`, `scenes/backdrop.ts`, `scenes/dev/hero.ts`, `art/index.ts`, `art/palette.ts`, `art/bodies.ts`, `art/rig.ts`, `tests/e2e/boot.spec.ts`, `tests/e2e/helpers.ts`. New: `content/classes.ts`, `ui/classes.ts`, `art/lamplighter*.ts`, `rules/class.test.ts`, `tests/e2e/class.spec.ts`.
+
+### Merge notes for the PM
+- `git merge-tree` against main showed one conflict, the heal line in `rules/run.ts`. I moved the lantern mend to its own line after the practice line. Expect small manual merges in `game/flow.ts` (main adds `unlocks` to the night options), `game/save.ts` (ossuary), and `scenes/title.ts` (the Ossuary door).
+- **main's `tests/e2e/ossuary.spec.ts`** clicks "Begin the night" and expects the night. After the merge it has to go through the class step; use `beginNight(page, 'warden')` from `tests/e2e/helpers.ts`.
+- **main's ossuary life boon** scales from `HERO.life`. For her it should scale from `w.cls.life`.
+- Her balance was tuned before pacing round 3. Re-run the win rates after the merge.
+
+### Proposed for DECISIONS.md (the PM writes it)
+> **Two classes.** The player chooses the Warden or the Lamplighter before each night, and the choice is remembered (`Settings.heroClass`). A class is data (`content/classes.ts`): life, speed, starting skills by school, and one passive. The Lamplighter wears lamp-oil green `#4f7322`; violet stays the Warden's. Her lantern light is the warm brazier light of the yard and never a state colour.
+
+### Still wrong, worst first
+1. Nothing in the night says what the lantern ring does (see art.md).
+2. Her viability on main after pacing round 3 is unknown until after the merge.
+3. The choice screen in portrait has a small figure.
+
+### Gate
+`NODE_ENV=development pnpm check`: pass (42 files, 663 tests). `pnpm build`: pass, check-dist ok. `pnpm test:e2e`: 29 pass, none skipped.
+
+### Not verified
+- Anything on main after pacing round 3 or the ossuary, because the branch is not merged.
+- Hand play. Her browser nights were driven by the bot.

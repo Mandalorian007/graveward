@@ -711,3 +711,35 @@ From the owner's play: "the purple glowing main character is weird".
   machine. By the code it eases with a 62 ms time constant and cannot snap.
 - Fine brushing and weave show only in close-ups; at the night's distance the worn patches, the
   straps, the belt and the shield cross are what carry.
+
+## 2026-12-14: Wave 4, the Lamplighter (w4-class)
+
+A second hero, and a class-select step before the night. Captures are in `screens/local/w4-class/`, which is git-ignored.
+
+### Her body
+- **Lamp-oil green cloth, `#4f7322` (hue ~87)** (`LAMP_HEX` in `art/palette.ts`). It sits at least 45° from every state hue (grave 160, candlelight 30) and from the Warden's violet. It stays dark and low in chroma, so it cannot read as Fresh graves' soul green. Violet stays his alone.
+- She has a long coat, a hood, a satchel and a pole lantern. Her one light is a warm point light from the lantern, coloured `FIRE.brazierLight` like the yard's braziers and not a state colour. On a 'cast' she makes a short raise-the-lantern gesture (`art.heroCast()`).
+- **On the ground:** a pale-ash footing ring like his, plus a thin warm ring at the lantern's reach (`CLASSES.lamplighter.lantern.reach`). That second ring is the truth of the rule: the dead inside it walk slower.
+- Turnarounds (`turn-{warden,lamplighter}-{0,90,180,270}.png`): at every facing she reads as a different person from him, with a different colour, shape and light.
+
+### The class choice (`ui/classes.ts`, `scenes/backdrop.ts`, `scenes/title.ts`)
+- "Who walks tonight" has two cards: the school, the name, one feel line, Life and pace, the skills she can begin with, and the passive in plain words. The backdrop camera eases in close on the focused class, and the figure turns slowly.
+- Keys: arrows/Tab, Enter, 1 and 2, Esc goes back. When the pointer is over a card, that card takes the focus, so only one card is lit.
+- Wide screens put the figure on the left and the cards on the right. Tall screens put the heading at the top, the picture band in the middle and the cards in a row at the bottom. The camera centres the figure when the window is portrait (decided from the window, because the canvas is letterboxed to 16:9).
+- Captures: `choice-1366x768-*.png`, `choice-390x844-*.png`, `e2e-choice-*.png`.
+
+### Seen in a browser night (seed 3, bot, `night-lamplighter-s3-*.png`)
+She won: dawn at level 27, 13,825 slain, and the Bell-Eater killed with 76% life left at its worst. She stays findable in the crowd, because the green coat and the lantern light are the only things of that colour.
+
+### Requests
+- None for art. The merge notes are in rules.md.
+
+### Open issues
+- Nothing on screen names the reach ring. A new player sees a warm circle and has to work out that it slows the dead. A first-night hint ("Your lantern slows the dead inside its light") would fix it; that is the UI/onboarding lane.
+- At 390x844 the figure is small, because the picture is a 16:9 band in a tall page.
+- In short landscape (667x375) the cards cover most of the figure.
+
+### Not verified
+- Her body at the moment of death. The night that killed her (seed 7, standing still, "A Wraith's charge" at 1:09) went straight to the end panel at speed 12 (`death-lamplighter-*.png`).
+- Eight-direction captures inside a crowd. Only the four turnaround facings in open ground, plus crowd stills from the bot's night, were taken.
+- Frame rate. Her one extra point light and two ring instances were not measured on an integrated GPU.
