@@ -175,6 +175,7 @@ export default function heroScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       eye[2] = at[2] + flat * Math.cos(CAM_YAW);
       camera.lookAt(eye, at);
       art.warden.showThrough = dev.through;
+      art.warden.still = dev.pause;
       art.draw(frame, camera, view, alpha, time);
       dev.frames++;
     },

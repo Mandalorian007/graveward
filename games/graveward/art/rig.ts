@@ -117,7 +117,7 @@ struct Rig {
 @group(1) @binding(0) var<uniform> rig: Rig;
 const RIG_FLASH = vec3f(${GLOW.flash.map((c) => c.toFixed(4)).join(', ')});
 const RIG_WARD = vec3f(${GLOW.sword.map((c) => c.toFixed(4)).join(', ')});
-const RIG_GHOST = vec3f(${HERO.cloak.map((c) => c.toFixed(4)).join(', ')});
+const RIG_GHOST = vec3f(${HERO.cloak.map((c, i) => (c * 0.45 + GLOW.sword[i] * 0.5).toFixed(4)).join(', ')});
 
 fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   let cx = cos(ax);
@@ -134,7 +134,8 @@ fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   let gait = v.params.y;
   let reach = v.params.w;
   let seed = v.uvRect.x;
-  let t = globals.time;
+  // Dev and tests can hold him still: the instance's fourth uv value is 0 and time stops.
+  let t = globals.time * step(0.5, v.uvRect.w);
   var p = v.pos;
   var n = v.normal;
   // Cloth: a travelling ripple that grows toward the hem.
@@ -174,7 +175,8 @@ fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   }
   // The see-through outline is drawn a little inside his surface, so that in plain view no
   // violet fringe shows round the lit body's edge.
-  w.pos = p - n * (0.035 * step(0.001, rig.mode.w));
+  // Cloth is one thin sheet: moved along its normal it would slide out sideways, so it stays.
+  w.pos = p - n * (0.022 * step(0.001, rig.mode.w) * step(0.0, v.uv.y));
   w.normal = n;
   var o = engine_vertex(w);
   // The rest position drives the dissolve noise, so the pattern sticks to the body.
@@ -210,7 +212,7 @@ fn rig_cut(in: VSOut) -> bool {
   if (rig_cut(in)) { discard; }
 }
 
-// The Warden's outline in his own violet, with no depth test. It is drawn after the world and
+// The Warden's outline, a thin pale line with a breath of his violet in it, with no depth test. It is drawn after the world and
 // before his lit body (warden.ts orders the two), so the body paints over it wherever he is
 // in plain view and it shows only where something stands in front of him: a headstone, a tree,
 // a press of the dead. It never tints the lit body. Both faces of every part draw (cloth has
@@ -223,13 +225,13 @@ fn rig_cut(in: VSOut) -> bool {
   // what hides him still shows through the middle of it. Cloth is one thin sheet with no edge
   // of its own to turn, so it keeps a faint wash.
   let fres = 1.0 - saturate(dot(n, v));
-  let edge = smoothstep(0.42, 0.8, fres);
+  let edge = smoothstep(0.62, 0.9, fres);
   let hi = max(in.color.r, max(in.color.g, in.color.b));
   let lo = min(in.color.r, min(in.color.g, in.color.b));
   let cloth = smoothstep(0.3, 0.5, (hi - lo) / max(hi, 1e-4));
-  let a = rig.mode.w * max(edge * 1.7, cloth * 0.45);
+  let a = rig.mode.w * max(edge * 1.5, cloth * 0.14);
   var o: FragOut;
-  o.color = vec4f(RIG_GHOST * 1.7, saturate(a));
+  o.color = vec4f(RIG_GHOST, saturate(a));
   o.emissive = vec4f(0.0);
   return o;
 }
@@ -243,6 +245,7 @@ fn rig_cut(in: VSOut) -> bool {
   var metal = rig.surf.y;
   var rough = rig.surf.x;
   var plate = 0.0;
+  var grain = 1.0;
   if (rig.mode.x > 0.5) {
     // The Warden: his steel is grey and his cloth is not, so the colour itself says which is
     // plate. Plate is polished; cloth and leather are matt.
@@ -251,9 +254,31 @@ fn rig_cut(in: VSOut) -> bool {
     plate = 1.0 - smoothstep(0.14, 0.3, (hi - lo) / max(hi, 1e-4));
     metal *= plate;
     rough = mix(0.9, rough, plate);
+    // Surface, from the rest position so it sticks to him. Each grain fades out before it gets
+    // finer than a pixel, so at the night's distance it never shimmers.
+    let lp = in.tangent.xyz;
+    let px = max(length(fwidth(lp)), 1e-5);
+    // Worn steel: broad dull patches where the polish has gone, and darker tarnish in them.
+    let wear = engine_fbm(vec2f(lp.x * 7.0 + lp.z * 4.0, lp.y * 7.0 - lp.z * 3.0), 3);
+    let dull = smoothstep(0.45, 0.75, wear);
+    // Brushed: fine streaks drawn down the plate.
+    let brush = engine_noise(vec2f((lp.x + lp.z * 0.7) * 260.0, lp.y * 9.0));
+    let brushK = saturate(1.0 - px * 260.0 * 0.6);
+    // Nicks: small bright scratches where the edge of something has caught him.
+    let nick = engine_noise(vec2f(lp.x * 38.0 + lp.y * 61.0, lp.z * 38.0 - lp.y * 17.0));
+    let nickK = smoothstep(0.8, 0.9, nick) * saturate(1.0 - px * 60.0);
+    let steelK = (1.2 - 0.22 * dull) * (1.0 + (brush - 0.5) * 0.5 * brushK) + nickK * 0.5;
+    rough = mix(rough, min(1.0, rough + 0.3 * dull + (brush - 0.5) * 0.2 * brushK), plate);
+    // Cloth and leather: a woven grain, warp over weft, and a fade toward the worn hem.
+    let weave = sin(lp.x * 190.0 + lp.z * 120.0) * sin(lp.y * 190.0);
+    let weaveK = saturate(1.0 - px * 190.0 * 0.5);
+    let slub = engine_fbm(vec2f(lp.x * 9.0 + lp.z * 6.0, lp.y * 3.0), 2);
+    let hemK = 1.0 - 0.3 * (1.0 - smoothstep(0.3, 0.75, lp.y)) * step(lp.z, -0.05);
+    let clothK = (1.0 + weave * 0.34 * weaveK) * (0.62 + 0.5 * slub) * hemK;
+    grain = mix(clothK, steelK, plate);
   }
   var lit = engine_pbr_layers(
-    base, metal, rough, n, v, in.worldPos, 1.0, vec3f(0.0),
+    base * grain, metal, rough, n, v, in.worldPos, 1.0, vec3f(0.0),
     engine_instance_layers(in.flags),
   );
   if (plate > 0.0) {
@@ -264,7 +289,7 @@ fn rig_cut(in: VSOut) -> bool {
     let sky = smoothstep(-0.25, 0.75, r.y);
     let mirror = mix(vec3f(0.012, 0.013, 0.018), vec3f(0.5, 0.56, 0.7), sky * sky);
     let fres = pow(1.0 - saturate(dot(n, v)), 4.0);
-    let env = mirror * mix(base * 2.2, vec3f(1.0), fres * 0.6) * rig.surf.y * plate;
+    let env = mirror * mix(base * 2.2, vec3f(1.0), fres * 0.6) * rig.surf.y * plate * grain;
     lit += engine_fog(env, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos);
   }
   if (rig.mode.x > 0.5 && plate < 1.0) {
@@ -272,7 +297,8 @@ fn rig_cut(in: VSOut) -> bool {
     // fire's amber brightens his cloak and does not turn it pink.
     let luma = vec3f(0.2126, 0.7152, 0.0722);
     let held = base * (dot(lit, luma) / max(dot(base, luma), 1e-4));
-    lit = mix(lit, held, 0.8 * (1.0 - plate));
+    // (The grain is already in the lit value, so the held hue keeps it.)
+    lit = mix(lit, held, 0.6 * (1.0 - plate));
   }
   // Darker toward the ground: a body's legs sit in the shadow of the crowd, its head in the moon.
   let floorK = rig.mode.y;

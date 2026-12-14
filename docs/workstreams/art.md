@@ -647,3 +647,67 @@ per-instance vertex budget for detail that is smaller than a pixel at 22 m.
 - Real night, seed 1 with the bot: reached 61, 301 and 562 s (468, 5663, 12536 slain) with no
   death; mottled hide and stained bone read at game distance and the four state fills read over
   them.
+## 2026-12-14: Warden round 3 (he does not glow; surface; the flaky steel test)
+
+From the owner's play: "the purple glowing main character is weird".
+
+### Removed or cut (before `b0-close.png`, after `r3-close.png`, in `screens/local/w3-hero3/`)
+- **Ground ring:** was a 3 m violet additive ring with a violet pool. Now one thin pale-ash ring,
+  1.9 m, a tenth as strong, no pool. It is a footing mark and not his colour.
+- **Sword:** was a moon-silver blade with vertex glow 0.9 (a white bloom tube). Now three pieces
+  of steel: a bright ground edge, a polished flat, a dark fuller. No glow.
+- **Visor sight:** the lit slit (glow 0.45) is gone; the sight is black.
+- **Nothing on his body writes to the bloom target any more.** `art/hero.test.ts` asserts it.
+  The ward (untouchable) still adds a pale rim glow while it lasts: that is a state, not his look.
+- **Outline through cover:** was violet x1.7 with a 0.45 cloth wash. Now a thin pale line with a
+  little violet in it (rim only where the surface turns hard away), cloth wash 0.14. It still
+  draws under the lit body, so it shows only where something hides him.
+- **Violet:** pauldron enamel is now steel, the sash is a leather belt. Violet is the cape, plume,
+  pennon, tabard and the shield's field. The cloth's hue hold is down from 0.8 to 0.6.
+
+### Surface
+- In `fs_rig` (hero branch), from the rest position so it sticks to him: brushed streaks, broad
+  worn patches that dull and darken the plate, small bright nicks; on cloth and leather a weave
+  and slubs, darker toward the back hem. Every grain fades before it is finer than a pixel
+  (`fwidth` of the rest position), so nothing shimmers at 22 m.
+- Geometry: rivets on the pauldrons, the rib band, the helm brim and the shield rim; leather
+  straps with buckles on the greaves, vambraces and pauldrons; a baldric across the chest; a
+  grave cross in steel on the shield; a ragged cape hem (twice the columns).
+- The dead lane (w3-dead3) took the same route on its own: procedural WGSL from the rest
+  position with a footprint fade. No shared helper exists; the two shaders each carry their own.
+
+### The flaky test
+- `tests/e2e/hero.spec.ts` now runs with `pause=1`. The dev scene's pause sets `warden.still`,
+  which stops shader time for him (the instance's fourth uv value) and snaps his facing, so the
+  outline-on and outline-off shots are the same pose. Two runs gave identical counts.
+- Thresholds: at least 600 bright steel pixels at every facing (kept; measured 612 to 727), and
+  the outline may change the count by under 5% either way (was "more than 70%"; measured
+  1.00 to 1.016). The outline inset is now 2.2 cm and cloth is not inset (a sheet moved along
+  its normal slid out sideways and showed as a pale fringe).
+
+### Measured and seen
+- Bot night, seed 1, at 60, 300 and 560 s and through the Bell-Eater's rise
+  (`r3-crowd*-s1.png`, `r3-rise-s1-*.png`). Seed 2's bot died at 456 s. The Bell-Eater rises
+  whole in frame under the banner with the 7 m headroom.
+- 300-body press, outline on and off (`r3-press.png`).
+
+### Requests
+- **fx lane:** at 560 s the hammer frames, candles and coffins cover him more than the dead do.
+  With no glow of his own he is found by the violet cape and by being where the rings centre.
+- **lights lane:** none. The hero light is unchanged.
+
+### Upstream asks
+- A 1000 px wide viewport gives "Scissor rect (width: 1001) is not contained in the render area
+  (width: 1000)" every frame and nothing draws. Workaround: none needed in the game; seen only
+  in a screenshot script.
+- `MaterialDesc` has no depth compare. "Draw only where hidden" would be `greater`; today the
+  outline is drawn without a depth test and painted over by the body.
+
+### Open issues
+- In a press of pale dead the pale outline is weak: it reads as a faint figure, less clearly
+  than the violet one did.
+- The dead are pale grey too, so his steel alone does not separate him by value in a crowd.
+- The turn was not captured finer than about 110 ms: frame capture was too slow on this
+  machine. By the code it eases with a 62 ms time constant and cannot snap.
+- Fine brushing and weave show only in close-ups; at the night's distance the worn patches, the
+  straps, the belt and the shield cross are what carry.
