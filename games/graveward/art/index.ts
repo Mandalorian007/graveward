@@ -1,12 +1,22 @@
 /**
- * C9: the world art. Owned by the art lane. M0 stub: draws nothing.
+ * C9: the world art. Owned by the art lane.
  *
- * Builds every mesh, material, light and the post look once in `createWorldArt`, then draws the
- * yard, the hero and the dead from the run's view each frame (no per-frame allocation).
+ * Builds every mesh, material and light once in `createWorldArt`, then draws the yard, the hero
+ * and the dead from the run's view each frame (no per-frame allocation).
+ *
+ * Lights: `draw` sets `frame.lights` to art's own `Lights` and fills at most
+ * `ART_POINT_LIGHTS` points; fx may push up to `FX_POINT_LIGHTS` more after it (see lights.ts).
+ * An empty `RunView` (no dead, hero at the centre) still draws the whole yard: the title backdrop.
  */
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { GwCtx } from '../game/ctx';
 import type { RunView } from '../rules/types';
+import { type Crowd, createCrowd, createWarden, type Warden } from './dead';
+import { ART_POINT_LIGHTS, createNightLights, type NightLights } from './lights';
+import { GLOW } from './palette';
+import { BRAZIER_FIRE_Y, createYard, type Yard } from './yard';
+
+export { ART_POINT_LIGHTS, FX_POINT_LIGHTS } from './lights';
 
 export interface WorldArt {
   /** `alpha` is the loop's interpolation factor; `time` is seconds since the scene began. */
@@ -14,6 +24,126 @@ export interface WorldArt {
   dispose(): void;
 }
 
-export function createWorldArt(_ctx: GwCtx): WorldArt {
-  return { draw() {}, dispose() {} };
+/** The parts, exposed for the dev scene and tests. */
+export interface WorldArtParts extends WorldArt {
+  readonly yard: Yard;
+  readonly crowd: Crowd;
+  readonly warden: Warden;
+  readonly night: NightLights;
+  /** Whether to draw the Warden (the title backdrop hides him). */
+  showHero: boolean;
+}
+
+const KNIGHT = 3;
+const BELL = 4;
+
+export function createWorldArt(ctx: GwCtx): WorldArtParts {
+  return createWorldArtFor(ctx.renderer);
+}
+
+export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
+  const yard = createYard(renderer);
+  const crowd = createCrowd(renderer);
+  const warden = createWarden(renderer);
+  const night = createNightLights(yard.braziers.length);
+  const { lights, braziers, sword, witch } = night;
+  for (let i = 0; i < braziers.length; i++) {
+    const o = yard.braziers[i];
+    const p = braziers[i].position as Float32Array;
+    p[0] = o.x;
+    p[1] = BRAZIER_FIRE_Y + 0.9;
+    p[2] = o.z;
+  }
+  const brazierCol = braziers.map((b) => b.color as Float32Array);
+  const witchCol = witch.map((w) => w.color as Float32Array);
+  const swordPos = sword.position as Float32Array;
+  let lastTime = Number.NaN;
+
+  const art: WorldArtParts = {
+    yard,
+    crowd,
+    warden,
+    night,
+    showHero: true,
+    draw(frame, _camera, view, _alpha, time) {
+      const dt = Number.isNaN(lastTime) ? 1 / 60 : Math.min(0.1, Math.max(0, time - lastTime));
+      lastTime = time;
+      frame.lights = lights;
+      lights.points.length = 0;
+
+      // Braziers: an uneven flicker, the sum of two sines and a fast jitter.
+      for (let i = 0; i < braziers.length; i++) {
+        const s = i * 2.31;
+        const f =
+          0.78 +
+          0.14 * Math.sin(time * 5.3 + s) +
+          0.08 * Math.sin(time * 13.7 + s * 1.7) * Math.sin(time * 3.1 + s);
+        const c = brazierCol[i];
+        c[0] = GLOW.brazier[0] * 1.4 * f;
+        c[1] = GLOW.brazier[1] * 1.4 * f;
+        c[2] = GLOW.brazier[2] * 1.4 * f;
+        if (lights.points.length < ART_POINT_LIGHTS) lights.points.push(braziers[i]);
+      }
+
+      yard.draw(frame, time);
+
+      const hero = view.hero;
+      if (art.showHero) {
+        warden.draw(frame, hero, dt);
+        swordPos[0] = warden.sword[0];
+        swordPos[1] = warden.sword[1];
+        swordPos[2] = warden.sword[2];
+        lights.points.push(sword);
+      }
+
+      const e = view.enemies;
+      crowd.draw(frame, e, hero.x, hero.z, dt, time);
+
+      // Witchfire: the Bell-Eater, and the Grave Knight nearest the Warden.
+      let bell = -1;
+      let knight = -1;
+      let best = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < e.count; i++) {
+        if (e.phase[i] === 2) continue;
+        const k = e.kind[i];
+        if (k === BELL) bell = i;
+        else if (k === KNIGHT) {
+          const d = (e.x[i] - hero.x) ** 2 + (e.z[i] - hero.z) ** 2;
+          if (d < best) {
+            best = d;
+            knight = i;
+          }
+        }
+      }
+      const pulse = 0.8 + 0.2 * Math.sin(time * 2.4);
+      if (knight >= 0) {
+        const p = witch[0].position as Float32Array;
+        p[0] = e.x[knight];
+        p[1] = 2.6;
+        p[2] = e.z[knight];
+        const c = witchCol[0];
+        c[0] = GLOW.witch[0] * 1.2 * pulse;
+        c[1] = GLOW.witch[1] * 1.2 * pulse;
+        c[2] = GLOW.witch[2] * 1.2 * pulse;
+        lights.points.push(witch[0]);
+      }
+      if (bell >= 0) {
+        const p = witch[1].position as Float32Array;
+        p[0] = e.x[bell];
+        p[1] = 3.4;
+        p[2] = e.z[bell];
+        const c = witchCol[1];
+        c[0] = GLOW.witch[0] * 1.6 * pulse;
+        c[1] = GLOW.witch[1] * 1.6 * pulse;
+        c[2] = GLOW.witch[2] * 1.6 * pulse;
+        lights.points.push(witch[1]);
+      }
+    },
+    dispose() {
+      yard.dispose();
+      crowd.dispose();
+      warden.dispose();
+    },
+  };
+  return art;
 }
