@@ -118,8 +118,10 @@ export interface ReportMark {
 }
 
 export interface ReportChart {
-  /** Seconds the chart spans. */
+  /** Seconds the chart spans, from `from`. */
   span: number;
+  /** Seconds since dusk where the chart starts: 0, or the minute a practice yard opened at. */
+  from: number;
   /** Life 0..1 at each point, from the start of the night to its end. */
   life: { t: number; v: number }[];
   /** The dead on screen at each point. */
@@ -167,6 +169,8 @@ const ATTACK_NOUN: Record<HurtAttack, [string, string]> = {
   slam: ['slam', 'slams'],
   charge: ['charge', 'charges'],
   toll: ['toll', 'tolls'],
+  stone: ['thrown headstone', 'thrown headstones'],
+  earth: ['grasp of the earth', 'grasps of the earth'],
 };
 
 function kindName(kind: EnemyKind): string {
@@ -328,12 +332,14 @@ function tilesOf(r: RunResult, x: ReportExtras): ReportTile[] {
 function chartOf(r: RunResult): ReportChart | null {
   const s = r.stats;
   if (!s || s.timeline.life.length < 2) return null;
-  const span = Math.max(r.time, s.timeline.every * s.timeline.life.length, 1);
-  const life: { t: number; v: number }[] = [{ t: 0, v: 1 }];
-  const dead: { t: number; v: number }[] = [{ t: 0, v: 0 }];
+  // A yard that opened at 8:00 charts from 8:00: nothing before it happened.
+  const from = s.timeline.from ?? 0;
+  const span = Math.max(r.time - from, s.timeline.every * s.timeline.life.length, 1);
+  const life: { t: number; v: number }[] = [{ t: from, v: 1 }];
+  const dead: { t: number; v: number }[] = [{ t: from, v: 0 }];
   let deadMax = 1;
   for (let k = 0; k < s.timeline.life.length; k++) {
-    const t = (k + 1) * s.timeline.every;
+    const t = from + (k + 1) * s.timeline.every;
     life.push({ t, v: Math.max(0, Math.min(1, s.timeline.life[k]!)) });
     const n = s.timeline.dead[k]!;
     dead.push({ t, v: n });
@@ -350,7 +356,7 @@ function chartOf(r: RunResult): ReportChart | null {
   const marks: ReportMark[] = [];
   const legend = new Set<NightMarkKind>();
   for (const m of s.marks) {
-    marks.push({ t: m.t, kind: m.kind, at01: Math.max(0, Math.min(1, m.t / span)) });
+    marks.push({ t: m.t, kind: m.kind, at01: Math.max(0, Math.min(1, (m.t - from) / span)) });
     legend.add(m.kind);
   }
   const order: NightMarkKind[] = [
@@ -362,7 +368,7 @@ function chartOf(r: RunResult): ReportChart | null {
     'stay',
     'death',
   ];
-  return { span, life, dead, deadMax, marks, legend: order.filter((k) => legend.has(k)) };
+  return { span, from, life, dead, deadMax, marks, legend: order.filter((k) => legend.has(k)) };
 }
 
 /** Builds the whole report from a finished night. */

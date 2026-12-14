@@ -197,12 +197,17 @@ export interface Shrine {
  * - `charge`: a lane from x, z along `yaw`, `len` long and `r` half-wide (Bell-Eater).
  * - `toll`: a ring growing from x, z out to `r` (Bell-Eater); `t` runs the windup, then `grow`
  *   is the ring's current radius while it travels.
+ * - `stone`: a thrown headstone lands in a circle of radius `r` at x, z (Brute). It was thrown
+ *   from `len` metres back along `yaw` (the thrower's hand is at x - sin(yaw) len, z - cos(yaw)
+ *   len). Once it has landed `t` stays 1 and `grow` counts the seconds it has lain there.
+ * - `earth`: the yard itself grasps: a circle of radius `r` at x, z erupts when `t` reaches 1
+ *   (no enemy: `enemyId` is 0). Then `grow` counts the seconds it has held.
  */
 export interface Telegraph {
   id: number;
   enemyId: number;
   /** `rise` is the Veiled Helm's warning: an elite climbs out here when `t` reaches 1. */
-  kind: 'cleave' | 'slam' | 'charge' | 'toll' | 'rise';
+  kind: 'cleave' | 'slam' | 'charge' | 'toll' | 'rise' | 'stone' | 'earth';
   x: number;
   z: number;
   yaw: number;
@@ -211,7 +216,10 @@ export interface Telegraph {
   len: number;
   /** 0..1 through the windup; 1 means it lands now. */
   t: number;
-  /** For `toll`: the ring's current radius once it is travelling (0 while winding up). */
+  /**
+   * For `toll`: the ring's current radius once it is travelling (0 while winding up). For
+   * `stone` and `earth`: seconds since it landed (0 before).
+   */
   grow: number;
 }
 
@@ -311,8 +319,12 @@ export type RunEvent =
   | { type: 'dawn' }
   | { type: 'death' };
 
-/** How the dead hurt you: by touch, or by one of the telegraphed attacks. */
-export type HurtAttack = 'touch' | 'cleave' | 'slam' | 'charge' | 'toll';
+/**
+ * How the dead hurt you: by touch, or by one of the telegraphed attacks. `stone` is a Brute's
+ * thrown headstone; `earth` is the grasping earth (the yard, not one of the dead: its `by` is
+ * the shambler, the buried dead whose hands come up).
+ */
+export type HurtAttack = 'touch' | 'cleave' | 'slam' | 'charge' | 'toll' | 'stone' | 'earth';
 
 // ------------------------------------------------------- C5: HUD + choices ----
 
@@ -482,6 +494,11 @@ export interface NightTimeline {
   life: number[];
   /** The dead on screen. */
   dead: number[];
+  /**
+   * Seconds since dusk of the first sample's start, when the night opened late (a practice yard
+   * started at 8:00). Absent means dusk. Additive, wave 4 modes.
+   */
+  from?: number;
 }
 
 /** The night in numbers (additive, wave 4). Built once when the night ends. */

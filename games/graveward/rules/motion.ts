@@ -97,6 +97,14 @@ export function moveHero(w: World, input: RunInput, dt: number): void {
   let mz = input.moveZ;
   if (!Number.isFinite(mx)) mx = 0;
   if (!Number.isFinite(mz)) mz = 0;
+  if (h.rootT > 0) {
+    // Held by the grasping earth: the feet do not answer the stick until it lets go.
+    h.rootT = Math.max(0, h.rootT - dt);
+    mx = 0;
+    mz = 0;
+    h.vx = 0;
+    h.vz = 0;
+  }
   const len = Math.hypot(mx, mz);
   const pushing = len > 0.05;
   const speed = HERO.speed * w.mods.moveSpeed;

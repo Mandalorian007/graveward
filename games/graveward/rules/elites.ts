@@ -24,6 +24,18 @@ export const KNIGHT = {
   cooldown: 2.4,
   startRange: 3.4,
   knock: 6,
+  /**
+   * The lunge: when you keep out of its reach it marks a lane to where you stand, braces, then
+   * drives down it. An elite alive near you is always a real threat, however well you kite.
+   */
+  lungeFrom: 4.5,
+  lungeTo: 11,
+  lungeWindup: 1.0,
+  lungeHalfWidth: 1.2,
+  lungeOver: 1.5,
+  lungeSpeed: 13,
+  lungeDamage: 18,
+  lungeCooldown: 3.2,
 } as const;
 
 export const BOSS = {
@@ -163,7 +175,21 @@ export class Elites {
         const t = this.tel(at, 'cleave', v.x[i]!, v.z[i]!, yaw);
         t.r = KNIGHT.reach;
         t.arc = KNIGHT.half;
+      } else if (at.cd <= 0 && d >= KNIGHT.lungeFrom && d <= KNIGHT.lungeTo && !pinned) {
+        at.mode = 'charge';
+        at.t = 0;
+        at.hitHero = false;
+        at.dirX = (h.x - v.x[i]!) / d;
+        at.dirZ = (h.z - v.z[i]!) / d;
+        at.radius = d + KNIGHT.lungeOver;
+        const t = this.tel(at, 'charge', v.x[i]!, v.z[i]!, Math.atan2(at.dirX, at.dirZ));
+        t.r = KNIGHT.lungeHalfWidth;
+        t.len = at.radius;
       }
+      return;
+    }
+    if (at.mode === 'charge' || at.mode === 'charging') {
+      this.stepKnightLunge(at, i, dt, base);
       return;
     }
     // Winding up: it stands and turns no more.
@@ -185,6 +211,55 @@ export class Elites {
     at.mode = 'idle';
     at.cd = KNIGHT.cooldown;
     en.speed[i] = base;
+  }
+
+  /** The lunge: brace while the lane fills, then drive down it once; a pin stops it braced. */
+  private stepKnightLunge(at: Attack, i: number, dt: number, base: number): void {
+    const w = this.w;
+    const en = w.en;
+    const v = en.view;
+    const h = w.hero;
+    const tel = at.tel!;
+    en.speed[i] = 0;
+    v.yaw[i] = tel.yaw;
+    if (at.mode === 'charge') {
+      if (en.pinT[i]! > 0) {
+        this.endKnight(at, i, base);
+        return;
+      }
+      tel.x = v.x[i]!;
+      tel.z = v.z[i]!;
+      at.t += dt;
+      tel.t = Math.min(1, at.t / KNIGHT.lungeWindup);
+      if (at.t >= KNIGHT.lungeWindup) {
+        at.mode = 'charging';
+        at.travelled = 0;
+      }
+      return;
+    }
+    const st = KNIGHT.lungeSpeed;
+    en.px[i]! += at.dirX * st;
+    en.pz[i]! += at.dirZ * st;
+    at.travelled += st * dt;
+    tel.t = 1;
+    if (!at.hitHero) {
+      const ex = tel.x + at.dirX * at.radius;
+      const ez = tel.z + at.dirZ * at.radius;
+      const dl = segDist(h.x, h.z, tel.x, tel.z, ex, ez);
+      const near = Math.hypot(h.x - v.x[i]!, h.z - v.z[i]!);
+      if (dl <= KNIGHT.lungeHalfWidth + HERO.r && near <= KIND_STATS[v.kind[i]!]!.r + 1) {
+        at.hitHero = true;
+        w.hurt(KNIGHT.lungeDamage * this.scale(i), v.x[i]!, v.z[i]!, KNIGHT.knock, i, 'charge');
+      }
+    }
+    if (at.travelled >= at.radius) this.endKnight(at, i, base);
+  }
+
+  private endKnight(at: Attack, i: number, base: number): void {
+    this.clearTel(at);
+    at.mode = 'idle';
+    at.cd = KNIGHT.lungeCooldown;
+    this.w.en.speed[i] = base;
   }
 
   private scale(i: number): number {
