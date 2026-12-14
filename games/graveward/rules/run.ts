@@ -184,6 +184,7 @@ export function createSim(opts: RunOptions): {
     // Whole seconds before dawn; the night opens there with that minute's table.
     const at = yard ? Math.max(0, Math.min(NIGHT.dawn - 60, Math.floor(yard.startAt))) : 0;
     w.time = at;
+    w.tally.startAt(at);
     director.startAt(at, rule?.firstKnight);
   }
   /** "Can't die" in the practice yard: the blows that would have ended you. */

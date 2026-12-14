@@ -479,6 +479,11 @@ export interface NightTimeline {
   life: number[];
   /** The dead on screen. */
   dead: number[];
+  /**
+   * Seconds since dusk of the first sample's start, when the night opened late (a practice yard
+   * started at 8:00). Absent means dusk. Additive, wave 4 modes.
+   */
+  from?: number;
 }
 
 /** The night in numbers (additive, wave 4). Built once when the night ends. */

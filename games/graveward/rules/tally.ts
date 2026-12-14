@@ -83,6 +83,8 @@ export class Tally {
   private readonly dead = new Uint16Array(TALLY.sampleCap);
   private samples = 0;
   private every: number = TALLY.sampleEvery;
+  /** The second the night opened at (a practice yard may start late); samples count from here. */
+  private from = 0;
   private mostDead = 0;
   private mostDeadT = 0;
 
@@ -189,9 +191,14 @@ export class Tally {
     this.marks++;
   }
 
+  /** The night opens at `time`, not at dusk: the timeline starts there. Call before any sample. */
+  startAt(time: number): void {
+    this.from = Math.max(0, time);
+  }
+
   /** True when the next timeline sample is due (the caller then counts the dead on screen). */
   sampleDue(time: number): boolean {
-    return time >= (this.samples + 1) * this.every;
+    return time >= this.from + (this.samples + 1) * this.every;
   }
 
   sample(time: number, life01: number, deadOnScreen: number): void {
@@ -274,7 +281,10 @@ export class Tally {
       chainBurst: { count: this.bestBurst, t: this.bestBurstT },
       bestMoment: { kills: this.bestKills, t: this.bestT, seconds: TALLY.momentSeconds },
       mostDead: { count: this.mostDead, t: Math.round(this.mostDeadT * 100) / 100 },
-      timeline: { every: this.every, life, dead },
+      timeline:
+        this.from > 0
+          ? { every: this.every, life, dead, from: this.from }
+          : { every: this.every, life, dead },
       marks,
     };
   }
