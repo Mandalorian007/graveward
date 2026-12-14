@@ -4,11 +4,12 @@
  * the lights (`art.draw` sets `frame.lights`).
  */
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
-import { createWorldArt, type WorldArtParts } from '../art';
+import type { WorldArtParts } from '../art';
 import type { GwCtx } from '../game/ctx';
 import { applyNightLook, setDawnLook } from '../game/post';
 import type { RunView } from '../rules/types';
 import { ARENA_RADIUS } from '../rules/yard';
+import { worldArt } from './world';
 
 /** Radians a second the camera drifts round the yard. */
 const DRIFT = 0.025;
@@ -89,7 +90,8 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0, hero = false, dawn = false)
   return {
     enter() {
       if (!art) {
-        art = createWorldArt(ctx);
+        // The session's one yard (scenes/world.ts): built behind the first title, then reused.
+        art = worldArt(ctx, dawn ? 1 : 0);
         art.showHero = hero;
         art.dawnOverride = dawn ? 1 : 0;
         applyNightLook(ctx);
@@ -117,7 +119,7 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0, hero = false, dawn = false)
     dispose() {
       unResize?.();
       unResize = null;
-      art?.dispose();
+      // Shared: let go of it, never dispose it.
       art = null;
     },
   };

@@ -47,6 +47,12 @@ export interface WorldArtParts extends WorldArt {
   dawnOverride: number;
   /** How far the night has turned to first light, 0..1. */
   readonly dawn: number;
+  /**
+   * Start drawing a new scene with this art (one world art serves the title, every night and
+   * the end: building it costs most of a second). Clears the clock and the dawn, which starts
+   * at `dawn` (0..1), and sets `showHero` and `dawnOverride` to their defaults.
+   */
+  reset(dawn?: number): void;
 }
 
 const KNIGHT = 3;
@@ -88,6 +94,13 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
     dawnOverride: -1,
     get dawn() {
       return dawn;
+    },
+    reset(to = 0) {
+      lastTime = Number.NaN;
+      dawn = Math.min(1, Math.max(0, to));
+      sawBell = false;
+      art.showHero = true;
+      art.dawnOverride = -1;
     },
     draw(frame, _camera, view, _alpha, time) {
       const dt = Number.isNaN(lastTime) ? 1 / 60 : Math.min(0.1, Math.max(0, time - lastTime));

@@ -22,7 +22,11 @@ import { KIND_HEIGHT, KIND_RADIUS, WARDEN_HEIGHT, WARDEN_RADIUS } from '@game/ar
 import type { EmitParams, ParticleSystem } from '@thunderclap-engine/engine/fx';
 import { TrailBatch } from '@thunderclap-engine/engine/fx';
 import type { Camera, Frame, PointLight, Renderer } from '@thunderclap-engine/engine/render';
-import { createStandardMaterial } from '@thunderclap-engine/engine/render';
+import {
+  createStandardMaterial,
+  VERTEX_LAYOUT_3D,
+  VERTEX3D_FLOATS,
+} from '@thunderclap-engine/engine/render';
 import type { GwCtx } from '../game/ctx';
 import type { RunEvent, RunView, SkillActor, StateId, Telegraph } from '../rules/types';
 import { ENEMY_KINDS, STATE_BIT } from '../rules/types';
@@ -300,6 +304,16 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     blend: 'additive',
     label: 'fx-spade-trail',
   });
+  // The trails' shared additive material builds its pipeline at its first draw, which came
+  // with the first spade or fire trail minutes into the night (one long frame, about 160 s).
+  // A triangle of no size drawn with it for the first frames builds it now; nothing shows.
+  const trailWarmMesh = renderer.createMesh({
+    label: 'fx-trail-warm',
+    layout: VERTEX_LAYOUT_3D,
+    vertices: new Float32Array(3 * VERTEX3D_FLOATS),
+    indices: new Uint16Array([0, 1, 2]),
+  });
+  let trailWarm = 4;
   const fireTrail = new TrailBatch(renderer, 8, {
     space: 'world',
     width: 0.9,
@@ -2089,6 +2103,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       glow.draw(frame);
       spadeTrail.draw(frame);
       fireTrail.draw(frame);
+      if (trailWarm > 0) {
+        trailWarm--;
+        frame.mesh(trailWarmMesh, spadeTrail.material, spadeTrail.transform, spadeTrail.instance);
+      }
       if (particles) frame.drawable(particles);
       top.draw(frame);
       stats.instances = glow.n + top.n + dark.n;
@@ -2112,6 +2130,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       for (let i = 0; i < solids.length; i++) solids[i]!.dispose();
       spadeTrail.destroy();
       fireTrail.destroy();
+      trailWarmMesh.destroy();
       // Meshes and materials are this fx's own: a new night builds new ones.
       meshes.quad.destroy();
       meshes.nail.destroy();
