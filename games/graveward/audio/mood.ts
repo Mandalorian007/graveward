@@ -71,7 +71,8 @@ export class NightMood {
         }
         return false;
       case 'boss':
-        this.boss = e.phase === 'rise';
+        // The rage is a turn inside the fight: the boss music carries on.
+        if (e.phase !== 'rage') this.boss = e.phase === 'rise';
         return true;
       case 'dawn':
         this.scene = 'dawn';

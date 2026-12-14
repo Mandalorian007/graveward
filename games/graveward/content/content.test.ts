@@ -191,14 +191,14 @@ describe('cardText', () => {
     expect(cardText(vow, emptyBuild(['pallbearers', 'grasping-plot']))).toEqual({
       title: 'Ossuary Choir',
       kicker: 'Vow earned · Takes no skill slot',
-      body: 'Two skeletal choristers stand behind you and repeat your Candle skills a beat later, at half strength. You own no Candle skills yet.',
+      body: 'Two skeletal choristers stand behind you. Each repeats your Candle skills a beat later, at half strength. You own no Candle skills yet.',
       leaves: [],
       uses: [],
       chainLine: null,
     });
     const withBell = cardText(vow, emptyBuild(['pallbearers', 'passing-bell', 'last-words']));
     expect(withBell.body).toBe(
-      'Two skeletal choristers stand behind you and repeat your Candle skills a beat later, at half strength.',
+      'Two skeletal choristers stand behind you. Each repeats your Candle skills a beat later, at half strength.',
     );
     expect(withBell.chainLine).toBe('Repeats your Passing Bell and Last Words.');
   });
@@ -211,7 +211,7 @@ describe('cardText', () => {
     expect(t).toEqual({
       title: 'Funeral March',
       kicker: 'Union · Passing Bell + Pallbearers',
-      body: 'The coffin carries the bell. Every slam tolls. It replaces your Passing Bell and Pallbearers and frees a skill slot. You give up both of their Oaths: Death Knell and Procession.',
+      body: 'The coffin carries the bell. Every slam tolls. It replaces your Passing Bell and Pallbearers and frees a skill slot. You give up both of their Oaths: Death Knell and Procession. It is a Bone skill: the Ossuary Choir does not repeat its toll.',
       leaves: [],
       uses: ['candlelight', 'pinned', 'named'],
       chainLine:
@@ -295,7 +295,7 @@ describe('cardText', () => {
       title: 'Tallow',
       kicker: 'New keepsake',
       chainLine:
-        'Boosts your Vigil Candles. Unlocks an Awakened Oath for your Vigil Candles: Thousand Lights.',
+        "Boosts your Vigil Candles and Gravedigger's Arc. Unlocks an Awakened Oath for your Vigil Candles: Thousand Lights.",
     });
     expect(
       t({ id: 'keep-rank:whetstone:2', kind: 'keepsake-rank', keepsake: 'whetstone', rank: 2 }),

@@ -59,7 +59,10 @@ export interface OwnedSkill {
 
 export interface BuildState {
   classId: ClassId;
-  /** Six slots max. Order is slot order on the HUD. */
+  /**
+   * Six slots, plus the vow (Ossuary Choir) in a seventh slot of its own. The vow is always last.
+   * Order is slot order on the HUD. Count the six with `skillSlotsUsed` (C13), never `.length`.
+   */
   skills: OwnedSkill[];
   /** Four slots max, ranks 1..3. */
   keepsakes: { id: KeepsakeId; rank: number }[];
@@ -182,6 +185,44 @@ export interface Shrine {
   ready01: number;
 }
 
+/**
+ * An enemy attack being wound up: the truthful warning of where it will land. The shape never
+ * moves once it is drawn, and it lands on whatever is still inside when `t` reaches 1.
+ * - `cleave`: an arc of radius `r` and half-angle `arc` facing `yaw` (Grave Knight).
+ * - `slam`: a circle of radius `r` at x, z (Bell-Eater).
+ * - `charge`: a lane from x, z along `yaw`, `len` long and `r` half-wide (Bell-Eater).
+ * - `toll`: a ring growing from x, z out to `r` (Bell-Eater); `t` runs the windup, then `grow`
+ *   is the ring's current radius while it travels.
+ */
+export interface Telegraph {
+  id: number;
+  enemyId: number;
+  /** `rise` is the Veiled Helm's warning: an elite climbs out here when `t` reaches 1. */
+  kind: 'cleave' | 'slam' | 'charge' | 'toll' | 'rise';
+  x: number;
+  z: number;
+  yaw: number;
+  r: number;
+  arc: number;
+  len: number;
+  /** 0..1 through the windup; 1 means it lands now. */
+  t: number;
+  /** For `toll`: the ring's current radius once it is travelling (0 while winding up). */
+  grow: number;
+}
+
+/** A shrine's gift in progress: the pyre's beam, the storm's arcs. */
+export interface ShrineFx {
+  id: number;
+  kind: 'beam' | 'arc';
+  x: number;
+  z: number;
+  x2: number;
+  z2: number;
+  /** 0..1 through its life. */
+  t: number;
+}
+
 export interface RunView {
   hero: HeroView;
   enemies: EnemyView;
@@ -191,6 +232,17 @@ export interface RunView {
   shrines: readonly Shrine[];
   /** Arena radius in metres (the fence). */
   arenaRadius: number;
+  /** Enemy attacks being wound up. Pooled objects: read them, do not keep them. */
+  telegraphs: readonly Telegraph[];
+  /** Shrine gifts in flight (the pyre's beam, the storm's arcs). Pooled, as above. */
+  shrineFx: readonly ShrineFx[];
+  /** The Bell-Eater's phase: 0 not here, 1 risen, 2 enraged (below half life). */
+  bossPhase: number;
+  /** Seconds the hero has left of the storm shrine's arcs, and of the pyre's beam. */
+  stormT: number;
+  pyreT: number;
+  /** The difficulty tier: 0 for the night, +1 at each exit you stay past. */
+  tier: number;
 }
 
 // -------------------------------------------------------- C4: events (fx/audio/ui) ----
@@ -219,7 +271,8 @@ export type RunEvent =
       z: number;
       first: boolean;
     }
-  | { type: 'hurt'; amount: number }
+  /** The hero was hurt: `amount` after Guard, by what, and from where (for hurt numbers). */
+  | { type: 'hurt'; amount: number; by: EnemyKind; attack: HurtAttack; x: number; z: number }
   | { type: 'shard'; xp: number }
   | { type: 'level'; level: number }
   | { type: 'elite-rise'; enemyId: number; kind: EnemyKind; x: number; z: number }
@@ -227,9 +280,13 @@ export type RunEvent =
   | { type: 'grave-sealed'; x: number; z: number }
   | { type: 'union'; skill: SkillId }
   | { type: 'vow'; skill: SkillId }
-  | { type: 'boss'; phase: 'rise' | 'dead' }
+  /** The Bell-Eater: it rises at dawn, enrages once below half life (`rage`), and dies. */
+  | { type: 'boss'; phase: 'rise' | 'rage' | 'dead' }
   | { type: 'dawn' }
   | { type: 'death' };
+
+/** How the dead hurt you: by touch, or by one of the telegraphed attacks. */
+export type HurtAttack = 'touch' | 'cleave' | 'slam' | 'charge' | 'toll';
 
 // ------------------------------------------------------- C5: HUD + choices ----
 
@@ -249,15 +306,24 @@ export interface RunHud {
   xp01: number;
   kills: number;
   hp01: number;
+  /** Life in whole numbers, for the orb's figure. */
+  hp: number;
+  hpMax: number;
   guard01: number;
+  /** The six skill slots in order, then the vow if you have it (always last). */
   slots: SlotView[];
   keepsakes: BuildState['keepsakes'];
   gear: BuildState['gear'];
   rites: RiteId[];
   rerolls: number;
   banishes: number;
-  /** The elite or boss in view, for the name plate. */
-  boss: { name: string; hp01: number; enemyId: number } | null;
+  /** True when a reroll would deal a different hand (C13 `canReroll`); grey the button if not. */
+  canReroll: boolean;
+  /**
+   * The elite or boss for the name plate: the Bell-Eater while it stands, else the nearest elite.
+   * `boss` is true only for the Bell-Eater.
+   */
+  boss: { name: string; hp01: number; enemyId: number; kind: EnemyKind; boss: boolean } | null;
 }
 
 /** One level-up card. Copy (title, body, leaves/uses lines) comes from content by id. */
@@ -297,6 +363,10 @@ export interface RunResult {
   kills: number;
   build: BuildState;
   chainsSeen: string[];
+  /** When dawn was (seconds): `time >= dawnAt` means you saw the Bell-Eater rise. */
+  dawnAt: number;
+  /** What killed you, when something did. `text` is a plain line, e.g. "A Grave Knight's cleave". */
+  death?: { by: EnemyKind; attack: HurtAttack; text: string };
 }
 
 // ------------------------------------------------------------ C6: the run API ----

@@ -170,6 +170,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         kills: hd.kills,
         build: run.build,
         chainsSeen: [...chains],
+        dawnAt: hd.dawnAt,
       };
     },
     enter() {

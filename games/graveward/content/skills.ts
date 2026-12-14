@@ -21,8 +21,9 @@ export interface SkillData {
   /** Union or vow: never dealt as a normal card. */
   special: 'union' | 'vow' | null;
   /**
-   * What this skill does with each state it uses: one short sentence per state in `uses`. Card copy (the gold chain line) and rules-core's chain behaviour
-   * both come from these lines, so the numbers here are the rules.
+   * What this skill does with each state it uses: one short sentence per state in `uses`. Card
+   * copy (the gold chain line) and the sim's chain behaviour both come from these lines, so the
+   * numbers here are the rules (rules/promise.test.ts holds the sim to them).
    */
   useText: Partial<Record<StateId, string>>;
 }
@@ -138,7 +139,7 @@ export const SKILLS: Record<SkillId, SkillData> = {
     ],
     oath: {
       name: 'Death Knell',
-      text: 'Any enemy under 15% life when the toll reaches it dies outright.',
+      text: 'Any enemy under 15% life when the toll reaches it dies outright. Elites and the Bell-Eater take a heavy blow instead.',
     },
     awakened: null,
     special: null,
@@ -164,7 +165,7 @@ export const SKILLS: Record<SkillId, SkillData> = {
     ],
     oath: {
       name: 'Here Lies',
-      text: 'When the Named dies it bursts, hitting everything near it for a quarter of its full life.',
+      text: 'When the Named dies it bursts, hitting everything near it for a quarter of its full life. Elites and the Bell-Eater take a heavy blow instead.',
     },
     awakened: null,
     special: null,
@@ -266,7 +267,7 @@ export const SKILLS: Record<SkillId, SkillData> = {
     school: 'bone',
     traits: ['summon'],
     blurb:
-      'Two skeletal choristers stand behind you and repeat your Candle skills a beat later, at half strength.',
+      'Two skeletal choristers stand behind you. Each repeats your Candle skills a beat later, at half strength.',
     leaves: [],
     uses: [],
     ranks: [
@@ -317,6 +318,73 @@ export const UNION_PARTS: Partial<Record<SkillId, readonly [SkillId, SkillId]>> 
 export function maxRank(id: SkillId): number {
   if (id === 'funeral-march') return 6;
   return SKILLS[id].oath ? 6 : 5;
+}
+
+/** The nine chains of the first build: a state, and the skill that cashes it in. */
+export type ChainId =
+  | 'nailed-and-broken'
+  | 'crushed-in-place'
+  | 'pecked-where-they-stand'
+  | 'a-light-for-the-dead'
+  | 'the-graves-hold'
+  | 'toll-for-the-flame'
+  | 'the-bell-knows-the-name'
+  | 'carried-by-candlelight'
+  | 'carrion-call';
+
+export interface ChainData {
+  id: ChainId;
+  /** The short name the UI shows the first time the chain fires. */
+  name: string;
+  /** The state that is cashed in, and the dealt skill that uses it. */
+  state: StateId;
+  to: SkillId;
+}
+
+/**
+ * The one table of chains. What each chain does is the using skill's `useText` for that state;
+ * the skills that can leave the state are every skill whose `leaves` has it. The sim's `chain`
+ * events carry these ids and names (rules/world.ts reads this table and nothing else).
+ * Funeral March cashes in the same chains as the two skills it is made from.
+ */
+export const CHAINS: readonly ChainData[] = [
+  { id: 'nailed-and-broken', name: 'Nailed and broken', state: 'pinned', to: 'hearse-wheel' },
+  { id: 'crushed-in-place', name: 'Crushed in place', state: 'pinned', to: 'pallbearers' },
+  {
+    id: 'pecked-where-they-stand',
+    name: 'Pecked where they stand',
+    state: 'pinned',
+    to: 'murder-of-ravens',
+  },
+  { id: 'a-light-for-the-dead', name: 'A light for the dead', state: 'grave', to: 'vigil-candles' },
+  { id: 'the-graves-hold', name: 'The graves hold', state: 'grave', to: 'grasping-plot' },
+  {
+    id: 'toll-for-the-flame',
+    name: 'Toll for the flame',
+    state: 'candlelight',
+    to: 'passing-bell',
+  },
+  {
+    id: 'the-bell-knows-the-name',
+    name: 'The bell knows the name',
+    state: 'named',
+    to: 'passing-bell',
+  },
+  {
+    id: 'carried-by-candlelight',
+    name: 'Carried by candlelight',
+    state: 'candlelight',
+    to: 'pallbearers',
+  },
+  { id: 'carrion-call', name: 'Carrion call', state: 'named', to: 'murder-of-ravens' },
+];
+
+export const CHAIN_IDS: readonly ChainId[] = CHAINS.map((c) => c.id);
+
+/** The chain a dealt skill fires when it uses a state, or null when it does not use it. */
+export function chainFor(state: StateId, to: SkillId): ChainData | null {
+  for (const c of CHAINS) if (c.state === state && c.to === to) return c;
+  return null;
 }
 
 /** One link between two skills: `from` leaves `state`, `to` uses it. */

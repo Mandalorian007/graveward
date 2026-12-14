@@ -170,7 +170,9 @@ export function routeEvent(e: RunEvent, out: Cue[], shardStreak = 0): number {
       set(a, 'vow', 1, 1, 0, 0, false);
       return 1;
     case 'boss':
-      set(a, e.phase === 'rise' ? 'boss.rise' : 'boss.dead', 1, 1, 0, 0, false);
+      // The rage has no cue of its own yet: it borrows the rising, pitched up.
+      if (e.phase === 'dead') set(a, 'boss.dead', 1, 1, 0, 0, false);
+      else set(a, 'boss.rise', 1, e.phase === 'rage' ? 1.25 : 1, 0, 0, false);
       return 1;
     case 'dawn':
       set(a, 'dawn', 1, 1, 0, 0, false);

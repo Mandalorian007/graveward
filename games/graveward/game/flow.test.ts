@@ -42,6 +42,7 @@ const result: RunResult = {
   kills: 900,
   build: {} as RunResult['build'],
   chainsSeen: ['a>b'],
+  dawnAt: 600,
 };
 
 describe('flow', () => {

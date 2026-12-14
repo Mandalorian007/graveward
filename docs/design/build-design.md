@@ -92,7 +92,9 @@ Ranks 2 to 5 alternate between hitting harder and changing shape. Rank 6 is an O
 - **Last Words:** the Named take **25% more damage from everything** at ranks 1 to 3 (the skill's first line now says so). Rank 4 makes it 50%.
 - **Murder of Ravens:** a dive on a Pinned enemy hits **twice as hard** at ranks 1 to 3. Rank 4 makes it three times.
 - **Ossuary Choir:** **two choristers** stand behind you. Each repeats your Candle skill casts a beat later at **50% strength** (the skill's first line says "at half strength").
-- "Near it", "close by" and "a beat later" are rules-core's to size. Suggested: 8 m for Last Words rank 5, 3 m for Ravens rank 5, 4 m for Here Lies, 1 s for the Choir.
+- "Near it", "close by" and "a beat later" as sized in the rules: 10 m for Last Words rank 5, 2.5 m for Ravens rank 5, 4 m for Here Lies, 0.6 s for the Choir.
+- **Instant kills are capped on the strong.** Death Knell, Six Feet Under and Here Lies never one-shot an elite or the Bell-Eater; they deal a heavy blow (at most 250) instead. The Death Knell and Here Lies cards say so.
+- Every line in this table is measured against the sim in `rules/promise.test.ts`. The numbers behind the words are in `game-design.md`.
 - "Three steps" for the Bell's rank 5 is a 3 m knockback.
 - "50% farther", "50% bigger" and "50% wider" are × 1.5 on range, radius and radius.
 - Death Knell says "any enemy". If the Caretaker should be immune, the line needs "except the Caretaker"; tell this lane.
@@ -170,7 +172,7 @@ There are ten items, two per slot. Each raises one flag equal to its id. `params
 | `epitaph-mask` | helm | Epitaph Mask | Last Words names an elite first whenever one is near, and every Named enemy drops three extra shards. | `range` 20 (metres an elite is looked for), `shards` 3 (extra shards when a Named enemy dies) | `rules/skills/last-words`, kill/shard drop |
 | `mourning-plate` | armor | Mourning Plate | 30% more life. Taking a hit lights a Vigil Candle at your feet, at most once every two seconds. | `every` 2 (seconds between candles). Life is `mods.maxLife` 1.3. The candle uses your Vigil Candles' rank and Oath, or rank 1 if you don't own them, and carries Candlelight. | hero (on hurt), `rules/skills/vigil-candles` |
 | `grave-shroud` | armor | Grave Shroud | When your life falls below 30%, you sink into the earth for two seconds where nothing can touch you, and leave a fresh grave. Once a minute. | `below` 0.3 (life fraction), `duration` 2 (seconds untouchable; you can still move), `every` 60 (seconds between uses) | hero (on hurt), graves |
-| `pallbearers-tread` | boots | Pallbearer's Tread | You move 12% slower, but nothing can push or pin you. | none (`mods.moveSpeed` 0.88). Immune to every knockback, pull and root on the hero. | hero (knockback and roots from brutes, the Grave Knight and the Bell-Eater) |
+| `pallbearers-tread` | boots | Pallbearer's Tread | You move 12% slower, but nothing can push you. | none (`mods.moveSpeed` 0.88). Immune to every knockback on the hero. Nothing in the night pins the hero, so the card no longer promises it. | hero (knockback and roots from brutes, the Grave Knight and the Bell-Eater) |
 | `restless-boots` | boots | Restless Boots | Skills come round 20% faster while you move and 25% slower while you stand still. | `moving` 0.8, `still` 1.25 (cooldown multipliers, applied on top of `Modifiers.cooldown` while `hero.moving` is true or false) | skill cooldown tick |
 | `bell-ringers-rope` | relic | Bell-Ringer's Rope | Passing Bell tolls a second time, a moment after the first. | `delay` 0.8 (seconds). Funeral March: every slam's toll rings twice. | `rules/skills/passing-bell`, Funeral March |
 | `rosary-of-teeth` | relic | Rosary of Teeth | Every chain that fires heals you 1 life, up to 5 a second. | `heal` 1 (life per `chain` event), `perSecond` 5 (cap) | chain events → hero |
@@ -210,10 +212,13 @@ There are ten items, two per slot. Each raises one flag equal to its id. `params
 - The vow has its own slot and is in every hand once earned.
 - Funeral March takes the earlier slot at rank 6 with no Oath; the card says both Oaths are given up.
 - Whetstone also boosts `mark` (Last Words), at a lower rate.
+- Tallow also lengthens the Arc's fresh graves (`also: ['gravediggers-arc']`), and its first line names graves.
+- The Rite of Salt reaches the sim once, through `Modifiers`. Fresh graves are ground too, so they are twice as wide under Salt.
+- A reroll that cannot change the hand spends nothing (`canReroll`; the run puts it on `RunHud.canReroll`).
+- After the union the Choir no longer repeats the bell, and the union card says so when you own the Choir.
+- The run calls `rerollCards`, `banishCard`, `salvageReliquary` and `applyRite`; it keeps no copies of its own. `BuildState.skills` is commented as "six slots plus the vow, always last".
 
 ## Open points for the PM
-1. **`BuildState.skills` can hold seven entries** (six slots plus the vow, always last). The type's comment in `rules/types.ts` may want to say so, or the vow could get its own field.
-2. **The C5 comment** still says `endless:<stat>`; it should read `endless:<skill>`.
-3. **Reroll, banish and salvage are not in C13.** `rerollCards`, `banishCard`, `canBanish` and `salvageReliquary` sit beside the contract functions, so the counters and the banish list stay in one lane. rules-core's `choose` should call them.
-4. **Two Oath ideas touch other systems.** Potter's Field makes graves without the Arc, and Grave Shroud is gear that leaves a fresh grave. Both use the Fresh graves state from a non-Iron source. The pitch table lists only what each skill leaves, not gear or Oaths, so I believe this is within the rules. Flag it if not.
-5. **Tallow and the Arc.** Tallow's line is "Anything left on the ground lasts 25% longer", and fresh graves are on the ground, but the Arc has no `ground` trait, so Tallow's gold line does not name it. Either graves last longer with Tallow (give the Arc the trait) or they do not (the line is slightly broad).
+1. **Two Oath ideas touch other systems.** Potter's Field makes graves without the Arc, and Grave Shroud is gear that leaves a fresh grave. Both use the Fresh graves state from a non-Iron source, and both are live in the sim.
+2. **Unkindness needs a Named enemy,** so it does nothing new without Last Words. The card could be held back until Last Words is owned, or the flock could pick the strongest enemy when nobody is Named.
+3. **Pallbearer's Tread** no longer says "or pin": nothing in the night pins the hero. The pitch still has the old line.

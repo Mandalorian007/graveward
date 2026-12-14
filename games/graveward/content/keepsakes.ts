@@ -3,7 +3,7 @@
  * with a matching trait and is the key to one Awakened Oath. The numbers here are the rules:
  * `computeModifiers` (rules/build) folds them into `Modifiers`.
  */
-import type { KeepsakeId, Trait } from '../rules/types';
+import type { KeepsakeId, SkillId, Trait } from '../rules/types';
 
 export interface KeepsakeRankEffect {
   /** Damage multiplier per trait at this rank (absolute, not stacked on the rank below). */
@@ -20,6 +20,8 @@ export interface KeepsakeData {
   blurb: string;
   /** The traits it lifts (the gold "this matches" line on its card). */
   traits: Trait[];
+  /** Skills it lifts without a matching trait (the gold line names them too). */
+  also: SkillId[];
   /** Copy for ranks 1..3 (index 0 is rank 1). */
   ranks: [string, string, string];
   /** Effect at ranks 1..3 (index 0 is rank 1). */
@@ -35,6 +37,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeData> = {
     name: 'Whetstone',
     blurb: 'Blades and swings hit harder.',
     traits: ['swing', 'mark'],
+    also: [],
     ranks: [
       'Swings deal 25% more damage. Carvings deal 15% more.',
       'Swings deal 50% more damage. Carvings deal 30% more.',
@@ -51,6 +54,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeData> = {
     name: 'Spare Nails',
     blurb: 'One more projectile on everything thrown.',
     traits: ['thrown'],
+    also: [],
     ranks: [
       'One more projectile on everything thrown.',
       'Two more projectiles on everything thrown.',
@@ -61,8 +65,10 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeData> = {
   tallow: {
     id: 'tallow',
     name: 'Tallow',
-    blurb: 'Anything left on the ground lasts longer.',
+    blurb: 'Anything left on the ground lasts longer: fresh graves, candles and plots.',
     traits: ['ground'],
+    // The Arc is a swing, but the fresh graves it leaves lie on the ground.
+    also: ['gravediggers-arc'],
     ranks: [
       'Anything left on the ground lasts 25% longer.',
       'Anything left on the ground lasts 50% longer.',
@@ -75,6 +81,7 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeData> = {
     name: 'Black Ribbon',
     blurb: 'One more spirit or beast per summon.',
     traits: ['summon'],
+    also: [],
     ranks: [
       'One more spirit or beast per summon.',
       'Two more spirits or beasts per summon.',

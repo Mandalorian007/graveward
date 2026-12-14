@@ -199,7 +199,7 @@ export default function audioScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
 
     const night_ = section('The night');
     const ev: [string, () => RunEvent][] = [
-      ['Hurt', () => ({ type: 'hurt', amount: 12 })],
+      ['Hurt', () => ({ type: 'hurt', amount: 12, by: 'shambler', attack: 'touch', x: 0, z: 0 })],
       ['Shard', () => ({ type: 'shard', xp: 1 })],
       ['Level up', () => ({ type: 'level', level: 2 })],
       [

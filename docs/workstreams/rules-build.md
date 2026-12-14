@@ -259,3 +259,26 @@ A second pair of eyes on the lane: correctness, copy read as a first-time player
 **Checks**
 - `NODE_ENV=development pnpm check` and `pnpm build` pass. Because this branch's `.gitignore` still hides `rules/build/` from Biome and the boundary script, I also ran Biome on that folder with the ignore file off, and main's `check-boundaries.mjs` against this tree; both pass.
 - Not run: `pnpm test:e2e` (nothing in this lane is on screen yet).
+
+### 2026-12-14 · Join pass
+
+The build system and the sim now run as one. Details of the sim side are in the rules-core log; this entry lists what changed in this lane's files.
+
+**Copy changed so the card and the sim agree**
+- Pallbearer's Tread: "…but nothing can push or pin you." → "…but nothing can push you." (nothing in the night pins the hero).
+- Ossuary Choir, first line: "…stand behind you and repeat your Candle skills…" → "…stand behind you. Each repeats your Candle skills a beat later, at half strength." (each chorister repeats).
+- Death Knell and Here Lies say that elites and the Bell-Eater take a heavy blow instead.
+- Tallow's first line names fresh graves, and Tallow lists the Arc under `also`.
+- The union card adds a line when you own the Choir: after the union it no longer repeats the bell.
+- The nine chains live in `content/skills.ts` (`CHAINS`, `chainFor`); the rules and the cards read the same table.
+
+**C13**
+- `run.ts` calls `rerollCards`, `banishCard`, `canBanish`, `salvageReliquary`, `applyRite`, `vowReady`, `skillSlotsUsed` and `endlessMultiplier`. `canReroll` is on the HUD model so the button can be greyed; a reroll that cannot change the hand spends nothing.
+- `computeModifiersInto` is called when the build changes, not per step.
+
+**Tests**
+- `rules/promise.test.ts` walks every card in `content/` and measures the sim. A new card without a check there fails the suite, so add the check with the card.
+
+**Still open**
+- Unkindness does nothing new without a Named enemy.
+- The union and the vow are rare in bot nights (0 and 5 of 40).

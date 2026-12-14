@@ -32,6 +32,12 @@ export function emptyView(): RunView {
     actors: [],
     shards: { count: 0, x: new Float32Array(0), z: new Float32Array(0), homing: new Uint8Array(0) },
     shrines: [],
+    telegraphs: [],
+    shrineFx: [],
+    bossPhase: 0,
+    stormT: 0,
+    pyreT: 0,
+    tier: 0,
     arenaRadius: ARENA_RADIUS,
   };
 }

@@ -8,10 +8,10 @@ games/graveward/
   main.ts                     boot: createGame, first scene (shell)
   game/                       ctx type, flow, save, settings, input bindings, touch, pause audio (shell)
   scenes/                     night.ts (the run), title, pause, end (shell); scenes/dev/<lane>.ts galleries (each lane)
-  rules/                      pure sim: run.ts, director, enemies, hero, skills, states/chains, bot (rules-core)
+  rules/                      pure sim: run.ts, world, director, enemies, elites, skills, ground, bot (rules-core)
     build/                    cards, ranks, oaths, keepsakes, gear, rites, union, vow, modifiers (rules-build)
     types.ts, rng.ts          shared vocabulary and seeded RNG (PM only)
-  content/                    data + copy: skills, keepsakes, gear, rites, card text (rules-build)
+  content/                    data + copy: skills and the nine chains, keepsakes, gear, rites, card text (rules-build)
   art/                        yard, props, hero, the dead, lights, fog, post look (art)
   fx/                         skill visuals, ground effects, state marks, shards, hits, chains (fx)
   ui/                         HUD, level-up cards, reliquary, rite, dawn, end, pause, title panels (hud)
@@ -49,9 +49,9 @@ Every contract is code. It sits in the named file, and each stub was written at 
 | C1 | Ids: `SkillId`, `StateId`, `KeepsakeId`, `GearSlot`, `RiteId`, `EnemyKind`, `Trait` | `rules/types.ts` | PM | all |
 | C1b | Seeded RNG `createRandom(seed).fork(label)` | `rules/rng.ts` | PM | rules |
 | C2 | Build state: `BuildState`, `OwnedSkill`, `Modifiers` | `rules/types.ts` | PM | rules, ui |
-| C3 | Per-frame view: `RunView` (struct-of-arrays `EnemyView`, `GroundEffect[]`, `SkillActor[]`, `ShardView`, `Shrine[]`, `HeroView`) | `rules/types.ts` | PM | art, fx |
-| C4 | Events: `RunEvent` union (cast, hit, kill, state, chain, hurt, level, elite-rise, shrine, union, vow, boss, dawn, death) | `rules/types.ts` | PM | fx, hud, audio |
-| C5 | HUD model + choices: `RunHud`, `Card`, `Pending`, `Choice`, `RunResult` | `rules/types.ts` | PM | ui, shell |
+| C3 | Per-frame view: `RunView` (struct-of-arrays `EnemyView`, `GroundEffect[]`, `SkillActor[]`, `ShardView`, `Shrine[]`, `HeroView`, and `telegraphs: Telegraph[]`, `shrineFx: ShrineFx[]`, `bossPhase`, `stormT`, `pyreT`, `tier`) | `rules/types.ts` | PM | art, fx |
+| C4 | Events: `RunEvent` union (cast, hit, kill, state, chain, hurt with `by`, `attack`, `x`, `z`, shard, level, elite-rise, shrine, grave-sealed, union, vow, boss with phase `rise`, `rage` or `dead`, dawn, death) | `rules/types.ts` | PM | fx, hud, audio |
+| C5 | HUD model + choices: `RunHud` (with `dawnAt`, `hp`, `hpMax`, `canReroll`, and `boss` as the plate for the Bell-Eater or the nearest elite), `Card`, `Pending`, `Choice`, `RunResult` (with `dawnAt` and, on a death, `death: { by, attack, text }`) | `rules/types.ts` | PM | ui, shell |
 | C6 | `createRun(opts): Run` with `step`, `drainEvents`, `pending`, `choose`, `hud()` | `rules/run.ts` | rules-core | shell |
 | C7 | Constants: `ENEMY_KINDS`, `STATE_BIT`, `STATE_COLOR`, `UI_GOLD` | `rules/types.ts` | PM | all |
 | C8 | `GwCtx`, `Action` | `game/ctx.ts` | shell | art, fx, ui, audio |
@@ -59,16 +59,19 @@ Every contract is code. It sits in the named file, and each stub was written at 
 | C10 | `createFx(ctx): Fx { onEvents, update, draw }` | `fx/index.ts` | fx | shell |
 | C11 | `createHud(ctx): Hud`, `openChoice(ctx, pending, choose): close` | `ui/index.ts` | hud | shell |
 | C12 | `createSound(ctx): Sound { onEvents, setIntensity, setMood, ui }` | `audio/index.ts` | audio | shell, ui |
-| C13 | Build rules: `createBuild`, `dealCards`, `applyCard`, `computeModifiers`, `rollReliquary`, `applyGear`, `availableUnion`, `applyUnion`, `dealRites` | `rules/build/index.ts` | rules-build | rules-core |
+| C13 | Build rules: `createBuild`, `dealCards`, `applyCard`, `rerollCards`, `canReroll`, `banishCard`, `canBanish`, `skillSlotsUsed`, `computeModifiers`, `computeModifiersInto`, `endlessMultiplier`, `rollReliquary`, `salvageReliquary`, `applyGear`, `applyRite`, `availableUnion`, `applyUnion`, `vowReady`, `dealRites` | `rules/build/index.ts` | rules-build | rules-core |
 | C14 | Bot: `botInput(run, out)`, `botChoice(run)` | `rules/bot.ts` | rules-core | shell, tests |
 | C15 | Dev scenes: `scenes/dev/<name>.ts` default-exports `(ctx) => Scene`; opened by `?scene=<name>` in dev | `main.ts` | shell | every lane |
 | C17 | Yard layout: `ARENA_RADIUS`, `YARD_OBSTACLES` (crypt, trees, monuments, braziers) | `rules/yard.ts` | PM | rules-core, art |
-| C16 | Skill data and copy: `SKILLS`, `DEALT_SKILLS`, `STATE_NAME` | `content/skills.ts` | rules-build | rules-core, ui |
+| C16 | Skill data and copy: `SKILLS`, `DEALT_SKILLS`, `STATE_NAME`, and the nine chains (`CHAINS`, `chainFor`) | `content/skills.ts` | rules-build | rules-core, ui |
 
 ### Notes on the contracts
 - **Allocation-free hand-off.** `drainEvents(out)` clears and refills a caller-owned array. `EnemyView` is preallocated typed arrays; `count` says how many are live. `id` follows an enemy across swap-removes, so `InstanceList.setKey(i, id)` keeps LOD and history.
 - **Gear and rite effects** reach skills in two ways. Numeric effects are fields on `Modifiers`. Rule-breaking effects are string `flags` (for example `'long-spade'` or `'rite:salt'`). `build-design.md` lists every flag and what it does; rules-core implements the consumers.
 - **Card copy:** `Card` carries ids only. UI reads the title, body and leaves/uses lines from `content/` by id, so the card's "leaves / uses" lines and the gold chain line (`card.chainsWith`) come from one source of truth.
+- **`BuildState.skills` is not the slot count.** The vow (Ossuary Choir) sits in its own slot and is always last; the union is owned as one rank-6 skill in place of its two parts. Count slots with `skillSlotsUsed(build)`.
+- **Pooled objects.** Telegraphs, shrine fx, skill actors and drained events are reused by the run. Read them in the frame you get them; copy what you need to keep.
+- **Modifiers are folded when the build changes,** not per step (`computeModifiersInto` into one cached object). Rites reach the sim through `Modifiers` only, once.
 - **The run is frozen while `pending` is set.** The scene opens the panel once; reroll and banish call `choose` and the run sets a fresh `pending`, which the scene re-opens.
 
 ## Scene flow (target for wave 1, shell lane)

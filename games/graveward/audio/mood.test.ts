@@ -144,7 +144,9 @@ describe('NightMood', () => {
   it('events that are not turns of the night leave the mood alone', () => {
     const m = night();
     expect(m.onEvent({ type: 'shard', xp: 1 }, 0)).toBe(false);
-    expect(m.onEvent({ type: 'hurt', amount: 3 }, 0)).toBe(false);
+    expect(
+      m.onEvent({ type: 'hurt', amount: 3, by: 'shambler', attack: 'touch', x: 0, z: 0 }, 0),
+    ).toBe(false);
     expect(m.mood(0)).toBe('night');
   });
 });

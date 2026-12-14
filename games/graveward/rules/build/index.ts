@@ -16,6 +16,7 @@ export {
   banishCard,
   canBanish,
   candidates,
+  canReroll,
   cardFamily,
   dealCards,
   fillHand,
