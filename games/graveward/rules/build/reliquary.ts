@@ -137,8 +137,12 @@ export function vowReady(build: BuildState): boolean {
 
 /** Seals of open graves that earn Unmarked Grave. */
 export const UNMARKED_SEALS = 3;
-/** Seconds inside candlelight that earn Deathwatch. */
-export const DEATHWATCH_SECONDS = 60;
+/**
+ * Seconds inside candlelight, with the dead within `DEATHWATCH_NEAR` metres, that earn Deathwatch.
+ * Standing in your own light far from the crowd does not count: the watch is kept over the dead.
+ */
+export const DEATHWATCH_SECONDS = 75;
+export const DEATHWATCH_NEAR = 3;
 
 /** True when `vow` is earned: Ossuary Choir from the build, the others by deed (`vowsEarned`). */
 export function vowEarned(build: BuildState, vow: SkillId): boolean {

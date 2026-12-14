@@ -47,6 +47,7 @@ export {
   applyRite,
   applyUnion,
   availableUnion,
+  DEATHWATCH_NEAR,
   DEATHWATCH_SECONDS,
   dealRites,
   earnVow,

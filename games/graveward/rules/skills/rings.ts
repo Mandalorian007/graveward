@@ -154,7 +154,7 @@ export class Rings {
           const d = Math.hypot(g.x - x, g.z - z);
           if (d > r || this.burst(k, g.id)) continue;
           this.markBurst(k, g.id);
-          w.chain('toll-for-the-flame', 'vigil-candles', this.skill, g.x, g.z, x, z);
+          w.chain('toll-for-the-flame', 'vigil-candles', this.skill, g.x, g.z, x, z, g.skill);
           const c = w.grid.query(w.en, g.x, g.z, g.r, w.q2);
           for (let q = 0; q < c; q++) w.hit(w.q2[q]!, RING.burst * (dmg / 12), this.skill);
         }

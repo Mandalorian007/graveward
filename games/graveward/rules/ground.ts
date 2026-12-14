@@ -2,6 +2,7 @@
  * Ground effects over time: graves fade, candles scorch and light the dead (Candlelight), walls
  * of fire burn, plots hold (Pinned), trenches swallow. Open graves belong to the director.
  */
+import { DEATHWATCH_NEAR } from './build';
 import { F_ELITE } from './enemies';
 import { segDist } from './skills/common';
 import { STATE_BIT } from './types';
@@ -53,7 +54,7 @@ export function stepGround(w: World, dt: number): void {
           const i = w.q0[k]!;
           v.states[i]! |= cl;
           en.litT[i]! += dt;
-          if (tick) w.hit(i, g.dmg, 'vigil-candles');
+          if (tick) w.hit(i, g.dmg, g.skill ?? 'vigil-candles');
         }
         if ((h.x - g.x) ** 2 + (h.z - g.z) ** 2 <= g.r * g.r) w.heroLit = true;
         break;
@@ -102,5 +103,6 @@ export function stepGround(w: World, dt: number): void {
         break;
     }
   }
-  if (w.heroLit) w.candleTime += dt;
+  // Deathwatch counts only the light you hold with the dead close (`DEATHWATCH_NEAR`).
+  if (w.heroLit && w.grid.query(en, h.x, h.z, DEATHWATCH_NEAR, w.q0) > 0) w.candleTime += dt;
 }

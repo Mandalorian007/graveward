@@ -1660,8 +1660,7 @@ P['rite:open-gate'] = {
   says: 'Twice the dead, twice the shards. Twice as many of the dead rise all night. Each still leaves its one shard, so there are twice as many to gather.',
   holds: () => {
     const night = (rite: RiteId) => {
-      const sim = createSim({ seed: 'gate', classId: 'warden' });
-      sim.run.choose({ kind: 'rite', rite });
+      const sim = createSim({ seed: 'gate', classId: 'warden', rite });
       const input: RunInput = { moveX: 0, moveZ: 0 };
       const buf: RunEvent[] = [];
       let risen = 0;

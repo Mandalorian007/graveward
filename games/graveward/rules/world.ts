@@ -257,6 +257,7 @@ export interface Flags {
   bellRingersRope: boolean;
   rosaryOfTeeth: boolean;
   openGate: boolean;
+  salt: boolean;
   mourning: boolean;
   quietHour: boolean;
   boundDead: boolean;
@@ -275,6 +276,7 @@ export function emptyFlags(): Flags {
     bellRingersRope: false,
     rosaryOfTeeth: false,
     openGate: false,
+    salt: false,
     mourning: false,
     quietHour: false,
     boundDead: false,
@@ -283,8 +285,8 @@ export function emptyFlags(): Flags {
 
 /**
  * Reads the build's flags (C13 `Modifiers.flags`: a gear id, or `rite:<id>`) into `out` without
- * allocating. Called when the build changes, never per step. Salt has no flag here: it is pure
- * numbers and `computeModifiers` already applied it.
+ * allocating. Called when the build changes, never per step. Salt's numbers are applied by
+ * `computeModifiers`; its flag here is read only by the director (it raises more of the dead).
  */
 export function readFlags(mods: Modifiers, out: Flags): Flags {
   const f = mods.flags;
@@ -299,6 +301,7 @@ export function readFlags(mods: Modifiers, out: Flags): Flags {
   out.bellRingersRope = f.includes(GEAR['bell-ringers-rope'].flag);
   out.rosaryOfTeeth = f.includes(GEAR['rosary-of-teeth'].flag);
   out.openGate = f.includes(RITES['open-gate'].flag);
+  out.salt = f.includes(RITES.salt.flag);
   out.mourning = f.includes(RITES.mourning.flag);
   out.quietHour = f.includes(RITES['quiet-hour'].flag);
   out.boundDead = f.includes(RITES['bound-dead'].flag);
@@ -405,7 +408,7 @@ export class World {
   /** Hero's storm and pyre gifts. */
   stormT = 0;
   pyreT = 0;
-  /** Seconds the hero has stood in candlelight this night, and whether in it now. */
+  /** Seconds the hero has stood in candlelight with the dead close this night; in light now. */
   candleTime = 0;
   heroLit = false;
   /** Open graves the hero has sealed this night (Unmarked Grave is earned at three). */

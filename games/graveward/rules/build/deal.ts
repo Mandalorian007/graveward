@@ -42,8 +42,8 @@ export const WEIGHT = {
   keepsakeRank: 0.7,
   chain: 1.5,
   /**
-   * Toward the union: once you own one half of Funeral March, the other half's card and both
-   * halves' ranks and Oaths come up this much more often.
+   * Toward the union: once you own both halves of a union, their ranks and Oaths come up this
+   * much more often. One union at a time (`unionAim`).
    */
   union: 2.5,
   /**
@@ -161,14 +161,38 @@ interface Candidate {
   weight: number;
 }
 
-/** True when `id` is half of a union and you own the other half (or both). */
-export function towardUnion(id: SkillId, build: BuildState): boolean {
+/**
+ * The one union a build works toward: of the unions whose two halves you both own (and have not
+ * yet joined), the one whose halves stand highest together. A build holding halves of two
+ * unions chases one, not both, so the pull never drags the whole hand.
+ */
+export function unionAim(build: BuildState): SkillId | null {
+  let best: SkillId | null = null;
+  let bestRanks = -1;
   for (const [u, parts] of Object.entries(UNION_PARTS)) {
-    if (!parts?.includes(id) || build.skills.some((s) => s.id === u)) continue;
-    const other = parts[0] === id ? parts[1] : parts[0];
-    if (build.skills.some((s) => s.id === other)) return true;
+    if (!parts) continue;
+    let ranks = 0;
+    let both = true;
+    let joined = false;
+    for (const s of build.skills) if (s.id === u) joined = true;
+    if (joined) continue;
+    for (const half of parts) {
+      const own = build.skills.find((s) => s.id === half);
+      if (own) ranks += own.rank;
+      else both = false;
+    }
+    if (both && ranks > bestRanks) {
+      best = u as SkillId;
+      bestRanks = ranks;
+    }
   }
-  return false;
+  return best;
+}
+
+/** True when `id` is half of the union the build works toward (`unionAim`). */
+export function towardUnion(id: SkillId, build: BuildState): boolean {
+  const u = unionAim(build);
+  return u !== null && UNION_PARTS[u]!.includes(id);
 }
 
 /** True when ranking `id` works toward the vow: a Bone skill, while you own another Bone skill. */

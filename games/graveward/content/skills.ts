@@ -425,7 +425,7 @@ export function isVowSkill(id: SkillId): boolean {
 export const VOW_DEED: Partial<Record<SkillId, string>> = {
   'ossuary-choir': 'Two Bone skills at rank 6',
   'unmarked-grave': 'Three open graves sealed',
-  deathwatch: 'A full minute in candlelight',
+  deathwatch: '75 s in candlelight with the dead close',
 };
 
 /** The two skills a union is made from (both at rank 6). The union takes the earlier slot. */

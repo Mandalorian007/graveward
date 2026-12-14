@@ -3,6 +3,7 @@
  * level pace, dawn) and the sim's health (no NaN, no stuck choice, determinism, step cost).
  */
 import { describe, expect, it } from 'vitest';
+import { GEAR } from '../content/gear';
 import { botChoice, botInput } from './bot';
 import { availableUnion } from './build';
 import { PRACTICE } from './director';
@@ -21,6 +22,8 @@ interface Night {
   won: boolean;
   firstElite: number;
   bossRise: number;
+  /** The bot wore the Veiled Helm: every elite, the Bell-Eater too, is warned of first. */
+  helm: boolean;
   /** Seconds the Bell-Eater fight took (-1 if it never ended in its death). */
   bossFight: number;
   /** Both halves of the union stood at rank 6 / the union was offered / the vow was taken. */
@@ -61,6 +64,7 @@ function night(seed: string, cap = CAP): Night {
     won: false,
     firstElite: -1,
     bossRise: -1,
+    helm: false,
     bossFight: -1,
     unionReady: false,
     unionOffered: false,
@@ -124,6 +128,7 @@ function night(seed: string, cap = CAP): Night {
   }
   out.end = run.hud().time;
   out.chains = chains.size;
+  out.helm = Object.values(run.build.gear).includes('veiled-helm');
   return out;
 }
 
@@ -163,7 +168,16 @@ describe('twenty bot nights', () => {
     const lived = all().filter((n) => n.end >= 600);
     // Round 3: the night is meant to take about half of those who walk it.
     expect(lived.length).toBeGreaterThanOrEqual(5);
-    for (const n of lived) expect(n.bossRise, n.seed).toBeCloseTo(600, 0);
+    // Under the Veiled Helm the Bell-Eater is warned of first: it rises when the warning runs
+    // out, within `warn` seconds of 10:00 (less if the helm came during the warning's wait).
+    const warn = GEAR['veiled-helm'].params.warn ?? 0;
+    for (const n of lived) {
+      if (!n.helm) expect(n.bossRise, n.seed).toBeCloseTo(600, 0);
+      else {
+        expect(n.bossRise, n.seed).toBeGreaterThanOrEqual(599.5);
+        expect(n.bossRise, n.seed).toBeLessThanOrEqual(600 + warn + 0.5);
+      }
+    }
   }, 600_000);
 
   it('the bot sees dawn on some nights and not on most', () => {

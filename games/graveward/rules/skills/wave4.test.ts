@@ -5,9 +5,12 @@
 import { describe, expect, it } from 'vitest';
 import { MIDNIGHT_RITE } from '../../content/rites';
 import { botChoice, kiteInput } from '../bot';
-import { DEATHWATCH_SECONDS, UNMARKED_SEALS } from '../build';
+import { DEATHWATCH_NEAR, DEATHWATCH_SECONDS, UNMARKED_SEALS } from '../build';
+import { K_SHAMBLER, PHASE_ACTIVE } from '../enemies';
+import { stepGround } from '../ground';
 import { createRun, createSim } from '../run';
 import type { OwnedSkill, RiteId, Run, RunEvent, RunInput, SkillId } from '../types';
+import { placeCandle } from './candles';
 
 const own = (id: SkillId, rank = 1, oath: OwnedSkill['oath'] = null): OwnedSkill => ({
   id,
@@ -140,6 +143,13 @@ describe('Awakened Oaths change their skill', () => {
     expect(plain.events.some((e) => e.type === 'state' && e.state === 'candlelight')).toBe(false);
   });
 
+  it("Vespers candles are the Passing Bell's: their burn is credited to it", () => {
+    const t = practice([own('passing-bell', 6, 'awakened')], 12);
+    const lit = t.run.view.ground.filter((g) => g.kind === 'candle');
+    expect(lit.length).toBeGreaterThan(0);
+    expect(t.damage.get('vigil-candles') ?? 0).toBe(0);
+  });
+
   it('Roll Call names three at once', () => {
     const run = createRun({
       seed: 'roll',
@@ -179,10 +189,40 @@ describe('Awakened Oaths change their skill', () => {
   });
 });
 
+const CANDLE: OwnedSkill = { id: 'vigil-candles', rank: 1, oath: null, endless: 0 };
+
 describe('earning a vow by deed', () => {
-  it('the deeds are three seals and sixty seconds', () => {
+  it('the deeds are three seals and 75 s of candlelight with the dead within 3 m', () => {
     expect(UNMARKED_SEALS).toBe(3);
-    expect(DEATHWATCH_SECONDS).toBe(60);
+    expect(DEATHWATCH_SECONDS).toBe(75);
+    expect(DEATHWATCH_NEAR).toBe(3);
+  });
+
+  it('Deathwatch counts candlelight only while one of the dead is close', () => {
+    const sim = createSim({
+      seed: 'watch',
+      classId: 'warden',
+      practice: { skills: [], keepsakes: [], gear: {}, rites: [] },
+    });
+    const w = sim.w;
+    const h = w.hero;
+    placeCandle(w, CANDLE, h.x, h.z);
+    const step = () => {
+      w.grid.rebuild(w.en, h.x, h.z);
+      stepGround(w, 1);
+    };
+    step();
+    expect(w.heroLit).toBe(true);
+    expect(w.candleTime).toBe(0);
+    const i = w.en.spawn(K_SHAMBLER, h.x + DEATHWATCH_NEAR + 2, h.z, 1, 0);
+    w.en.view.phase[i] = PHASE_ACTIVE;
+    w.en.hpMax[i] = 1e6;
+    w.en.hp[i] = 1e6;
+    step();
+    expect(w.candleTime).toBe(0);
+    w.en.view.x[i] = h.x + DEATHWATCH_NEAR - 1;
+    step();
+    expect(w.candleTime).toBe(1);
   });
 
   it('is announced once in a real night, and the vow then waits in the hand', () => {

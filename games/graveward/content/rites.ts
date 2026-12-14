@@ -27,7 +27,9 @@ export const RITES: Record<RiteId, RiteData> = {
     detail: 'Graves, candles and plots cover twice the ground but fade in half the time.',
     flag: 'rite:salt',
     mods: { groundRadius: 2, groundDuration: 0.5 },
-    params: {},
+    // The wider ground burns the crowd thin in the lulls; the director raises this many times
+    // the dead so the screen holds as on any other night (`crowd`, rules/director.ts).
+    params: { crowd: 1.25 },
   },
   'open-gate': {
     id: 'open-gate',
@@ -83,10 +85,11 @@ export const DEALT_RITES: readonly RiteId[] = [
 export const RITES_OFFERED = 3;
 
 /**
- * The midnight rite: the second pick opens at `at` seconds once an elite has fallen, or at
+ * The midnight rite: the second pick opens at `at` seconds (7:00, late enough that it tilts the
+ * last third of the night, not the middle) once an elite has fallen, or at
  * `latest` whatever happened.
  */
-export const MIDNIGHT_RITE = { at: 300, latest: 360 } as const;
+export const MIDNIGHT_RITE = { at: 420, latest: 480 } as const;
 
 /**
  * The rite always on the table at dusk: Mourning, the plain first-night pick. The other two

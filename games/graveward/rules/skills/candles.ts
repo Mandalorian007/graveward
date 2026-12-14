@@ -13,7 +13,7 @@
  * candles and builds the walls.
  */
 import { type Ground, USED_BY_CANDLE } from '../pools';
-import type { OwnedSkill } from '../types';
+import type { OwnedSkill, SkillId } from '../types';
 import type { World } from '../world';
 import { endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './common';
 
@@ -136,6 +136,7 @@ export function placeCandle(
   z: number,
   onGrave = 0,
   strength = 1,
+  owner: SkillId = 'vigil-candles',
 ): Ground {
   const rank = rankOf(s);
   const max =
@@ -154,7 +155,7 @@ export function placeCandle(
     r * w.mods.groundRadius,
     ttl * w.mods.groundDuration,
     'candlelight',
-    'vigil-candles',
+    owner,
   );
   c.dmg = dmg;
   c.tick = 0.1;

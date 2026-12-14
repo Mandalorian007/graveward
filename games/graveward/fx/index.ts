@@ -1456,6 +1456,30 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         // Dark iron and wood, lit by its own fire: a glowing white hoop rolling through the
         // Warden hid him. Near him the fire burns low.
         const wn = 0.35 + 0.65 * guard.away(a.x, a.z, 1, 4);
+        if (a.skill === 'breaking-wheel') {
+          // The Breaking Wheel is bare iron and wood with no fire: only the nail points round its
+          // rim catch the light, small and hard, so the Warden stays plain beneath it.
+          wheels.color(0.5, 0.46, 0.42, 1, 0).put(a.x, r, a.z, a.yaw, 0, 0, r * 2, r * 2, r * 2);
+          const sy = Math.sin(a.yaw);
+          const cy = Math.cos(a.yaw);
+          for (let k = 0; k < 8; k++) {
+            const q = spin + (k / 8) * TAU;
+            const sq = Math.sin(q);
+            const cq = Math.cos(q);
+            // A glint at each spike tip, brightest on the upper rim where it faces the moon.
+            const up = 0.35 + 0.65 * clamp01(cq * 0.5 + 0.5);
+            glow.rgb(NEUTRAL.silver, 1, 0.55 * up * wn, 0.5 * up * wn).shape(SHAPE_STAR, 0, 0.5);
+            glow.bill(
+              b,
+              a.x + sy * sq * r * 1.08,
+              r + cq * r * 1.08,
+              a.z + cy * sq * r * 1.08,
+              0.2,
+              0.2,
+            );
+          }
+          break;
+        }
         wheels.color(0.75, 0.68, 0.62, 1, 0.08).put(a.x, r, a.z, a.yaw, 0, 0, r * 2, r * 2, r * 2);
         // Pale corpse-fire wreathing the rim (red would read as Named, orange as Candlelight).
         for (let k = 0; k < 5; k++) {

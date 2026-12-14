@@ -33,7 +33,7 @@ export const BELL = {
   vespersIn: 0.85,
 } as const;
 
-/** The candles Vespers lights: plain rank 1 Vigil Candles. */
+/** The candles Vespers lights: plain rank 1 Vigil Candles, credited to the Passing Bell. */
 const VESPERS_CANDLE: OwnedSkill = { id: 'vigil-candles', rank: 1, oath: null, endless: 0 };
 
 /** The toll a Passing Bell of this rank strikes (written into `out`, no allocation). */
@@ -98,7 +98,15 @@ export function createBell(): SkillRuntime {
           vTurn += 0.9;
           for (let c = 0; c < BELL.vespers; c++) {
             const a = vTurn + (c * Math.PI * 2) / BELL.vespers;
-            placeCandle(w, VESPERS_CANDLE, vx + Math.sin(a) * vr, vz + Math.cos(a) * vr);
+            placeCandle(
+              w,
+              VESPERS_CANDLE,
+              vx + Math.sin(a) * vr,
+              vz + Math.cos(a) * vr,
+              0,
+              1,
+              'passing-bell',
+            );
           }
         }
       }
