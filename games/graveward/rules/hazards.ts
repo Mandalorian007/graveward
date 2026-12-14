@@ -324,4 +324,3 @@ export class Hazards {
     p.mode = 0;
   }
 }
-
