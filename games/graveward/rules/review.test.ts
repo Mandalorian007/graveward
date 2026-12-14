@@ -1,0 +1,335 @@
+/**
+ * The join-pass review, as tests: the things a player would call unfair or broken. Telegraphs
+ * leave room to dodge, the hero stays in the yard, the dead walk round the stones, a long frame
+ * cannot skip the sim, a pending choice holds the night still, and the Bell-Eater rises on time
+ * and rages once.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { GEAR } from '../content/gear';
+import { botChoice, botInput } from './bot';
+import { NIGHT, PRACTICE } from './director';
+import { BOSS, KNIGHT, REACTION } from './elites';
+import { K_BELL_EATER, K_SHAMBLER, KIND_STATS, PHASE_ACTIVE } from './enemies';
+import { createSim, MAX_FRAME } from './run';
+import type { OwnedSkill, RunEvent, RunInput, SkillId } from './types';
+import { HERO } from './world';
+import { ARENA_RADIUS, YARD_OBSTACLES } from './yard';
+
+let crowd = 0;
+beforeAll(() => {
+  crowd = PRACTICE.crowd;
+  PRACTICE.crowd = 0;
+});
+afterAll(() => {
+  PRACTICE.crowd = crowd;
+});
+
+const DT = 1 / 60;
+const own = (id: SkillId, rank = 1): OwnedSkill => ({ id, rank, oath: null, endless: 0 });
+
+function yard(skills: OwnedSkill[] = []) {
+  return createSim({
+    seed: 'review',
+    classId: 'warden',
+    practice: { skills, keepsakes: [], gear: {}, rites: [] },
+  });
+}
+
+/** A real night past the rite choice. */
+function night(seed: string) {
+  const sim = createSim({ seed, classId: 'warden' });
+  sim.run.choose({ kind: 'rite', rite: 'mourning' });
+  return sim;
+}
+
+describe('telegraphs are fair', () => {
+  // The slowest hero there is: Pallbearer's Tread.
+  const slowest = HERO.speed * (GEAR['pallbearers-tread'].mods.moveSpeed ?? 1);
+  /** Metres a player covers between seeing the warning (plus the reaction time) and the blow. */
+  const room = (windup: number) => (windup - REACTION) * slowest;
+
+  it('the slowest hero is slower than the plain one', () => {
+    expect(slowest).toBeLessThan(HERO.speed);
+  });
+
+  it("the Grave Knight's cleave can be walked out of from anywhere inside it", () => {
+    // From d metres out on the cleave's centre line you leave by the far rim or by the side,
+    // whichever is nearer. The worst place to stand is where the two are equally far.
+    let worst = 0;
+    for (let d = 0; d <= KNIGHT.reach + HERO.r; d += 0.05) {
+      const rim = KNIGHT.reach + HERO.r - d;
+      const side = d * Math.sin(KNIGHT.half);
+      worst = Math.max(worst, Math.min(rim, side));
+    }
+    expect(room(KNIGHT.windup)).toBeGreaterThan(worst);
+  });
+
+  it("the Bell-Eater's slam can be walked out of from its centre, and so can each follow-up", () => {
+    expect(room(BOSS.slamWindup)).toBeGreaterThan(BOSS.slamRadius + HERO.r);
+    expect(room(BOSS.followWindup)).toBeGreaterThan(BOSS.followRadius + HERO.r);
+  });
+
+  it("the Bell-Eater's charge can be sidestepped from the middle of its lane", () => {
+    expect(room(BOSS.chargeWindup)).toBeGreaterThan(BOSS.chargeHalfWidth + HERO.r);
+  });
+
+  it("the Bell-Eater's toll can be outrun from right beside it", () => {
+    // You stand touching the Bell-Eater. The ring leaves it when the windup ends and stops at
+    // its full radius; you must be ahead of it the whole way.
+    const start = KIND_STATS[K_BELL_EATER]!.r + HERO.r;
+    const lead = start + room(BOSS.tollWindup);
+    const ringTime = BOSS.tollRadius / BOSS.tollSpeed;
+    for (let t = 0; t <= ringTime; t += 0.05) {
+      expect(lead + slowest * t).toBeGreaterThan(BOSS.tollSpeed * t + HERO.r);
+    }
+  });
+});
+
+describe('the step', () => {
+  it('a long frame advances the night by at most a quarter second, in small steps', () => {
+    const sim = yard();
+    sim.run.step({ moveX: 1, moveZ: 0 }, 5);
+    expect(sim.w.time).toBeCloseTo(MAX_FRAME, 5);
+    // The hero walked, and no further than a quarter second allows.
+    expect(sim.w.hero.x).toBeGreaterThan(0.5);
+    expect(sim.w.hero.x).toBeLessThanOrEqual(HERO.speed * MAX_FRAME + 1e-6);
+  });
+
+  it('a broken frame time does nothing', () => {
+    const sim = yard();
+    for (const dt of [Number.NaN, Number.POSITIVE_INFINITY, -1, 0]) {
+      sim.run.step({ moveX: 1, moveZ: 0 }, dt);
+    }
+    expect(sim.w.time).toBeLessThanOrEqual(MAX_FRAME);
+    expect(Number.isFinite(sim.w.hero.x)).toBe(true);
+  });
+
+  it('one long frame and many short ones reach the same time', () => {
+    const a = yard([own('gravediggers-arc')]);
+    const b = yard([own('gravediggers-arc')]);
+    a.run.step({ moveX: 0, moveZ: 1 }, 0.2);
+    for (let k = 0; k < 12; k++) b.run.step({ moveX: 0, moveZ: 1 }, DT);
+    expect(a.w.time).toBeCloseTo(b.w.time, 5);
+    expect(a.w.hero.z).toBeCloseTo(b.w.hero.z, 3);
+  });
+
+  it('a pending choice holds the night still', () => {
+    const sim = createSim({ seed: 'hold', classId: 'warden' });
+    expect(sim.run.pending?.kind).toBe('rite');
+    for (let k = 0; k < 120; k++) sim.run.step({ moveX: 1, moveZ: 0 }, DT);
+    expect(sim.w.time).toBe(0);
+    expect(sim.w.hero.x).toBe(0);
+    expect(sim.run.view.enemies.count).toBe(0);
+    sim.run.choose({ kind: 'rite', rite: 'salt' });
+    expect(sim.run.pending).toBeNull();
+    sim.run.step({ moveX: 1, moveZ: 0 }, DT);
+    expect(sim.w.time).toBeGreaterThan(0);
+  });
+});
+
+describe('the yard', () => {
+  it('the hero cannot leave it, whichever way they push', () => {
+    for (const [mx, mz] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0.7, -0.7],
+    ] as const) {
+      const sim = yard();
+      const input: RunInput = { moveX: mx, moveZ: mz };
+      for (let k = 0; k < 60 * 12; k++) sim.run.step(input, DT);
+      const h = sim.w.hero;
+      expect(Math.hypot(h.x, h.z)).toBeLessThanOrEqual(ARENA_RADIUS - 0.5 + 1e-3);
+      expect(Math.hypot(h.x, h.z)).toBeGreaterThan(ARENA_RADIUS - 6);
+    }
+  });
+
+  it('the hero never stands inside a stone', () => {
+    const sim = yard();
+    // Straight at the crypt.
+    for (let k = 0; k < 60 * 6; k++) sim.run.step({ moveX: 0, moveZ: -1 }, DT);
+    const h = sim.w.hero;
+    for (const o of YARD_OBSTACLES) {
+      expect(Math.hypot(h.x - o.x, h.z - o.z)).toBeGreaterThanOrEqual(o.r + HERO.r - 0.05);
+    }
+  });
+
+  it('the dead walk round a stone to reach you', () => {
+    const sim = yard();
+    const en = sim.w.en;
+    // Dead centre behind the crypt and behind a tree: the straight line to the hero is blocked.
+    const crypt = YARD_OBSTACLES.find((o) => o.kind === 'crypt')!;
+    const ids: number[] = [];
+    for (const o of YARD_OBSTACLES) {
+      const d = Math.hypot(o.x, o.z);
+      const i = en.spawn(K_SHAMBLER, o.x * (1 + (o.r + 2) / d), o.z * (1 + (o.r + 2) / d), 1, 0);
+      en.view.phase[i] = PHASE_ACTIVE;
+      ids.push(en.view.id[i]!);
+    }
+    expect(crypt.r).toBeGreaterThan(1);
+    const far = Math.max(...YARD_OBSTACLES.map((o) => Math.hypot(o.x, o.z) + o.r + 2));
+    const seconds = (far / KIND_STATS[K_SHAMBLER]!.speed) * 1.5;
+    for (let k = 0; k < 60 * seconds; k++) sim.run.step({ moveX: 0, moveZ: 0 }, DT);
+    for (const id of ids) {
+      const i = en.find(id);
+      expect(i).toBeGreaterThanOrEqual(0);
+      const d = Math.hypot(en.view.x[i]!, en.view.z[i]!);
+      expect(d, `the one behind obstacle ${ids.indexOf(id)}`).toBeLessThan(2.5);
+    }
+  });
+});
+
+describe('the bell', () => {
+  it('a toll that knocks the dead back strikes each of them once', () => {
+    const sim = yard([own('passing-bell', 5)]);
+    const en = sim.w.en;
+    const i = en.spawn(K_SHAMBLER, 0, 2, 1, 0);
+    en.hpMax[i] = 1e5;
+    en.hp[i] = 1e5;
+    en.speed[i] = 0;
+    en.view.phase[i] = PHASE_ACTIVE;
+    const buf: RunEvent[] = [];
+    let casts = 0;
+    let hits = 0;
+    for (let k = 0; k < 60 * 3.4; k++) {
+      sim.run.step({ moveX: 0, moveZ: 0 }, DT);
+      sim.run.drainEvents(buf);
+      for (const e of buf) {
+        if (e.type === 'cast' && e.skill === 'passing-bell') casts++;
+        if (e.type === 'hit' && e.skill === 'passing-bell') hits++;
+      }
+    }
+    expect(casts).toBe(1);
+    expect(hits).toBe(1);
+  });
+});
+
+describe('the Bell-Eater', () => {
+  /** A night wound forward to just before dawn, with a hero that cannot die. */
+  function dawn(helm: boolean) {
+    const sim = night('dawn');
+    if (helm) {
+      sim.run.build.gear.helm = 'veiled-helm';
+      sim.rebuild();
+    }
+    sim.w.time = NIGHT.dawn - 8;
+    const input: RunInput = { moveX: 0, moveZ: 0 };
+    const buf: RunEvent[] = [];
+    const seen: { phase: string; at: number }[] = [];
+    let warned = -1;
+    const go = (seconds: number, each?: () => void) => {
+      for (let k = 0; k < 60 * seconds; k++) {
+        while (sim.run.pending) {
+          const c = botChoice(sim.run);
+          if (!c) throw new Error('the bot has no answer');
+          sim.run.choose(c);
+        }
+        sim.w.hero.hp = sim.w.hero.hpMax;
+        each?.();
+        sim.run.step(botInput(sim.run, input), DT);
+        if (warned < 0 && sim.run.view.telegraphs.some((t) => t.kind === 'rise')) {
+          warned = sim.w.time;
+        }
+        sim.run.drainEvents(buf);
+        for (const e of buf) if (e.type === 'boss') seen.push({ phase: e.phase, at: sim.w.time });
+      }
+    };
+    return { sim, go, seen, warned: () => warned };
+  }
+
+  it('rises at 10:00 exactly, with the Veiled Helm or without it', () => {
+    for (const helm of [false, true]) {
+      const d = dawn(helm);
+      d.go(9);
+      expect(d.seen.map((s) => s.phase)).toEqual(['rise']);
+      expect(d.seen[0]!.at).toBeGreaterThan(NIGHT.dawn - 0.05);
+      expect(d.seen[0]!.at).toBeLessThan(NIGHT.dawn + 0.1);
+      if (helm) expect(d.seen[0]!.at - d.warned()).toBeGreaterThan(2.9);
+      else expect(d.warned()).toBe(-1);
+      expect(d.sim.run.hud().boss).not.toBeNull();
+    }
+  });
+
+  it('rages once, at half life, and says so', () => {
+    const d = dawn(false);
+    d.go(9);
+    const w = d.sim.w;
+    const boss = () => w.en.find(w.bossId);
+    expect(boss()).toBeGreaterThanOrEqual(0);
+    // Down to just over half: no rage yet.
+    w.hit(boss(), w.en.hp[boss()]! - w.en.hpMax[boss()]! * 0.55, null, false);
+    d.go(1);
+    expect(d.seen.map((s) => s.phase)).toEqual(['rise']);
+    expect(d.sim.run.view.bossPhase).toBe(1);
+    // Under half: it rages, once, however long it then lives.
+    w.hit(boss(), w.en.hpMax[boss()]! * 0.1, null, false);
+    d.go(6);
+    expect(d.seen.map((s) => s.phase)).toEqual(['rise', 'rage']);
+    expect(d.sim.run.view.bossPhase).toBe(2);
+  });
+
+  it('an instant kill is only a heavy blow to it', () => {
+    const d = dawn(false);
+    d.go(9);
+    const w = d.sim.w;
+    const i = w.en.find(w.bossId);
+    const before = w.en.hp[i]!;
+    w.execute(i, 1e9, 'passing-bell');
+    expect(w.en.alive(i)).toBe(true);
+    expect(before - w.en.hp[i]!).toBeLessThanOrEqual(250 * 2);
+    expect(before - w.en.hp[i]!).toBeGreaterThan(0);
+  });
+});
+
+describe('the end of the night', () => {
+  it('a death says what killed you, in plain words, and when dawn was', () => {
+    const sim = night('death');
+    const input: RunInput = { moveX: 0, moveZ: 0 };
+    for (let k = 0; k < 60 * 5; k++) sim.run.step(input, DT);
+    const en = sim.w.en;
+    const i = en.spawn(K_SHAMBLER, 1, 0, 1, 1);
+    sim.w.hero.hp = 1;
+    sim.w.hurt(50, 1, 0, 0, i, 'touch');
+    sim.run.step(input, DT);
+    const p = sim.run.pending;
+    expect(p?.kind).toBe('ended');
+    if (p?.kind !== 'ended') return;
+    expect(p.result.won).toBe(false);
+    expect(p.result.dawnAt).toBe(NIGHT.dawn);
+    expect(p.result.death).toEqual({ by: 'shambler', attack: 'touch', text: "A Shambler's touch" });
+    // Ended is ended: the night no longer moves.
+    const t = sim.w.time;
+    sim.run.step(input, DT);
+    expect(sim.w.time).toBe(t);
+  });
+});
+
+describe('the reroll button', () => {
+  it('the HUD knows when a reroll would change the hand, and an empty one spends nothing', () => {
+    const sim = night('reroll');
+    const input: RunInput = { moveX: 0, moveZ: 0 };
+    let guard = 0;
+    while (sim.run.pending?.kind !== 'level-up' && guard++ < 60 * 120) {
+      sim.w.hero.hp = sim.w.hero.hpMax;
+      sim.run.step(botInput(sim.run, input), DT);
+    }
+    expect(sim.run.pending?.kind).toBe('level-up');
+    const hand = () => {
+      const p = sim.run.pending;
+      return p?.kind === 'level-up' ? p.cards.map((c) => c.id).join(',') : '';
+    };
+    expect(sim.run.hud().canReroll).toBe(true);
+    const first = hand();
+    const left = sim.run.build.rerolls;
+    sim.run.choose({ kind: 'reroll' });
+    expect(sim.run.build.rerolls).toBe(left - 1);
+    expect(hand()).not.toBe(first);
+    // None left: the button greys, and pressing it changes nothing.
+    sim.run.build.rerolls = 0;
+    sim.run.step(input, DT);
+    const second = hand();
+    sim.run.choose({ kind: 'reroll' });
+    expect(hand()).toBe(second);
+    expect(sim.run.build.rerolls).toBe(0);
+  });
+});

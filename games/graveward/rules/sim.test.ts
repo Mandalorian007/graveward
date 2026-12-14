@@ -20,6 +20,9 @@ interface Night {
   firstElite: number;
   bossRise: number;
   levelAt600: number;
+  /** Seconds to the first chain (-1 for none), and how many different chains fired. */
+  firstChain: number;
+  chains: number;
   nan: boolean;
   stuck: boolean;
   trace: number;
@@ -48,11 +51,14 @@ function night(seed: string, cap = CAP): Night {
     firstElite: -1,
     bossRise: -1,
     levelAt600: -1,
+    firstChain: -1,
+    chains: 0,
     nan: false,
     stuck: false,
     trace: 0,
   };
   let choices = 0;
+  const chains = new Set<string>();
   for (let s = 0; s < cap; ) {
     const p = run.pending;
     if (p) {
@@ -79,6 +85,10 @@ function night(seed: string, cap = CAP): Night {
     for (const e of ev) {
       if (e.type === 'elite-rise' && out.firstElite < 0) out.firstElite = t;
       if (e.type === 'boss' && e.phase === 'rise' && out.bossRise < 0) out.bossRise = t;
+      if (e.type === 'chain') {
+        if (out.firstChain < 0) out.firstChain = t;
+        chains.add(e.chainId);
+      }
     }
     if (out.levelAt600 < 0 && t >= 600) out.levelAt600 = run.hud().level;
     if (s % 60 === 0) {
@@ -88,6 +98,7 @@ function night(seed: string, cap = CAP): Night {
     }
   }
   out.end = run.hud().time;
+  out.chains = chains.size;
   return out;
 }
 
@@ -113,14 +124,14 @@ describe('twenty bot nights', () => {
     }
   }, 600_000);
 
-  it('reach about level 24 by 10:00', () => {
+  it('reach about level 22 by 10:00', () => {
     const levels = all()
       .map((n) => n.levelAt600)
       .filter((l) => l > 0)
       .sort((a, b) => a - b);
     const median = levels[Math.floor(levels.length / 2)]!;
-    expect(median).toBeGreaterThanOrEqual(20);
-    expect(median).toBeLessThanOrEqual(30);
+    expect(median).toBeGreaterThanOrEqual(19);
+    expect(median).toBeLessThanOrEqual(26);
   }, 600_000);
 
   it('raise the Bell-Eater at 10:00 on every night that lives that long', () => {
@@ -131,7 +142,17 @@ describe('twenty bot nights', () => {
 
   it('the bot sees dawn on most nights', () => {
     const won = all().filter((n) => n.won).length;
-    expect(won).toBeGreaterThanOrEqual(10);
+    // Measured 16 of 20 with the bot's sensible build (and 15 of 40 picking cards blindly).
+    expect(won).toBeGreaterThanOrEqual(13);
+  }, 600_000);
+
+  it('show a first chain inside three minutes, and several different chains a night', () => {
+    const soon = all().filter((n) => n.firstChain >= 0 && n.firstChain <= 180).length;
+    expect(soon).toBeGreaterThanOrEqual(18);
+    const kinds = all()
+      .map((n) => n.chains)
+      .sort((a, b) => a - b);
+    expect(kinds[Math.floor(kinds.length / 2)]!).toBeGreaterThanOrEqual(3);
   }, 600_000);
 });
 

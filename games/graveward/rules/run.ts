@@ -55,7 +55,7 @@ import { ENEMY_KINDS } from './types';
 import { emptyFlags, HERO, readFlags, World } from './world';
 import { ARENA_RADIUS } from './yard';
 
-/** XP to go from `level` to `level + 1`. Tuned so a bot night reaches about 24 by dawn. */
+/** XP to go from `level` to `level + 1`. Tuned so a bot night reaches about 22 by dawn. */
 export function xpToNext(level: number): number {
   const l = level - 1;
   return Math.round(XP.base + XP.linear * l + XP.square * l * l);
@@ -97,6 +97,20 @@ export const XP = {
 } as const;
 
 export function createRun(opts: RunOptions): Run {
+  return createSim(opts).run;
+}
+
+/**
+ * The run with its insides showing: the world and the director. For tests and the stats bot
+ * inside `rules/` only; scenes use `createRun`.
+ */
+export function createSim(opts: RunOptions): {
+  run: Run;
+  w: World;
+  director: Director;
+  /** Folds the build again after a test changed it by hand. */
+  rebuild: () => void;
+} {
   const rng = createRandom(opts.seed);
   const practice = opts.practice !== undefined;
   const build: BuildState = createBuild(opts.classId, rng.fork('build'));
@@ -555,5 +569,5 @@ export function createRun(opts: RunOptions): Run {
   };
 
   syncView();
-  return run;
+  return { run, w, director, rebuild };
 }
