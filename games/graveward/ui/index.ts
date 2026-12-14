@@ -18,7 +18,7 @@ import {
   reliquaryPanel,
   ritePanel,
 } from './panels';
-import { configureUi, play, shared, type UiConfig } from './shared';
+import { configureUi, play, resetUiNight, shared, type UiConfig } from './shared';
 import { ensureUiStyles } from './style';
 
 export { type CardView, cardView } from './copy';
@@ -42,6 +42,8 @@ export interface Hud {
 }
 
 export function createHud(ctx: GwCtx): Hud {
+  // A new HUD is a new night: forget last night's chain names and banner.
+  resetUiNight(ctx);
   const view = buildHud(ctx as unknown as HudCtx);
   return {
     update: (hud, camera) => view.update(hud, camera),
@@ -138,17 +140,27 @@ export function showPanel(ctx: PanelCtx, view: PanelView, opts: ShowPanelOptions
   element.addEventListener('click', onClickCapture, true);
   element.addEventListener('pointerover', onOver);
   if (opts.sound !== false) play(ctx, 'open');
+  modalCount(doc, 1);
 
   let closed = false;
   return () => {
     if (closed) return;
     closed = true;
+    modalCount(doc, -1);
     if (timer) clearTimeout(timer);
     doc.removeEventListener('keydown', onKey);
     element.removeEventListener('click', onClickCapture, true);
     element.removeEventListener('pointerover', onOver);
     if (handle.open) handle.close();
   };
+}
+
+/** Dims the HUD under our panels (`:root[data-gw-modal]`). */
+function modalCount(doc: Document, delta: number): void {
+  const root = doc.documentElement;
+  const n = Math.max(0, Number(root.dataset.gwModal ?? 0) + delta);
+  if (n > 0) root.dataset.gwModal = String(n);
+  else delete root.dataset.gwModal;
 }
 
 function soundFor(choice: Choice): 'reroll' | 'banish' | 'pick' {
@@ -172,6 +184,13 @@ export function openChoice(
   const pick = (choice: Choice) => {
     if (done) return;
     done = true;
+    if ((choice.kind === 'reroll' || choice.kind === 'banish') && s.hud) {
+      const now = s.counts ?? s.hud;
+      s.counts = {
+        rerolls: now.rerolls - (choice.kind === 'reroll' ? 1 : 0),
+        banishes: now.banishes - (choice.kind === 'banish' ? 1 : 0),
+      };
+    }
     play(ctx, soundFor(choice));
     choose(choice);
   };
@@ -186,6 +205,8 @@ export function openChoice(
       view = levelUpPanel(doc, {
         cards: pending.cards,
         hud: s.hud,
+        rerolls: s.counts?.rerolls,
+        banishes: s.counts?.banishes,
         intro,
         pick,
         onBanishMode: () => play(ctx, 'hover'),

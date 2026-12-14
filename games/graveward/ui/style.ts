@@ -45,16 +45,18 @@ const CSS = `
 /* ---------------------------------------------------------------- HUD */
 .gw-hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 2px 6px #000, 0 0 2px #000; }
 .gw-hud[hidden] { display: none; }
+.gw-hud { transition: opacity .2s ease; }
+:root[data-gw-modal] .gw-hud { opacity: .28; }
 .gw-top { position: absolute; left: 0; right: 0; top: 0; display: grid; grid-template-columns: 1fr auto 1fr;
   align-items: start; gap: calc(8 * var(--gw-u)); padding: calc(12 * var(--gw-u)) calc(16 * var(--gw-u)); }
 .gw-clock { text-align: center; font-family: var(--gw-display); line-height: 1.05; }
 .gw-clock small { display: block; white-space: nowrap; font-size: var(--gw-t-xs); letter-spacing: .2em;
   color: var(--gw-parch); font-weight: 600; text-transform: uppercase; }
 .gw-clock b { display: block; font-size: max(18px, calc(30 * var(--gw-u))); font-weight: 800;
-  font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+  font-variant-numeric: tabular-nums lining-nums; letter-spacing: .04em; }
 .gw-clock[data-late] b { color: #f0e6d0; }
 .gw-kills { justify-self: end; text-align: right; font-family: var(--gw-display); line-height: 1.05; }
-.gw-kills b { display: block; font-size: max(16px, calc(26 * var(--gw-u))); font-weight: 800; font-variant-numeric: tabular-nums; }
+.gw-kills b { display: block; font-size: max(16px, calc(26 * var(--gw-u))); font-weight: 800; font-variant-numeric: tabular-nums lining-nums; }
 .gw-kills small { display: block; font-size: var(--gw-t-xs); letter-spacing: .16em; color: var(--gw-parch);
   font-weight: 600; text-transform: uppercase; }
 .gw-pause { pointer-events: auto; margin-top: calc(8 * var(--gw-u)); min-width: 44px; min-height: 44px;
@@ -66,7 +68,7 @@ const CSS = `
 .gw-carried { display: flex; flex-direction: column; gap: calc(6 * var(--gw-u)); align-items: flex-start; }
 .gw-row { display: flex; gap: calc(5 * var(--gw-u)); align-items: center; }
 .gw-row-label { font: 600 var(--gw-t-xs) var(--gw-display); letter-spacing: .14em; color: var(--gw-muted);
-  text-transform: uppercase; width: max(46px, calc(66 * var(--gw-u))); }
+  text-transform: uppercase; min-width: max(58px, calc(84 * var(--gw-u))); }
 .gw-chip { position: relative; width: max(20px, calc(30 * var(--gw-u))); height: max(20px, calc(30 * var(--gw-u)));
   border-radius: 5px; background: #0d0f13d9; border: 1px solid var(--gw-bronze-dim); color: var(--gw-parch);
   padding: calc(4 * var(--gw-u)); box-shadow: inset 0 0 6px #000; }
@@ -234,7 +236,7 @@ const CSS = `
 .gw-btn[data-primary] { background: linear-gradient(#3a3122, #211c14); border-color: #a68e5e; }
 .gw-btn[aria-pressed="true"] { border-color: #d0c8bb; background: #2b2b2b; }
 .gw-btn .gw-key { position: static; }
-.gw-count { font-family: var(--gw-body); color: var(--gw-gold); font-variant-numeric: tabular-nums; }
+.gw-count { font-family: var(--gw-body); color: var(--gw-gold); font-variant-numeric: tabular-nums lining-nums; }
 .gw-btn:disabled .gw-count { color: var(--gw-muted); }
 .gw-hint { font-size: var(--gw-t-xs); color: var(--gw-muted); text-align: center; }
 
@@ -247,7 +249,7 @@ const CSS = `
 
 .gw-stats { display: flex; gap: calc(28 * var(--gw-u)); justify-content: center; }
 .gw-stat { text-align: center; font-family: var(--gw-display); }
-.gw-stat b { display: block; font-size: max(18px, calc(30 * var(--gw-u))); font-weight: 800; font-variant-numeric: tabular-nums; }
+.gw-stat b { display: block; font-size: max(18px, calc(30 * var(--gw-u))); font-weight: 800; font-variant-numeric: tabular-nums lining-nums; }
 .gw-stat small { font-size: var(--gw-t-xs); letter-spacing: .16em; color: var(--gw-muted); text-transform: uppercase; }
 .gw-build { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(150px, calc(200 * var(--gw-u))), 1fr));
   gap: calc(6 * var(--gw-u)) calc(10 * var(--gw-u)); width: min(100%, calc(720 * var(--gw-u))); }
@@ -270,8 +272,10 @@ const CSS = `
   min-height: 44px; }
 .gw-field input[type="range"] { width: max(140px, calc(220 * var(--gw-u))); accent-color: #b39a68; min-height: 32px; pointer-events: auto; }
 .gw-field input[type="checkbox"] { width: 22px; height: 22px; accent-color: #b39a68; pointer-events: auto; }
-.gw-field output { font-variant-numeric: tabular-nums; color: var(--gw-bone); min-width: 3.2em; text-align: right; display: inline-block; }
+.gw-field output { font-variant-numeric: tabular-nums lining-nums; color: var(--gw-bone); min-width: 3.2em; text-align: right; display: inline-block; }
 .gw-field label { display: contents; }
+.gw-field > span { display: flex; align-items: center; gap: 10px; }
+.gw-sheet .gw-banner { font-size: max(24px, calc(44 * var(--gw-u))); }
 
 /* Phones in landscape and short windows: the same panels, tighter. */
 @media (max-height: 520px) {

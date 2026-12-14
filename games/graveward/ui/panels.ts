@@ -164,6 +164,9 @@ export function cardFace(doc: Document, view: CardView, index: number): HTMLButt
 export interface LevelUpOptions {
   cards: readonly Card[];
   hud: RunHud | null;
+  /** Rerolls and banishes left (default: from `hud`). */
+  rerolls?: number;
+  banishes?: number;
   /** Play the "Level up" banner and the deal (false after a reroll or banish). */
   intro: boolean;
   pick: (choice: Choice) => void;
@@ -174,8 +177,8 @@ export interface LevelUpOptions {
 export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
   const p = panel(doc, 'level-up');
   if (o.intro) p.dataset.intro = '';
-  const rerolls = o.hud?.rerolls ?? 0;
-  const banishes = o.hud?.banishes ?? 0;
+  const rerolls = o.rerolls ?? o.hud?.rerolls ?? 0;
+  const banishes = o.banishes ?? o.hud?.banishes ?? 0;
   p.append(el(doc, 'div', 'gw-banner', 'Level up'));
   const lede = el(doc, 'p', 'gw-lede');
   lede.textContent = o.hud ? `Level ${o.hud.level}. Choose one.` : 'Choose one.';

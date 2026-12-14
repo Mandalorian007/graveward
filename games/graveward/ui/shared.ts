@@ -30,6 +30,11 @@ export interface UiShared {
   config: UiConfig;
   /** The level-up banner plays once per level, not again after a reroll or banish. */
   bannerShownAt: number;
+  /**
+   * Counts after a reroll or banish, until the next HUD update: the night re-opens the panel in
+   * the same tick, before the HUD model has refreshed.
+   */
+  counts: { rerolls: number; banishes: number } | null;
 }
 
 const SHARED = new WeakMap<object, UiShared>();
@@ -37,7 +42,7 @@ const SHARED = new WeakMap<object, UiShared>();
 export function shared(ctx: object): UiShared {
   let s = SHARED.get(ctx);
   if (!s) {
-    s = { hud: null, chains: new Map(), config: {}, bannerShownAt: -1 };
+    s = { hud: null, chains: new Map(), config: {}, bannerShownAt: -1, counts: null };
     SHARED.set(ctx, s);
   }
   return s;
@@ -55,6 +60,7 @@ export function resetUiNight(ctx: object): void {
   s.chains.clear();
   s.hud = null;
   s.bannerShownAt = -1;
+  s.counts = null;
 }
 
 export function play(ctx: object, kind: UiSound): void {

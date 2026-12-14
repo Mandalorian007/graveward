@@ -345,6 +345,7 @@ export function buildHud(ctx: HudCtx): HudView {
     update(hud, camera) {
       cam = camera;
       share.hud = hud;
+      share.counts = null;
       const now = typeof performance !== 'undefined' ? performance.now() : 0;
       const dt = lastNow < 0 ? 0 : Math.min(0.1, (now - lastNow) / 1000);
       lastNow = now;
