@@ -7,7 +7,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "vite",
-    "build": "pnpm typecheck && vite build",
+    "build": "pnpm typecheck && vite build && node scripts/check-dist.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run --passWithNoTests",
@@ -19,7 +19,9 @@
     "check": "pnpm typecheck && pnpm lint && pnpm check:boundaries && pnpm check:public && pnpm test",
     "check:boundaries": "node scripts/check-boundaries.mjs",
     "check:public": "node scripts/check-public.mjs",
-    "e2e:lock": "node scripts/e2e-lock.mjs status"
+    "e2e:lock": "node scripts/e2e-lock.mjs status",
+    "check:dist": "node scripts/check-dist.mjs",
+    "gate": "node scripts/gate.mjs"
   },
   "dependencies": {
     "@fontsource/alegreya-sans": "^5.3.1",
