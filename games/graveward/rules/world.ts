@@ -332,7 +332,7 @@ const P = {
   lidMost: GEAR['coffin-lid-plate'].params.most ?? 12,
   tallowShare: GEAR['tallow-mail'].params.share ?? 0.5,
   nailSeconds: GEAR['warding-nail'].params.seconds ?? 3,
-  nailReady: GEAR['warding-nail'].params.ready ?? 5,
+  nailReady: GEAR['warding-nail'].params.ready ?? 15,
 } as const;
 
 const CHAIN_INDEX: Record<ChainId, number> = Object.fromEntries(

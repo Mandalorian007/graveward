@@ -50,7 +50,7 @@ import {
   unionCopy,
 } from './copy';
 import { el, flag } from './dom';
-import { gearGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';
+import { gearItemGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';
 
 export interface PanelView {
   readonly element: HTMLElement;
@@ -537,7 +537,7 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
     const sl = el(doc, 'span', 'gw-slotline');
     if (slot) {
       const g = el(doc, 'span', 'gw-bigglyph');
-      g.append(gearGlyph(doc, slot));
+      g.append(gearItemGlyph(doc, id, slot));
       sl.append(g, doc.createTextNode(SLOT_NAME[slot]));
     } else {
       sl.append(doc.createTextNode('Gear'));
@@ -829,7 +829,7 @@ export function buildList(doc: Document, build: BuildState): HTMLElement {
   }
   for (const slot of GEAR_SLOTS) {
     const id = build.gear[slot];
-    if (id) entry(gearGlyph(doc, slot), gearName(id), '');
+    if (id) entry(gearItemGlyph(doc, id, slot), gearName(id), '');
   }
   for (const r of build.rites) entry(riteGlyph(doc, r), riteCopy(r).name, '');
   return list;

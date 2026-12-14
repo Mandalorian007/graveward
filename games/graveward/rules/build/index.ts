@@ -48,11 +48,11 @@ export {
   applyUnion,
   availableUnion,
   dealRites,
+  gearMatches,
+  gearUsable,
   RELIC_WEIGHT,
   rollReliquary,
   SALVAGE_REROLLS,
-  gearMatches,
-  gearUsable,
   VOW_BONE_SKILLS,
   vowReady,
 } from './reliquary';

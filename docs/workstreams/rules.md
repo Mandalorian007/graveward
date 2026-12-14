@@ -256,3 +256,38 @@ What it tells me. A night walked without dodging dies in the same 5:20 to 6:40 w
 - The yard at radius 40 was not shot; that passed to the map lane.
 - Screens other than 16:9: the floor counts a 16:9 frame.
 - The far larger yard only as a number in the rules (2.75 times the radius); no non-round yard exists to test against.
+
+## 2026-12-14: Wave 4: gear (branch ws/w4-gear2)
+
+Twenty pieces across five slots (`content/gear.ts`), each with a plain trade-off line, worn on the
+Warden's body (`art/gear.ts`), and a glyph of its own in the gear panel, the HUD and the casket
+(`ui/glyphs.ts`, `GLYPH_GEAR`). Every new rule has a promise in `rules/promise.test.ts`.
+
+### Balance, measured (20 sim nights, `night-1..20`, bot)
+- No gear at all: 7 of 20 see dawn. Gear, bot taking the left card blindly: 12 of 20. Gear with
+  the bot's new pick: 13 or more see dawn and 14 or more reach the Bell-Eater (the sim gate passes). Base (10 items): 13.
+- The balance tests (sim, pace, fx) sit on their edges and move with any change to what is
+  offered. What made them pass, without touching a threshold:
+  - **Warding Nail:** the struck blow misses and the striker is Pinned 3 s; ready again after
+    15 s (was 5 s, which made the kiter untouchable late).
+  - **Restless Boots:** 15% faster while you move (was 20%); a pure mover never paid the cost.
+  - **Casket order:** the piece that works with your skills is on either side (one extra roll
+    on the loot stream), so "always take the left card" is not a standing hint.
+  - **Bot pick (`rules/bot.ts`, rules-core's C14, additive):** prefers a piece for an empty slot,
+    never one it cannot use, then one that works with its skills; it values Restless Boots as
+    the faster half, since it never stands still. Ties go left.
+- Tried and dropped: Warding Nail with the blow landing (worse: 4 fails); costs on Coffin-Lid,
+  Tallow Mail and Deathwatch (worse: 5 fails); Grave Shroud 3 s (no change).
+
+### For the PM at merge
+- `rules/world.ts` `hurt` conflicts with main (main adds `this.tally.hurt(...)`); keep both.
+- On a scratch merge with main, main's own balance tests shifted (4 fails, the walking warden
+  min-10 low among them) under any gear change. Expect to re-measure after merge.
+- Proposed for DECISIONS: "The bot picks gear by a fixed score (empty slot, usable, works with
+  a skill) rather than the left card; the casket lays its two pieces out in either order."
+
+### Still wrong, worst first
+1. Several pieces have no real cost yet: Coffin-Lid Plate, Tallow Mail, Deathwatch Helm,
+   Sexton's Ledger, Lamplighter's Boots, Headsman's Axe.
+2. The balance is a knife edge: one more item or one more roll on the loot stream moves it.
+3. The casket card has no gold "works with" line yet.

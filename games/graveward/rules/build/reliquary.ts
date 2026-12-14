@@ -36,7 +36,9 @@ export function gearUsable(build: BuildState, id: GearItemId): boolean {
 
 /** Does the item work with a skill you own (the card's gold "works with" line)? */
 export function gearMatches(build: BuildState, id: GearItemId): boolean {
-  return gearUsable(build, id) && GEAR[id].touches.some((t) => build.skills.some((s) => s.id === t));
+  return (
+    gearUsable(build, id) && GEAR[id].touches.some((t) => build.skills.some((s) => s.id === t))
+  );
 }
 
 /**
@@ -45,7 +47,8 @@ export function gearMatches(build: BuildState, id: GearItemId): boolean {
  * touch your skills are favoured; the two prefer different slots.
  *
  * A casket is never two dead picks: while any item that works with a skill you own is left, the
- * first of the two is one of those. The second is free, so plain pieces still turn up.
+ * casket holds one of those. The other is free, so plain pieces still turn up; the two are laid
+ * out in either order.
  */
 export function rollReliquary(build: BuildState, rng: Random): GearId[] {
   const worn = new Set(Object.values(build.gear));
@@ -85,6 +88,9 @@ export function rollReliquary(build: BuildState, rng: Random): GearId[] {
   for (const pool of [good, rest]) {
     while (out.length < 2 && pool.length > 0) out.push(draw(pool));
   }
+  // Either side of the casket may hold the piece that works with your skills: the left card is
+  // not a standing hint, and a player who always takes it is not always taking the same kind.
+  if (out.length === 2 && rng.next() < 0.5) out.reverse();
   return out;
 }
 

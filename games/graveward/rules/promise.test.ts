@@ -1558,7 +1558,7 @@ P['gear:pallbearers-tread'] = {
   },
 };
 P['gear:restless-boots'] = {
-  says: 'Skills come round 20% faster while you move and 25% slower while you stand still.',
+  says: 'Skills come round 15% faster while you move and 25% slower while you stand still.',
   holds: () => {
     const gap = (rest: object, moving: boolean) => {
       const l = lab([own(BELL)], rest);
@@ -1575,7 +1575,7 @@ P['gear:restless-boots'] = {
     };
     const base = gap({}, false);
     near(gap({}, true), base, 0.01);
-    near(gap(wear('restless-boots'), true) / base, 0.8, 0.02);
+    near(gap(wear('restless-boots'), true) / base, 0.85, 0.02);
     near(gap(wear('restless-boots'), false) / base, 1.25, 0.02);
   },
 };
@@ -1729,9 +1729,9 @@ P['gear:deathwatch-helm'] = {
     });
     // A blow that misses names nothing.
     const l = lab([own(ARC)], wear('deathwatch-helm', 'warding-nail'));
-    const foe = l.dummy(0, 20);
+    const foe = l.dummy(0, 20, { kind: K_KNIGHT });
     l.go(0.1);
-    expect(l.hurt(foe, 5)).toBe(0);
+    expect(l.hurt(foe, 5, 0, 'cleave')).toBe(0);
     expect(l.named(foe)).toBe(false);
   },
 };
@@ -1856,7 +1856,7 @@ P['gear:sextons-boots'] = {
   },
 };
 P['gear:warding-nail'] = {
-  says: 'The first enemy to strike you is Pinned for 3 seconds and its blow misses. Ready again after 5 seconds.',
+  says: 'The first enemy to strike you is Pinned for 3 seconds and its blow misses. Ready again after 15 seconds.',
   holds: () => {
     const struck = (rest: object) => {
       const l = lab([own(ARC)], rest);
@@ -1865,7 +1865,7 @@ P['gear:warding-nail'] = {
       l.go(0.1);
       const out = [l.hurt(a, 10), l.hurt(b, 10)];
       const held = l.w.en.pinT[l.idx(a)]!;
-      l.go(4.7);
+      l.go(14.7);
       out.push(l.hurt(b, 10));
       l.go(0.4);
       out.push(l.hurt(b, 10), l.hurt(a, 10));
@@ -1904,15 +1904,29 @@ P['gear:sextons-ledger'] = {
         none,
         graves: g.length,
         candles: c.length,
-        at: g[0] && c[0] ? Math.hypot(g[0].x - 6, g[0].z - 3) + Math.hypot(c[0].x - 6, c[0].z - 3) : -1,
+        at:
+          g[0] && c[0]
+            ? Math.hypot(g[0].x - 6, g[0].z - 3) + Math.hypot(c[0].x - 6, c[0].z - 3)
+            : -1,
         lit: c[0]?.state ?? null,
       };
     };
-    expect(dies(WORDS, {})).toEqual({ named: true, none: 0, graves: 0, candles: 0, at: -1, lit: null });
+    expect(dies(WORDS, {})).toEqual({
+      named: true,
+      none: 0,
+      graves: 0,
+      candles: 0,
+      at: -1,
+      lit: null,
+    });
     const left = { named: true, none: 0, graves: 1, candles: 1, at: 0, lit: 'candlelight' };
     expect(dies(WORDS, wear('sextons-ledger'))).toEqual(left);
     expect(dies(ARC, wear('sextons-ledger', 'deathwatch-helm'))).toEqual(left);
-    expect(dies(ARC, wear('sextons-ledger'))).toMatchObject({ named: false, graves: 0, candles: 0 });
+    expect(dies(ARC, wear('sextons-ledger'))).toMatchObject({
+      named: false,
+      graves: 0,
+      candles: 0,
+    });
   },
 };
 
