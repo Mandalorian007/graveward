@@ -343,7 +343,9 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
     const how = n > 1 ? `Press 1 to ${n}, or tap a card.` : 'Press 1, or tap the card.';
     const re =
       blocked && rerolls > 0
-        ? 'These are the only cards left, so Reroll is off.'
+        ? n === 1
+          ? 'This is the only card left, so Reroll is off.'
+          : 'These are the only cards left, so Reroll is off.'
         : 'Reroll deals new cards.';
     return `${how} ${re} Banish removes one for the night.`;
   }

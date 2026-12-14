@@ -129,3 +129,38 @@ Read every HUD state and panel cold at 1280×720 and 667×375 (headless Chromium
 - rules-build: gear `requires` / `touches` could light a gold "works with your X" line on reliquary gear the same way; the UI has the hook (`stateLinks`) but gear copy does not expose it yet.
 - shell: pad X / Y for reroll / banish are still blocked by `main.ts` while a modal is open.
 - PM (repeat): `.gitignore`'s `build/` hides `games/graveward/rules/build/`.
+
+## Wave 2 (2026-12-14)
+
+**What changed for the player**
+- Cards print the real copy. `ui/copy.ts` reads `content/cards`, `content/gear`, `content/keepsakes`, `content/rites`, `content/skills` and `rules/build`; `ui/copy-stopgap.ts` is gone. Every card the dealer makes has a face: new skill, rank, Oath, Awakened Oath (with the keepsake it needs), keepsake, keepsake rank, endless rank (no pips), the vow card ("Vow earned · Takes no skill slot", its glyph in the round double frame its slot has), the union offer with its notes, gear and rites.
+- A hand of one or two cards is centred, a little wider, and the line above says so ("One card is left to take." / "Two cards are left. Choose one.").
+- Reroll is grey when the hand cannot change, and says why on the button: "No other cards to deal" (`RunHud.canReroll`), or "0 left".
+- Life is a figure on the orb: "86 of 120", rounded up so it never reads 0 while you stand.
+- The vow has a slot of its own: round, double-framed, past a rule to the right of the six, labelled "Vow". Hidden until earned. It never takes one of the six, wherever it sits in `slots`. The pause and end build lists mark it "· vow", a union "· union", and show endless ranks.
+- The plate tells an elite from the Bell-Eater by `boss.boss`: a small plate with "Elite" above the name, or a wide heavy-framed one with "Boss", notched at half life where it enrages. After the rage event the kicker reads "Enraged" and the bar pulses.
+- Rage is announced once: "The Bell-Eater is enraged / It strikes faster and slams three times".
+- Chain moment: the first time a chain fires, "New chain" and its name stand for 4.5 s with the mark of the state it passes through. After that the name shows as a small pill with the state mark for 1.3 s, at most one every 2.5 s, the same chain at most once every 12 s, and never over the big line. Names and states come from `CHAINS`.
+- A hurt from a drawn attack is named under its number ("-23 Cleave").
+- End screen: "A Grave Knight's cleave killed you. Dawn was 02:49 away.", with one line on how to avoid a drawn attack. Past dawn: "You held on 00:52 past dawn." A win: "The Bell-Eater is dead. You walked out. You stayed 01:23 past dawn." No killer and not won reads "You left the yard / You gave up the night." The sheet is three columns wide, never taller than the screen, and its buttons stay in reach. Chains found carry their state mark.
+- The centre line moves down when a plate is up, so the two never overlap (they did at 667×375).
+
+**Exports for the shell** (`games/graveward/ui`)
+- Unchanged: `createHud(ctx): Hud`, `openChoice(ctx, pending, choose): () => void`, `showPanel`, `pausePanel`, `titlePanel`, `settingsPanel`, `configureUi`, `resetUiNight`.
+- New: `endCopy(result: RunResult, gaveUp?: boolean): { banner; cause; when; tip }`, `chainCopy(chainId: string): { index; name; state } | null`, `EndPanelOptions.gaveUp?: boolean`, `LevelUpOptions.canReroll?: boolean`.
+
+**Dev scene** (`?scene=hud`): keys V vow card, L late hand, O one card, T two cards, U gear only, G gave up, X fell to a touch past dawn, C chain (first, then repeat), S chain storm, E elite, K boss rises, R rage, D boss dies, H / J hurt by touch / cleave, W vow slot. Queries `&panel=`, `&vow=1`, `&chain=1|2`, `&boss=1|2`, `&hurt=<attack>`.
+
+**Requests**
+- shell: `scenes/end.ts` writes its own end words ("The dead overran you"). `endCopy(info.result, info.gaveUp)` gives the cause and the dawn line; please use it (or `endPanel`).
+- shell: `night.ts` re-opens the choice in the same tick as `run.choose`, before `run.hud()` is read again, so `canReroll` in the HUD model can be one reroll stale. Calling `hud.update(run.hud(), camera)` (or just `run.hud()`) before `openChoice` in `showPending` closes it. Today the worst case is a live Reroll button whose press is refused by the rules; the panel re-opens unchanged.
+- rules / PM: `RunHud` still carries no endless ranks, so an endless card always reads "Endless rank 1" in the panel (`buildOf` sets `endless: 0`). A per-slot `endless` on `RunHud.slots` would fix it.
+- rules / PM: the vow card is `kind: 'skill'`, so `canBanish` allows banishing it. If that is not meant, it is a rules change; the panel follows `canBanish`.
+- fx: the HUD owns chain names now; fx should draw only the arc.
+
+**Not verified**
+- The real night with sibling lanes merged (this branch does not typecheck outside `ui/` until they land); only `?scene=hud` was looked at.
+- A first chain that arrives while a boss line is up is not named big; it shows small on later fires.
+- Gamepad, touch, and frame cost with a live horde, as before.
+
+Screens: `docs/design/screens/local/w2-ui/` (git-ignored), every panel and HUD state at 1280×720 and 667×375.

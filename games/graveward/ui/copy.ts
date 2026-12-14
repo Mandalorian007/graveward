@@ -290,15 +290,12 @@ export function endCopy(r: RunResult, gaveUp: boolean = !r.won && !r.death): End
   if (r.won) {
     return {
       banner: 'You saw the dawn',
-      cause: 'The Bell-Eater is dead and you walked out of the graveyard.',
+      cause: 'The Bell-Eater is dead. You walked out.',
       when: gap >= 60 ? `You stayed ${past} past dawn.` : `You left ${past} after dawn.`,
       tip: null,
     };
   }
-  const when =
-    gap >= 0
-      ? `You held on ${past} past dawn. The Bell-Eater still stood.`
-      : `Dawn was ${short} away.`;
+  const when = gap >= 0 ? `You held on ${past} past dawn.` : `Dawn was ${short} away.`;
   if (gaveUp || !r.death) {
     return { banner: 'You left the yard', cause: 'You gave up the night.', when, tip: null };
   }

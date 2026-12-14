@@ -427,7 +427,7 @@ export function buildHud(ctx: HudCtx): HudView {
     if (raged === on) return;
     raged = on;
     flag(plate, 'rage', on);
-    if (bossIsBoss) plateKicker.textContent = on ? 'Enraged' : 'Dawn';
+    if (bossIsBoss) plateKicker.textContent = on ? 'Enraged' : 'Boss';
   }
 
   function setSlot(
@@ -599,10 +599,11 @@ export function buildHud(ctx: HudCtx): HudView {
         bossName = name;
         bossIsBoss = isBoss;
         plate.hidden = name === null;
+        flag(root, 'plate', name !== null);
         if (name !== null) plateName.textContent = name;
         flag(plate, 'boss', isBoss);
         if (!isBoss) setRage(false);
-        else plateKicker.textContent = raged ? 'Enraged' : 'Dawn';
+        else plateKicker.textContent = raged ? 'Enraged' : 'Boss';
         if (!isBoss) plateKicker.textContent = 'Elite';
         bossq = -1;
       }

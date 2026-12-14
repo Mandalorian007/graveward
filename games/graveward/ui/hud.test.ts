@@ -134,7 +134,7 @@ describe('HUD', () => {
     const line = layer.querySelector<HTMLElement>('.gw-line')!;
     view.update(model({ boss: BELL }), CAM);
     expect(plate.hasAttribute('data-boss')).toBe(true);
-    expect(plate.textContent).toBe('DawnThe Bell-Eater');
+    expect(plate.textContent).toBe('BossThe Bell-Eater');
     const rage: RunEvent[] = [{ type: 'boss', phase: 'rage' }];
     view.onEvents(rage, 1, CAM);
     expect(line.textContent).toBe(

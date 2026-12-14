@@ -117,6 +117,9 @@ const CSS = `
   padding: calc(8 * var(--gw-u)) calc(56 * var(--gw-u)) calc(10 * var(--gw-u));
   background: radial-gradient(ellipse 50% 50% at 50% 50%, #050608e6 35%, #05060899 62%, transparent 100%);
   transition: opacity .35s ease, transform .35s ease; transform: translate(-50%, 6px); }
+/* A plate above pushes the line (and the small chain name) down, clear of its bar. */
+.gw-hud[data-plate] .gw-line { top: 23%; }
+.gw-hud[data-plate] .gw-chaintag { top: 25%; }
 .gw-line[data-show] { opacity: 1; transform: translate(-50%, 0); }
 .gw-line small { display: block; font: 600 var(--gw-t-xs) var(--gw-display); letter-spacing: .24em; text-transform: uppercase;
   color: var(--gw-parch); }
@@ -248,8 +251,7 @@ const CSS = `
   padding-right: max(24px, calc(30 * var(--gw-u))); }
 .gw-card[data-kind="skill"] .gw-kicker { color: #e8dcc0; }
 .gw-card[data-kind="oath"] .gw-kicker { color: #f0e2c0; }
-/* The vow card: a double frame, as its slot has, and a kicker that says it costs no slot. */
-.gw-card[data-kind="vow"] { border-style: double; border-width: 4px; }
+/* The vow card: its glyph in the round double frame its slot has, and a kicker that says it costs no slot. */
 .gw-card[data-kind="vow"] .gw-kicker { color: #f0e2c0; }
 .gw-card[data-kind="vow"] .gw-bigglyph { border-style: double; border-width: 3px; border-color: var(--gw-bronze); }
 /* A short hand: one or two cards, a little wider, still centred. */
@@ -333,6 +335,13 @@ const CSS = `
 .gw-chainlist span { display: inline-flex; align-items: center; gap: 5px; font-size: var(--gw-t-s); font-weight: 700; color: var(--gw-gold);
   border: 1px solid color-mix(in srgb, var(--gw-gold) 35%, transparent); border-radius: 999px; padding: 2px 10px 2px 5px; }
 .gw-chainlist span > i { display: block; width: max(13px, calc(17 * var(--gw-u))); height: max(13px, calc(17 * var(--gw-u))); }
+/* The end sheet: wide enough for three columns of build, never taller than the screen, buttons always in reach. */
+.gw-panel[data-panel="end"] .gw-sheet { min-width: min(100%, calc(780 * var(--gw-u))); max-height: calc(100vh - 12px); overflow-y: auto;
+  gap: calc(9 * var(--gw-u)); padding-top: calc(16 * var(--gw-u)); padding-bottom: 0; }
+.gw-panel[data-panel="end"] .gw-sheet > .gw-actions { position: sticky; bottom: 0; align-self: stretch;
+  padding: calc(10 * var(--gw-u)) 0 calc(14 * var(--gw-u)); background: linear-gradient(transparent, #0c0e12 30%); }
+.gw-panel[data-panel="end"] .gw-sheet > :last-child:not(.gw-actions) { margin-bottom: calc(16 * var(--gw-u)); }
+.gw-panel[data-panel="end"] .gw-build { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
 .gw-cause b { display: block; font-size: var(--gw-t-l); font-family: var(--gw-display); letter-spacing: .03em; }
 .gw-tip { max-width: calc(560 * var(--gw-u)); color: var(--gw-parch); }
 .gw-entry[data-vow] > i { border: 3px double var(--gw-bronze); border-radius: 50%; padding: 2px; }
@@ -364,6 +373,11 @@ const CSS = `
 /* Phones in landscape and short windows: the same panels, tighter. */
 @media (max-height: 520px) {
   .gw-panel { gap: 6px; padding: 2px; }
+  .gw-plate[data-boss] { width: 230px; }
+  .gw-line { top: 22%; }
+  .gw-chaintag { top: 24%; }
+  .gw-hud[data-plate] .gw-line { top: 31%; }
+  .gw-hud[data-plate] .gw-chaintag { top: 33%; }
   :root[data-gw-modal] .gw-hud { opacity: .1; }
   .gw-sheet { padding: 10px 14px; }
   .gw-banner { font-size: 24px; }
@@ -386,6 +400,10 @@ const CSS = `
   .gw-hint { display: none; }
   .gw-hint.gw-tip { display: block; font-size: 11px; }
   .gw-cause b { font-size: 15px; }
+  .gw-panel[data-panel="end"] .gw-sheet { padding: 8px 14px 0; gap: 4px; }
+  .gw-panel[data-panel="end"] .gw-sheet > .gw-actions { padding: 5px 0 7px; }
+  .gw-stats { gap: 22px; }
+  .gw-stat b { line-height: 1.1; }
   .gw-cards[data-count="1"] .gw-card, .gw-cards[data-count="2"] .gw-card { width: 230px; }
   .gw-panel[data-banish] .gw-hint { display: block; font-size: 11px; }
   .gw-panel[data-panel="rite"] .gw-card, .gw-panel[data-panel="reliquary"] .gw-card { min-height: 0; gap: 5px; }
