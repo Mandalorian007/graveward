@@ -23,6 +23,7 @@ import {
   pluck,
   type SoundSpec,
 } from '@thunderclap-engine/engine/audio';
+import type { StateId } from '../rules/types';
 import type { GateRule } from './limit';
 
 export type SoundBus = 'sfx' | 'ui' | 'music';
@@ -168,8 +169,8 @@ const spec = (duration: number, layers: Layer[], normalize = 0.85): SoundSpec =>
 /** Common rule shapes. */
 const GATE = {
   cast: { minGap: 0.06, burst: 6, window: 0.5 },
-  hit: { minGap: 0.035, burst: 10, window: 0.5 },
-  kill: { minGap: 0.045, burst: 9, window: 0.5 },
+  hit: { minGap: 0.035, burst: 8, window: 0.5 },
+  kill: { minGap: 0.045, burst: 7, window: 0.5 },
   state: { minGap: 0.12, burst: 4, window: 0.6 },
   stinger: { minGap: 0.25, burst: 3, window: 1.5 },
   event: { minGap: 0.3 },
@@ -188,6 +189,10 @@ const sfx = (
 // ------------------------------------------------------------- the bank ----
 
 const D3 = 146.83;
+/** Pinned's voice: the FM ratio of cold struck iron. Only Pinned's tick and stingers use it. */
+const IRON = 3.01;
+/** Named's voice: the FM ratio of its glint. Only Named's tick and stingers use it. */
+const GLINT = Math.SQRT2;
 const LOOP = 8;
 const lf = (f: number) => loopSafeFreq(f, LOOP);
 
@@ -366,7 +371,7 @@ export const BANK = {
     ]),
     GATE.hit,
     1,
-    0.45,
+    0.38,
     2,
   ),
   /** A nail driven home: a dull thunk and an iron ting. */
@@ -407,14 +412,14 @@ export const BANK = {
     0.2,
     2,
   ),
-  /** Struck by the toll's ring: a faint shimmer. */
+  /**
+   * Struck by the toll's ring: a faint shimmer of the bell's own partials (prime, minor tierce,
+   * quint). Plain sines, not FM: the FM glint belongs to Named.
+   */
   'hit.bell': sfx(
     spec(0.45, [
-      {
-        source: sine(880, { fm: { ratio: 1.41, index: 1, indexEnd: 0 } }),
-        env: pluck(0.3),
-        gain: 0.4,
-      },
+      { source: sine(880), env: pluck(0.3), gain: 0.4 },
+      { source: sine(1056), env: pluck(0.24), gain: 0.18 },
       { source: sine(1320), env: pluck(0.2), gain: 0.2 },
     ]),
     GATE.hit,
@@ -440,7 +445,7 @@ export const BANK = {
     ]),
     GATE.hit,
     1,
-    0.45,
+    0.38,
     1.5,
   ),
   'hit.plot': sfx(
@@ -536,7 +541,7 @@ export const BANK = {
     ]),
     GATE.kill,
     1,
-    0.45,
+    0.4,
     1.5,
     3,
   ),
@@ -566,11 +571,18 @@ export const BANK = {
   ),
 
   // ---- states (quiet: the stinger is the reward) ----------------------------
-  /** A fresh grave: earth settling. */
+  // Each state has one voice, shared by its tick here and its chain stingers below, and used by
+  // nothing else (`STATE_VOICE`, checked in `bank.test.ts`):
+  //   grave        a low hollow D that holds its pitch, on earth (hits fall in pitch; this rings)
+  //   pinned       struck iron: FM at ratio 3.01, on A and E
+  //   candlelight  a warm D major on triangles, under a breath of flame
+  //   named        a glint: FM at ratio sqrt 2, on D and the tritone above, with a high hiss
+  /** A fresh grave: earth settling on a low hollow D. */
   'state.grave': sfx(
     spec(0.32, [
       { source: noise('brown', 231), env: env(0.01, 0.22), filter: lp(420), gain: 0.7 },
-      { source: sine(98), env: pluck(0.25), gain: 0.3 },
+      { source: sine(D3 / 2), env: pluck(0.25), gain: 0.3 },
+      { source: sine(D3), env: pluck(0.2), gain: 0.15 },
     ]),
     GATE.state,
     0,
@@ -581,11 +593,11 @@ export const BANK = {
   'state.pinned': sfx(
     spec(0.28, [
       {
-        source: sine(2200, { fm: { ratio: 1.6, index: 1.5, indexEnd: 0 } }),
+        source: sine(1318.5, { fm: { ratio: IRON, index: 1.5, indexEnd: 0 } }),
         env: pluck(0.15),
         gain: 0.4,
       },
-      { source: sine(3100), env: pluck(0.08), gain: 0.2 },
+      { source: sine(2637), env: pluck(0.08), gain: 0.2 },
     ]),
     GATE.state,
     0,
@@ -596,7 +608,7 @@ export const BANK = {
   'state.candle': sfx(
     spec(0.34, [
       { source: noise('pink', 241), env: env(0.02, 0.22), filter: lp(200, 1300), gain: 0.7 },
-      { source: sine(293.7), env: env(0.02, 0.25), gain: 0.12 },
+      { source: osc('triangle', 293.7), env: env(0.02, 0.25), filter: lp(2400), gain: 0.12 },
     ]),
     GATE.state,
     0,
@@ -607,11 +619,15 @@ export const BANK = {
   'state.named': sfx(
     spec(0.45, [
       { source: noise('white', 251), env: env(0.01, 0.2), filter: bp(5200, 2), gain: 0.4 },
-      { source: sine(1760, { freqEnd: 1661 }), env: pluck(0.35), gain: 0.25 },
+      {
+        source: sine(1661, { fm: { ratio: GLINT, index: 1.5, indexEnd: 0 } }),
+        env: pluck(0.35),
+        gain: 0.25,
+      },
     ]),
-    { minGap: 0.2 },
+    GATE.state,
     1,
-    0.28,
+    0.24,
     0.5,
   ),
 
@@ -636,12 +652,12 @@ export const BANK = {
   'chain.pinned': sfx(
     spec(0.9, [
       {
-        source: sine(880, { fm: { ratio: 3.01, index: 2.5, indexEnd: 0.2 } }),
+        source: sine(880, { fm: { ratio: IRON, index: 2.5, indexEnd: 0.2 } }),
         env: pluck(0.45),
         gain: 0.6,
       },
       {
-        source: sine(1318.5, { fm: { ratio: 3.01, index: 2.5, indexEnd: 0.2 } }),
+        source: sine(1318.5, { fm: { ratio: IRON, index: 2.5, indexEnd: 0.2 } }),
         env: pluck(0.55),
         start: 0.08,
         gain: 0.55,
@@ -679,13 +695,13 @@ export const BANK = {
   'chain.named': sfx(
     spec(0.8, [
       {
-        source: sine(1174.7, { fm: { ratio: Math.SQRT2, index: 4, indexEnd: 0 } }),
+        source: sine(1174.7, { fm: { ratio: GLINT, index: 4, indexEnd: 0 } }),
         env: pluck(0.35),
         gain: 0.5,
       },
       { source: noise('white', 291), env: pluck(0.05), filter: bp(6000, 2), gain: 0.4 },
       {
-        source: sine(1661, { fm: { ratio: Math.SQRT2, index: 3, indexEnd: 0 } }),
+        source: sine(1661, { fm: { ratio: GLINT, index: 3, indexEnd: 0 } }),
         env: pluck(0.45),
         start: 0.07,
         gain: 0.45,
@@ -716,7 +732,7 @@ export const BANK = {
     spec(2.0, [
       ...[880, 1174.7, 1318.5, 1760].map(
         (f, i): Layer => ({
-          source: sine(f, { fm: { ratio: 3.01, index: 2.8, indexEnd: 0.1 } }),
+          source: sine(f, { fm: { ratio: IRON, index: 2.8, indexEnd: 0.1 } }),
           env: pluck(1.1 - i * 0.1),
           start: i * 0.08,
           gain: 0.4,
@@ -757,7 +773,7 @@ export const BANK = {
     spec(1.8, [
       ...[1174.7, 1661, 2349].map(
         (f, i): Layer => ({
-          source: sine(f, { fm: { ratio: Math.SQRT2, index: 4, indexEnd: 0 } }),
+          source: sine(f, { fm: { ratio: GLINT, index: 4, indexEnd: 0 } }),
           env: pluck(0.9 - i * 0.15),
           start: i * 0.07,
           gain: 0.4,
@@ -1113,7 +1129,8 @@ export const BANK = {
     gain: 0.18,
   },
   'ui.pick': {
-    spec: spec(0.6, [chime(880, 0, 0.5, 0.45, 2), chime(1318.5, 0.07, 0.5, 0.5, 2)]),
+    // F5 then C6. (Not A5 then E6: those two notes are the Pinned stinger.)
+    spec: spec(0.6, [chime(698.5, 0, 0.5, 0.45, 2), chime(1046.5, 0.07, 0.5, 0.5, 2)]),
     bus: 'ui',
     gate: GATE.ui,
     priority: 0,
@@ -1158,8 +1175,9 @@ export const BANK = {
   },
   'ui.open': {
     spec: spec(0.45, [
-      { source: noise('pink', 501), env: env(0.12, 0.25), filter: lp(400, 1700), gain: 0.6 },
-      { source: sine(293.7), env: env(0.1, 0.3), gain: 0.2 },
+      // Air through a band, over a low A. (Not a low-pass bloom over D4: that is Candlelight.)
+      { source: noise('pink', 501), env: env(0.12, 0.25), filter: bp(700, 0.8, 1500), gain: 0.6 },
+      { source: sine(220), env: env(0.1, 0.3), gain: 0.2 },
     ]),
     bus: 'ui',
     gate: GATE.ui,
@@ -1371,6 +1389,16 @@ export const SOUND_INDEX: Readonly<Record<SoundName, number>> = Object.fromEntri
 export const SOUND_SECONDS: readonly number[] = SOUND_NAMES.map((n) => BANK[n].spec.duration);
 /** Loops (started with `loop`, never `play`). */
 export const LOOP_NAMES = SOUND_NAMES.filter((n) => BANK[n].spec.loop !== undefined);
+/**
+ * The four states in sound. Each state's tick and its two chain stingers are one family, and
+ * `fm` is the FM ratio that family alone may use (null: the family is not FM).
+ */
+export const STATE_VOICE = {
+  grave: { sounds: ['state.grave', 'chain.grave', 'chain.grave.first'], fm: null },
+  pinned: { sounds: ['state.pinned', 'chain.pinned', 'chain.pinned.first'], fm: IRON },
+  candlelight: { sounds: ['state.candle', 'chain.candle', 'chain.candle.first'], fm: null },
+  named: { sounds: ['state.named', 'chain.named', 'chain.named.first'], fm: GLINT },
+} as const satisfies Record<StateId, { sounds: readonly SoundName[]; fm: number | null }>;
 /** Music notes: base MIDI note each is rendered at. */
 export const NOTE_BASE = {
   'mn.bell': 69,
