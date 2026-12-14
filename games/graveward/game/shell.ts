@@ -151,6 +151,7 @@ export function startShell(
 
   // The practice yard's sheet as last set, for this session only (the yard keeps nothing).
   const yardPicks: YardPicks = defaultYardPicks();
+  let fallToast: { readonly element: HTMLElement; dismiss(): void } | null = null;
   const showYard = () =>
     openYard(ctx, yardPicks, (yard) => {
       flow.practice(yard, dev?.seed);
@@ -208,15 +209,24 @@ export function startShell(
           seed,
           unlocks,
           run,
-          onFall: () => {
-            ui.toasts.show("You would have fallen. Can't die is on.", { duration: 2600 });
+          // One "would have fallen" notice at a time, and none left over the end report.
+          onFall: (falls) => {
+            if (fallToast?.element.isConnected) return;
+            const n = falls === 1 ? '' : ` (${falls} times)`;
+            fallToast = ui.toasts.show(`You would have fallen${n}. Can't die is on.`, {
+              duration: 2600,
+            });
           },
           sound: sound(),
           probe,
           perf,
           bot: dev?.bot,
           speed: dev?.speed,
-          onEnd: (result) => flow.end(result),
+          onEnd: (result) => {
+            fallToast?.dismiss();
+            fallToast = null;
+            flow.end(result);
+          },
         });
         return night;
       },
