@@ -24,6 +24,7 @@ import {
   rollReliquary,
   VOW_SKILL,
 } from './build';
+import { createGearFx } from './build/gear-effects';
 import { Director, NIGHT } from './director';
 import { F_BOSS, F_ELITE, KIND_STATS, PHASE_DYING } from './enemies';
 import { stepGround } from './ground';
@@ -222,6 +223,7 @@ export function createSim(opts: RunOptions): {
   let exitIdx = 0;
   let dawnOwed = false;
   let plateT = 0;
+  const gearFx = createGearFx();
   let won = false;
   if (!practice) {
     const dealt = dealRites(rng.fork('rites'));
@@ -424,6 +426,7 @@ export function createSim(opts: RunOptions): {
     w.actors.begin();
     for (let k = 0; k < order.length; k++) order[k]!.rt.step(w, order[k]!.s, dt);
     w.actors.end();
+    gearFx.step(w, dt);
     // Mourning Plate: taking a hit lights a Vigil Candle at your feet (at most every 2 s).
     plateT -= dt;
     if (w.plateHit) {

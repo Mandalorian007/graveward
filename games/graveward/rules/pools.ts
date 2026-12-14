@@ -20,6 +20,8 @@ export interface Ground extends GroundEffect {
 /** Bits on `Ground.used` for graves. */
 export const USED_BY_CANDLE = 1;
 export const USED_BY_PLOT = 2;
+/** Sexton's Boots have shut this grave's pin (build/gear-effects.ts). */
+export const USED_BY_BOOTS = 4;
 
 export class GroundPool {
   readonly live: Ground[] = [];

@@ -162,7 +162,7 @@ Four slots, three ranks each. Each rank's numbers replace the rank below; they d
 Ranks, Oaths and endless ranks are not in `Modifiers`. Skills read their own `OwnedSkill`.
 
 ## Gear (`content/gear.ts`)
-There are ten items, two per slot. Each raises one flag equal to its id. `params` holds the numbers the flag's consumer reads (`GEAR[id].params`). `requires` lists skills the item needs to do anything; `touches` lists skills it works with.
+There are twenty items, four per slot. Each raises one flag equal to its id. `params` holds the numbers the flag's consumer reads (`GEAR[id].params`). `requires` lists skills the item needs to do anything; `orGear` lists worn pieces that stand in for those skills (gear that makes the state the item uses); `touches` lists skills it works with.
 
 | Flag | Slot | Name | What it does | Params | Read by |
 |---|---|---|---|---|---|
@@ -176,10 +176,21 @@ There are ten items, two per slot. Each raises one flag equal to its id. `params
 | `restless-boots` | boots | Restless Boots | Skills come round 20% faster while you move and 25% slower while you stand still. | `moving` 0.8, `still` 1.25 (cooldown multipliers, applied on top of `Modifiers.cooldown` while `hero.moving` is true or false) | skill cooldown tick |
 | `bell-ringers-rope` | relic | Bell-Ringer's Rope | Passing Bell tolls a second time, a moment after the first. | `delay` 0.8 (seconds). Funeral March: every slam's toll rings twice. | `rules/skills/passing-bell`, Funeral March |
 | `rosary-of-teeth` | relic | Rosary of Teeth | Every chain that fires heals you 1 life, up to 5 a second. | `heal` 1 (life per `chain` event), `perSecond` 5 (cap) | chain events → hero |
+| `sextons-flail` | weapon | Sexton's Flail | Hearse Wheel pins what it rolls over on the way out, and breaks them on the way back. | `pin` 2.5 (seconds the way out pins for; the pinned are not knocked back, and the way home hits them three times as hard and fires "Nailed and broken") | `rules/skills/wheel` |
+| `headsmans-axe` | weapon | Headsman's Axe | Any blow that leaves a Pinned enemy under a third of its life kills it. Elites are spared. | `under` 0.34 (life fraction) | `World.hit` |
+| `deathwatch-helm` | helm | Deathwatch Helm | Whatever hurts you is Named until it dies. The Named take more damage from everything. | none. A blow that misses (Veiled Helm, Warding Nail, Grave Shroud) names nothing. | `World.hurt` |
+| `crown-of-tapers` | helm | Crown of Tapers | While you stand in candlelight, your skills come round 30% faster. | `lit` 0.7 (cooldown multiplier while `heroLit`, on top of `Modifiers.cooldown`) | `World.tick` |
+| `coffin-lid-plate` | armor | Coffin-Lid Plate | No single blow can take more than 12 of your life. | `most` 12 (life, after Guard) | `World.hurt` |
+| `tallow-mail` | armor | Tallow Mail | The dead standing in candlelight hurt you half as much. | `share` 0.5 (multiplier on a blow from an enemy that carries Candlelight) | `World.hurt` |
+| `lamplighters-boots` | boots | Lamplighter's Boots | Every fifteen metres you walk leaves a lit candle behind you. | `metres` 15. The candle uses your Vigil Candles' rank, or rank 1; it is counted apart from the ones the skill sets. | `rules/build/gear-effects` |
+| `sextons-boots` | boots | Sexton's Boots | Step on a fresh grave and everything within 3 metres of it is Pinned for 2 seconds. | `within` 3 (metres), `hold` 2 (seconds). Once per grave; the grave stays for other skills. | `rules/build/gear-effects` |
+| `warding-nail` | relic | Warding Nail | The first enemy to strike you is Pinned for 3 seconds and its blow misses. Ready again after 5 seconds. | `seconds` 3, `ready` 5 | `World.hurt` |
+| `sextons-ledger` | relic | Sexton's Ledger | Where a Named enemy dies it leaves a fresh grave and a lit candle. | none | `World.kill`, `rules/build/gear-effects` |
 
 ### Reliquary (`rollReliquary`)
 - It returns two different items you do not wear.
-- **Usable first:** an item whose `requires` you don't meet appears only if fewer than two usable items are left.
+- **Usable first:** an item you cannot use (`gearUsable`: its `requires` and `orGear` are both unmet) appears only if fewer than two usable items are left.
+- **Never two dead picks:** while any unworn item works with a skill you own (`gearMatches`), the first of the two is one of those. The second is drawn from everything usable.
 - **Weights:** 1 base, × 3 if its slot is empty (`RELIC_WEIGHT.emptySlot`), × 2 if it touches a skill you own, and × 0.25 for the second item if it shares the first item's slot.
 - `applyGear(build, id)` wears the item and replaces whatever was in that slot. Unknown ids are ignored.
 - **Salvage** is automatic: the piece a new one replaces pays a reroll (`applyGear`). There is no way to take nothing.

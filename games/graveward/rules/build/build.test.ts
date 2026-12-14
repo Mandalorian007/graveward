@@ -26,6 +26,8 @@ import {
   dealRites,
   emptyModifiers,
   endlessMultiplier,
+  gearMatches,
+  gearUsable,
   IRON_STARTERS,
   rerollCards,
   rollReliquary,
@@ -851,8 +853,7 @@ describe('gear', () => {
       expect(items[0]).not.toBe(items[1]);
       for (const id of items) {
         expect(id).not.toBe('veiled-helm');
-        const req = GEAR[id as keyof typeof GEAR].requires;
-        expect(req.length === 0 || b.skills.some((s) => req.includes(s.id))).toBe(true);
+        expect(gearUsable(b, id as keyof typeof GEAR)).toBe(true);
       }
     }
   });
@@ -870,10 +871,54 @@ describe('gear', () => {
         if (GEAR[id as keyof typeof GEAR].slot === 'relic') emptySlot++;
       }
     }
-    // Five usable items left: long-spade (empty + touches), rosary (empty), mourning plate,
-    // epitaph mask is unusable, tread. Long Spade should lead.
+    // Long Spade is one of two pieces that work with the Arc (Sexton's Boots is the other, in a
+    // full slot), and it alone sits in an empty slot: it should lead.
     expect(touch).toBeGreaterThan(1300);
-    expect(emptySlot).toBeGreaterThan(1000);
+    // Two of the thirteen other usable pieces are relics (the one empty slot left for the
+    // second pick): by chance alone they would turn up some 300 times in 2000.
+    expect(emptySlot).toBeGreaterThan(750);
+  });
+
+  it('a casket is never two dead picks: one piece works with a skill you own', () => {
+    let caskets = 0;
+    let matched = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      const rng = createRandom(seed);
+      const b = createBuild('warden', rng.fork('b'));
+      // A night's worth: skills arrive, caskets are opened and worn one after another.
+      const more = ['vigil-candles', 'last-words', 'pallbearers'] as const;
+      for (let n = 0; n < 6; n++) {
+        if (n > 0 && n <= more.length) b.skills.push(sk(more[n - 1]!));
+        const items = rollReliquary(b, rng) as (keyof typeof GEAR)[];
+        expect(items).toHaveLength(2);
+        const left = GEAR_IDS.filter(
+          (id) => !Object.values(b.gear).includes(id) && gearMatches(b, id),
+        );
+        caskets++;
+        if (items.some((id) => gearMatches(b, id))) matched++;
+        // While any piece that works with your skills is left, the casket holds one.
+        else expect(left).toEqual([]);
+        // Nothing offered is useless to this build.
+        for (const id of items) expect(gearUsable(b, id)).toBe(true);
+        applyGear(b, items[rng.int(0, 1)]!);
+      }
+    }
+    expect(matched).toBe(caskets);
+  });
+
+  it('gear that makes a state stands in for the skill another piece needs', () => {
+    const b = build({ skills: [sk('gravediggers-arc')] });
+    expect(gearUsable(b, 'sextons-ledger')).toBe(false);
+    expect(gearUsable(b, 'tallow-mail')).toBe(false);
+    b.gear.helm = 'deathwatch-helm';
+    expect(gearUsable(b, 'sextons-ledger')).toBe(true);
+    b.gear.boots = 'lamplighters-boots';
+    expect(gearUsable(b, 'tallow-mail')).toBe(true);
+    expect(gearUsable(b, 'crown-of-tapers')).toBe(true);
+    // Usable through a stand-in is not the gold line: that is for a skill you own.
+    expect(gearMatches(b, 'tallow-mail')).toBe(false);
+    expect(gearMatches(b, 'long-spade')).toBe(true);
+    expect(gearMatches(b, 'nailers-hammer')).toBe(false);
   });
 
   it('applyGear replaces the slot and ignores unknown ids', () => {
@@ -884,15 +929,15 @@ describe('gear', () => {
     expect(b.gear).toEqual({ weapon: 'nailers-hammer' });
   });
 
-  it('has ten items, two per slot, each raising its own flag', () => {
-    expect(GEAR_IDS).toHaveLength(10);
+  it('has twenty items, four per slot, each raising its own flag', () => {
+    expect(GEAR_IDS).toHaveLength(20);
     const per: Record<string, number> = {};
     for (const id of GEAR_IDS) {
       per[GEAR[id].slot] = (per[GEAR[id].slot] ?? 0) + 1;
       expect(GEAR[id].flag).toBe(id);
       expect(GEAR[id].id).toBe(id);
     }
-    expect(per).toEqual({ weapon: 2, helm: 2, armor: 2, boots: 2, relic: 2 });
+    expect(per).toEqual({ weapon: 4, helm: 4, armor: 4, boots: 4, relic: 4 });
   });
 
   it('every gear and rite flag and param is documented in build-design.md', () => {

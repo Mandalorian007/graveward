@@ -7,7 +7,10 @@
  * damage and the wheel rolls 50% farther · 5 wheels are 50% bigger.
  * Oath, Last Ride: on the way back, the wheel leaps from pinned enemy to pinned enemy, up to six
  * times.
+ * Gear, Sexton's Flail: on the way out the wheel pins what it rolls over instead of knocking it
+ * back, so the way home breaks them.
  */
+import { GEAR } from '../../content/gear';
 import type { OwnedSkill } from '../types';
 import { STATE_BIT } from '../types';
 import type { World } from '../world';
@@ -43,6 +46,8 @@ export const WHEEL = {
   leaps: 6,
   leapReach: 8,
   leapSpeed: 22,
+  /** Sexton's Flail: seconds the way out pins for. */
+  flailPin: GEAR['sextons-flail'].params.pin ?? 2.5,
 } as const;
 
 const RANK_DAMAGE = [
@@ -205,7 +210,7 @@ export function createWheel(): SkillRuntime {
             wh.z += wh.dz * step;
           }
         }
-        roll(w, wh.x, wh.z, r, dmg, wh.hits);
+        roll(w, wh.x, wh.z, r, dmg, wh.hits, w.flags.sextonsFlail && wh.out ? WHEEL.flailPin : 0);
         const home = Math.hypot(wh.x - h.x, wh.z - h.z);
         const t = wh.out ? wh.traveled / range / 2 : 0.5 + 0.5 * (1 - Math.min(1, home / range));
         const part = leaping ? 'wheel-leap' : 'wheel';
@@ -231,7 +236,15 @@ export function createWheel(): SkillRuntime {
 }
 
 /** The wheel rolls over everything it touches once per pass; pinned dead break. */
-function roll(w: World, x: number, z: number, r: number, dmg: number, hits: HitMemory): void {
+function roll(
+  w: World,
+  x: number,
+  z: number,
+  r: number,
+  dmg: number,
+  hits: HitMemory,
+  flailPin: number,
+): void {
   const n = w.grid.query(w.en, x, z, r, w.q1);
   const v = w.en.view;
   for (let k = 0; k < n; k++) {
@@ -245,7 +258,8 @@ function roll(w: World, x: number, z: number, r: number, dmg: number, hits: HitM
       w.unpin(i);
       if (!w.hit(i, dmg * WHEEL.pinnedMul, 'hearse-wheel', true)) knock(w, i, x, z, WHEEL.knock);
     } else if (!w.hit(i, dmg, 'hearse-wheel')) {
-      knock(w, i, x, z, WHEEL.knock);
+      if (flailPin > 0) w.pin(i, flailPin, 'hearse-wheel');
+      else knock(w, i, x, z, WHEEL.knock);
     }
   }
 }

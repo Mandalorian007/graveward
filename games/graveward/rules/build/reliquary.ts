@@ -1,7 +1,7 @@
 /**
  * Reliquaries (gear), the union, the vow and the rites.
  */
-import { GEAR, GEAR_IDS, type GearItemId, isGearId } from '../../content/gear';
+import { GEAR, GEAR_IDS, GEAR_SLOTS, type GearItemId, isGearId } from '../../content/gear';
 import { DEALT_RITES } from '../../content/rites';
 import { SKILLS } from '../../content/skills';
 import type { Random } from '../rng';
@@ -17,22 +17,43 @@ export const RELIC_WEIGHT = {
   sameSlot: 0.25,
 } as const;
 
-function usable(build: BuildState, id: GearItemId): boolean {
-  const req = GEAR[id].requires;
-  return req.length === 0 || build.skills.some((s) => req.includes(s.id));
+/**
+ * Can this build use the item at all? It needs nothing, or you own a skill it needs, or you
+ * wear a piece that stands in for one (`orGear`: gear that makes the state the item uses).
+ */
+export function gearUsable(build: BuildState, id: GearItemId): boolean {
+  const g = GEAR[id];
+  if (g.requires.length === 0) return true;
+  if (build.skills.some((s) => g.requires.includes(s.id))) return true;
+  const or = g.orGear;
+  if (!or) return false;
+  for (const slot of GEAR_SLOTS) {
+    const worn = build.gear[slot];
+    if (worn && (or as readonly string[]).includes(worn)) return true;
+  }
+  return false;
+}
+
+/** Does the item work with a skill you own (the card's gold "works with" line)? */
+export function gearMatches(build: BuildState, id: GearItemId): boolean {
+  return gearUsable(build, id) && GEAR[id].touches.some((t) => build.skills.some((s) => s.id === t));
 }
 
 /**
  * C13: two items for a reliquary. Never an item you wear; items you can use first (an item that
  * needs a skill you lack only fills in when nothing else is left); empty slots and items that
  * touch your skills are favoured; the two prefer different slots.
+ *
+ * A casket is never two dead picks: while any item that works with a skill you own is left, the
+ * first of the two is one of those. The second is free, so plain pieces still turn up.
  */
 export function rollReliquary(build: BuildState, rng: Random): GearId[] {
   const worn = new Set(Object.values(build.gear));
   const owned = new Set(build.skills.map((s) => s.id));
   const free = GEAR_IDS.filter((id) => !worn.has(id));
-  const good = free.filter((id) => usable(build, id));
-  const rest = free.filter((id) => !usable(build, id));
+  const good = free.filter((id) => gearUsable(build, id));
+  const rest = free.filter((id) => !gearUsable(build, id));
+  const match = good.filter((id) => gearMatches(build, id));
   const out: GearItemId[] = [];
   const weight = (id: GearItemId): number => {
     const g = GEAR[id];
@@ -42,21 +63,27 @@ export function rollReliquary(build: BuildState, rng: Random): GearId[] {
     if (out.length > 0 && GEAR[out[0]!].slot === g.slot) w *= RELIC_WEIGHT.sameSlot;
     return w;
   };
-  for (const pool of [good, rest]) {
-    while (out.length < 2 && pool.length > 0) {
-      let total = 0;
-      for (const id of pool) total += weight(id);
-      let roll = rng.next() * total;
-      let at = pool.length - 1;
-      for (let i = 0; i < pool.length; i++) {
-        roll -= weight(pool[i]!);
-        if (roll < 0) {
-          at = i;
-          break;
-        }
+  const draw = (pool: GearItemId[]): GearItemId => {
+    let total = 0;
+    for (const id of pool) total += weight(id);
+    let roll = rng.next() * total;
+    let at = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) {
+      roll -= weight(pool[i]!);
+      if (roll < 0) {
+        at = i;
+        break;
       }
-      out.push(pool.splice(at, 1)[0]!);
     }
+    return pool.splice(at, 1)[0]!;
+  };
+  if (match.length > 0) {
+    const first = draw(match);
+    good.splice(good.indexOf(first), 1);
+    out.push(first);
+  }
+  for (const pool of [good, rest]) {
+    while (out.length < 2 && pool.length > 0) out.push(draw(pool));
   }
   return out;
 }

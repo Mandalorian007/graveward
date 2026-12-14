@@ -1,5 +1,5 @@
 /**
- * Gear: five slots, ten items, two per slot (pitch "Gear"). Elites drop a reliquary of two.
+ * Gear: five slots, twenty items, four per slot (pitch "Gear"). Elites drop a reliquary of two.
  *
  * Gear is where the rule-breaking lives. Each item raises one flag (its id) in
  * `Modifiers.flags`; rules-core reads the flag and the numbers in `params` to implement it.
@@ -11,14 +11,24 @@ import type { GearSlot, SkillId } from '../rules/types';
 export type GearItemId =
   | 'long-spade'
   | 'nailers-hammer'
+  | 'sextons-flail'
+  | 'headsmans-axe'
   | 'veiled-helm'
   | 'epitaph-mask'
+  | 'deathwatch-helm'
+  | 'crown-of-tapers'
   | 'mourning-plate'
   | 'grave-shroud'
+  | 'coffin-lid-plate'
+  | 'tallow-mail'
   | 'pallbearers-tread'
   | 'restless-boots'
+  | 'lamplighters-boots'
+  | 'sextons-boots'
   | 'bell-ringers-rope'
-  | 'rosary-of-teeth';
+  | 'rosary-of-teeth'
+  | 'warding-nail'
+  | 'sextons-ledger';
 
 export interface GearData {
   id: GearItemId;
@@ -36,6 +46,11 @@ export interface GearData {
   touches: SkillId[];
   /** The item does nothing unless you own one of these. Empty means it always works. */
   requires: SkillId[];
+  /**
+   * Worn gear that stands in for `requires`: the item also works when you wear one of these
+   * (another piece that makes the state it uses). Absent means only the skills count.
+   */
+  orGear?: GearItemId[];
 }
 
 export const GEAR_SLOTS: readonly GearSlot[] = ['weapon', 'helm', 'armor', 'boots', 'relic'];
@@ -71,6 +86,29 @@ export const GEAR: Record<GearItemId, GearData> = {
     touches: ['coffin-nails'],
     requires: ['coffin-nails'],
   },
+  'sextons-flail': {
+    id: 'sextons-flail',
+    slot: 'weapon',
+    name: "Sexton's Flail",
+    text: 'Hearse Wheel pins what it rolls over on the way out, and breaks them on the way back.',
+    flag: 'sextons-flail',
+    mods: {},
+    params: { pin: 2.5 },
+    touches: ['hearse-wheel'],
+    requires: ['hearse-wheel'],
+  },
+  'headsmans-axe': {
+    id: 'headsmans-axe',
+    slot: 'weapon',
+    name: "Headsman's Axe",
+    text: 'Any blow that leaves a Pinned enemy under a third of its life kills it. Elites are spared.',
+    flag: 'headsmans-axe',
+    mods: {},
+    params: { under: 0.34 },
+    touches: ['coffin-nails', 'grasping-plot'],
+    requires: ['coffin-nails', 'grasping-plot'],
+    orGear: ['warding-nail', 'sextons-boots'],
+  },
   'veiled-helm': {
     id: 'veiled-helm',
     slot: 'helm',
@@ -92,6 +130,29 @@ export const GEAR: Record<GearItemId, GearData> = {
     params: { range: 20, shards: 3 },
     touches: ['last-words'],
     requires: ['last-words'],
+  },
+  'deathwatch-helm': {
+    id: 'deathwatch-helm',
+    slot: 'helm',
+    name: 'Deathwatch Helm',
+    text: 'Whatever hurts you is Named until it dies. The Named take more damage from everything.',
+    flag: 'deathwatch-helm',
+    mods: {},
+    params: {},
+    touches: ['last-words', 'passing-bell', 'murder-of-ravens'],
+    requires: [],
+  },
+  'crown-of-tapers': {
+    id: 'crown-of-tapers',
+    slot: 'helm',
+    name: 'Crown of Tapers',
+    text: 'While you stand in candlelight, your skills come round 30% faster.',
+    flag: 'crown-of-tapers',
+    mods: {},
+    params: { lit: 0.7 },
+    touches: ['vigil-candles'],
+    requires: ['vigil-candles'],
+    orGear: ['lamplighters-boots', 'mourning-plate', 'sextons-ledger'],
   },
   'mourning-plate': {
     id: 'mourning-plate',
@@ -115,6 +176,29 @@ export const GEAR: Record<GearItemId, GearData> = {
     touches: ['vigil-candles', 'grasping-plot'],
     requires: [],
   },
+  'coffin-lid-plate': {
+    id: 'coffin-lid-plate',
+    slot: 'armor',
+    name: 'Coffin-Lid Plate',
+    text: 'No single blow can take more than 12 of your life.',
+    flag: 'coffin-lid-plate',
+    mods: {},
+    params: { most: 12 },
+    touches: [],
+    requires: [],
+  },
+  'tallow-mail': {
+    id: 'tallow-mail',
+    slot: 'armor',
+    name: 'Tallow Mail',
+    text: 'The dead standing in candlelight hurt you half as much.',
+    flag: 'tallow-mail',
+    mods: {},
+    params: { share: 0.5 },
+    touches: ['vigil-candles'],
+    requires: ['vigil-candles'],
+    orGear: ['lamplighters-boots', 'sextons-ledger'],
+  },
   'pallbearers-tread': {
     id: 'pallbearers-tread',
     slot: 'boots',
@@ -137,6 +221,29 @@ export const GEAR: Record<GearItemId, GearData> = {
     touches: [],
     requires: [],
   },
+  'lamplighters-boots': {
+    id: 'lamplighters-boots',
+    slot: 'boots',
+    name: "Lamplighter's Boots",
+    text: 'Every fifteen metres you walk leaves a lit candle behind you.',
+    flag: 'lamplighters-boots',
+    mods: {},
+    params: { metres: 15 },
+    touches: ['vigil-candles', 'passing-bell', 'pallbearers'],
+    requires: [],
+  },
+  'sextons-boots': {
+    id: 'sextons-boots',
+    slot: 'boots',
+    name: "Sexton's Boots",
+    text: 'Step on a fresh grave and everything within 3 metres of it is Pinned for 2 seconds.',
+    flag: 'sextons-boots',
+    mods: {},
+    params: { within: 3, hold: 2 },
+    touches: ['gravediggers-arc', 'hearse-wheel', 'pallbearers', 'murder-of-ravens'],
+    requires: ['gravediggers-arc'],
+    orGear: ['grave-shroud', 'sextons-ledger'],
+  },
   'bell-ringers-rope': {
     id: 'bell-ringers-rope',
     slot: 'relic',
@@ -158,6 +265,29 @@ export const GEAR: Record<GearItemId, GearData> = {
     params: { heal: 1, perSecond: 5 },
     touches: [],
     requires: [],
+  },
+  'warding-nail': {
+    id: 'warding-nail',
+    slot: 'relic',
+    name: 'Warding Nail',
+    text: 'The first enemy to strike you is Pinned for 3 seconds and its blow misses. Ready again after 5 seconds.',
+    flag: 'warding-nail',
+    mods: {},
+    params: { seconds: 3, ready: 5 },
+    touches: ['hearse-wheel', 'pallbearers', 'murder-of-ravens'],
+    requires: [],
+  },
+  'sextons-ledger': {
+    id: 'sextons-ledger',
+    slot: 'relic',
+    name: "Sexton's Ledger",
+    text: 'Where a Named enemy dies it leaves a fresh grave and a lit candle.',
+    flag: 'sextons-ledger',
+    mods: {},
+    params: {},
+    touches: ['last-words', 'vigil-candles', 'grasping-plot', 'passing-bell'],
+    requires: ['last-words'],
+    orGear: ['deathwatch-helm'],
   },
 };
 

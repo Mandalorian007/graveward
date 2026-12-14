@@ -118,14 +118,21 @@ describe('keepsakes, gear and rites content', () => {
     }
   });
 
-  it('ten gear items with names, plain text and a slot name', () => {
-    expect(GEAR_IDS).toHaveLength(10);
+  it('twenty gear items with names, plain text and a slot name', () => {
+    expect(GEAR_IDS).toHaveLength(20);
     const names = GEAR_IDS.map((id) => GEAR[id].name);
-    expect(new Set(names).size).toBe(10);
+    expect(new Set(names).size).toBe(20);
     for (const id of GEAR_IDS) {
       expect(GEAR[id].text).toMatch(/\.$/);
       expect(SLOT_NAME[GEAR[id].slot]).toBeTruthy();
+      // Card copy stays short: two plain sentences at most.
+      expect(GEAR[id].text.length).toBeLessThanOrEqual(160);
       for (const r of GEAR[id].requires) expect(GEAR[id].touches).toContain(r);
+      // A stand-in piece is real gear from another slot (you could never wear both otherwise).
+      for (const g of GEAR[id].orGear ?? []) {
+        expect(GEAR[g].slot).not.toBe(GEAR[id].slot);
+        expect(GEAR[id].requires.length).toBeGreaterThan(0);
+      }
     }
   });
 

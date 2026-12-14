@@ -168,6 +168,11 @@ export interface HeroView {
   hurtT: number;
   /** Seconds left of being untouchable (the Grave Shroud's time under the earth); 0 when not. */
   untouchableT: number;
+  /**
+   * What he wears, by slot (the build's own gear record, changed in place when a piece is
+   * taken). Art reads it to show each piece on his body. Absent in views that carry no build.
+   */
+  gear?: Readonly<Partial<Record<GearSlot, GearId>>>;
 }
 
 export interface ShardView {
