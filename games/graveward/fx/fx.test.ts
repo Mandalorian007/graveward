@@ -44,7 +44,7 @@ describe('fx', () => {
     }
     expect(fake.errors).toEqual([]);
     // Every list, trail and the particle pool is one draw: a crowd never costs a draw per enemy.
-    expect(maxDraws).toBeLessThanOrEqual(24);
+    expect(maxDraws).toBeLessThanOrEqual(20);
     fx.dispose();
   });
 

@@ -335,12 +335,15 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300): FakeRun {
     if (skillOn('gravediggers-arc')) {
       const u = (T % 1.4) / 0.55;
       if (u < 1) {
-        const a = actor('gravediggers-arc', 'swing')!;
+        // Every other swing is the wide rank-3 one.
+        const n = Math.floor(T / 1.4);
+        const a = actor('gravediggers-arc', n % 2 ? 'swing-half' : 'swing')!;
         a.x = hx;
+        a.y = 1;
         a.z = hz;
-        a.yaw = Math.floor(T / 1.4) * 2.1 + 0.6;
+        a.yaw = n * 2.1 + 0.6;
         a.t = u;
-        a.scale = 3;
+        a.scale = 1;
       }
     }
     if (skillOn('coffin-nails')) {
@@ -354,8 +357,21 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300): FakeRun {
           const d = 1 + u * 11;
           a.x = hx + Math.sin(a.yaw) * d;
           a.z = hz + Math.cos(a.yaw) * d;
-          a.y = 1.1;
+          a.y = 1;
           a.t = u;
+        }
+      }
+      if (state.mode === 'coffin-nails') {
+        // The nail rain: a few nails falling round the hero.
+        for (let k = 0; k < 6; k++) {
+          const a = actor('coffin-nails', 'nail-fall');
+          if (!a) break;
+          const f = (T * 0.9 + k / 6) % 1;
+          const ang = k * 1.9 + Math.floor(T * 0.9 + k / 6) * 0.7;
+          a.x = hx + Math.sin(ang) * (3 + k * 0.8);
+          a.z = hz + Math.cos(ang) * (3 + k * 0.8);
+          a.y = (1 - f) * 6;
+          a.t = f;
         }
       }
     }
@@ -379,21 +395,23 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300): FakeRun {
     if (skillOn('passing-bell')) {
       const u = (T % 2.2) / 1.2;
       if (u < 1) {
+        // rules-core: t = radius / max, scale = the current radius.
         const r = actor('passing-bell', 'ring')!;
         r.x = hx;
         r.z = hz;
         r.t = u;
-        r.scale = 8;
+        r.scale = 8 * u;
       }
     }
     if (skillOn('last-words')) {
       const u = (T % 3) / 1.2;
       if (u < 1 && enemies.count > 0) {
-        const c = actor('last-words', 'carve')!;
+        const c = actor('last-words', 'epitaph')!;
         c.x = enemies.x[0]!;
+        c.y = 3.6;
         c.z = enemies.z[0]!;
         c.t = u;
-        c.scale = 1.4;
+        c.scale = 1;
       }
     }
     const procession = (skill: SkillId) => {
@@ -415,7 +433,8 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300): FakeRun {
         const fwd = k % 2 === 0 ? -0.7 : 0.7;
         b.x = cx + Math.cos(yaw) * side * 0.75 + Math.sin(yaw) * fwd;
         b.z = cz - Math.sin(yaw) * side * 0.75 + Math.cos(yaw) * fwd;
-        b.y = lift + 0.4;
+        b.y = 0;
+        b.t = lift;
       }
       if (skill === 'funeral-march') {
         const bl = actor(skill, 'bell')!;
@@ -436,7 +455,7 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300): FakeRun {
           r.x = cx;
           r.z = cz;
           r.t = (u - 0.86) / 0.14;
-          r.scale = 6;
+          r.scale = 6 * r.t;
         }
       }
     };
@@ -464,13 +483,12 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300): FakeRun {
           r.x = enemies.x[0]! + Math.sin(a) * (1 - u) * 3;
           r.z = enemies.z[0]! + Math.cos(a) * (1 - u) * 3;
           r.y = 4.5 - u * 3.2;
-          r.part = 'dive';
-          r.t = 0.5 + u * 0.5;
+          r.t = 0.5;
         } else {
           r.x = hx + Math.sin(a) * 4.5;
           r.z = hz + Math.cos(a) * 4.5;
           r.y = 4.2 + Math.sin(T * 2 + k) * 0.3;
-          r.t = 0.2;
+          r.t = 0;
         }
         r.yaw = a + Math.PI / 2;
       }

@@ -45,6 +45,7 @@ export const FX_LIGHTS = 6;
 const MAX_POINTS = 16;
 
 const TAU = Math.PI * 2;
+const HALF_PI = Math.PI / 2;
 const FLASHES = 96;
 
 const F_CHAIN = 0;
@@ -909,8 +910,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     const sc = a.scale > 0 ? a.scale : 1;
     switch (kind) {
       case 'spade': {
-        const reach = a.scale > 0 ? a.scale : 2.6;
-        const half = 1.25;
+        // rules-core: scale is a multiple of the base reach (ARC.reach, 3.2 m); 'swing-half' is the
+        // rank-3 swing, 90 degrees each side instead of 60.
+        const reach = 3.2 * (a.scale > 0 ? a.scale : 1);
+        const half = a.part === 'swing-half' ? Math.PI / 2 : Math.PI / 3;
         const t = clamp01(a.t);
         const ang = a.yaw - half + t * 2 * half;
         const fade = 1 - clamp01((t - 0.8) / 0.2);
@@ -947,6 +950,16 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           a.z,
           0.12,
         );
+        break;
+      }
+      case 'nail-fall': {
+        // The nail rain: point down, a short streak above it, and where it will land on the ground.
+        const y = Math.max(a.y, 0.2);
+        nails.rgb(NEUTRAL.silver, 1, 1, 0.6).put(a.x, y, a.z, a.yaw, HALF_PI, 0, 1.4, 1.4, 1.3);
+        glow.rgb(NEUTRAL.silver, 1.5, 0.6, 1.2).shape(SHAPE_BEAM, 0.5, 0.5);
+        glow.beam(b, a.x, y + 1.6, a.z, a.x, y, a.z, 0.12);
+        glow.rgb(NEUTRAL.silver, 0.8, 0.5 * clamp01(a.t), 0.4).shape(SHAPE_RING, 0.2, 0);
+        glow.ground(a.x, 0.04, a.z, 0.35, 0.35, 0);
         break;
       }
       case 'wheel': {
@@ -993,9 +1006,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       case 'toll': {
         // The toll spreads outward: a bright leading ring and a faint echo behind it.
+        // t = radius / max radius, scale = the current radius (rules-core).
         const t = clamp01(a.t);
-        const ease = 1 - (1 - t) * (1 - t);
-        const r = Math.max(0.3, sc * ease);
+        const r = Math.max(0.3, sc);
         const fade = 1 - t * t;
         glow.rgb(NEUTRAL.silver, 2.4, fade, 2.2).shape(SHAPE_RING, 0.06, 0.8);
         glow.ground(a.x, 0.1, a.z, r, r, 0);
@@ -1008,6 +1021,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         const t = clamp01(a.t);
         const c = STATE_RGB.named;
         const y0 = 1.0 * sc;
+        // The epitaph floats at the height the rules give (taller for elites).
+        const sigilY = a.y > 0 ? a.y : 2.2 * sc;
         for (let k = 0; k < 3; k++) {
           const st = clamp01(t * 4 - k * 0.6);
           if (st <= 0) continue;
@@ -1030,7 +1045,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         if (t > 0.4) {
           const s = clamp01((t - 0.4) / 0.4);
           top.rgb(c, 2.4, s, 2.5).shape(SHAPE_SIGIL, 0, 0.6);
-          top.bill(b, a.x, 2.2 * sc + (1 - s) * -0.6, a.z, 0.9 * s, 1.1 * s);
+          top.bill(b, a.x, sigilY + (1 - s) * -0.6, a.z, 0.9 * s, 1.1 * s);
         }
         break;
       }
@@ -1068,7 +1083,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         break;
       }
       case 'raven': {
-        const diving = a.part === 'dive' || a.t >= 0.5;
+        const diving = a.part === 'dive' || (a.t >= 0.5 && a.t < 1);
         const pitch = diving ? 0.7 : 0;
         const y = a.y > 0 ? a.y : 4;
         const flap = diving ? 0.9 : Math.sin(time * 14 + hash01(a.id) * 10) * 0.7;
