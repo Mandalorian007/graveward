@@ -360,6 +360,8 @@ export function startShell(
       choose: (choice) => night?.choose(choice) ?? false,
       botPick: () => night?.botPick() ?? null,
       speed: (n) => night?.setSpeed(n),
+      saveData: () => save.get(),
+      mode: () => flow.mode,
     };
     exposeDev(handle);
   }
