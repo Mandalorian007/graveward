@@ -1,33 +1,37 @@
 /**
- * The yard: everything in the night that does not move. Built once; drawn in five calls.
+ * The yard: everything in the night that does not move. Built once.
+ *
+ * The yard is seven districts (`rules/yard.ts`, C17) and takes most of a minute to cross, so
+ * nothing here is one mesh for the whole map:
  *
  * - ground: one plane, its material painted at startup (`yard-ground.ts`);
- * - stone: every headstone, grave mound, the crypt, the monuments, the wall, the gate piers, the
- *   trees, the ruin and the grass, merged into one mesh with one material that gives each kind
- *   of surface (stone, earth, bark, leaf) its own grain from the ground's sheets;
- * - iron: the railings, the gate and its arch, and the brazier stands, one metallic mesh;
- * - flames: the brazier fires, an `InstanceList` re-posed every frame for the flicker;
- * - mist: a few large additive cards drifting low over the ground.
+ * - chunks: every headstone, grave mound, tomb, tree, wall, tuft and railing, sorted into
+ *   square cells of `CHUNK` metres and merged to one mesh per cell. All share one material that
+ *   gives each kind of surface (stone, earth, bark, leaf, iron) its own grain. The engine culls
+ *   each cell against the camera, so a frame draws the handful round the Warden;
+ * - flames: the fires of the braziers nearest the Warden, an `InstanceList` re-posed each frame;
+ * - mist: a few large additive cards that keep their place and wrap round the Warden.
  *
- * Bearings. The camera never turns, so each side of the yard is given its own character and a
- * player can tell where he is from any one screen:
+ * Bearings. The camera never turns, so every district is given its own stones, trees, ground
+ * and edge, and one tall thing to steer by:
  *
- * - north (up the screen): the gate, tall piers under an iron arch, a cobbled lane running out
- *   between yews; the kept ground, chest tombs and tall pale stones in straight rows;
- * - west (left): the crypt and the old ground, leaning crosses and broken slabs, moss, the oak;
- * - east (right): the new ground, plain round-headed stones in close rows, the yew, and over
- *   the wall the ruined chapel gable;
- * - south (down, toward the camera): the poor ground, wooden crosses and bare earth, the wall
- *   low and its railings broken, a pollard stump. Nothing tall stands here, because anything
- *   tall on the camera's side would stand in front of the fight.
+ * - chapel court (the middle): the crypt, the ringed cross, the dais; each side of it keeps the
+ *   first yard's character (kept ground north, new ground east, poor ground south, old west);
+ * - gate yard (north): an avenue of yews up to the great gate, which is shut;
+ * - the vaults (north-east): streets of house tombs round a marble needle, a high blank wall;
+ * - old rows (east): close straight rows of plain stones, yews, railings;
+ * - yew wood (south): yews and oaks over leaf litter, few graves, a thorn hedge for an edge;
+ * - the mere (south-west): black pools, reeds, mud, a drowned tower leaning by the lake;
+ * - bell field (north-west): open hay with a drystone wall and the bell tower in its corner.
  *
  * Nothing may hide the Warden. Stone that stands between him and the camera is cut away in the
  * stone material (`fs_stone`): a dithered hole along the line of sight, above knee height, so
- * he and the dead next to him show through the crypt, a tree or a pier. It costs no draw.
+ * he and the dead next to him show through a tomb, a tree or a pier. It costs no draw. On the
+ * camera's side of any ground the edge is kept low for the same reason.
  *
- * Layout comes from `rules/yard.ts` (C17): the crypt, trees, monuments and braziers stand exactly
- * at those spots. Headstones are decoration only: never on an obstacle, never on a path, none
- * near the middle where the fighting starts.
+ * Layout comes from `rules/yard.ts`: buildings, trees, monuments, pools and braziers stand
+ * exactly at those spots. Headstones are decoration only: never on an obstacle, a path or a
+ * shrine, none near the middle where the fighting starts.
  */
 import {
   arch,
@@ -54,11 +58,30 @@ import {
   WGSL_PBR,
 } from '@thunderclap-engine/engine/render';
 import { createRandom, type Random } from '../rules/rng';
-import { ARENA_RADIUS, YARD_OBSTACLES, type YardObstacle } from '../rules/yard';
+import {
+  districtAt,
+  mapE,
+  mapN,
+  mapX,
+  mapZ,
+  YARD_DISTRICTS,
+  YARD_OBSTACLES,
+  YARD_SHRINES,
+  type YardObstacle,
+  yardDepth,
+} from '../rules/yard';
 import { limb, Parts, sheet, trs } from './geo';
 import { HERO_LAYER, HERO_LIGHT_OFFSET } from './lights';
 import { FIRE, lin, mul, type Rgb, SURFACE } from './palette';
-import { createGround, GATE_ANGLE, GROUND_SIZE, pathAt, smooth } from './yard-ground';
+import {
+  createGround,
+  GATE_ANGLE,
+  GATE_NORTH,
+  GROUND_SIZE,
+  LAKE_REACH,
+  pathAt,
+  smooth,
+} from './yard-ground';
 
 export { bakeGround, GATE_ANGLE, pathAt } from './yard-ground';
 
@@ -67,7 +90,16 @@ export const BRAZIER_FIRE_Y = 1.25;
 const FLAME_TONGUES = 3;
 
 const PI = Math.PI;
-const R = ARENA_RADIUS;
+/** The map's half-span in map metres (east and north), a little past the farthest fence. */
+const MAP_HALF = 114;
+/** Side of one cell of the yard's meshes, metres. */
+const CHUNK = 40;
+/** The most brazier fires drawn and lit at once: the nearest to the Warden. */
+export const MAX_FIRES = 6;
+/** A brazier farther from the Warden than this is far off screen and neither burns nor lights. */
+export const FIRE_RANGE = 44;
+/** Where the chapel's ruin stands (map metres): the gap between court, vaults and rows. */
+const RUIN = [40.5, 8] as const;
 const S2 = Math.SQRT1_2;
 /** Headstones face the camera. A model faces +z; this yaw turns it to (-x, +z). */
 const FACE_CAMERA = -PI / 4;
@@ -82,16 +114,27 @@ export interface Yard {
   readonly headstones: number;
   /** Milliseconds the CPU spent painting the ground's sheets at startup. */
   readonly groundPaintMs: number;
+  /** Cells the yard's meshes are sorted into, and the triangles in all of them. */
+  readonly chunks: number;
+  readonly triangles: number;
+  /**
+   * After `draw`: the braziers that burn this frame, nearest the Warden first, as indices into
+   * `braziers` (the first `litCount` entries), and how far each is from him.
+   */
+  readonly lit: Int16Array;
+  readonly litDist: Float32Array;
+  litCount: number;
   /** Layers to draw, a bitmask of `YARD_LAYER` (dev toggle; all by default). */
   layers: number;
-  draw(frame: Frame, time: number): void;
+  /** (`fx`, `fz`) is where the Warden stands: fires and mist are drawn round him. */
+  draw(frame: Frame, time: number, fx: number, fz: number): void;
   dispose(): void;
 }
 
 // ------------------------------------------------------------ stone material --
 
 /** Surface kinds of the stone mesh, carried in each vertex's `uv.x`. */
-const K = { stone: 0, earth: 1, bark: 2, leaf: 3, plain: 4 } as const;
+const K = { stone: 0, earth: 1, bark: 2, leaf: 3, plain: 4, iron: 5 } as const;
 
 function v3(c: Rgb): string {
   return `vec3f(${c[0].toFixed(5)}, ${c[1].toFixed(5)}, ${c[2].toFixed(5)})`;
@@ -161,6 +204,7 @@ fn gw_ign(p: vec2f) -> f32 {
 
   var c = in.color.rgb;
   var rough = 0.9;
+  var metal = 0.0;
   var bump = vec2f(0.0);
   if (kind < 0.5) {
     c *= 0.6 + 0.44 * s.b * 2.0;
@@ -186,6 +230,9 @@ fn gw_ign(p: vec2f) -> f32 {
     c *= 0.55 + 1.1 * s.g;
     bump = (sn.xy * 2.0 - 1.0) * 0.9;
     rough = 1.0;
+  } else if (kind > 4.5) {
+    metal = 0.7;
+    rough = 0.5;
   }
 
   var tu = vec3f(0.0, 0.0, 1.0);
@@ -214,12 +261,12 @@ fn gw_ign(p: vec2f) -> f32 {
   let v = normalize(camera.camera_pos.xyz - P);
   let sky = 0.58 + 0.42 * n.y;
   let lit = engine_pbr_layers(
-    c, 0.0, rough, n, v, P, sky, vec3f(0.0), engine_instance_layers(in.flags),
+    c, metal, rough, n, v, P, sky, vec3f(0.0), engine_instance_layers(in.flags),
   );
   var o: FragOut;
   o.color = vec4f(lit, 1.0);
   o.emissive = vec4f(0.0, 0.0, 0.0, 1.0);
-  engine_write_aux(&o, vec2f(rough, 0.0), engine_velocity(in));
+  engine_write_aux(&o, vec2f(rough, metal), engine_velocity(in));
   return o;
 }
 `;
@@ -280,6 +327,21 @@ function rock(p: Parts, rng: Random, x: number, z: number, s: number, c: Rgb): v
     K.stone,
     0,
   );
+}
+
+/** The yard's parts, sorted into square cells so each cell is one mesh the engine can cull. */
+class Chunks {
+  readonly map = new Map<string, Parts>();
+
+  at(x: number, z: number): Parts {
+    const key = `${Math.floor(x / CHUNK)}.${Math.floor(z / CHUNK)}`;
+    let p = this.map.get(key);
+    if (!p) {
+      p = new Parts();
+      this.map.set(key, p);
+    }
+    return p;
+  }
 }
 
 /** True when (x, z) is clear of every obstacle by `pad`. */
@@ -529,27 +591,47 @@ function headstone(
   graves.push(gx, gz, yaw);
 }
 
+/** How many plots are taken in each district (the court keeps its four sides' own). */
+const PLOTS: Record<string, number> = {
+  gate: 0.34,
+  vaults: 0.1,
+  rows: 0.84,
+  wood: 0.2,
+  mere: 0.26,
+  field: 0.55,
+};
+
 /**
- * Plots in rows across the screen, each side of the yard at its own density and order.
+ * Plots in rows across the screen, each district at its own density, order and kind of stone.
  * Deterministic from `rng`.
  */
-function layHeadstones(p: Parts, rng: Random, graves: number[]): number {
+function layHeadstones(stone: Chunks, rng: Random, graves: number[]): number {
   let count = 0;
   const rowGap = 3.7;
   const plotGap = 2.3;
-  for (let b = -R; b <= R; b += rowGap) {
-    for (let a = -R; a <= R; a += plotGap) {
-      // (a, b) are metres right and up the screen.
-      const x0 = (a + b) * S2;
-      const z0 = (a - b) * S2;
-      const side = sideOf(x0, z0);
+  for (let n = -MAP_HALF; n <= MAP_HALF; n += rowGap) {
+    for (let e = -MAP_HALF; e <= MAP_HALF; e += plotGap) {
+      const x0 = mapX(e, n);
+      const z0 = mapZ(e, n);
+      if (yardDepth(x0, z0) < 2) continue;
+      const id = YARD_DISTRICTS[districtAt(x0, z0)].id;
+      let side = WEST;
+      let keep = PLOTS[id] ?? 0;
+      if (id === 'court') {
+        side = sideOf(x0, z0);
+        keep = side === NORTH ? 0.72 : side === EAST ? 0.92 : side === WEST ? 0.78 : 0.5;
+      } else if (id === 'gate' || id === 'vaults') side = NORTH;
+      else if (id === 'rows') side = EAST;
+      else if (id === 'field') side = SOUTH;
       const jitter = side === WEST ? 0.7 : side === SOUTH ? 0.55 : 0.12;
-      const keep = side === NORTH ? 0.72 : side === EAST ? 0.92 : side === WEST ? 0.78 : 0.5;
       const x = x0 + rng.range(-jitter, jitter);
       const z = z0 + rng.range(-jitter, jitter);
       const pick = rng.next();
-      const r = Math.hypot(x, z);
-      if (r < 9 || r > R - 3.2 || pick > keep) continue;
+      const depth = yardDepth(x, z);
+      if (Math.hypot(x, z) < 9 || depth < 3.2 || pick > keep) continue;
+      // The field is open ground: its few graves keep to the wall. The avenue stays clear.
+      if (id === 'field' && depth > 11) continue;
+      if (id === 'gate' && Math.abs(mapE(x, z)) < 9.5 && mapN(x, z) > 30) continue;
       if (!clearOfObstacles(x, z, 2.2)) continue;
       // Neither the stone nor its grave may lie on a path.
       const gx = x - S2 * 1.3;
@@ -557,7 +639,10 @@ function layHeadstones(p: Parts, rng: Random, graves: number[]): number {
       if (pathAt(x, z) > 0.02 || pathAt(gx, gz) > 0.02 || pathAt(x - S2 * 2.4, z + S2 * 2.4) > 0.02)
         continue;
       if (!clearOfObstacles(gx, gz, 1.4)) continue;
-      headstone(p, rng, x, z, side, graves);
+      let shrine = false;
+      for (const s of YARD_SHRINES) if (Math.hypot(x - s.x, z - s.z) < 3.4) shrine = true;
+      if (shrine) continue;
+      headstone(stone.at(x, z), rng, x, z, side, graves);
       count++;
     }
   }
@@ -894,150 +979,631 @@ function monument(p: Parts, o: YardObstacle, tall: boolean): void {
   m.emit(p, trs(o.x, 0, o.z, 0, tall ? o.yaw : FACE_CAMERA, 0));
 }
 
-// ------------------------------------------------------------------- grass --
+// ---------------------------------------------------------- the vaults' tombs --
 
-function grass(p: Parts, rng: Random): void {
-  const dry = lin(SURFACE.grassDry);
-  const pale = lin(SURFACE.grassPale);
-  for (let t = 0; t < 560; t++) {
-    const a = rng.range(0, PI * 2);
-    const r = Math.sqrt(rng.next()) * (R + 12);
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    if (r < 6.5 || pathAt(x, z) > 0.1 || !clearOfObstacles(x, z, 0.4)) continue;
-    if (Math.abs(r - R) < 0.6) continue;
-    const blades = rng.int(4, 7);
-    const c = rng.chance(0.4) ? pale : dry;
-    for (let b = 0; b < blades; b++) {
-      const h = rng.range(0.22, 0.55);
-      const ox = x + rng.range(-0.16, 0.16);
-      const oz = z + rng.range(-0.16, 0.16);
-      const g = cylinder({ radius: [0, 0.028], height: 1, segments: [3, 1], caps: false });
-      // Blades take the ground's light: their normals point up.
-      const gv = g.vertices;
-      for (let i = 0; i < gv.length; i += 12) {
-        gv[i + 3] = 0;
-        gv[i + 4] = 1;
-        gv[i + 5] = 0;
-      }
-      p.add(
-        g,
-        tone(c, rng.range(0.75, 1.05)),
-        limb(ox, 0, oz, ox + rng.range(-0.2, 0.2), h, oz + rng.range(-0.2, 0.2)),
-        K.plain,
-        0,
-      );
+/**
+ * A house tomb of the vaults, in one of two builds so no street is a row of copies: a temple
+ * front (four columns under a slate gable) or a round-headed drum under a slate dome. Its door
+ * faces `o.yaw`.
+ */
+function mausoleum(p: Parts, o: YardObstacle, domed: boolean, k: number): void {
+  const mb = tone(lin(SURFACE.marble), 0.86 + 0.05 * (k % 3));
+  const st = lin(SURFACE.stone);
+  const sd = lin(SURFACE.stoneDark);
+  const sl = lin(SURFACE.slate);
+  const dark = lin(SURFACE.socket);
+  const c = new Prop();
+  if (!domed) {
+    c.add(box({ size: [6.0, 0.35, 6.2] }), sd, 0, 0.175, 0);
+    c.add(box({ size: [5.6, 0.3, 5.8] }), st, 0, 0.5, 0);
+    c.add(box({ size: [2.8, 0.22, 0.5] }), st, 0, 0.11, 3.3);
+    c.add(box({ size: [4.4, 3.3, 4.0] }), tone(mb, 0.92), 0, 2.3, -0.6);
+    c.add(box({ size: [1.25, 2.3, 0.1] }), dark, 0, 1.8, 1.42);
+    c.add(box({ size: [1.6, 0.18, 0.16] }), mb, 0, 3.04, 1.46);
+    for (const x of [-2.15, -0.8, 0.8, 2.15]) {
+      c.add(cylinder({ radius: [0.2, 0.26], height: 3.0, segments: [8, 1] }), mb, x, 2.15, 2.35);
+      c.add(box({ size: [0.62, 0.15, 0.62] }), mb, x, 3.72, 2.35);
+      c.add(box({ size: [0.62, 0.15, 0.62] }), st, x, 0.72, 2.35);
     }
+    c.add(box({ size: [5.2, 0.5, 5.7] }), mb, 0, 4.05, 0);
+    c.add(box({ size: [5.5, 0.14, 6.0] }), tone(mb, 1.06), 0, 4.37, 0);
+    c.add(extrude([-2.85, 0, 2.85, 0, 0, 1.45], { depth: 6.0 }), sl, 0, 4.44, 0);
+    c.add(box({ size: [0.16, 0.16, 6.2] }), sd, 0, 5.9, 0);
+    c.add(icosphere({ radius: 0.24, subdivisions: 1 }), mb, 0, 6.1, 3.0);
+  } else {
+    c.add(
+      flatShade(cylinder({ radius: [3.25, 3.4], height: 0.45, segments: [8, 1] })),
+      sd,
+      0,
+      0.22,
+      0,
+      0,
+      PI / 8,
+    );
+    c.add(
+      flatShade(cylinder({ radius: 2.8, height: 3.3, segments: [8, 1] })),
+      tone(mb, 0.9),
+      0,
+      2.1,
+      0,
+      0,
+      PI / 8,
+    );
+    c.add(
+      flatShade(cylinder({ radius: 3.05, height: 0.3, segments: [8, 1] })),
+      mb,
+      0,
+      3.9,
+      0,
+      0,
+      PI / 8,
+    );
+    c.add(
+      lathe([2.8, 0, 2.62, 0.7, 2.15, 1.4, 1.35, 1.95, 0.5, 2.25, 0.16, 2.32], { segments: 12 }),
+      sl,
+      0,
+      4.05,
+      0,
+    );
+    c.add(cylinder({ radius: [0.1, 0.2], height: 0.6, segments: [6, 1] }), mb, 0, 6.65, 0);
+    c.add(icosphere({ radius: 0.22, subdivisions: 1 }), mb, 0, 7.1, 0);
+    c.add(box({ size: [1.25, 2.3, 0.14] }), dark, 0, 1.6, 2.56);
+    for (const x of [-0.88, 0.88]) c.add(box({ size: [0.3, 2.7, 0.3] }), mb, x, 1.8, 2.62);
+    c.add(box({ size: [2.3, 0.3, 0.4] }), mb, 0, 3.25, 2.62);
+    c.add(box({ size: [2.4, 0.2, 0.6] }), st, 0, 0.1, 3.2);
+  }
+  c.emit(p, trs(o.x, 0, o.z, 0, o.yaw, 0));
+}
+
+/** The vaults' needle: a stepped base, a panelled die and a tall tapering shaft. */
+function obelisk(p: Parts, o: YardObstacle): void {
+  const mb = lin(SURFACE.marble);
+  const st = lin(SURFACE.stone);
+  const sd = lin(SURFACE.stoneDark);
+  const c = new Prop();
+  c.add(box({ size: [3.6, 0.35, 3.6] }), sd, 0, 0.175, 0);
+  c.add(box({ size: [2.9, 0.35, 2.9] }), st, 0, 0.525, 0);
+  c.add(box({ size: [2.1, 1.5, 2.1] }), tone(mb, 0.9), 0, 1.45, 0);
+  for (const a of [0, PI / 2, PI, -PI / 2])
+    c.add(box({ size: [1.3, 0.95, 0.06] }), sd, Math.sin(a) * 1.05, 1.45, Math.cos(a) * 1.05, 0, a);
+  c.add(box({ size: [2.4, 0.2, 2.4] }), mb, 0, 2.3, 0);
+  c.add(pyramid(0.52, 1.02, 8.2), mb, 0, 6.5, 0, 0, PI / 4);
+  c.add(pyramid(0, 0.52, 0.8), tone(mb, 1.08), 0, 11.0, 0, 0, PI / 4);
+  c.emit(p, trs(o.x, 0, o.z, 0, FACE_CAMERA + PI / 4, 0));
+}
+
+// ------------------------------------------------------------------- towers --
+
+/** The mere's drowned tower: a round keep, its top broken to a jagged crown, sunk and leaning. */
+function drownedTower(p: Parts, rng: Random, o: YardObstacle): void {
+  const w = tone(lin(SURFACE.stoneWarm), 0.74);
+  const dark = lin(SURFACE.socket);
+  const c = new Prop();
+  c.add(
+    flatShade(cylinder({ radius: [2.9, 3.35], height: 6.4, segments: [12, 1], caps: false })),
+    w,
+    0,
+    3.0,
+    0,
+  );
+  // It is a shell: the roof and floors fell in long ago. A ring of wall top, and the dark inside.
+  c.add(torus({ radius: 2.62, tube: 0.3, segments: [4, 12] }), tone(w, 1.1), 0, 6.15, 0);
+  c.add(
+    cylinder({ radius: 2.5, height: 0.2, segments: [12, 1] }),
+    dark,
+    0,
+    4.4,
+    0,
+    0,
+    0,
+    0,
+    K.plain,
+  );
+  c.add(
+    flatShade(cylinder({ radius: [2.45, 2.45], height: 2.0, segments: [12, 1], caps: false })),
+    tone(w, 0.45),
+    0,
+    5.3,
+    0,
+    PI,
+  );
+  const crown = [2.7, 1.9, 0.6, 0, 0, 0.9, 2.2, 3.1, 1.4, 0.3, 0, 1.2];
+  for (let k = 0; k < 12; k++) {
+    const h = crown[k];
+    if (h <= 0) continue;
+    const a = ((k + 0.5) / 12) * PI * 2;
+    c.add(
+      box({ size: [1.5, h, 0.62] }),
+      tone(w, 0.9 + 0.15 * ((k * 7) % 3)),
+      Math.sin(a) * 2.62,
+      6.2 + h / 2,
+      Math.cos(a) * 2.62,
+      0,
+      a,
+    );
+  }
+  for (const a of [0.5, 2.3, 4.4]) {
+    c.add(
+      box({ size: [0.24, 1.3, 0.14] }),
+      dark,
+      Math.sin(a) * 3.08,
+      3.6,
+      Math.cos(a) * 3.08,
+      0,
+      a,
+    );
+  }
+  c.add(box({ size: [1.3, 2.3, 0.2] }), dark, 0, 1.0, 3.25);
+  c.emit(p, trs(o.x, -0.35, o.z, 0.05, FACE_CAMERA, 0.045));
+  for (let k = 0; k < 9; k++) {
+    const a = rng.range(0, PI * 2);
+    const r = rng.range(3.4, 4.4);
+    rock(p, rng, o.x + Math.cos(a) * r, o.z + Math.sin(a) * r, rng.range(0.35, 0.8), w);
   }
 }
 
-// ---------------------------------------------------------- wall, gate, iron --
-
-/** Chords of the wall's circle, and the spacing of its piers in chords. */
-const FENCE_CHORDS = Math.round((ARENA_RADIUS * 16) / 5 / 6) * 6;
-const PIER_EVERY = 6;
-const WALL_H = 0.75;
-/** Half the gate's clear opening, metres. */
-const GATE_W = 2.6;
-/** Radians either side of the gate's centre that the wall leaves open (the piers stand there). */
-const GATE_HALF = (GATE_W + 1.25) / R;
-
-function inGate(a: number): boolean {
-  const d = Math.atan2(Math.sin(a - GATE_ANGLE), Math.cos(a - GATE_ANGLE));
-  return Math.abs(d) < GATE_HALF;
-}
-
-/** 1 at the gate, -1 on the camera's side of the yard. */
-function northness(a: number): number {
-  return Math.cos(a - GATE_ANGLE);
-}
-
-/**
- * The yard's edge: a low stone wall with a ridged coping and a pier every few paces. On the
- * camera's side the piers are short, so they never stand in front of the fight.
- */
-function wall(p: Parts, stains: number[]): void {
+/** The field's bell tower: square, buttressed, an open belfry with the bell in it, a slate cap. */
+function bellTower(p: Parts, o: YardObstacle): void {
   const st = lin(SURFACE.stone);
   const sl = lin(SURFACE.stoneLight);
   const sd = lin(SURFACE.stoneDark);
-  for (let i = 0; i < FENCE_CHORDS; i++) {
-    const a0 = (i / FENCE_CHORDS) * PI * 2;
-    const a1 = ((i + 1) / FENCE_CHORDS) * PI * 2;
-    const am = (a0 + a1) / 2;
-    if (!inGate(am)) {
-      const len = 2 * R * Math.sin(PI / FENCE_CHORDS) + 0.06;
-      const x = Math.cos(am) * R;
-      const z = Math.sin(am) * R;
-      // The chord runs along the tangent; a box's length is its z.
-      const yaw = Math.atan2(-Math.sin(am), Math.cos(am));
-      p.add(
-        box({ size: [0.5, WALL_H, len] }),
-        tone(st, 0.9 + 0.12 * Math.sin(i * 2.4)),
-        trs(x, WALL_H / 2, z, 0, yaw, 0),
-        K.stone,
-        0,
-      );
-      p.add(
-        extrude([-0.36, 0, 0.36, 0, 0.36, 0.07, 0, 0.2, -0.36, 0.07], { depth: len, caps: false }),
-        st,
-        trs(x, WALL_H, z, 0, yaw, 0),
-        K.stone,
-        0,
-      );
+  const slate = lin(SURFACE.slate);
+  const dark = lin(SURFACE.socket);
+  const c = new Prop();
+  c.add(box({ size: [5.0, 0.5, 5.0] }), sd, 0, 0.25, 0);
+  c.add(box({ size: [4.0, 4.8, 4.0] }), st, 0, 2.9, 0);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      c.add(box({ size: [0.9, 2.8, 0.9] }), tone(st, 0.92), sx * 2.0, 1.9, sz * 2.0);
+      c.add(pyramid(0.3, 0.64, 0.7), sl, sx * 2.0, 3.65, sz * 2.0, 0, PI / 4);
+      // The belfry's corner piers.
+      c.add(box({ size: [0.85, 2.3, 0.85] }), st, sx * 1.58, 6.65, sz * 1.58);
     }
-    if (i % PIER_EVERY === 0 && !inGate(a0)) {
-      const x = Math.cos(a0) * R;
-      const z = Math.sin(a0) * R;
-      const h = northness(a0) < -0.3 ? 1.25 : 2.1;
-      const pier = new Prop();
-      pier.add(box({ size: [0.95, 0.3, 0.95] }), sd, 0, 0.15, 0);
-      pier.add(box({ size: [0.78, h, 0.78] }), st, 0, h / 2, 0);
-      pier.add(box({ size: [1.0, 0.14, 1.0] }), sl, 0, h + 0.07, 0);
-      pier.add(pyramid(0, 0.62, 0.4), sl, 0, h + 0.34, 0, 0, PI / 4);
-      pier.emit(p, trs(x, 0, z, 0, -a0, 0));
-      stains.push(x, z, 1.5);
+  }
+  c.add(box({ size: [4.3, 0.2, 4.3] }), sl, 0, 5.4, 0);
+  c.add(box({ size: [4.1, 0.55, 4.1] }), st, 0, 8.05, 0);
+  c.add(box({ size: [4.4, 0.16, 4.4] }), sl, 0, 8.4, 0);
+  c.add(pyramid(0, 3.0, 2.5), slate, 0, 9.73, 0, 0, PI / 4);
+  c.add(box({ size: [0.09, 0.9, 0.09] }), dark, 0, 11.4, 0, 0, 0, 0, K.plain);
+  c.add(box({ size: [0.5, 0.09, 0.09] }), dark, 0, 11.55, 0, 0, 0, 0, K.plain);
+  // The bell and its yoke, seen through the openings.
+  c.add(
+    lathe([0.1, 1.25, 0.36, 1.2, 0.5, 0.85, 0.62, 0.32, 0.92, 0, 0.8, 0], { segments: 12 }),
+    lin(SURFACE.bronze),
+    0,
+    6.0,
+    0,
+    0,
+    0,
+    0,
+    K.plain,
+  );
+  c.add(box({ size: [2.6, 0.2, 0.2] }), lin(SURFACE.wood), 0, 7.35, 0, 0, 0, 0, K.bark);
+  // A door and a slit on the two faces the camera sees.
+  c.add(box({ size: [1.2, 2.2, 0.12] }), dark, 0, 1.6, 2.0);
+  c.add(box({ size: [0.12, 1.2, 0.22] }), dark, -2.0, 3.6, 0);
+  c.emit(p, trs(o.x, 0, o.z, 0, FACE_CAMERA, 0));
+}
+
+// ---------------------------------------------------------- grass and reeds --
+
+/** One tuft: a few thin blades that take the ground's light. */
+function tuft(
+  p: Parts,
+  rng: Random,
+  x: number,
+  z: number,
+  blades: number,
+  lo: number,
+  hi: number,
+  c: Rgb,
+): void {
+  for (let b = 0; b < blades; b++) {
+    const h = rng.range(lo, hi);
+    const ox = x + rng.range(-0.16, 0.16);
+    const oz = z + rng.range(-0.16, 0.16);
+    const g = cylinder({ radius: [0, 0.028], height: 1, segments: [3, 1], caps: false });
+    // Blades take the ground's light: their normals point up.
+    const gv = g.vertices;
+    for (let i = 0; i < gv.length; i += 12) {
+      gv[i + 3] = 0;
+      gv[i + 4] = 1;
+      gv[i + 5] = 0;
+    }
+    p.add(
+      g,
+      tone(c, rng.range(0.75, 1.05)),
+      limb(
+        ox,
+        0,
+        oz,
+        ox + rng.range(-0.2, 0.2) * (hi + 0.5),
+        h,
+        oz + rng.range(-0.2, 0.2) * (hi + 0.5),
+      ),
+      K.plain,
+      0,
+    );
+  }
+}
+
+/** How thick the tufts grow in each district (0..1), and outside the fence. */
+const GRASS: Record<string, number> = {
+  court: 0.4,
+  gate: 0.3,
+  vaults: 0.12,
+  rows: 0.35,
+  wood: 0.2,
+  mere: 0.5,
+  field: 1,
+};
+
+function grass(stone: Chunks, rng: Random): void {
+  const dry = lin(SURFACE.grassDry);
+  const pale = lin(SURFACE.grassPale);
+  const hay = lin(SURFACE.hay);
+  const reed = lin(SURFACE.reed);
+  const span = MAP_HALF + 8;
+  for (let t = 0; t < 9000; t++) {
+    const e = rng.range(-span, span);
+    const n = rng.range(-span, span);
+    const pick = rng.next();
+    const x = mapX(e, n);
+    const z = mapZ(e, n);
+    const depth = yardDepth(x, z);
+    if (depth < -9 || Math.abs(depth) < 0.6) continue;
+    const id = YARD_DISTRICTS[districtAt(x, z)].id;
+    if (pick > (depth < 0 ? 0.3 : (GRASS[id] ?? 0.3))) continue;
+    if (Math.hypot(x, z) < 6.5 || pathAt(x, z) > 0.1 || !clearOfObstacles(x, z, 0.4)) continue;
+    if (id === 'mere' && depth < -1) continue;
+    const p = stone.at(x, z);
+    if (id === 'field') tuft(p, rng, x, z, rng.int(5, 8), 0.35, 0.8, rng.chance(0.5) ? hay : pale);
+    else if (id === 'mere') tuft(p, rng, x, z, rng.int(4, 6), 0.4, 0.95, reed);
+    else tuft(p, rng, x, z, rng.int(4, 7), 0.22, 0.55, rng.chance(0.4) ? pale : dry);
+  }
+  // The wood's floor: low ferns and bramble between the trees.
+  const fern = lin(SURFACE.yew);
+  const wood = YARD_DISTRICTS.find((d) => d.id === 'wood');
+  if (wood) {
+    for (let t = 0; t < 260; t++) {
+      const a = rng.range(0, PI * 2);
+      const r = Math.sqrt(rng.next()) * (wood.r + 4);
+      const x = wood.x + Math.cos(a) * r;
+      const z = wood.z + Math.sin(a) * r;
+      const s = rng.range(0.35, 0.7);
+      const turn = rng.range(0, PI);
+      const k = rng.range(0.75, 1.15);
+      if (yardDepth(x, z) < 1 || pathAt(x, z) > 0 || !clearOfObstacles(x, z, 0.8)) continue;
+      if (YARD_DISTRICTS[districtAt(x, z)].id !== 'wood') continue;
+      stone
+        .at(x, z)
+        .add(
+          flatShade(icosphere({ radius: 1, subdivisions: 1 })),
+          tone(fern, k),
+          trs(x, s * 0.2, z, 0, turn, 0, s * 1.5, s * 0.55, s * 1.1),
+          K.leaf,
+          0,
+        );
+    }
+  }
+  // Reed beds stand round every pool.
+  for (const o of YARD_OBSTACLES) {
+    if (o.kind !== 'pool') continue;
+    for (let k = 0; k < 16; k++) {
+      const a = rng.range(0, PI * 2);
+      const r = o.r + rng.range(-0.9, 0.5);
+      const x = o.x + Math.cos(a) * r;
+      const z = o.z + Math.sin(a) * r;
+      tuft(stone.at(x, z), rng, x, z, rng.int(5, 8), 0.7, 1.5, reed);
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = rng.range(0, PI * 2);
+      rock(
+        stone.at(o.x, o.z),
+        rng,
+        o.x + Math.cos(a) * (o.r - 0.3),
+        o.z + Math.sin(a) * (o.r - 0.3),
+        rng.range(0.3, 0.6),
+        lin(SURFACE.stoneDark),
+      );
     }
   }
 }
 
-function railings(p: Parts): void {
-  const iron = lin(SURFACE.iron);
-  const worn = lin(SURFACE.ironWorn);
-  const posts = Math.round((2 * PI * R) / 0.62);
-  for (let i = 0; i < posts; i++) {
-    const a = (i / posts) * PI * 2;
-    if (inGate(a)) continue;
-    const x = Math.cos(a) * R;
-    const z = Math.sin(a) * R;
-    const h1 = Math.sin(i * 12.9898) * 43758.5453;
-    const hash = h1 - Math.floor(h1);
-    // On the camera's side the railings are short and half of them are gone.
-    const south = northness(a) < -0.3;
-    if (south && hash < 0.45) continue;
-    const h = south ? 0.55 + hash * 0.5 : 1.45;
-    const lean = (hash - 0.5) * (south ? 0.5 : 0.06);
-    p.add(box({ size: [0.07, h, 0.07] }), iron, trs(x, WALL_H + h / 2, z, lean, -a, 0));
-    p.add(pyramid(0, 0.09, 0.26), worn, trs(x, WALL_H + h + 0.12, z, lean, -a + PI / 4, 0));
+// ------------------------------------------------------------- the yard's edge --
+
+/** Screen axes in the world: up the screen, and to its right. */
+const UPX = S2;
+const UPZ = -S2;
+const RTX = S2;
+const RTZ = S2;
+
+/**
+ * True when something tall at (x, z) would stand in front of ground the player can walk on:
+ * the camera looks north, so that is any yard within `reach` metres up the screen from it.
+ */
+function hides(x: number, z: number, reach = 10): boolean {
+  for (let t = 1.5; t <= reach; t += 2) {
+    for (let s = -2; s <= 2; s += 2) {
+      if (yardDepth(x + UPX * t + RTX * s, z + UPZ * t + RTZ * s) > 0.5) return true;
+    }
   }
-  for (let i = 0; i < FENCE_CHORDS; i++) {
-    const a0 = (i / FENCE_CHORDS) * PI * 2;
-    const a1 = ((i + 1) / FENCE_CHORDS) * PI * 2;
-    const am = (a0 + a1) / 2;
-    if (inGate(am)) continue;
-    const south = northness(am) < -0.3;
-    for (const y of south ? [WALL_H + 0.3] : [WALL_H + 0.3, WALL_H + 1.3]) {
-      p.add(
-        cylinder({ radius: 0.04, height: 1, segments: [4, 1], caps: false }),
-        worn,
-        limb(Math.cos(a0) * R, y, Math.sin(a0) * R, Math.cos(a1) * R, y, Math.sin(a1) * R),
+  return false;
+}
+
+/** One straight piece of the fence line. */
+interface Edge {
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  /** Its middle and the way out of the yard from there. */
+  mx: number;
+  mz: number;
+  nx: number;
+  nz: number;
+  /** District index, the piece's number round that district, and whether a run starts/ends here. */
+  d: number;
+  k: number;
+  first: boolean;
+  last: boolean;
+  /** On the camera's side of its ground: whatever stands here must be low. */
+  south: boolean;
+}
+
+const EDGE_LEN = 2.6;
+
+/** The fence line: every district's circle, less the parts that lie inside another district. */
+function fenceLine(): Edge[] {
+  const out: Edge[] = [];
+  for (let d = 0; d < YARD_DISTRICTS.length; d++) {
+    const c = YARD_DISTRICTS[d];
+    const n = Math.round((2 * PI * c.r) / EDGE_LEN);
+    const open: boolean[] = [];
+    for (let k = 0; k < n; k++) {
+      const am = ((k + 0.5) / n) * PI * 2;
+      const mx = c.x + Math.cos(am) * c.r;
+      const mz = c.z + Math.sin(am) * c.r;
+      let inside = false;
+      for (let j = 0; j < YARD_DISTRICTS.length; j++) {
+        const o = YARD_DISTRICTS[j];
+        if (j !== d && Math.hypot(mx - o.x, mz - o.z) < o.r - 0.05) inside = true;
+      }
+      open.push(!inside);
+    }
+    for (let k = 0; k < n; k++) {
+      if (!open[k]) continue;
+      const a0 = (k / n) * PI * 2;
+      const a1 = ((k + 1) / n) * PI * 2;
+      const am = (a0 + a1) / 2;
+      const nx = Math.cos(am);
+      const nz = Math.sin(am);
+      out.push({
+        ax: c.x + Math.cos(a0) * c.r,
+        az: c.z + Math.sin(a0) * c.r,
+        bx: c.x + Math.cos(a1) * c.r,
+        bz: c.z + Math.sin(a1) * c.r,
+        mx: c.x + nx * c.r,
+        mz: c.z + nz * c.r,
+        nx,
+        nz,
+        d,
+        k,
+        first: !open[(k + n - 1) % n],
+        last: !open[(k + 1) % n],
+        south: nx * UPX + nz * UPZ < -0.3,
+      });
+    }
+  }
+  return out;
+}
+
+const WALL_H = 0.75;
+/** Half the great gate's clear opening, metres, before its scale. */
+const GATE_W = 2.6;
+const GATE_SCALE = 1.35;
+const GATE_X = mapX(0, GATE_NORTH);
+const GATE_Z = mapZ(0, GATE_NORTH);
+
+/** A square pier with a pointed cap. */
+function pier(p: Parts, x: number, z: number, yaw: number, h: number, w: number, c: Rgb): void {
+  const sl = lin(SURFACE.stoneLight);
+  const q = new Prop();
+  q.add(box({ size: [w + 0.17, 0.3, w + 0.17] }), lin(SURFACE.stoneDark), 0, 0.15, 0);
+  q.add(box({ size: [w, h, w] }), c, 0, h / 2, 0);
+  q.add(box({ size: [w + 0.22, 0.14, w + 0.22] }), sl, 0, h + 0.07, 0);
+  q.add(pyramid(0, (w + 0.1) * 0.7, 0.4), sl, 0, h + 0.34, 0, 0, PI / 4);
+  q.emit(p, trs(x, 0, z, 0, yaw, 0));
+}
+
+/**
+ * The kept districts' edge (court, rows, gate yard): a low stone wall with a ridged coping, a
+ * pier every few paces and iron railings on top. On the camera's side the piers are short and
+ * half the railings are gone, so they never stand in front of the fight.
+ */
+function railedWall(p: Parts, iron: Parts, e: Edge, stains: number[]): void {
+  const st = lin(SURFACE.stone);
+  const ir = lin(SURFACE.iron);
+  const worn = lin(SURFACE.ironWorn);
+  const dx = e.bx - e.ax;
+  const dz = e.bz - e.az;
+  const len = Math.hypot(dx, dz);
+  const yaw = Math.atan2(dx, dz);
+  p.add(
+    box({ size: [0.5, WALL_H, len + 0.06] }),
+    tone(st, 0.9 + 0.12 * Math.sin(e.k * 2.4)),
+    trs(e.mx, WALL_H / 2, e.mz, 0, yaw, 0),
+    K.stone,
+    0,
+  );
+  p.add(
+    extrude([-0.36, 0, 0.36, 0, 0.36, 0.07, 0, 0.2, -0.36, 0.07], {
+      depth: len + 0.06,
+      caps: false,
+    }),
+    st,
+    trs(e.mx, WALL_H, e.mz, 0, yaw, 0),
+    K.stone,
+    0,
+  );
+  const ph = e.south ? 1.25 : 2.1;
+  if (e.k % 3 === 0 || e.first) {
+    pier(p, e.ax, e.az, yaw, ph, 0.78, st);
+    stains.push(e.ax, e.az, 1.5);
+  }
+  if (e.last) {
+    pier(p, e.bx, e.bz, yaw, ph, 0.78, st);
+    stains.push(e.bx, e.bz, 1.5);
+  }
+  const posts = Math.round(len / 0.62);
+  for (let i = 0; i < posts; i++) {
+    const t = (i + 0.5) / posts;
+    const x = e.ax + dx * t;
+    const z = e.az + dz * t;
+    const h1 = Math.sin((e.d * 331 + e.k * 17 + i) * 12.9898) * 43758.5453;
+    const hash = h1 - Math.floor(h1);
+    if (e.south && hash < 0.45) continue;
+    const h = e.south ? 0.55 + hash * 0.5 : 1.45;
+    const lean = (hash - 0.5) * (e.south ? 0.5 : 0.06);
+    iron.add(box({ size: [0.07, h, 0.07] }), ir, trs(x, WALL_H + h / 2, z, lean, yaw, 0));
+    iron.add(pyramid(0, 0.09, 0.26), worn, trs(x, WALL_H + h + 0.12, z, lean, yaw + PI / 4, 0));
+  }
+  for (const y of e.south ? [WALL_H + 0.3] : [WALL_H + 0.3, WALL_H + 1.3]) {
+    iron.add(
+      cylinder({ radius: 0.04, height: 1, segments: [4, 1], caps: false }),
+      worn,
+      limb(e.ax, y, e.az, e.bx, y, e.bz),
+    );
+  }
+}
+
+/** The vaults' edge: a high blank wall of pale dressed stone, buttressed. Low toward the camera. */
+function highWall(p: Parts, e: Edge, stains: number[]): void {
+  const mb = tone(lin(SURFACE.marble), 0.72 + 0.06 * Math.sin(e.k * 1.9));
+  const dx = e.bx - e.ax;
+  const dz = e.bz - e.az;
+  const len = Math.hypot(dx, dz) + 0.08;
+  const yaw = Math.atan2(dx, dz);
+  const h = e.south ? 0.95 : 2.7;
+  p.add(box({ size: [0.7, h, len] }), mb, trs(e.mx, h / 2, e.mz, 0, yaw, 0), K.stone, 0);
+  p.add(
+    box({ size: [0.95, 0.16, len] }),
+    lin(SURFACE.stoneLight),
+    trs(e.mx, h + 0.08, e.mz, 0, yaw, 0),
+    K.stone,
+    0,
+  );
+  if (e.k % 3 === 0 || e.first) {
+    const q = new Prop();
+    q.add(box({ size: [1.15, h + 0.35, 1.0] }), tone(mb, 0.92), 0, (h + 0.35) / 2, 0);
+    q.add(pyramid(0, 0.85, 0.45), lin(SURFACE.slate), 0, h + 0.57, 0, 0, PI / 4);
+    q.emit(p, trs(e.ax, 0, e.az, 0, yaw, 0));
+    stains.push(e.ax, e.az, 1.6);
+  }
+}
+
+/** The wood's edge: a thorn hedge, thick and dark, with stones at its foot. */
+function hedge(p: Parts, rng: Random, e: Edge): void {
+  const leaf = lin(SURFACE.yew);
+  for (let i = 0; i < 2; i++) {
+    const t = (i + 0.5) / 2 + rng.range(-0.1, 0.1);
+    const x = e.ax + (e.bx - e.ax) * t + e.nx * rng.range(0, 0.5);
+    const z = e.az + (e.bz - e.az) * t + e.nz * rng.range(0, 0.5);
+    const h = e.south ? rng.range(0.45, 0.75) : rng.range(1.0, 1.7);
+    p.add(
+      flatShade(icosphere({ radius: 1, subdivisions: 1 })),
+      tone(leaf, rng.range(0.8, 1.15)),
+      trs(x, h * 0.55, z, 0, rng.range(0, PI), 0, rng.range(0.9, 1.25), h, rng.range(0.8, 1.1)),
+      K.leaf,
+      0,
+    );
+  }
+  if (rng.chance(0.35))
+    rock(p, rng, e.mx - e.nx * 0.5, e.mz - e.nz * 0.5, rng.range(0.3, 0.6), lin(SURFACE.stoneDark));
+}
+
+/** The mere's edge: rotten piles driven into the mud at the water line, and reeds. */
+function piles(p: Parts, rng: Random, e: Edge): void {
+  const wd = lin(SURFACE.wood);
+  const reed = lin(SURFACE.reed);
+  for (let i = 0; i < 3; i++) {
+    if (rng.chance(0.25)) continue;
+    const t = (i + 0.5) / 3 + rng.range(-0.1, 0.1);
+    const x = e.ax + (e.bx - e.ax) * t + e.nx * 0.3;
+    const z = e.az + (e.bz - e.az) * t + e.nz * 0.3;
+    const h = e.south ? rng.range(0.3, 0.65) : rng.range(0.6, 1.35);
+    const r = rng.range(0.08, 0.13);
+    p.add(
+      cylinder({ radius: [r * 0.8, r], height: 1, segments: [5, 1] }),
+      tone(wd, rng.range(0.7, 1.0)),
+      limb(x, -0.1, z, x + rng.range(-0.2, 0.2), h, z + rng.range(-0.2, 0.2)),
+      K.bark,
+      0,
+    );
+  }
+  if (rng.chance(0.7)) {
+    const x = e.mx + e.nx * rng.range(0.6, 1.8);
+    const z = e.mz + e.nz * rng.range(0.6, 1.8);
+    tuft(p, rng, x, z, rng.int(5, 8), e.south ? 0.4 : 0.7, e.south ? 0.8 : 1.5, reed);
+  }
+}
+
+/** The field's edge: a drystone wall, laid without mortar, slumped and tumbled in places. */
+function drystone(p: Parts, rng: Random, e: Edge): void {
+  const warm = lin(SURFACE.stoneWarm);
+  const dx = e.bx - e.ax;
+  const dz = e.bz - e.az;
+  const len = Math.hypot(dx, dz);
+  const yaw = Math.atan2(dx, dz);
+  const fallen = rng.chance(0.14);
+  for (let i = 0; i < 3; i++) {
+    const t = (i + 0.5) / 3;
+    const x = e.ax + dx * t;
+    const z = e.az + dz * t;
+    const h = fallen ? rng.range(0.25, 0.45) : (e.south ? 0.6 : 0.95) * rng.range(0.85, 1.1);
+    p.add(
+      box({ size: [rng.range(0.55, 0.72), h, len / 3 + 0.08] }),
+      tone(warm, rng.range(0.72, 0.95)),
+      trs(x, h / 2, z, 0, yaw + rng.range(-0.06, 0.06), rng.range(-0.04, 0.04)),
+      K.stone,
+      0,
+    );
+    if (!fallen && rng.chance(0.6)) rock(p, rng, x, z, 0.3, warm);
+  }
+  if (fallen) {
+    for (let k = 0; k < 4; k++)
+      rock(
+        p,
+        rng,
+        e.mx + rng.range(-1.2, 1.2) - e.nx * rng.range(0, 1.2),
+        e.mz + rng.range(-1.2, 1.2) - e.nz * rng.range(0, 1.2),
+        rng.range(0.25, 0.5),
+        warm,
       );
+  }
+}
+
+/** Build the whole fence, each district in its own manner. */
+function fence(stone: Chunks, iron: Chunks, rng: Random, stains: number[]): void {
+  for (const e of fenceLine()) {
+    const id = YARD_DISTRICTS[e.d].id;
+    const p = stone.at(e.mx, e.mz);
+    if (id === 'vaults') highWall(p, e, stains);
+    else if (id === 'wood') hedge(p, rng, e);
+    else if (id === 'mere') piles(p, rng, e);
+    else if (id === 'field') drystone(p, rng, e);
+    else {
+      // The wall stops either side of the great gate; its piers stand there.
+      if (id === 'gate' && Math.hypot(e.mx - GATE_X, e.mz - GATE_Z) < GATE_W * GATE_SCALE + 3.2)
+        continue;
+      railedWall(p, iron.at(e.mx, e.mz), e, stains);
     }
   }
 }
 
 /**
- * The gate, the yard's north: two tall panelled piers, an iron arch between them and both
- * leaves swung open outward. Built in its own space: x points out of the yard, z along the wall.
+ * The great gate at the north end of the avenue: two tall panelled piers, an iron arch between
+ * them and both leaves shut. Built in its own space: x points out of the yard, z along the wall.
  */
 function gate(stone: Parts, ironParts: Parts, stains: number[]): void {
   const st = lin(SURFACE.stone);
@@ -1045,9 +1611,7 @@ function gate(stone: Parts, ironParts: Parts, stains: number[]): void {
   const sd = lin(SURFACE.stoneDark);
   const iron = lin(SURFACE.iron);
   const worn = lin(SURFACE.ironWorn);
-  const gx = Math.cos(GATE_ANGLE) * R;
-  const gz = Math.sin(GATE_ANGLE) * R;
-  const m = trs(gx, 0, gz, 0, -GATE_ANGLE, 0);
+  const m = trs(GATE_X, 0, GATE_Z, 0, -GATE_ANGLE, 0, GATE_SCALE);
   const pz = GATE_W + 0.62;
   const s = new Prop();
   for (const side of [-1, 1]) {
@@ -1061,17 +1625,16 @@ function gate(stone: Parts, ironParts: Parts, stains: number[]): void {
     s.add(box({ size: [1.7, 0.2, 1.7] }), st, 0, 4.52, z);
     s.add(pyramid(0, 1.1, 0.75), sl, 0, 4.99, z, 0, PI / 4);
     s.add(icosphere({ radius: 0.3, subdivisions: 2 }), sl, 0, 5.56, z);
-    // A short wing of wall runs from each pier to the yard's wall.
-    s.add(box({ size: [0.6, 1.5, 1.0] }), st, 0, 0.75, z + side * 1.05);
+    // A wing of wall runs from each pier to the yard's wall.
+    s.add(box({ size: [0.6, 1.5, 2.2] }), st, 0, 0.75, z + side * 1.65);
     s.add(
-      extrude([-0.4, 0, 0.4, 0, 0, 0.3], { depth: 1.0, caps: false }),
+      extrude([-0.4, 0, 0.4, 0, 0, 0.3], { depth: 2.2, caps: false }),
       sl,
       0,
       1.5,
-      z + side * 1.05,
+      z + side * 1.65,
     );
-    const wa = GATE_ANGLE + (side * pz) / R;
-    stains.push(Math.cos(wa) * R, Math.sin(wa) * R, 2.2);
+    stains.push(GATE_X + RTX * side * pz * GATE_SCALE, GATE_Z + RTZ * side * pz * GATE_SCALE, 2.6);
   }
   s.emit(stone, m);
 
@@ -1096,13 +1659,13 @@ function gate(stone: Parts, ironParts: Parts, stains: number[]): void {
   }
   fe.add(box({ size: [0.07, 0.95, 0.07] }), iron, 0, 6.6, 0);
   fe.add(box({ size: [0.07, 0.07, 0.5] }), iron, 0, 6.75, 0);
-  // The leaves: hinged on the piers, swung out along the lane.
+  // The leaves: hinged on the piers and shut, so the gate reads as the way no one leaves by.
   for (const side of [-1, 1]) {
     const hz = side * GATE_W;
-    const swing = 1.2;
+    const swing = 0.05;
     const lx = Math.sin(swing);
     const lz = -side * Math.cos(swing);
-    const w = GATE_W - 0.1;
+    const w = GATE_W - 0.05;
     for (let b = 0; b <= 8; b++) {
       const f = b / 8;
       const h = 2.5 + f * f * 0.7;
@@ -1166,9 +1729,12 @@ function brazierStand(p: Parts, stone: Parts, o: YardObstacle): void {
   );
 }
 
-// --------------------------------------------------------- beyond the wall --
+// --------------------------------------------------------- beyond the fence --
 
-/** The ruined chapel east of the yard: one gable with its window, and the stubs of two walls. */
+/**
+ * The chapel's ruin: one gable with its window, standing in the gap between the court, the
+ * vaults and the rows. It is what the court is named for and can be seen from all three.
+ */
 function ruin(p: Parts, rng: Random, x: number, z: number, stains: number[]): void {
   const warm = tone(lin(SURFACE.stoneWarm), 0.8);
   const sd = lin(SURFACE.stoneDark);
@@ -1203,78 +1769,99 @@ function ruin(p: Parts, rng: Random, x: number, z: number, stains: number[]): vo
       0.3,
     );
   }
-  c.add(box({ size: [0.8, 2.6, 6.5] }), warm, -3.9, 1.3, -3.6);
-  c.add(box({ size: [0.8, 1.2, 3.6] }), tone(warm, 0.9), -3.9, 0.6, -8.4);
-  c.add(box({ size: [0.8, 1.5, 3.8] }), warm, 3.9, 0.75, -2.3);
-  c.emit(p, trs(x, 0, z, 0, FACE_CAMERA, 0));
-  for (let k = 0; k < 7; k++)
-    rock(p, rng, x + rng.range(-6, 4), z + rng.range(-3, 6), rng.range(0.3, 0.7), warm);
-  stains.push(x, z, 6.5);
+  c.emit(p, trs(x, 0, z, 0, FACE_CAMERA, 0, 0.72));
+  for (let k = 0; k < 6; k++)
+    rock(p, rng, x + rng.range(-2.5, 2.5), z + rng.range(-2.5, 2.5), rng.range(0.3, 0.6), warm);
+  stains.push(x, z, 4.6);
 }
 
-/** What stands outside the wall: the far trees, the lane's yews, the ruin, field stones. */
-function outside(p: Parts, rng: Random, stains: number[]): void {
-  // Screen axes in the world: up the screen and to its right.
-  const ux = S2;
-  const uz = -S2;
-  const rx = S2;
-  const rz = S2;
+/** How many trees stand outside each district, as a chance per five-metre plot. */
+const WILD_TREES: Record<string, number> = {
+  court: 0.5,
+  gate: 0.2,
+  vaults: 0.16,
+  rows: 0.14,
+  wood: 0.62,
+  mere: 0.05,
+  field: 0.09,
+};
+
+/**
+ * What stands outside the fence, so no edge of the yard looks out on nothing: the wood goes on
+ * as forest, the gate yard has its lane of yews, far lines of bare trees close the field and
+ * the rows, dead trees stand in the lake. Stones and scrub lie everywhere, and they are all
+ * there is on the camera's side of any ground, where a tree would stand in front of the fight.
+ */
+function outside(stone: Chunks, rng: Random, stains: number[]): void {
   // Yews line the lane north of the gate.
   for (const [d, off, size] of [
-    [R + 6, 5.5, 1.0],
-    [R + 6.5, -5.8, 1.1],
-    [R + 15, 6.2, 1.15],
-    [R + 16, -6.0, 0.95],
-    [R + 25, 5.6, 1.1],
-    [R + 26, -6.4, 1.2],
+    [6, 6.4, 1.0],
+    [6.5, -6.6, 1.1],
+    [15, 6.4, 1.15],
+    [16, -6.2, 0.95],
+    [25, 6.0, 1.1],
+    [26, -6.4, 1.2],
   ]) {
-    const x = ux * d + rx * off;
-    const z = uz * d + rz * off;
-    yew(p, rng, x, z, size);
+    const x = mapX(off, GATE_NORTH + d);
+    const z = mapZ(off, GATE_NORTH + d);
+    yew(stone.at(x, z), rng, x, z, size);
     stains.push(x, z, 3.2);
   }
-  // The ruin, east.
-  ruin(p, rng, rx * (R + 11), rz * (R + 11), stains);
-  // Bare trees: a copse west, a few east and north, a far line that only the haze shows.
-  const trees: number[] = [];
-  for (let k = 0; k < 6; k++)
-    trees.push(-3 * PI * 0.25 + (k - 2.5) * 0.2, R + 5 + (k % 3) * 4.5, 1.15, 3);
-  for (let k = 0; k < 16; k++) {
-    const a = rng.range(0, PI * 2);
-    trees.push(a, rng.range(R + 16, R + 32), rng.range(1.2, 1.6), 3);
-  }
-  trees.push(GATE_ANGLE + 0.5, R + 7, 1.2, 3, GATE_ANGLE - 0.55, R + 8, 1.1, 3);
-  trees.push(PI * 0.25 - 0.42, R + 6, 1.0, 3, PI * 0.25 + 0.5, R + 7.5, 1.2, 3);
-  for (let i = 0; i < trees.length; i += 4) {
-    const a = trees[i];
-    const r = trees[i + 1];
-    // Nothing tall on the camera's side.
-    if (northness(a) < -0.45) continue;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    if (pathAt(x, z) > 0 || Math.hypot(x - rx * 41, z - rz * 41) < 8) continue;
-    bareTree(p, rng, x, z, rng.range(0, 6), trees[i + 2], trees[i + 3]);
-    stains.push(x, z, 2.6);
-  }
-  // Field stones and low scrub all round, the only things south.
+  // The chapel, and an old oak in the gap between the court, the gate yard and the vaults.
+  const rx = mapX(RUIN[0], RUIN[1]);
+  const rz = mapZ(RUIN[0], RUIN[1]);
+  ruin(stone.at(rx, rz), rng, rx, rz, stains);
   const warm = lin(SURFACE.stoneWarm);
   const sd = lin(SURFACE.stoneDark);
-  for (let k = 0; k < 70; k++) {
-    const a = rng.range(0, PI * 2);
-    const r = rng.range(R + 1.6, R + 24);
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    if (pathAt(x, z) > 0) continue;
-    if (rng.chance(0.6)) rock(p, rng, x, z, rng.range(0.25, 0.75), rng.chance(0.5) ? warm : sd);
-    else {
-      const s = rng.range(0.45, 0.9);
-      p.add(
-        icosphere({ radius: 1, subdivisions: 1 }),
-        tone(lin(SURFACE.yew), rng.range(0.9, 1.2)),
-        trs(x, s * 0.35, z, 0, rng.range(0, PI), 0, s * 1.3, s * 0.7, s),
-        K.leaf,
-        0,
-      );
+  const mere = YARD_DISTRICTS.find((d) => d.id === 'mere');
+  const span = MAP_HALF + 34;
+  const plot = 5;
+  for (let n = -span; n <= span; n += plot) {
+    for (let e = -span; e <= span; e += plot) {
+      const pe = e + rng.range(-2, 2);
+      const pn = n + rng.range(-2, 2);
+      const pick = rng.next();
+      const what = rng.next();
+      const x = mapX(pe, pn);
+      const z = mapZ(pe, pn);
+      const depth = yardDepth(x, z);
+      if (depth > -2.2 || depth < -36) continue;
+      if (pathAt(x, z) > 0 || Math.hypot(pe - RUIN[0], pn - RUIN[1]) < 5.5) continue;
+      if (Math.hypot(x - GATE_X, z - GATE_Z) < 9) continue;
+      const id = YARD_DISTRICTS[districtAt(x, z)].id;
+      const p = stone.at(x, z);
+      const wet = mere !== undefined && Math.hypot(x - mere.x, z - mere.z) < LAKE_REACH - 8;
+      const trees = wet ? 0.05 : (WILD_TREES[id] ?? 0.1);
+      if (pick < trees && !hides(x, z)) {
+        // Close trees are drawn in full; the far ones are only shapes in the haze.
+        const far = depth < -16;
+        if (wet) bareTree(p, rng, x, z, rng.range(0, 6), rng.range(0.7, 0.95), 2);
+        else if (id === 'wood' || id === 'vaults' || id === 'gate') {
+          if (what < 0.6) yew(p, rng, x, z, rng.range(0.9, 1.3));
+          else bareTree(p, rng, x, z, rng.range(0, 6), rng.range(1.1, 1.5), far ? 2 : 3);
+        } else bareTree(p, rng, x, z, rng.range(0, 6), rng.range(1.1, 1.6), far ? 2 : 3);
+        if (!wet) stains.push(x, z, 2.6);
+        continue;
+      }
+      if (wet) {
+        // Reeds near the shore, a stone now and then.
+        if (what < 0.5 && depth > -14)
+          tuft(p, rng, x, z, rng.int(6, 9), 0.6, hides(x, z, 6) ? 0.9 : 1.6, lin(SURFACE.reed));
+        else if (what > 0.9) rock(p, rng, x, z, rng.range(0.3, 0.7), sd);
+        continue;
+      }
+      if (depth < -24 || what > 0.55) continue;
+      if (what < 0.3) rock(p, rng, x, z, rng.range(0.25, 0.75), what < 0.15 ? warm : sd);
+      else {
+        const s = rng.range(0.45, 0.9);
+        p.add(
+          icosphere({ radius: 1, subdivisions: 1 }),
+          tone(lin(SURFACE.yew), rng.range(0.9, 1.2)),
+          trs(x, s * 0.35, z, 0, rng.range(0, PI), 0, s * 1.3, s * 0.7, s),
+          K.leaf,
+          0,
+        );
+      }
     }
   }
 }
@@ -1297,6 +1884,8 @@ const MIST_WGSL = /* wgsl */ `
 `;
 
 const MIST_CARDS = 14;
+/** The mist is laid on a square of this size that follows the Warden, wrapping at its edges. */
+const MIST_TILE = 76;
 
 // -------------------------------------------------------------------- build --
 
@@ -1304,36 +1893,56 @@ const MIST_CARDS = 14;
 const GROUND_DRAW = { castShadow: false, layers: 1 | HERO_LAYER } as const;
 const PROP_DRAW = { castShadow: true } as const;
 
+/** Which tree stands at each of the rules' tree spots, by district. */
+function plantTree(p: Parts, rng: Random, o: YardObstacle, n: number): void {
+  const id = YARD_DISTRICTS[districtAt(o.x, o.z)].id;
+  if (id === 'court') {
+    // Each side of the court keeps its own: yews east, a pollard south, bare oaks elsewhere.
+    const side = sideOf(o.x, o.z);
+    if (side === EAST) yew(p, rng, o.x, o.z, 1.0);
+    else if (side === SOUTH) pollard(p, rng, o.x, o.z);
+    else bareTree(p, rng, o.x, o.z, o.yaw, 1.15, 4);
+  } else if (id === 'gate') yew(p, rng, o.x, o.z, 0.82);
+  else if (id === 'rows') yew(p, rng, o.x, o.z, 0.95);
+  else if (id === 'wood') {
+    if (n % 3 === 2) bareTree(p, rng, o.x, o.z, o.yaw, 1.3, 3);
+    else yew(p, rng, o.x, o.z, rng.range(1.05, 1.3));
+  } else if (id === 'mere') bareTree(p, rng, o.x, o.z, o.yaw, 0.9, 3);
+  else bareTree(p, rng, o.x, o.z, o.yaw, 1.35, 4);
+}
+
 export function createYard(renderer: Renderer): Yard {
   const rng = createRandom('graveward-yard');
   const graves: number[] = [];
   const stains: number[] = [];
 
-  // Stone, earth, bark, leaf.
-  const stone = new Parts();
-  const iron = new Parts();
+  // Stone, earth, bark, leaf and iron, sorted into the chunk each thing stands in.
+  const stone = new Chunks();
+  const iron = new Chunks();
   let monuments = 0;
   let trees = 0;
+  let tombs = 0;
   for (const o of YARD_OBSTACLES) {
-    if (o.kind === 'crypt') crypt(stone, o);
-    else if (o.kind === 'monument') monument(stone, o, monuments++ % 2 === 0);
-    else if (o.kind === 'tree') {
-      // Each of the three is its own tree: the oak west, the yew east, the pollard south.
-      const side = sideOf(o.x, o.z);
-      const r = rng.fork(`tree-${trees++}`);
-      if (side === EAST) yew(stone, r, o.x, o.z, 1.0);
-      else if (side === SOUTH) pollard(stone, r, o.x, o.z);
-      else bareTree(stone, r, o.x, o.z, o.yaw, 1.15, 4);
+    const p = stone.at(o.x, o.z);
+    if (o.kind === 'crypt') crypt(p, o);
+    else if (o.kind === 'monument') monument(p, o, monuments++ % 2 === 0);
+    else if (o.kind === 'tree') plantTree(p, rng.fork(`tree-${trees}`), o, trees++);
+    else if (o.kind === 'mausoleum') {
+      mausoleum(p, o, tombs % 3 === 1, tombs);
+      tombs++;
+    } else if (o.kind === 'obelisk') obelisk(p, o);
+    else if (o.kind === 'tower') {
+      if (YARD_DISTRICTS[districtAt(o.x, o.z)].id === 'mere') drownedTower(p, rng.fork('tower'), o);
+      else bellTower(p, o);
     }
   }
   const headstones = layHeadstones(stone, rng.fork('headstones'), graves);
-  wall(stone, stains);
-  gate(stone, iron, stains);
+  fence(stone, iron, rng.fork('fence'), stains);
+  gate(stone.at(GATE_X, GATE_Z), iron.at(GATE_X, GATE_Z), stains);
   outside(stone, rng.fork('outside'), stains);
   grass(stone, rng.fork('grass'));
-  railings(iron);
   const braziers = YARD_OBSTACLES.filter((o) => o.kind === 'brazier');
-  for (const o of braziers) brazierStand(iron, stone, o);
+  for (const o of braziers) brazierStand(iron.at(o.x, o.z), stone.at(o.x, o.z), o);
 
   // Ground.
   const ground = createGround(renderer, graves, stains);
@@ -1343,7 +1952,21 @@ export function createYard(renderer: Renderer): Yard {
   });
   const groundT = new Transform();
 
-  const stoneMesh = renderer.createMesh({ ...stone.build(), label: 'gw-stone' });
+  // One mesh per chunk: the iron rides in the stone mesh as a surface kind of its own, so a
+  // chunk is one draw, and the engine culls each by its own bounds.
+  let triangles = 0;
+  const chunkMeshes: Mesh[] = [];
+  for (const [key, parts] of stone.map) {
+    const metal = iron.map.get(key);
+    if (metal) {
+      const g = metal.build();
+      for (let i = 6; i < g.vertices.length; i += 12) g.vertices[i] = K.iron;
+      parts.raw(g);
+    }
+    const geo = parts.build();
+    triangles += geo.indices.length / 3;
+    chunkMeshes.push(renderer.createMesh({ ...geo, label: `gw-yard-${key}` }));
+  }
   const stoneMat = renderer.createMaterial({
     label: 'gw-stone',
     wgsl: STONE_WGSL,
@@ -1357,14 +1980,7 @@ export function createYard(renderer: Renderer): Yard {
   stoneMat.setTexture(0, ground.soil);
   stoneMat.setTexture(1, ground.soilNormal);
 
-  const ironMesh = renderer.createMesh({ ...iron.build(), label: 'gw-iron' });
-  const ironMat = createStandardMaterial(renderer, {
-    label: 'gw-iron',
-    roughness: 0.5,
-    metallic: 0.7,
-  });
-
-  // Fire.
+  // Fire: only the braziers near the Warden burn on screen, so the pool is small.
   const flameGeo = lathe([0, -0.5, 0.32, -0.38, 0.42, -0.1, 0.3, 0.2, 0.12, 0.45, 0, 0.6], {
     segments: 8,
   });
@@ -1377,7 +1993,7 @@ export function createYard(renderer: Renderer): Yard {
   const flames: InstanceList = renderer.createInstanceList(
     flameMesh,
     flameMat,
-    braziers.length * (FLAME_TONGUES + 1),
+    MAX_FIRES * (FLAME_TONGUES + 1),
   );
   flames.castShadow = false;
   const flameM = new Float32Array(12);
@@ -1385,6 +2001,8 @@ export function createYard(renderer: Renderer): Yard {
   const coreTint = new Float32Array([...FIRE.brazierCore, 1]);
   const coalTint = new Float32Array([...mul(FIRE.brazier, 0.6), 1]);
   const flameParams = { tint: fireTint as ArrayLike<number>, emissive: 5, castShadow: false };
+  const lit = new Int16Array(MAX_FIRES);
+  const litDist = new Float32Array(MAX_FIRES);
 
   // Mist.
   const mistMat: Material = renderer.createMaterial({
@@ -1399,10 +2017,8 @@ export function createYard(renderer: Renderer): Yard {
   const mistTint = new Float32Array([...mul(lin(SURFACE.mist), 0.55), 1]);
   const mistBase = new Float32Array(MIST_CARDS * 4);
   for (let i = 0; i < MIST_CARDS; i++) {
-    const a = mistRng.range(0, PI * 2);
-    const r = Math.sqrt(mistRng.next()) * (R + 4);
-    mistBase[i * 4] = Math.cos(a) * r;
-    mistBase[i * 4 + 1] = Math.sin(a) * r;
+    mistBase[i * 4] = mistRng.range(0, MIST_TILE);
+    mistBase[i * 4 + 1] = mistRng.range(0, MIST_TILE);
     mistBase[i * 4 + 2] = mistRng.range(9, 16);
     mistBase[i * 4 + 3] = mistRng.range(0.15, 0.9);
   }
@@ -1414,17 +2030,50 @@ export function createYard(renderer: Renderer): Yard {
     braziers,
     headstones,
     groundPaintMs: ground.paintMs,
+    chunks: chunkMeshes.length,
+    triangles,
+    lit,
+    litDist,
+    litCount: 0,
     layers: YARD_LAYER.all,
-    draw(frame, time) {
+    draw(frame, time, fx, fz) {
       const layers = yard.layers;
       if (layers & YARD_LAYER.ground) {
         frame.mesh(groundMesh, ground.material, groundT, GROUND_DRAW);
       }
-      if (layers & YARD_LAYER.stone) frame.mesh(stoneMesh, stoneMat, groundT, PROP_DRAW);
-      if (layers & YARD_LAYER.iron) frame.mesh(ironMesh, ironMat, groundT, PROP_DRAW);
+      if (layers & (YARD_LAYER.stone | YARD_LAYER.iron)) {
+        for (let i = 0; i < chunkMeshes.length; i++)
+          frame.mesh(chunkMeshes[i], stoneMat, groundT, PROP_DRAW);
+      }
+      // The braziers near enough to be seen, nearest first.
+      let count = 0;
+      for (let b = 0; b < braziers.length; b++) {
+        const o = braziers[b];
+        const d = Math.hypot(o.x - fx, o.z - fz);
+        if (d > FIRE_RANGE) continue;
+        let at = count < MAX_FIRES ? count++ : MAX_FIRES - 1;
+        if (at === MAX_FIRES - 1 && count === MAX_FIRES && litDist[at] <= d && lit[at] !== -1)
+          continue;
+        while (at > 0 && litDist[at - 1] > d) {
+          lit[at] = lit[at - 1];
+          litDist[at] = litDist[at - 1];
+          at--;
+        }
+        lit[at] = b;
+        litDist[at] = d;
+      }
+      for (let i = count; i < MAX_FIRES; i++) lit[i] = -1;
+      yard.litCount = count;
       // Fire: three tongues and a bed of coals per brazier, each flickering on its own.
       let n = 0;
-      for (let b = 0; b < braziers.length; b++) {
+      for (let s = 0; s < MAX_FIRES; s++) {
+        const b = lit[s];
+        if (b < 0) {
+          // An unused slot: nothing to draw.
+          trs(0, -50, 0, 0, 0, 0, 0, 0, 0, flameM);
+          for (let k = 0; k <= FLAME_TONGUES; k++) flames.set(n++, flameM, flameParams);
+          continue;
+        }
         const o = braziers[b];
         const seed = b * 3.7;
         for (let k = 0; k < FLAME_TONGUES; k++) {
@@ -1457,17 +2106,23 @@ export function createYard(renderer: Renderer): Yard {
       }
       if (layers & YARD_LAYER.fire) frame.list(flames);
       if (!(layers & YARD_LAYER.mist)) return;
-      // Mist cards drift slowly and lie flat just above the ground.
+      // Mist cards drift slowly and lie flat just above the ground. They keep their place in
+      // the world and wrap round the Warden, thinning to nothing before the wrap.
+      const half = MIST_TILE / 2;
       for (let i = 0; i < MIST_CARDS; i++) {
-        const bx = mistBase[i * 4];
-        const bz = mistBase[i * 4 + 1];
+        const bx = mistBase[i * 4] + Math.sin(time * 0.05 + i) * 2.5;
+        const bz = mistBase[i * 4 + 1] + Math.cos(time * 0.04 + i * 1.3) * 2.5;
         const size = mistBase[i * 4 + 2];
-        const x = bx + Math.sin(time * 0.05 + i) * 2.5;
-        const z = bz + Math.cos(time * 0.04 + i * 1.3) * 2.5;
+        const rx = bx - fx;
+        const rz = bz - fz;
+        const x = fx + rx - Math.floor((rx + half) / MIST_TILE) * MIST_TILE;
+        const z = fz + rz - Math.floor((rz + half) / MIST_TILE) * MIST_TILE;
+        const edge = Math.max(Math.abs(x - fx), Math.abs(z - fz)) / half;
+        const fade = edge < 0.75 ? 1 : Math.max(0, (1 - edge) * 4);
         trs(x, 0.25 + mistBase[i * 4 + 3], z, 0, i * 0.7, 0, size, 1, size, mistM);
         mistParams[0] = i * 3.1;
         mistParams[1] = i * 1.7;
-        mistParams[2] = 0.7 + 0.3 * Math.sin(time * 0.1 + i);
+        mistParams[2] = (0.7 + 0.3 * Math.sin(time * 0.1 + i)) * fade;
         mist.set(i, mistM, mistInst);
       }
       frame.list(mist);
@@ -1476,8 +2131,8 @@ export function createYard(renderer: Renderer): Yard {
       flames.destroy();
       mist.destroy();
       ground.dispose();
-      for (const m of [groundMesh, stoneMesh, ironMesh, flameMesh, mistMesh]) m.destroy();
-      for (const m of [stoneMat, ironMat, flameMat, mistMat]) m.destroy();
+      for (const m of [groundMesh, flameMesh, mistMesh, ...chunkMeshes]) m.destroy();
+      for (const m of [stoneMat, flameMat, mistMat]) m.destroy();
     },
   };
   return yard;

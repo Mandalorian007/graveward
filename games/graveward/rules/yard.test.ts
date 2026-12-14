@@ -99,9 +99,10 @@ describe('the yard', () => {
 
   it('every stone stands inside it, clear of the others, and the start is clear', () => {
     for (const o of YARD_OBSTACLES) {
-      expect(yardDepth(o.x, o.z), `${o.kind} at ${o.x.toFixed(0)}, ${o.z.toFixed(0)}`).toBeGreaterThan(
-        o.kind === 'tower' ? 1 : o.r,
-      );
+      expect(
+        yardDepth(o.x, o.z),
+        `${o.kind} at ${o.x.toFixed(0)}, ${o.z.toFixed(0)}`,
+      ).toBeGreaterThan(o.kind === 'tower' ? 1 : o.r);
       expect(Math.hypot(o.x, o.z)).toBeGreaterThan(o.r + 4);
     }
     // Two stones never leave a gap too thin to walk and too wide to read as one wall.

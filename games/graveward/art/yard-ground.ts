@@ -1,19 +1,25 @@
 /**
  * The yard's ground: what the camera looks at most of the night.
  *
- * It is one plane and one draw. The material is put together from small textures painted in
- * code at startup, so the frame pays a handful of texture reads and no noise:
+ * It is one plane and one draw, however big the yard is. The material is put together from
+ * small textures painted in code at startup, so the frame pays a handful of texture reads:
  *
- * - the bake (`bakeGround`), one texel every 21 cm over the whole plane: red where turf gives way
- *   to bare earth, green the moss, blue the paths, alpha the dark dug earth round solid things;
+ * - the bake (`bakeGround`), one texel every 17 cm over the whole map (1536 texels a side, laid
+ *   along the screen's axes so none is wasted on corners): red where turf gives way to bare
+ *   earth, green the moss, blue the paths, alpha the dark dug earth round solid things. 9.4 MB;
  * - three tiling detail sheets with mips, 128 texels a metre: cobbles (normal, tone, height),
- *   soil (grass and earth tone and height) and the soil's normals;
+ *   soil (grass and earth tone and height) and the soil's normals. These carry all the sharp
+ *   detail, so the picture is as crisp in the far districts as at the dais;
  * - the dais, a sheet of its own: ringed flagstones round a carved hub whose long point shows
  *   the way to the gate.
  *
  * The bake says where each material lies; the detail sheets' heights decide the edge between
  * two of them, so cobbles thin out stone by stone into the verge and grass grows into the mud
- * blade by blade. Low spots in bare earth hold water, which is the only shiny thing here.
+ * blade by blade. Low spots in bare earth hold water.
+ *
+ * The yard's edge, the pools and each district's cast (the field's pale grass, the wood's dark
+ * litter, the mere's standing water and the lake beyond it) are worked out in the shader from
+ * the rules' own circles, so they are exact at any distance and cost no memory.
  *
  * Everything is near-grey (D-010): tone comes from the sheets, hue from the palette.
  */
@@ -24,24 +30,37 @@ import {
   type Texture,
   WGSL_PBR,
 } from '@thunderclap-engine/engine/render';
-import { ARENA_RADIUS, YARD_OBSTACLES } from '../rules/yard';
+import {
+  ARENA_RADIUS,
+  mapE,
+  mapN,
+  mapX,
+  mapZ,
+  YARD_DISTRICTS,
+  YARD_OBSTACLES,
+} from '../rules/yard';
 import { lin, type Rgb, SURFACE } from './palette';
 
-/** Ground plane size (metres). */
-/** The ground reaches 50 m past the wall on every side, whatever the yard's radius. */
-export const GROUND_SIZE = 2 * (ARENA_RADIUS + 50);
-/** Where the fence gate stands: the far side of the yard from the default camera. */
+/** Ground plane size (metres): the map, and the haze's reach past it on every side. */
+export const GROUND_SIZE = 2 * (ARENA_RADIUS + 130);
+/** Where the great gate stands from the dais: up the screen (the camera looks north). */
 export const GATE_ANGLE = -Math.PI / 4;
+/** The great gate, in map metres north of the dais, at the far end of the gate yard. */
+export const GATE_NORTH = 108;
 /** Radius of the flagstone dais at the centre. */
 export const DAIS_RADIUS = 5.2;
 
-const BAKE_SIZE = 768;
+/** The bake: texels a side, and the map metres it covers (east and north, centred). */
+export const BAKE_SIZE = 1536;
+export const BAKE_SPAN = 256;
 /** Detail sheets: texels a side, and the metres one repeat covers. */
 const DETAIL_SIZE = 512;
 const DETAIL_TILE = 4;
 /** The dais sheet: texels a side, and the metres it covers (centred on the origin). */
 const DAIS_SIZE = 1024;
 const DAIS_SPAN = 13;
+
+const S2 = Math.SQRT1_2;
 
 export function smooth(e0: number, e1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
@@ -56,39 +75,67 @@ function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: n
   return Math.hypot(x - ax - dx * t, z - az - dz * t);
 }
 
+/** Index of the bake's texel (its red channel) under a point of the world. */
+export function bakeIndex(x: number, z: number): number {
+  const i = Math.floor((mapE(x, z) / BAKE_SPAN + 0.5) * BAKE_SIZE);
+  const j = Math.floor((mapN(x, z) / BAKE_SPAN + 0.5) * BAKE_SIZE);
+  return (j * BAKE_SIZE + i) * 4;
+}
+
 /**
- * The cobbled paths, as spokes from the dais: `[x, z, half width]` of each far end. They give
- * the player bearings: any path leads back to the middle, and each ends at a landmark (the gate
- * and the lane beyond it, the crypt door, the ringed cross, the south brazier).
+ * The cobbled paths, in map metres (east, north): half width, then the points each runs
+ * through. They are the player's bearings. Every district's road leads to the dais, the avenue
+ * runs from the dais to the great gate, and an outer round joins the districts to each other
+ * through the gaps between them. In the vaults the streets run square between the tombs.
  */
-const PATH_ENDS: readonly (readonly [number, number, number])[] = (() => {
-  /** A spoke that stops `short` metres before the middle of `o`. */
-  const toward = (o: { x: number; z: number } | undefined, short: number, w: number) => {
-    if (!o) return null;
-    const d = Math.hypot(o.x, o.z);
-    const k = Math.max(0, d - short) / (d || 1);
-    return [o.x * k, o.z * k, w] as const;
-  };
-  const of = (kind: string) => YARD_OBSTACLES.filter((o) => o.kind === kind);
-  const lane = ARENA_RADIUS + 32;
-  const ends = [
-    [Math.cos(GATE_ANGLE) * lane, Math.sin(GATE_ANGLE) * lane, 1.9] as const,
-    toward(of('crypt')[0], 3.6, 1.5),
-    toward(of('monument').at(-1), 1.5, 1.2),
-    toward(of('brazier').at(-1), 1.5, 1.2),
-  ];
-  return ends.filter((e) => e !== null);
-})();
-/** The ring walk inside the fence: radius and half width. */
-const RING_WALK = [ARENA_RADIUS * 0.75, 1.0] as const;
+const ROADS: readonly (readonly [number, ...(readonly [number, number])[]])[] = [
+  // The avenue: narrow between the court's cross and its brazier, then wide to the gate.
+  [1.6, [0, 3], [-1.7, 12.7], [0, 22]],
+  [2.4, [0, 22], [0, GATE_NORTH + 34]],
+  // The court's roads out: to the rows, the wood, the mere and the field.
+  [1.5, [3, -1], [22, -4.5], [33.5, -10.8], [46, -20], [66, -29]],
+  [1.5, [0.5, -4], [1, -33.9], [-3, -42], [-3, -55], [1.5, -63]],
+  [1.5, [-4, -1], [-18, -11], [-31.2, -16.1], [-41, -23.5], [-51, -35]],
+  [1.5, [-3, 3], [-17, 2], [-30.3, 16.1], [-48, 25], [-64, 37]],
+  // The round: gate to vaults to rows to wood to mere to field and back to the gate.
+  [1.2, [3, 66], [20, 62], [33.9, 54.6], [40, 48.5]],
+  [1.2, [57.5, 14], [67.8, 8.3], [73, -10], [69, -24], [66, -29]],
+  [1.2, [66, -29], [50, -46], [34.3, -51], [30, -64], [14, -58], [1.5, -63]],
+  [1.2, [1.5, -63], [-8, -58], [-20, -56], [-31.1, -51.8], [-45, -47], [-51, -35]],
+  [1.2, [-51, -35], [-54, -22], [-66, -19.5], [-66.9, -1.4], [-70, 20], [-64, 37]],
+  [1.2, [-64, 37], [-31.1, 54.4], [-18, 67.5], [-3, 66]],
+  // The vaults' streets.
+  [1.3, [57.5, 14], [57.5, 66]],
+  [1.3, [74.5, 14], [74.5, 66]],
+  [1.3, [40, 29.5], [92, 29.5]],
+  [1.3, [40, 48.5], [92, 48.5]],
+  // The court's own short walks: to the crypt door and to the ringed cross.
+  [1.2, [-3.5, 3.5], [-8.6, 8.6]],
+  [1.1, [-1, -4], [-5, -17.6]],
+];
+
+/** Every straight piece of road, in world metres: `[ax, az, bx, bz, half width]`. */
+export const PATH_SEGMENTS: readonly (readonly [number, number, number, number, number])[] =
+  ROADS.flatMap(([w, ...pts]) =>
+    pts.slice(1).map((b, i) => {
+      const a = pts[i] as readonly [number, number];
+      return [mapX(a[0], a[1]), mapZ(a[0], a[1]), mapX(b[0], b[1]), mapZ(b[0], b[1]), w] as const;
+    }),
+  );
+
+/** The paved round at the foot of the vaults' needle: map centre and radius. */
+const PLAZA = [66, 40, 7.5] as const;
+const PLAZA_X = mapX(PLAZA[0], PLAZA[1]);
+const PLAZA_Z = mapZ(PLAZA[0], PLAZA[1]);
 
 /** 0 off a path, 1 on it. The bake holds the same shapes, with a wobble. */
 export function pathAt(x: number, z: number): number {
-  let m = 0;
-  for (const [bx, bz, w] of PATH_ENDS)
-    m = Math.max(m, 1 - smooth(w, w + 0.9, segDist(x, z, 0, 0, bx, bz)));
-  const ring = Math.abs(Math.hypot(x, z) - RING_WALK[0]);
-  return Math.max(m, 1 - smooth(RING_WALK[1], RING_WALK[1] + 0.9, ring));
+  let m = 1 - smooth(PLAZA[2], PLAZA[2] + 0.9, Math.hypot(x - PLAZA_X, z - PLAZA_Z));
+  for (const s of PATH_SEGMENTS) {
+    const d = segDist(x, z, s[0], s[1], s[2], s[3]);
+    if (d < s[4] + 0.9) m = Math.max(m, 1 - smooth(s[4], s[4] + 0.9, d));
+  }
+  return m;
 }
 
 // -------------------------------------------------------------------- noise --
@@ -173,18 +220,23 @@ function stain(
   inner: number,
   depth: number,
 ): void {
-  const k = BAKE_SIZE / GROUND_SIZE;
+  const k = BAKE_SIZE / BAKE_SPAN;
+  const half = BAKE_SPAN / 2;
   const reach = Math.max(rx, rz);
-  const i0 = Math.max(0, Math.floor((x - reach + GROUND_SIZE / 2) * k));
-  const i1 = Math.min(BAKE_SIZE - 1, Math.ceil((x + reach + GROUND_SIZE / 2) * k));
-  const j0 = Math.max(0, Math.floor((z - reach + GROUND_SIZE / 2) * k));
-  const j1 = Math.min(BAKE_SIZE - 1, Math.ceil((z + reach + GROUND_SIZE / 2) * k));
+  const e = mapE(x, z);
+  const n = mapN(x, z);
+  const i0 = Math.max(0, Math.floor((e - reach + half) * k));
+  const i1 = Math.min(BAKE_SIZE - 1, Math.ceil((e + reach + half) * k));
+  const j0 = Math.max(0, Math.floor((n - reach + half) * k));
+  const j1 = Math.min(BAKE_SIZE - 1, Math.ceil((n + reach + half) * k));
   const cs = Math.cos(yaw);
   const sn = Math.sin(yaw);
   for (let j = j0; j <= j1; j++) {
     for (let i = i0; i <= i1; i++) {
-      const dx = (i + 0.5) / k - GROUND_SIZE / 2 - x;
-      const dz = (j + 0.5) / k - GROUND_SIZE / 2 - z;
+      const de = (i + 0.5) / k - half - e;
+      const dn = (j + 0.5) / k - half - n;
+      const dx = (de + dn) * S2;
+      const dz = (de - dn) * S2;
       const lx = (dx * cs - dz * sn) / rx;
       const lz = (dx * sn + dz * cs) / rz;
       const d = Math.hypot(lx, lz);
@@ -195,13 +247,54 @@ function stain(
   }
 }
 
+/** Lay one stretch of road into the bake's path channel (only the texels near it). */
+function road(
+  out: Uint8Array,
+  ae: number,
+  an: number,
+  be: number,
+  bn: number,
+  w: number,
+  round: boolean,
+): void {
+  const k = BAKE_SIZE / BAKE_SPAN;
+  const half = BAKE_SPAN / 2;
+  const pad = w + 1.6;
+  const i0 = Math.max(0, Math.floor((Math.min(ae, be) - pad + half) * k));
+  const i1 = Math.min(BAKE_SIZE - 1, Math.ceil((Math.max(ae, be) + pad + half) * k));
+  const j0 = Math.max(0, Math.floor((Math.min(an, bn) - pad + half) * k));
+  const j1 = Math.min(BAKE_SIZE - 1, Math.ceil((Math.max(an, bn) + pad + half) * k));
+  for (let j = j0; j <= j1; j++) {
+    const n = (j + 0.5) / k - half;
+    for (let i = i0; i <= i1; i++) {
+      const e = (i + 0.5) / k - half;
+      const wob = (valueNoise(e * 0.35 + 5, n * 0.35 + 9) - 0.5) * 1.1;
+      const d = round ? Math.hypot(e - ae, n - an) : segDist(e, n, ae, an, be, bn);
+      const v = (1 - smooth(w, w + 0.9, d + wob)) * 255;
+      const at = (j * BAKE_SIZE + i) * 4 + 2;
+      if (v > out[at]) out[at] = v;
+    }
+  }
+}
+
+/**
+ * How kept each district's ground is: `[turf, moss]` added to the noise. The court and the gate
+ * yard are mown; the rows are worn between the stones; the wood is bare earth under the trees
+ * and mossy; the mere is mud; the field is all grass.
+ */
+const GROUND_CAST: Record<string, readonly [number, number]> = {
+  court: [0.03, 0],
+  gate: [0.12, -0.05],
+  vaults: [0.02, -0.12],
+  rows: [-0.06, 0.02],
+  wood: [-0.2, 0.2],
+  mere: [-0.17, 0.16],
+  field: [0.16, -0.16],
+};
+
 /**
  * Where each material lies. `graves` is `[x, z, yaw]` per plot; `stains` is `[x, z, radius]` per
  * other thing that stands on the ground (the wall's piers, the ruin, the trees outside).
- *
- * The four sides of the yard differ here too, so the ground itself gives bearings: the south
- * (toward the camera) is the poor ground, more bare earth than turf; the west is damp and
- * mossy; the north, by the gate, is kept.
  */
 export function bakeGround(
   graves: readonly number[],
@@ -210,49 +303,58 @@ export function bakeGround(
   const out = new Uint8Array(BAKE_SIZE * BAKE_SIZE * 4);
   const dark = new Float32Array(BAKE_SIZE * BAKE_SIZE).fill(1);
   for (const o of YARD_OBSTACLES) {
-    if (o.kind === 'crypt') stain(dark, o.x, o.z, o.r + 2.4, o.r + 2.4, 0, 0.6, 0.5);
-    else if (o.kind === 'tree') stain(dark, o.x, o.z, o.r + 2.6, o.r + 2.6, 0, 0.2, 0.55);
+    if (o.kind === 'pool') continue;
+    if (o.kind === 'tree') stain(dark, o.x, o.z, o.r + 2.6, o.r + 2.6, 0, 0.2, 0.55);
     else if (o.kind === 'monument') stain(dark, o.x, o.z, o.r + 1.3, o.r + 1.3, 0, 0.5, 0.55);
-    else stain(dark, o.x, o.z, o.r + 1.1, o.r + 1.1, 0, 0.35, 0.5);
+    else if (o.kind === 'brazier') stain(dark, o.x, o.z, o.r + 1.1, o.r + 1.1, 0, 0.35, 0.5);
+    else stain(dark, o.x, o.z, o.r + 2.4, o.r + 2.4, 0, 0.6, 0.5);
   }
   for (let g = 0; g < graves.length; g += 3)
     stain(dark, graves[g], graves[g + 1], 1.1, 1.8, graves[g + 2], 0.3, 0.55);
   for (let s = 0; s < stains.length; s += 3)
     stain(dark, stains[s], stains[s + 1], stains[s + 2], stains[s + 2], 0, 0.3, 0.6);
-  const half = GROUND_SIZE / 2;
-  const s2 = Math.SQRT1_2;
+  const half = BAKE_SPAN / 2;
+  const cast = YARD_DISTRICTS.map((d) => GROUND_CAST[d.id] ?? [0, 0]);
   for (let j = 0; j < BAKE_SIZE; j++) {
-    const z = ((j + 0.5) / BAKE_SIZE) * GROUND_SIZE - half;
+    const n = ((j + 0.5) / BAKE_SIZE) * BAKE_SPAN - half;
     for (let i = 0; i < BAKE_SIZE; i++) {
-      const x = ((i + 0.5) / BAKE_SIZE) * GROUND_SIZE - half;
+      const e = ((i + 0.5) / BAKE_SIZE) * BAKE_SPAN - half;
       const at = (j * BAKE_SIZE + i) * 4;
-      const r = Math.hypot(x, z);
-      const inv = 1 / Math.max(r, 1e-3);
-      const reach = smooth(7, 20, r);
-      // South is (-x, +z), west (-x, -z), north (+x, -z): the camera looks north.
-      const south = smooth(0.25, 0.95, (-x + z) * s2 * inv) * reach;
-      const west = smooth(0.25, 0.95, (-x - z) * s2 * inv) * reach;
-      const north = smooth(0.25, 0.95, (x - z) * s2 * inv) * reach;
-      const turf = fbm(x * 0.11, z * 0.11, 4) - south * 0.2 + north * 0.1;
-      const moss = fbm(x * 0.42 + 17, z * 0.42 + 3, 2) + west * 0.22 - south * 0.1;
+      // Each district's cast, blended where two meet.
+      let turfBias = 0;
+      let mossBias = 0;
+      let sum = 0;
+      for (let d = 0; d < YARD_DISTRICTS.length; d++) {
+        const yd = YARD_DISTRICTS[d];
+        const de = e - yd.e;
+        const dn = n - yd.n;
+        const q = de * de + dn * dn;
+        const far = yd.r + 10;
+        if (q >= far * far) continue;
+        const w = 1 - smooth(yd.r - 8, far, Math.sqrt(q));
+        turfBias += cast[d][0] * w;
+        mossBias += cast[d][1] * w;
+        sum += w;
+      }
+      if (sum > 1) {
+        turfBias /= sum;
+        mossBias /= sum;
+      }
+      const turf = fbm(e * 0.11, n * 0.11, 3) + turfBias;
+      const moss = fbm(e * 0.42 + 17, n * 0.42 + 3, 2) + mossBias;
       out[at] = Math.min(1, Math.max(0, turf)) * 255;
       out[at + 1] = Math.min(1, Math.max(0, moss)) * 255;
-      let path = 0;
-      const wob = (valueNoise(x * 0.35 + 5, z * 0.35 + 9) - 0.5) * 1.1;
-      for (let p = 0; p < PATH_ENDS.length; p++) {
-        const e = PATH_ENDS[p];
-        // Only the gate's lane leaves the yard.
-        if (p > 0 && r > RING_WALK[0] + 6) continue;
-        path = Math.max(path, 1 - smooth(e[2], e[2] + 0.9, segDist(x, z, 0, 0, e[0], e[1]) + wob));
-      }
-      if (r < RING_WALK[0] + 6) {
-        const ring = Math.abs(r - RING_WALK[0]) + wob;
-        path = Math.max(path, 1 - smooth(RING_WALK[1], RING_WALK[1] + 0.9, ring));
-      }
-      out[at + 2] = path * 255;
       out[at + 3] = dark[j * BAKE_SIZE + i] * 255;
     }
   }
+  for (const [w, ...pts] of ROADS) {
+    for (let p = 1; p < pts.length; p++) {
+      const a = pts[p - 1] as readonly [number, number];
+      const b = pts[p] as readonly [number, number];
+      road(out, a[0], a[1], b[0], b[1], w, false);
+    }
+  }
+  road(out, PLAZA[0], PLAZA[1], PLAZA[0], PLAZA[1], PLAZA[2], true);
   return out;
 }
 
@@ -542,7 +644,17 @@ function v3(c: Rgb, k = 1): string {
   return `vec3f(${(c[0] * k).toFixed(5)}, ${(c[1] * k).toFixed(5)}, ${(c[2] * k).toFixed(5)})`;
 }
 
-const R = ARENA_RADIUS;
+const DISTRICT_WGSL = YARD_DISTRICTS.map(
+  (d) => `vec3f(${d.e.toFixed(2)}, ${d.n.toFixed(2)}, ${d.r.toFixed(2)})`,
+).join(', ');
+const POOLS = YARD_OBSTACLES.filter((o) => o.kind === 'pool');
+const POOL_WGSL = POOLS.map(
+  (o) => `vec3f(${mapE(o.x, o.z).toFixed(2)}, ${mapN(o.x, o.z).toFixed(2)}, ${o.r.toFixed(2)})`,
+).join(', ');
+const districtIndex = (id: string): number => YARD_DISTRICTS.findIndex((d) => d.id === id);
+
+/** How far the lake behind the mere reaches from the mere's middle. */
+export const LAKE_REACH = 84;
 
 const GROUND_WGSL = /* wgsl */ `
 ${WGSL_PBR}
@@ -554,11 +666,22 @@ ${WGSL_PBR}
 @group(1) @binding(5) var gwSoilN: texture_2d<f32>;
 @group(1) @binding(6) var gwDais: texture_2d<f32>;
 
+// The rules' own circles, in map metres (east, north, radius).
+const GW_D = array<vec3f, ${YARD_DISTRICTS.length}>(${DISTRICT_WGSL});
+const GW_POOL = array<vec3f, ${POOLS.length}>(${POOL_WGSL});
+
+// 1 well inside district i, 0 beyond its rim.
+fn gw_in(m: vec2f, i: i32) -> f32 {
+  let d = GW_D[i];
+  return 1.0 - smoothstep(d.z - 12.0, d.z + 5.0, distance(m, d.xy));
+}
+
 @fragment fn fs_ground(in: VSOut) -> FragOut {
   let p = in.worldPos.xz;
-  let r = length(p);
+  // Map metres: east is the screen's right, north is up it.
+  let m = vec2f(p.x + p.y, p.x - p.y) * 0.70710678;
   let bk = textureSampleLevel(
-    gwBake, gwSamp, clamp(p / ${GROUND_SIZE.toFixed(1)} + 0.5, vec2f(0.002), vec2f(0.998)), 0.0);
+    gwBake, gwSamp, clamp(m / ${BAKE_SPAN.toFixed(1)} + 0.5, vec2f(0.002), vec2f(0.998)), 0.0);
   let uv = p / ${DETAIL_TILE.toFixed(1)};
   let soil = textureSample(gwSoil, gwSamp, uv);
   let soilN = textureSample(gwSoilN, gwSamp, uv);
@@ -570,31 +693,64 @@ ${WGSL_PBR}
   // One broad read of the soil sheet breaks up its repeat.
   let broad = textureSample(gwSoil, gwSamp, uv * 0.083 + vec2f(0.31, 0.57));
 
+  // How far inside the yard this ground is (negative: outside), and which district's it is.
+  var depth = -1000.0;
+  for (var i = 0; i < ${YARD_DISTRICTS.length}; i++) {
+    depth = max(depth, GW_D[i].z - distance(m, GW_D[i].xy));
+  }
+  let in_field = gw_in(m, ${districtIndex('field')});
+  let in_wood = gw_in(m, ${districtIndex('wood')});
+  let in_mere = gw_in(m, ${districtIndex('mere')});
+  let in_vaults = gw_in(m, ${districtIndex('vaults')});
+  let wob = (broad.r - 0.5) * 2.0 + (soil.a - 0.5) * 0.5;
+
+  // Open water: the mere's pools, and the lake that lies past the mere's shore.
+  var pool = 0.0;
+  var bank = 0.0;
+  for (var i = 0; i < ${POOLS.length}; i++) {
+    let d = distance(m, GW_POOL[i].xy) + wob * 0.7;
+    pool = max(pool, 1.0 - smoothstep(GW_POOL[i].z - 0.9, GW_POOL[i].z - 0.45, d));
+    bank = max(bank, 1.0 - smoothstep(GW_POOL[i].z - 0.4, GW_POOL[i].z + 2.2, d));
+  }
+  let mere_d = distance(m, GW_D[${districtIndex('mere')}].xy) + wob * 3.0;
+  let lake_zone = 1.0 - smoothstep(${(LAKE_REACH - 6).toFixed(1)}, ${LAKE_REACH.toFixed(1)}, mere_d);
+  let lake = smoothstep(1.3, 1.9, -depth + wob * 0.4) * lake_zone;
+  bank = max(bank, smoothstep(-1.6, 0.6, -depth) * lake_zone);
+  let water = max(pool, lake);
+
   // Turf or bare earth: the bake says which is likely, the heights decide blade by blade.
   let dug = 1.0 - bk.a;
   let verge = smoothstep(0.03, 0.45, bk.b);
-  let bare = saturate((1.0 - smoothstep(0.3, 0.56, bk.r)) * 0.85 + dug * 2.2 + verge * 0.6);
+  let bare = saturate(
+    (1.0 - smoothstep(0.3, 0.56, bk.r)) * 0.85 + dug * 2.2 + verge * 0.6 + bank * 1.4);
   let g = saturate(((soil.g - soil.a) * 0.6 + 0.5 - bare) * 5.0 + 0.5);
   let moss = smoothstep(0.52, 0.8, bk.g);
   var grassC = mix(${v3(lin(SURFACE.turf))}, ${v3(lin(SURFACE.grassDry))}, smoothstep(0.35, 0.7, broad.b));
-  grassC = mix(grassC, ${v3(lin(SURFACE.moss))}, moss * 0.8);
+  // The field's grass is long and bleached; the wood's is thin and dark.
+  grassC = mix(grassC, mix(${v3(lin(SURFACE.grassPale))}, ${v3(lin(SURFACE.hay))}, broad.g), in_field * 0.85);
+  grassC = mix(grassC, ${v3(lin(SURFACE.moss))}, max(moss * 0.8, in_wood * 0.45));
   var earthC = mix(${v3(lin(SURFACE.soil))}, ${v3(lin(SURFACE.mound))}, smoothstep(0.3, 0.65, broad.a));
+  earthC = mix(earthC, ${v3(lin(SURFACE.litter))} * (0.75 + 0.5 * broad.g), in_wood * 0.8);
+  earthC = mix(earthC, ${v3(lin(SURFACE.mud))} * 0.85, max(in_mere * 0.7, bank));
   earthC = mix(earthC, ${v3(lin(SURFACE.moss))}, moss * 0.35);
   var c = mix(earthC * soil.b * 2.5, grassC * soil.r * 2.0, g);
   var nxz = mix(soilN.zw, soilN.xy, g) * 2.0 - 1.0;
   var rough = mix(0.86, 0.97, g);
 
   // Standing water in the low spots of bare earth: dark, flat and bright where a light hits it.
-  let wet = (1.0 - g) * bare * smoothstep(0.42, 0.3, soil.a + (broad.g - 0.5) * 0.5)
+  // The mere's mud holds far more of it.
+  let hold = 0.42 + 0.16 * max(in_mere, bank);
+  let wet = (1.0 - g) * bare * smoothstep(hold, hold - 0.12, soil.a + (broad.g - 0.5) * 0.5)
     * smoothstep(0.25, 0.6, bare);
   c *= 1.0 - 0.25 * wet;
   rough = mix(rough, 0.16, wet);
   nxz *= 1.0 - wet;
 
-  // Cobbles: every stone in the middle of a path, the proud ones first toward its edge.
+  // Cobbles: every stone in the middle of a path, the proud ones first toward its edge. The
+  // vaults are paved in paler, closer stone.
   let wc = smoothstep(0.4, 0.56, bk.b * 1.25 + (cob.a - 0.55) * 0.75) * step(0.02, bk.b);
   let cobC = mix(${v3(lin(SURFACE.cobbleDark))}, ${v3(lin(SURFACE.cobble))}, smoothstep(0.3, 0.6, broad.r))
-    * mix(1.0, cob.b * 2.0, 0.75) * (0.8 + 0.4 * broad.a);
+    * mix(1.0, cob.b * 2.0, 0.75) * (0.8 + 0.4 * broad.a) * (1.0 + 0.3 * in_vaults);
   c = mix(c, cobC, wc);
   nxz = mix(nxz, cob.xy * 2.0 - 1.0, wc);
   rough = mix(rough, 0.62 + 0.28 * cob.a, wc);
@@ -610,8 +766,28 @@ ${WGSL_PBR}
   c *= ao;
 
   // Beyond the fence: rougher and a shade darker, so the yard reads as the kept place.
-  let out = smoothstep(${(R + 0.3).toFixed(1)}, ${(R + 5).toFixed(1)}, r);
+  let out = smoothstep(0.3, 5.0, -depth);
   c *= 1.0 - 0.3 * out * (1.0 - wc);
+
+  // Open water lies over all of it: black, flat, with a slow ripple that catches the moon and
+  // any fire near it. A pale line of scum marks where it meets the mud.
+  let t = globals.time;
+  let rip = vec2f(
+    sin(m.x * 2.3 + m.y * 0.7 + t * 0.9) + sin(m.x * 5.1 - t * 1.3),
+    sin(m.y * 2.9 - m.x * 0.5 - t * 0.8) + sin(m.y * 4.3 + t * 1.1)) * 0.02;
+  let shore = water * (1.0 - water) * 4.0;
+  c = mix(c, ${v3(lin(SURFACE.water))} * (0.8 + 0.4 * broad.g), water);
+  c = mix(c, ${v3(lin(SURFACE.reed))} * 0.7, shore * 0.5);
+  nxz = mix(nxz, rip, water);
+  rough = mix(rough, 0.1, water);
+  // The night sky lies on it: a dim grey sheet, broken into long slow bands, with thin bright
+  // threads where a ripple turns the moon toward the eye. Without it the water is a hole.
+  let band = sin(m.y * 1.3 + sin(m.x * 0.45 + t * 0.21) * 1.8 + t * 0.35)
+    * sin(m.y * 0.37 - m.x * 0.21 + t * 0.13);
+  let thread = smoothstep(0.82, 1.0, sin(m.y * 6.0 + sin(m.x * 1.1 - t * 0.5) * 2.2 + t * 0.9))
+    * smoothstep(0.1, 0.6, band);
+  let sheen = ${v3(lin(SURFACE.slate))} * vec3f(0.62, 0.66, 0.6) * (0.55 + 0.45 * band + 2.2 * thread) * water
+    * (0.6 + 0.8 * broad.g);
 
   let n = normalize(vec3f(nxz.x, 1.0, nxz.y));
   let v = normalize(camera.camera_pos.xyz - in.worldPos);
@@ -619,7 +795,7 @@ ${WGSL_PBR}
     c, 0.0, rough, n, v, in.worldPos, ao, vec3f(0.0), engine_instance_layers(in.flags),
   );
   var o: FragOut;
-  o.color = vec4f(lit, 1.0);
+  o.color = vec4f(lit + engine_fog(sheen, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos), 1.0);
   o.emissive = vec4f(0.0, 0.0, 0.0, 1.0);
   engine_write_aux(&o, vec2f(rough, 0.0), engine_velocity(in));
   return o;
