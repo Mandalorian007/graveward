@@ -569,4 +569,4 @@ The yard is now seven districts joined round the chapel court, about 32,800 m² 
 - Bell tower and tall mausoleums read as bases from the game camera.
 - Avenue yews are large dark masses; the cut-away keeps the hero visible, but they hide the dead behind them.
 - The bell field is plain by design; it may want a few more low features at the rim.
-
+- **Hero lane / PM:** `tests/e2e/hero.spec.ts` (steel is not tinted, ratio > 0.85) fails under load. The Warden's breathing alone swings its pale-pixel count by about 20% over 2.5 s (546 to 734 at `at=9,10`, the same on the old yard), so two shots twelve slow frames apart can differ by more than the threshold. It failed once and passed once here with no change between. Pause the pose for the pair of shots.
