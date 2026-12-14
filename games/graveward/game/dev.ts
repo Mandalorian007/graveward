@@ -62,6 +62,10 @@ export interface DevHandle {
   begin(seed?: number): void;
   pause(): void;
   toTitle(): void;
+  /** Open the codex from wherever the flow is. */
+  toCodex(): void;
+  /** Replace the save with a made-up one (`some`: a few nights in; `all`: everything met). */
+  seedSave(kind: 'some' | 'all'): void;
   /** Answer the night's open choice (false when there is none). */
   choose(choice: Choice): boolean;
   /** What the rules bot would pick for the open choice, or null. */
@@ -72,6 +76,9 @@ export interface DevHandle {
   perf: Perf;
   /** The picture's detail governor (game/quality.ts). */
   quality: Quality;
+  /** The save as it stands, and the kind of night in play (modes lane). */
+  saveData?(): unknown;
+  mode?(): string;
 }
 
 /** The layout check the e2e guard reads, in every build. */

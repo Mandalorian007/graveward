@@ -352,6 +352,8 @@ export interface RunHud {
   kills: number;
   /** Every chain that has fired so far tonight (what `RunResult.chainsFired` will say). */
   chainsFired: number;
+  /** Practice yard with "can't die": blows that would have ended you so far (additive). */
+  falls?: number;
   hp01: number;
   /** Life in whole numbers, for the orb's figure. */
   hp: number;
@@ -414,11 +416,142 @@ export interface RunResult {
   /** When dawn was (seconds): `time >= dawnAt` means you saw the Bell-Eater rise. */
   dawnAt: number;
   /** What killed you, when something did. `text` is a plain line, e.g. "A Grave Knight's cleave". */
-  death?: { by: EnemyKind; attack: HurtAttack; text: string };
+  death?: {
+    by: EnemyKind;
+    attack: HurtAttack;
+    text: string;
+    /** How it happened: the last ten seconds, where, and how many of the dead stood round you. */
+    detail?: DeathDetail;
+  };
   /** Elites killed tonight (Grave Knights; not the Bell-Eater). For the Ossuary's remembrance. */
   elitesSlain?: number;
   /** The Bell-Eater fell tonight, whether or not you left at an exit afterwards. */
   bossSlain?: boolean;
+  /** The night in numbers, for the end-of-night report (`rules/tally.ts`). */
+  stats?: RunStats;
+  /** What this night showed you, for the codex. Absent on results built outside the rules. */
+  codex?: NightCodex;
+  /** Practice yard with "can't die": how many times you would have fallen (additive, modes lane). */
+  falls?: number;
+}
+
+/** One kind of blow the warden took in the last seconds of the night. */
+export interface HurtSource {
+  by: EnemyKind;
+  attack: HurtAttack;
+  /** The blow came from an elite or the Bell-Eater. */
+  elite: boolean;
+  /** Blows of this kind, and the life they took together (after Guard). */
+  hits: number;
+  amount: number;
+}
+
+/** How the warden died (additive, wave 4). Every number is the rules' own. */
+export interface DeathDetail {
+  /** The killing blow came from an elite or the Bell-Eater. */
+  elite: boolean;
+  /** Where the warden fell (world XZ), and how far out: 0 the middle of the yard, 1 the fence. */
+  x: number;
+  z: number;
+  fence01: number;
+  /** The dead standing within `nearReach` metres at the end, and how many were on screen. */
+  near: number;
+  nearReach: number;
+  onScreen: number;
+  /** The last fall: life when it began, and how many seconds it took to reach nothing. */
+  lifeFrom: number;
+  lifeMax: number;
+  fallSeconds: number;
+  /** Seconds looked back for `sources` (ten, or less in a shorter night). */
+  lookback: number;
+  /** What hurt you in those seconds, most life taken first. */
+  sources: HurtSource[];
+}
+
+/** One skill's night. Skills that left the build (the halves of a union) keep their line. */
+export interface SkillStat {
+  id: SkillId;
+  /** Life this skill took from the dead (what was left of them, never more). */
+  damage: number;
+  kills: number;
+  /** Chains whose state this skill left, and chains this skill set off. */
+  chainsStarted: number;
+  chainsFinished: number;
+}
+
+/** A moment worth marking on the night's timeline. */
+export type NightMarkKind =
+  'level' | 'elite' | 'reliquary' | 'boss' | 'boss-dead' | 'stay' | 'death';
+
+export interface NightMark {
+  /** Seconds since dusk. */
+  t: number;
+  kind: NightMarkKind;
+}
+
+/**
+ * The night sampled at a fixed cadence: sample `k` was taken at `(k + 1) * every` seconds. A
+ * long night doubles `every` instead of growing (the samples stay under a fixed count).
+ */
+export interface NightTimeline {
+  every: number;
+  /** Life, 0..1 of full. */
+  life: number[];
+  /** The dead on screen. */
+  dead: number[];
+  /**
+   * Seconds since dusk of the first sample's start, when the night opened late (a practice yard
+   * started at 8:00). Absent means dusk. Additive, wave 4 modes.
+   */
+  from?: number;
+}
+
+/** The night in numbers (additive, wave 4). Built once when the night ends. */
+export interface RunStats {
+  /** One entry per skill that dealt damage, killed or chained; most damage first. */
+  skills: SkillStat[];
+  /** All life taken from the dead, and the part that came from no skill (shrines). */
+  damage: number;
+  damageOther: number;
+  /** The dead put down, by kind (every kind is listed), and how many were elites. */
+  killsByKind: Record<EnemyKind, number>;
+  elitesKilled: number;
+  /** Life the dead took from you (after Guard), all night. */
+  damageTaken: number;
+  /** What the shards you gathered were worth (one for each of the common dead). */
+  shards: number;
+  /** How often each kind of chain fired; only kinds that fired, most first. */
+  chains: { id: string; count: number }[];
+  /** The most chains set off within one second, and when (0 when none fired). */
+  chainBurst: { count: number; t: number };
+  /** The best `seconds` of the night: the most dead put down in one stretch, and when it began. */
+  bestMoment: { kills: number; t: number; seconds: number };
+  /** The most dead on screen at once (sampled), and when. */
+  mostDead: { count: number; t: number };
+  timeline: NightTimeline;
+  /** In time order. Level-ups past the cap on marks are dropped, never the others. */
+  marks: NightMark[];
+}
+
+/**
+ * What one night showed the player, for the codex (the save keeps the totals). Everything here is
+ * "seen", not "owned": a card dealt and passed over still counts as met.
+ */
+export interface NightCodex {
+  /** Kinds of the dead that stood within sight of you tonight, in the order met. */
+  met: EnemyKind[];
+  /** How many of each kind you put down. */
+  slain: Partial<Record<EnemyKind, number>>;
+  /** Ids of every card dealt into a hand tonight (see `Card.id`), in the order first dealt. */
+  cards: string[];
+  /** Gear found in a reliquary tonight (taken or not). */
+  gear: GearId[];
+  /** The rites tonight offered. */
+  rites: RiteId[];
+  /** Unions a reliquary held out tonight (taken or not). */
+  unions: SkillId[];
+  /** How many times each chain fired tonight, by chain id (only those that fired). */
+  chains: Record<string, number>;
 }
 
 // ------------------------------------------------------------ C6: the run API ----
@@ -444,6 +577,38 @@ export interface RunOptions {
    * an empty object, is the plain night exactly. Ignored in the practice yard.
    */
   unlocks?: RunUnlocks;
+  /**
+   * Which kind of night this is (additive, modes lane). `'night'` (the default) and `'daily'`
+   * play as written; `'practice'` is set up by `yard`. The rules read `yard` and `rule`, not this.
+   */
+  mode?: RunMode;
+  /**
+   * The practice yard as the player set it up (additive, modes lane): a real night from
+   * `startAt` with this build, no Ossuary, and optionally no death and no level-up cards. Unlike
+   * `practice` (the tests' steady yard), the director plays the night's own table from `startAt`.
+   */
+  yard?: YardSetup;
+  /** The daily night's special rule (content/daily.ts). Leaving it out is the plain night. */
+  rule?: NightRuleId;
+}
+
+/** What kind of night: the plain one, the practice yard, or the daily night. */
+export type RunMode = 'night' | 'practice' | 'daily';
+
+/** One rule that bends a daily night (content/daily.ts holds the numbers and the copy). */
+export type NightRuleId =
+  'dry-fonts' | 'quick-dead' | 'two-reliquaries' | 'crowded' | 'early-knight';
+
+/** The practice yard's setup (`RunOptions.yard`). */
+export interface YardSetup {
+  /** Skills (with ranks and Oaths), keepsakes, gear and rites to start with. */
+  build: Pick<BuildState, 'skills' | 'keepsakes' | 'gear' | 'rites'>;
+  /** Seconds into the night to start at (whole minutes from the setup screen), before dawn. */
+  startAt: number;
+  /** A blow that would end you leaves you standing at full life instead (counted in `falls`). */
+  cantDie: boolean;
+  /** Shards still level you up and deal cards. Off: the build stays as it was set. */
+  cards: boolean;
 }
 
 /**
@@ -483,6 +648,11 @@ export interface Run {
   /** Moves queued events into `out` (cleared first), returns the count. No allocation per call. */
   drainEvents(out: RunEvent[]): number;
   choose(choice: Choice): void;
+  /**
+   * The night as it stands, as a result (not a win): for a night the player gives up. Optional
+   * so a stand-in run need not have it; `createRun`'s run always does.
+   */
+  result?(): RunResult;
 }
 
 // ------------------------------------------------------------ C7: constants ----

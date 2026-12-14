@@ -234,7 +234,8 @@ export function scoreCard(run: Run, c: Card): number {
     case 'skill':
       // The vow is earned, costs no slot, and waits in every hand: take it.
       if (c.skill !== undefined && isVowSkill(c.skill)) return 11;
-      return (owned < 3 ? 9 : 4) + chains * 2.5 + aim;
+      // Wide first: a fourth and fifth skill before any one of them goes deep.
+      return (owned < 3 ? 9 : owned < 5 ? 8 : 4) + chains * 2.5 + aim;
     case 'keepsake':
       return 5 + chains;
     case 'keepsake-rank':

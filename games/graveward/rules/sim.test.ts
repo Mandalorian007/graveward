@@ -156,22 +156,22 @@ describe('twenty bot nights', () => {
       .sort((a, b) => a - b);
     const median = levels[Math.floor(levels.length / 2)]!;
     expect(median).toBeGreaterThanOrEqual(19);
-    // Measured 27 with the midnight rite (Wave 4): a second rite at 5:00 makes the bot stronger.
-    expect(median).toBeLessThanOrEqual(28);
+    expect(median).toBeLessThanOrEqual(26);
   }, 600_000);
 
   it('raise the Bell-Eater at 10:00 on every night that lives that long', () => {
     const lived = all().filter((n) => n.end >= 600);
-    // Measured 13 of 20 with five rites (Wave 4); the bot no longer always finds Mourning at dusk.
-    expect(lived.length).toBeGreaterThanOrEqual(12);
+    // Round 3: the night is meant to take about half of those who walk it.
+    expect(lived.length).toBeGreaterThanOrEqual(5);
     for (const n of lived) expect(n.bossRise, n.seed).toBeCloseTo(600, 0);
   }, 600_000);
 
-  it('the bot sees dawn on most nights', () => {
+  it('the bot sees dawn on some nights and not on most', () => {
     const won = all().filter((n) => n.won).length;
-    // Measured 15 of 20 (32 of 40) with the bot's sensible build, and 34 of 40 picking the first
-    // card blindly.
-    expect(won).toBeGreaterThanOrEqual(13);
+    // Measured 7 of 20 in round 3 (it was 15 of 20 when a walking warden was hardly touched).
+    // The bot turns back for fonts and graves, so it does worse than the kiter's one in two.
+    expect(won).toBeGreaterThanOrEqual(5);
+    expect(won).toBeLessThanOrEqual(13);
   }, 600_000);
 
   it('the Bell-Eater fight is never under 20 s, and about a minute on a typical night', () => {
@@ -179,22 +179,21 @@ describe('twenty bot nights', () => {
       .map((n) => n.bossFight)
       .filter((f) => f > 0)
       .sort((a, b) => a - b);
-    expect(fights.length).toBeGreaterThanOrEqual(12);
+    expect(fights.length).toBeGreaterThanOrEqual(5);
     // Measured 28 s at the least and 56 s in the middle (it was 11 s and 91 s before the hide).
     expect(fights[0]!).toBeGreaterThanOrEqual(20);
     const median = fights[Math.floor(fights.length / 2)]!;
-    // Measured 35 s in the middle with the midnight rite (Wave 4); 56 s with one rite.
-    expect(median).toBeGreaterThanOrEqual(30);
+    expect(median).toBeGreaterThanOrEqual(40);
     expect(median).toBeLessThanOrEqual(90);
   }, 600_000);
 
-  it('offer the union on every night that holds both halves, and earn a vow on most', () => {
+  it('offer the union on every night that holds both halves, and earn the vow more often', () => {
     const ready = all().filter((n) => n.unionReady);
-    // Measured with three unions and three vows (Wave 4): a union on 14 of 20 nights, a vow
-    // earned on 16 and taken on 12.
-    expect(ready.length).toBeGreaterThanOrEqual(8);
+    // Measured: both halves on 3 of 20 nights (8 of 40), the vow taken on 13 of 20.
+    expect(ready.length).toBeGreaterThanOrEqual(1);
     for (const n of ready) expect(n.unionOffered, n.seed).toBe(true);
     const vows = all().filter((n) => n.vow).length;
+    expect(vows).toBeGreaterThan(ready.length);
     expect(vows).toBeGreaterThanOrEqual(8);
   }, 600_000);
 

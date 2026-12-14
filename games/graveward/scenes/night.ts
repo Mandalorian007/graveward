@@ -30,14 +30,14 @@ import { type Perf, SEC } from '../game/perf';
 import { applyNightLook, setDawnLook } from '../game/post';
 import { createSmooth } from '../game/smooth';
 import { botChoice, botInput } from '../rules/bot';
-import { createRun } from '../rules/run';
+import { createRun, nightCodex } from '../rules/run';
 import type {
-  BuildState,
   Choice,
   Pending,
   RunEvent,
   RunHud,
   RunInput,
+  RunOptions,
   RunResult,
   RunUnlocks,
 } from '../rules/types';
@@ -78,9 +78,6 @@ const FOLLOW = 7;
 const LOOK_AHEAD = 0.45;
 /** How fast the lead follows a change of direction (1/s). */
 const LEAD_EASE = 3;
-/** Shake: metres of offset at full trauma, and trauma lost per second. */
-const SHAKE_M = 0.45;
-const SHAKE_DECAY = 1.8;
 
 export interface NightOptions {
   seed: number;
@@ -95,8 +92,10 @@ export interface NightOptions {
   perf?: Perf;
   bot?: 'full' | 'walk' | null;
   speed?: number;
-  /** Dev (`?build=`): the practice yard with this build. */
-  practice?: Partial<BuildState>;
+  /** The mode's options for the run (practice yard, daily rule). Left out: the plain night. */
+  run?: Partial<RunOptions>;
+  /** Practice yard with "can't die": a blow would have ended you (called once per fall). */
+  onFall?(falls: number): void;
 }
 
 export interface NightScene extends Scene<unknown, Frame, Camera> {
@@ -116,11 +115,12 @@ export interface NightScene extends Scene<unknown, Frame, Camera> {
 
 export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   const run = createRun({
+    ...opts.run,
     seed: opts.seed,
     classId: 'warden',
     unlocks: opts.unlocks,
-    practice: opts.practice,
   });
+  let falls = 0;
   const art = createWorldArt(ctx);
   applyNightLook(ctx);
   const fx = createFx(ctx);
@@ -170,7 +170,6 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   let lastZ = h0.z;
   let leadX = 0;
   let leadZ = 0;
-  let trauma = 0;
   let camDist = CAM_DIST;
   let prevCamDist = CAM_DIST;
   /** Seconds since the Bell-Eater was first seen this night; below 0 it has not been. */
@@ -192,12 +191,6 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     const { width, height } = ctx.surface.backbuffer;
     viewH = typeof window === 'undefined' ? 0 : window.innerHeight;
     ctx.camera.setPerspective((40 * Math.PI) / 180, width / Math.max(1, height), 0.5, 160);
-  };
-
-  const shakeScale = (): number => {
-    const s = ctx.settings?.get();
-    if (!s) return 1;
-    return s.shake * (s.reducedFlashes ? 0.5 : 1);
   };
 
   const showPending = () => {
@@ -238,12 +231,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     for (let i = 0; i < n; i++) {
       const e = events[i];
       if (!e) continue;
-      if (e.type === 'hurt') trauma = Math.min(1, trauma + 0.28);
-      else if (e.type === 'boss') {
-        if (e.phase === 'rise') trauma = 1;
-        else if (e.phase === 'rage') trauma = Math.max(trauma, 0.8);
-      } else if (e.type === 'elite-rise') {
-        trauma = Math.min(1, trauma + 0.35);
+      // Shake and hit-stop are fx's (`fx.feel`, fx/weight.ts): sized there, event by event.
+      if (e.type === 'elite-rise') {
         if (probe) probe.elites++;
       } else if (e.type === 'chain') {
         chains.add(e.chainId);
@@ -331,7 +320,6 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     const kf = 1 - Math.exp(-FOLLOW * dt);
     camX += (h.x + leadX * (1 - rise) + offX - camX) * kf;
     camZ += (h.z + leadZ * (1 - rise) + offZ - camZ) * kf;
-    trauma = Math.max(0, trauma - SHAKE_DECAY * dt);
     prevCamDist = camDist;
     const base = run.view.bossPhase > 0 ? CAM_DIST_BOSS : CAM_DIST;
     const want = base + (riseDist - base) * rise;
@@ -341,6 +329,9 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   const scene: NightScene = {
     name: 'night',
     giveUpResult() {
+      // The rules' own result carries the night's numbers for the report.
+      const full = run.result?.();
+      if (full) return full;
       const hd = run.hud();
       return {
         won: false,
@@ -351,6 +342,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         chainsSeen: [...chains],
         chainsFired: hd.chainsFired,
         dawnAt: hd.dawnAt,
+        codex: nightCodex(run),
       };
     },
     hud: () => run.hud(),
@@ -410,13 +402,22 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     update(dt) {
       if (ended) return;
       perf?.tick();
+      // Hit-stop: fx asks for a few frames of stillness on a blow that matters. The night is not
+      // stepped while it lasts (never at a dev speed above 1).
+      if (speed === 1 && !choosing && fx.feel.hold(dt)) return;
       for (let k = 0; k < speed; k++) {
         const p = run.pending;
         if (p) {
           notePending(p);
           if (p.kind === 'ended') {
             ended = true;
-            if (probe) probe.death = p.result.death?.text ?? null;
+            if (probe) {
+              // The last step's numbers: the per-frame mirror below is skipped on this return.
+              probe.death = p.result.death?.text ?? null;
+              probe.time = p.result.time;
+              probe.level = p.result.level;
+              probe.kills = p.result.kills;
+            }
             opts.onEnd(p.result);
             return;
           }
@@ -457,6 +458,10 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       }
       const hd = run.hud();
       const h = run.view.hero;
+      if (hd.falls !== undefined && hd.falls > falls) {
+        falls = hd.falls;
+        opts.onFall?.(falls);
+      }
       sound.setIntensity(hd.time / hd.dawnAt, h.hp / Math.max(1, h.hpMax));
       if (probe) {
         probe.time = hd.time;
@@ -468,20 +473,15 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     },
     render(frame, camera, stepAlpha) {
       frame.clear(0.03, 0.035, 0.05);
-      const alpha = blendTick === ctx.loop.time.tick ? stepAlpha : 1;
+      // A held night is drawn at its last step, not replayed from the one before.
+      const alpha = fx.feel.holding ? 1 : blendTick === ctx.loop.time.tick ? stepAlpha : 1;
       const view = smooth.present(run.view, alpha);
       const fx0 = prevCamX + (camX - prevCamX) * alpha;
       const fz0 = prevCamZ + (camZ - prevCamZ) * alpha;
-      let sx = 0;
-      let sz = 0;
-      if (trauma > 0) {
-        const amp = trauma * trauma * SHAKE_M * shakeScale();
-        sx = Math.sin(time * 37.3) * amp;
-        sz = Math.sin(time * 43.1 + 1.7) * amp;
-      }
-      at[0] = fx0 + sx;
+      // The camera kick (already scaled by the shake setting).
+      at[0] = fx0 + fx.feel.x;
       at[1] = 0;
-      at[2] = fz0 + sz;
+      at[2] = fz0 + fx.feel.z;
       const dist = prevCamDist + (camDist - prevCamDist) * alpha;
       const flat = dist * Math.cos(CAM_PITCH);
       eye[0] = at[0] - flat * Math.sin(CAM_YAW);
@@ -516,8 +516,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
           alpha,
           view.hero.x,
           view.hero.z,
-          at[0] - sx,
-          at[2] - sz,
+          at[0] - fx.feel.x,
+          at[2] - fx.feel.z,
           dist,
           some ? e.id[mid] : -1,
           some ? e.x[mid] : 0,

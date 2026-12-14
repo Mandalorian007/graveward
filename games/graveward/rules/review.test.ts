@@ -120,8 +120,7 @@ describe('the step', () => {
     expect(sim.w.time).toBe(0);
     expect(sim.w.hero.x).toBe(0);
     expect(sim.run.view.enemies.count).toBe(0);
-    const p = sim.run.pending;
-    sim.run.choose({ kind: 'rite', rite: p?.kind === 'rite' ? p.rites[0]! : 'salt' });
+    sim.run.choose({ kind: 'rite', rite: 'salt' });
     expect(sim.run.pending).toBeNull();
     sim.run.step({ moveX: 1, moveZ: 0 }, DT);
     expect(sim.w.time).toBeGreaterThan(0);
@@ -345,11 +344,10 @@ describe('the first minute', () => {
   it('standing still does kill you, on every night inside two minutes', () => {
     // The first dead are fodder (weak, slow, soft-handed), but a wraith that finds you standing
     // lunges. Measured: ten of ten dead between 1:10 and 1:34 (it was 7 of 10 by 2:40).
-    // Wave 4: with the Quiet Hour taken at dusk (skills 30% faster), seed 6 lasts to 2:03.
     for (let n = 1; n <= 10; n++) {
-      const died = stand(n, 130);
+      const died = stand(n, 120);
       expect(died, `seed ${n}`).toBeGreaterThanOrEqual(30);
-      expect(died, `seed ${n}`).toBeLessThan(130);
+      expect(died, `seed ${n}`).toBeLessThan(120);
     }
   });
 
@@ -453,7 +451,11 @@ describe('the end of the night', () => {
     expect(p.result.dawnAt).toBe(NIGHT.dawn);
     // Every chain that fired, not the kinds.
     expect(p.result.chainsFired).toBe(fired + 12);
-    expect(p.result.death).toEqual({ by: 'shambler', attack: 'touch', text: "A Shambler's touch" });
+    expect(p.result.death).toMatchObject({
+      by: 'shambler',
+      attack: 'touch',
+      text: "A Shambler's touch",
+    });
     // Ended is ended: the night no longer moves.
     const t = sim.w.time;
     sim.run.step(input, DT);

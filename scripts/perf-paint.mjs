@@ -123,7 +123,7 @@ const show = (css, cls) =>
     [css, cls],
   );
 
-for (let round = 1; round <= 8; round++) {
+for (let round = 1; round <= 16; round++) {
   const cold = await show(look(), '');
   await sleep(1300);
   console.log(
@@ -136,7 +136,7 @@ for (let round = 1; round <= 8; round++) {
     async ([c, k]) => {
       const s = document.createElement('style');
       s.textContent = `.${k}[data-on] > i { display:block; width:200px; height:100px; ${c} }`;
-      document.head.append(s);
+      document.head.prepend(s);
       const m = await import('/games/graveward/game/paintwarm.ts');
       const at = performance.now();
       window.__warmed = m.warmPaint(document, true);

@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { botChoice, botInput } from '../rules/bot';
 import { createSim } from '../rules/run';
 import type { RunEvent, RunInput } from '../rules/types';
+import { createFakeRun } from './fake-view';
 import { createFxOn } from './index';
 
 const CAM_DIST = 22;
@@ -128,6 +129,62 @@ describe('fx cost on a late night', () => {
       expect(b.maxInst).toBeLessThan(INST_BUDGET);
     }, 180_000);
   }
+});
+
+describe('fx cost at the density cap', () => {
+  it('480 dead in the gallery crowd, every skill and event firing: inside the same budget', () => {
+    const fake = createFakeDevice();
+    const r = new Renderer(fakeRendererGpu(fake));
+    const particles = new ParticleSystem(r, { space: 'world', capacity: 8192, blend: 'additive' });
+    const fx = createFxOn(r, particles);
+    r.camera.setPerspective((40 * Math.PI) / 180, 16 / 9, 0.5, 160);
+    const run = createFakeRun('all', 480);
+    const events: RunEvent[] = [];
+    const lights = new Lights();
+    const eye = [0, 0, 0];
+    const at = [0, 0, 0];
+    const flat = CAM_DIST * Math.cos(CAM_PITCH);
+    let inst = 0;
+    let cover = 0;
+    let maxInst = 0;
+    let maxCover = 0;
+    const FRAMES = 600;
+    for (let f = 0; f < FRAMES; f++) {
+      run.step(1 / 60);
+      fx.onEvents(events, run.drainEvents(events));
+      fx.update(1 / 60);
+      particles.update(1 / 60);
+      const v = run.view;
+      eye[0] = v.hero.x - flat * Math.sin(CAM_YAW);
+      eye[1] = CAM_DIST * Math.sin(CAM_PITCH);
+      eye[2] = v.hero.z + flat * Math.cos(CAM_YAW);
+      at[0] = v.hero.x;
+      at[2] = v.hero.z;
+      r.camera.lookAt(eye, at);
+      const frame = r.beginFrame(f / 60, 1 / 60);
+      lights.points.length = 0;
+      frame.lights = lights;
+      fx.draw(frame, r.camera, v, 1);
+      r.endFrame();
+      expect(r.stats.drawCalls).toBeLessThanOrEqual(20);
+      inst += fx.stats.instances;
+      cover += fx.stats.cover;
+      maxInst = Math.max(maxInst, fx.stats.instances);
+      maxCover = Math.max(maxCover, fx.stats.cover);
+    }
+    expect(run.view.enemies.count).toBe(480);
+    expect(fake.errors).toEqual([]);
+    expect(fx.stats.dropped).toBe(0);
+    fx.dispose();
+    if (env?.FX_LOG) {
+      console.log(
+        `gallery 480: inst ${(inst / FRAMES).toFixed(0)} (max ${maxInst}) ` +
+          `cover ${(cover / FRAMES).toFixed(2)} (max ${maxCover.toFixed(2)})`,
+      );
+    }
+    expect(cover / FRAMES).toBeLessThan(COVER_BUDGET);
+    expect(maxInst).toBeLessThan(INST_BUDGET);
+  });
 });
 
 /** Screens of fx fragments, averaged over ten seconds (720p: one screen is 0.92 M pixels). */

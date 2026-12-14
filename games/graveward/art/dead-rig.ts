@@ -20,7 +20,13 @@
  * Per instance: `params` = walk phase, gait, dissolve, reach; `uv` = seed, charge, state bits,
  * flinch; `tint` = wear; `emissive` = hit flash. One `InstanceList` and one draw per kind.
  */
-import { type Material, type Renderer, WGSL_PBR } from '@thunderclap-engine/engine/render';
+import {
+  loadTexture,
+  type Material,
+  type Renderer,
+  type Texture,
+  WGSL_PBR,
+} from '@thunderclap-engine/engine/render';
 import { STATE_COLOR } from '../rules/types';
 import { GLOW, lin, type Rgb } from './palette';
 import type { Joint, RigLook } from './rig';
@@ -54,6 +60,10 @@ export const SURF_HIDE = 3;
 export const SURF_PLATE = 4;
 export const SURF_BRONZE = 5;
 export const SURF_STONE = 6;
+/** The surface paint's noise sheet: its size in texels, and lattice cells across it. */
+const NOISE_SIZE = 512;
+const FBM_CELLS = 16;
+const NOISE_CELLS = 32;
 
 export interface DeadJoint extends Joint {
   /** Radians of pitch the instance's seed adds or takes (plus or minus half of it). */
@@ -103,6 +113,8 @@ struct Dead {
   joints: array<DeadJoint, ${DEAD_MAX_JOINTS}>,
 };
 @group(1) @binding(0) var<uniform> rig: Dead;
+@group(1) @binding(1) var deadSamp: sampler;
+@group(1) @binding(2) var deadSheet: texture_2d<f32>;
 const D_FLASH = ${v3(GLOW.flash)};
 const S_GRAVE = ${v3(lin(STATE_COLOR.grave))};
 const S_PINNED = ${v3(lin(STATE_COLOR.pinned))};
@@ -199,6 +211,23 @@ fn dead_noise(lp: vec3f) -> f32 {
   return a * 0.75 + b * 0.25;
 }
 
+// The surface paint reads its noise from a small tiling sheet (paintDeadNoise) and does not
+// work it out: every fragment of every body pays for the paint, and a lookup costs a fraction
+// of four hashes. These stand in for engine_noise, engine_fbm(p, 3) and dead_noise, with the
+// same lattice sizes, so the marks keep their size. Level 0 always: the paint fades its own
+// fine marks by pixel size, and a lookup with no derivative can sit inside a branch.
+fn dead_n(p: vec2f) -> f32 {
+  return textureSampleLevel(deadSheet, deadSamp, p * ${(1 / NOISE_CELLS).toFixed(6)}, 0.0).g;
+}
+fn dead_paint_noise(lp: vec3f) -> f32 {
+  let a = textureSampleLevel(
+    deadSheet, deadSamp,
+    vec2f(lp.x * 5.0 + lp.y * 2.1, lp.z * 5.0 - lp.y * 3.3) * ${(1 / FBM_CELLS).toFixed(6)}, 0.0,
+  ).r;
+  let b = dead_n(vec2f(lp.y * 7.0 + 13.0, lp.x * 3.0 + lp.z * 3.0));
+  return a * 0.75 + b * 0.25;
+}
+
 // 0..1 per fragment: the dissolve burns from the top down with a ragged front.
 fn dead_dissolve_value(lp: vec3f) -> f32 {
   let top = saturate(lp.y / max(rig.shape.x, 0.01));
@@ -270,13 +299,13 @@ fn dead_fogged(c: vec3f, wp: vec3f) -> vec3f {
   let up = lp.y / max(rig.shape.x, 0.01);
   var relief = 0.0;
   if (surface > 0 && (tag == 1 || tag >= 6)) {
-    let m1 = dead_noise(sp * 0.9);
-    let m2 = engine_noise(vec2f(sp.x * 23.0 + sp.z * 17.0, sp.y * 23.0 - sp.z * 11.0));
+    let m1 = dead_paint_noise(sp * 0.9);
+    let m2 = dead_n(vec2f(sp.x * 23.0 + sp.z * 17.0, sp.y * 23.0 - sp.z * 11.0));
     if (surface == ${SURF_BONE}) {
       // Old bone: brown stains, grain along its length, hairline cracks, earth on the feet.
       let stain = smoothstep(0.34, 0.66, m1);
       base *= mix(vec3f(0.46, 0.4, 0.31), vec3f(1.24, 1.21, 1.14), stain);
-      let grain = engine_noise(vec2f((sp.x + sp.z) * 90.0, sp.y * 8.0));
+      let grain = dead_n(vec2f((sp.x + sp.z) * 90.0, sp.y * 8.0));
       base *= 1.0 - 0.3 * near * grain;
       let crack = (1.0 - smoothstep(0.0, 0.04, abs(m2 - 0.5))) * mid;
       base *= 1.0 - 0.6 * crack;
@@ -286,7 +315,7 @@ fn dead_fogged(c: vec3f, wp: vec3f) -> vec3f {
       // Rotten cloth: earth climbing from the hem, long folds, threadbare patches, a weave.
       let dirt = 1.0 - smoothstep(0.0, 0.5, up + (m1 - 0.5) * 0.5);
       base = mix(base, vec3f(0.05, 0.042, 0.032), dirt * 0.75);
-      let folds = engine_noise(vec2f(atan2(sp.x, sp.z) * 5.0, sp.y * 1.3));
+      let folds = dead_n(vec2f(atan2(sp.x, sp.z) * 5.0, sp.y * 1.3));
       base *= 0.74 + 0.62 * folds;
       let bare = smoothstep(0.68, 0.9, m2) * mid;
       base *= 1.0 + 0.55 * bare;
@@ -298,7 +327,7 @@ fn dead_fogged(c: vec3f, wp: vec3f) -> vec3f {
       let mott = smoothstep(0.3, 0.7, m1);
       base *= mix(vec3f(0.5, 0.47, 0.45), vec3f(1.28, 1.22, 1.1), mott);
       base *= 1.0 - 0.3 * mid * smoothstep(0.62, 0.9, m2);
-      let sn = abs(engine_noise(vec2f(sp.x * 3.0 + sp.y * 1.5, sp.z * 3.0 - sp.y * 2.0)) - 0.5);
+      let sn = abs(dead_n(vec2f(sp.x * 3.0 + sp.y * 1.5, sp.z * 3.0 - sp.y * 2.0)) - 0.5);
       let scar = (1.0 - smoothstep(0.0, 0.022, sn)) * mid;
       let sewn = (1.0 - smoothstep(0.02, 0.06, sn)) * mid
         * step(0.6, fract(dot(sp, vec3f(31.0, 37.0, 29.0))));
@@ -313,12 +342,12 @@ fn dead_fogged(c: vec3f, wp: vec3f) -> vec3f {
       metal *= 1.0 - rust;
       let pit = smoothstep(0.78, 0.92, m2) * mid;
       base *= 1.0 - 0.6 * pit;
-      let scratch = engine_noise(vec2f((sp.x + sp.z * 0.6) * 140.0, sp.y * 6.0));
+      let scratch = dead_n(vec2f((sp.x + sp.z * 0.6) * 140.0, sp.y * 6.0));
       base += vec3f(0.07) * near * smoothstep(0.75, 0.95, scratch) * (1.0 - rust);
       relief = m1 * 0.9 - pit * 0.6 - rust * 0.2;
     } else if (surface == ${SURF_BRONZE}) {
       // Cast bronze gone to verdigris: pale chalky runs down from the crown, and cast seams.
-      let run = engine_noise(vec2f(atan2(sp.x, sp.z) * 7.0, sp.y * 0.9));
+      let run = dead_n(vec2f(atan2(sp.x, sp.z) * 7.0, sp.y * 0.9));
       let verd = smoothstep(0.45, 0.72, run * 0.7 + m1 * 0.5);
       base = mix(base, vec3f(0.17, 0.19, 0.15), verd * 0.8);
       rough = mix(rough, 0.95, verd);
@@ -502,6 +531,71 @@ export function packDead(look: DeadLook, joints: readonly DeadJoint[]): Float32A
   return u;
 }
 
+/**
+ * The sheet the surface paint reads, tiling in both directions. Red: three octaves of value
+ * noise, halving (0..0.875), `FBM_CELLS` cells of the first across the sheet. Green: one octave,
+ * `NOISE_CELLS` cells across. Both are the engine's `engine_noise` (lattice values, smoothstep
+ * between), wrapped. Alpha is 255.
+ */
+export function paintDeadNoise(): Uint8Array<ArrayBuffer> {
+  const n = NOISE_SIZE;
+  const out = new Uint8Array(n * n * 4);
+  // A lattice value for cell (x, y) of layer `l`, wrapped at `cells`.
+  const at = (x: number, y: number, cells: number, l: number): number => {
+    let h =
+      (((x % cells) + cells) % cells) * 374761393 + (((y % cells) + cells) % cells) * 668265263;
+    h = Math.imul(h ^ (l * 1274126177), 1103515245);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const noise = (u: number, v: number, cells: number, l: number): number => {
+    const x = u * cells;
+    const y = v * cells;
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    const fx = x - ix;
+    const fy = y - iy;
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const a = at(ix, iy, cells, l);
+    const b = at(ix + 1, iy, cells, l);
+    const c = at(ix, iy + 1, cells, l);
+    const d = at(ix + 1, iy + 1, cells, l);
+    return a + (b - a) * sx + (c - a + (a - b + d - c) * sx) * sy;
+  };
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const u = (x + 0.5) / n;
+      const v = (y + 0.5) / n;
+      const fbm =
+        0.5 * noise(u, v, FBM_CELLS, 1) +
+        0.25 * noise(u, v, FBM_CELLS * 2, 2) +
+        0.125 * noise(u, v, FBM_CELLS * 4, 3);
+      const i = (y * n + x) * 4;
+      out[i] = Math.round(fbm * 255);
+      out[i + 1] = Math.round(noise(u, v, NOISE_CELLS, 4) * 255);
+      out[i + 2] = 0;
+      out[i + 3] = 255;
+    }
+  }
+  return out;
+}
+
+/** One sheet per renderer, shared by every kind's material; it lives as long as the renderer. */
+const SHEETS = new WeakMap<Renderer, Texture>();
+function deadNoise(renderer: Renderer): Texture {
+  let t = SHEETS.get(renderer);
+  if (!t) {
+    t = loadTexture(
+      renderer.device,
+      { width: NOISE_SIZE, height: NOISE_SIZE, data: paintDeadNoise() },
+      { format: 'rgba8unorm', mips: false, label: 'gw-dead-noise' },
+    );
+    SHEETS.set(renderer, t);
+  }
+  return t;
+}
+
 /** The crowd material for one kind of the dead. */
 export function createDeadMaterial(
   renderer: Renderer,
@@ -518,7 +612,10 @@ export function createDeadMaterial(
     uniformBytes: UNIFORM_FLOATS * 4,
     blend: 'opaque',
     aux: true,
+    textures: 1,
+    sampler: 'linear-repeat',
   });
+  m.setTexture(0, deadNoise(renderer));
   m.setUniforms(packDead(look, joints));
   return m;
 }
