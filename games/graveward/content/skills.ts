@@ -20,6 +20,11 @@ export interface SkillData {
   awakened: { name: string; text: string; needs: import('../rules/types').KeepsakeId } | null;
   /** Union or vow: never dealt as a normal card. */
   special: 'union' | 'vow' | null;
+  /**
+   * What this skill does with each state it uses: one short sentence per state in `uses`. Card copy (the gold chain line) and rules-core's chain behaviour
+   * both come from these lines, so the numbers here are the rules.
+   */
+  useText: Partial<Record<StateId, string>>;
 }
 
 export const SKILLS: Record<SkillId, SkillData> = {
@@ -44,6 +49,7 @@ export const SKILLS: Record<SkillId, SkillData> = {
       needs: 'whetstone',
     },
     special: null,
+    useText: {},
   },
   'coffin-nails': {
     id: 'coffin-nails',
@@ -53,10 +59,19 @@ export const SKILLS: Record<SkillId, SkillData> = {
     blurb: 'A fan of long nails that pin the dead where they stand.',
     leaves: ['pinned'],
     uses: [],
-    ranks: [],
-    oath: null,
+    ranks: [
+      '40% more damage',
+      'Five nails in the fan instead of three',
+      '40% more damage, and pins hold a second longer',
+      'Nails pass through the first enemy and pin the one behind it too',
+    ],
+    oath: {
+      name: 'Nailed Shut',
+      text: 'A pinned enemy that dies bursts into three nails that pin its neighbours.',
+    },
     awakened: null,
     special: null,
+    useText: {},
   },
   'hearse-wheel': {
     id: 'hearse-wheel',
@@ -66,10 +81,21 @@ export const SKILLS: Record<SkillId, SkillData> = {
     blurb: 'A burning wheel rolls out through the horde and comes back.',
     leaves: [],
     uses: ['pinned'],
-    ranks: [],
-    oath: null,
+    ranks: [
+      '40% more damage',
+      'A second wheel, rolling the other way',
+      '40% more damage, and the wheel rolls half again as far',
+      'Wheels are half again as big',
+    ],
+    oath: {
+      name: 'Last Ride',
+      text: 'On the way back, the wheel leaps from pinned enemy to pinned enemy, up to six times.',
+    },
     awakened: null,
     special: null,
+    useText: {
+      pinned: 'The wheel hits the Pinned three times as hard and breaks the pin.',
+    },
   },
   'vigil-candles': {
     id: 'vigil-candles',
@@ -92,6 +118,9 @@ export const SKILLS: Record<SkillId, SkillData> = {
       needs: 'tallow',
     },
     special: null,
+    useText: {
+      grave: 'A candle lights itself on every fresh grave you pass.',
+    },
   },
   'passing-bell': {
     id: 'passing-bell',
@@ -101,10 +130,22 @@ export const SKILLS: Record<SkillId, SkillData> = {
     blurb: 'A toll that spreads outward and sets things off.',
     leaves: [],
     uses: ['candlelight', 'named'],
-    ranks: [],
-    oath: null,
+    ranks: [
+      '40% more damage',
+      'The toll spreads half again as far',
+      '40% more damage, and the toll stuns the dead for half a second',
+      'The toll throws the dead back three paces',
+    ],
+    oath: {
+      name: 'Death Knell',
+      text: 'Any enemy under 15% life when the toll reaches it dies outright.',
+    },
     awakened: null,
     special: null,
+    useText: {
+      candlelight: 'The toll makes candlelight flare, scorching everything in it.',
+      named: 'The toll rings again from where the Named stands.',
+    },
   },
   'last-words': {
     id: 'last-words',
@@ -114,10 +155,19 @@ export const SKILLS: Record<SkillId, SkillData> = {
     blurb: 'Carves an epitaph on the strongest enemy nearby. It is Named until it dies.',
     leaves: ['named'],
     uses: [],
-    ranks: [],
-    oath: null,
+    ranks: [
+      'The carving cuts 50% deeper',
+      'Two enemies are Named at once',
+      'The Named take 50% more damage from everything, up from 25%',
+      'When the Named dies, the name passes to the strongest enemy near it',
+    ],
+    oath: {
+      name: 'Here Lies',
+      text: 'When the Named dies it bursts, dealing a quarter of its life to everything near it.',
+    },
     awakened: null,
     special: null,
+    useText: {},
   },
   pallbearers: {
     id: 'pallbearers',
@@ -140,6 +190,10 @@ export const SKILLS: Record<SkillId, SkillData> = {
       needs: 'black-ribbon',
     },
     special: null,
+    useText: {
+      candlelight: 'The coffin slams twice as hard in candlelight.',
+      pinned: 'The coffin crushes the Pinned for three times the damage.',
+    },
   },
   'grasping-plot': {
     id: 'grasping-plot',
@@ -149,10 +203,18 @@ export const SKILLS: Record<SkillId, SkillData> = {
     blurb: 'Hands break out of a patch of ground and hold whatever walks over it.',
     leaves: ['pinned'],
     uses: ['grave'],
-    ranks: [],
-    oath: null,
+    ranks: [
+      '40% more damage',
+      'Two plots open at a time',
+      '40% more damage, and plots stay open two seconds longer',
+      'Plots are half again as wide',
+    ],
+    oath: { name: "Potter's Field", text: 'Anything that dies on a plot leaves a fresh grave.' },
     awakened: null,
     special: null,
+    useText: {
+      grave: 'Plots rise from fresh graves, twice as wide.',
+    },
   },
   'murder-of-ravens': {
     id: 'murder-of-ravens',
@@ -162,10 +224,22 @@ export const SKILLS: Record<SkillId, SkillData> = {
     blurb: 'Ravens circle overhead, then dive.',
     leaves: [],
     uses: ['named', 'pinned'],
-    ranks: [],
-    oath: null,
+    ranks: [
+      '40% more damage',
+      'Two more ravens join the flock',
+      '40% more damage, and dives on the Pinned hit three times as hard, up from twice',
+      'Each dive tears on into a second enemy close by',
+    ],
+    oath: {
+      name: 'Unkindness',
+      text: 'The flock leaves you and circles the Named, diving it without pause until it dies.',
+    },
     awakened: null,
     special: null,
+    useText: {
+      named: 'The ravens dive the Named first.',
+      pinned: 'The ravens hit the Pinned twice as hard.',
+    },
   },
   'funeral-march': {
     id: 'funeral-march',
@@ -179,19 +253,30 @@ export const SKILLS: Record<SkillId, SkillData> = {
     oath: null,
     awakened: null,
     special: 'union',
+    useText: {
+      candlelight: 'The coffin slams twice as hard in candlelight, and the toll makes it flare.',
+      pinned: 'The coffin crushes the Pinned for three times the damage.',
+      named: 'The toll rings again from where the Named stands.',
+    },
   },
   'ossuary-choir': {
     id: 'ossuary-choir',
     name: 'Ossuary Choir',
     school: 'bone',
     traits: ['summon'],
-    blurb: 'Skeletal choristers who repeat your Candle skills.',
+    blurb: 'Skeletal choristers stand behind you and repeat your Candle skills a beat later.',
     leaves: [],
     uses: [],
-    ranks: [],
+    ranks: [
+      'Echoes land at 75% of the strength, up from 50%',
+      'A third chorister',
+      'Echoes land at full strength',
+      'A fourth chorister',
+    ],
     oath: null,
     awakened: null,
     special: 'vow',
+    useText: {},
   },
 };
 
@@ -214,3 +299,41 @@ export const STATE_NAME: Record<StateId, string> = {
   candlelight: 'Candlelight',
   named: 'Named',
 };
+
+/** Skills dealt by a reliquary (union) or unlocked mid-night (vow), never by the normal pool. */
+export const SPECIAL_SKILLS: readonly SkillId[] = ['funeral-march', 'ossuary-choir'];
+
+/**
+ * The top rank a skill can reach through cards: 6 (the Oath) when it has one, otherwise 5.
+ * Funeral March arrives at 6 already. Past the top rank only endless ranks remain.
+ */
+export function maxRank(id: SkillId): number {
+  if (id === 'funeral-march') return 6;
+  return SKILLS[id].oath ? 6 : 5;
+}
+
+/** One link between two skills: `from` leaves `state`, `to` uses it. */
+export interface ChainLink {
+  from: SkillId;
+  to: SkillId;
+  state: StateId;
+}
+
+/**
+ * Every chain between two different skills, in both directions, in state order. Empty when they
+ * do not chain. Pure data from the leaves/uses table.
+ */
+export function chainLinks(a: SkillId, b: SkillId): ChainLink[] {
+  const out: ChainLink[] = [];
+  if (a === b) return out;
+  const A = SKILLS[a];
+  const B = SKILLS[b];
+  for (const st of A.leaves) if (B.uses.includes(st)) out.push({ from: a, to: b, state: st });
+  for (const st of B.leaves) if (A.uses.includes(st)) out.push({ from: b, to: a, state: st });
+  return out;
+}
+
+/** True when the two skills chain in either direction. */
+export function chains(a: SkillId, b: SkillId): boolean {
+  return chainLinks(a, b).length > 0;
+}
