@@ -375,3 +375,13 @@ Bot sims, 20 seeds (`night-1`..`night-20`), full nights:
 ## Requests
 
 - HUD lane: `scenes/dev/hud.ts` and `fx/fake-view.ts` could show the new vows and unions.
+- Midnight panel copy: Salt's hint "Good for your first" reads oddly as a second pick.
+
+## Gate (Wave 4 unions)
+
+`NODE_ENV=development pnpm check` green (45 files, 737 tests). `pnpm build` green. `pnpm test:e2e` green, 29 of 29, one new (midnight rite, seed 3 at 32x).
+
+## Verified by use, and not
+
+- Captured in the browser through the dev practice route (`?build=`) and read cold: Breaking Wheel, Carrion Verdict, Unmarked Grave, Deathwatch (on the crowd), all six Awakened Oaths, both new rites, and the midnight panel in a real seeded night (e2e). Shots are in `docs/design/screens/local/w4-unions/`.
+- Not verified: Deathwatch chasing an elite in the browser (rules-tested only); the Unmarked Grave's drag reads in motion (a still shows only the ring); a hand-played night that reaches a union without the practice route; frame rate with the new fx under a full crowd.
