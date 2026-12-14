@@ -19,7 +19,6 @@
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
-import { createWorldArt } from '../art';
 import type { Sound } from '../audio';
 import { createFx } from '../fx';
 import type { GwCtx } from '../game/ctx';
@@ -43,6 +42,7 @@ import type {
 } from '../rules/types';
 import { createHud, openChoice, type UiConfig } from '../ui';
 import { bandsFor } from '../ui/bands';
+import { worldArt } from './world';
 
 /** Isometric camera: 45 degrees round, looking down ~52 degrees, this far from its focus. */
 const CAM_DIST = 22;
@@ -121,7 +121,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     unlocks: opts.unlocks,
   });
   let falls = 0;
-  const art = createWorldArt(ctx);
+  // The session's one yard (scenes/world.ts), built behind the title: not rebuilt per night.
+  const art = worldArt(ctx);
   applyNightLook(ctx);
   const fx = createFx(ctx);
   const hud = createHud(ctx);
@@ -357,7 +358,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       resize();
       if (dusk) hud.hide();
       else hud.show();
-      // The first night: paint every look the HUD and panels can take while the screen is still.
+      // Paint every look the HUD and panels can take while the screen is still. The title does
+      // this first, so here it does nothing unless the night was entered without a title.
       warmPaint(document);
       sound.setMood('night');
       if (probe) {
@@ -395,7 +397,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       closeChoice?.();
       closeChoice = null;
       if (devCam) (window as unknown as { __gwCam?: typeof devCam }).__gwCam = undefined;
-      art.dispose();
+      // The world art is the session's (scenes/world.ts): kept for the end and the next night.
       fx.dispose();
       hud.dispose();
     },
