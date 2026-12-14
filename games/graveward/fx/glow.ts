@@ -29,6 +29,11 @@ export const SHAPE_WISP = 7;
  */
 export const SHAPE_SECTOR = 8;
 export const SHAPE_LANE = 9;
+/**
+ * A ground cut closing inward (a ground warning's countdown): a hard-edged band from the rim in
+ * to `1 - k`, so at k = 1 the whole circle is cut. Drawn dark (alpha), it reads under a crowd.
+ */
+export const SHAPE_CUT = 10;
 
 export const GLOW_WGSL = /* wgsl */ `
 // Signed distance to a lozenge, half-width a and half-height b.
@@ -159,6 +164,11 @@ fn gw_lozenge(p: vec2f, a: f32, b: f32) -> f32 {
       let under = step(in.params.z, -0.5);
       g = mix(max(line, 0.008 + 0.07 * fill + chevron), 1.0, under);
       core = line;
+    }
+    case 10u: {
+      // Ground cut: solid from the rim (r = 1) in to 1 - k, hard edges both sides.
+      let inner = smoothstep(1.0 - k - 0.03, 1.0 - k, r);
+      g = inner * (1.0 - smoothstep(0.985, 1.0, r));
     }
     default: {
       g = exp(-r * r * 3.0) * (1.0 - smoothstep(0.7, 1.0, r));

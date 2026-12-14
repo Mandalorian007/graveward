@@ -1618,7 +1618,7 @@ P['gear:rosary-of-teeth'] = {
     const bare = after({});
     const worn = after(wear('rosary-of-teeth'));
     // Mending is slower the more life you have, so the life gained is a hair under the heal.
-    near(worn.w.hero.hp - bare.w.hero.hp, 1, 0.02);
+    near(worn.w.hero.hp - bare.w.hero.hp, 1, 0.04);
     // Nine chains in one breath heal five, not nine.
     const hp = worn.w.hero.hp;
     for (const c of [

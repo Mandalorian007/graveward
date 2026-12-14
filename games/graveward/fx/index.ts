@@ -41,6 +41,7 @@ import {
   SHAPE_STAR,
   SHAPE_WISP,
 } from './glow';
+import { drawEarth, drawStone, type HazardDraw, thrownStoneGeometry } from './hazards';
 import { HeroGuard, type HeroProbe } from './hero';
 import { createFxMeshes } from './meshes';
 import { NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
@@ -271,6 +272,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   const mounds = new SolidBatch(renderer, meshes.mound, solidMat, 160);
   // The rules gather shards past a crowd: at most `SHARD_GATHER.most` (220) lie on the ground.
   const shards = new SolidBatch(renderer, meshes.shard, solidMat, 256, false);
+  // A Brute's thrown headstones (rules/hazards.ts): at most `STONE.slots` in the air or lying.
+  const stoneMesh = renderer.createMesh({ ...thrownStoneGeometry(), label: 'fx-thrown-stone' });
+  const stones = new SolidBatch(renderer, stoneMesh, solidMat, 16);
   const solids = [
     nails,
     spades,
@@ -283,6 +287,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     wings,
     mounds,
     shards,
+    stones,
   ];
 
   const spadeTrail = new TrailBatch(renderer, 8, {
@@ -1621,6 +1626,15 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
    * ground, ash-white with a white-hot rim. The fill creeps from the attacker to the rim and the
    * whole shape brightens as it fills: it lands when the fill is full.
    */
+  const hazardDraw: HazardDraw = {
+    glow,
+    top,
+    dark,
+    stones,
+    hands,
+    time: 0,
+    dust: (x, y, z, n) => emit(pDust, x, y, z, n),
+  };
   const drawTelegraph = (tg: Telegraph, dtd: number) => {
     const k = clamp01(tg.t);
     const hot = 0.85 + 0.75 * k * k;
@@ -1699,6 +1713,13 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           top.rgb(d, 1.3, 0.55, 0.9).shape(SHAPE_BEAM, 0.5, 0.9, 1);
           top.ringLine(tg.x, 0.06, tg.z, g - 0.2, 0.3);
         }
+        break;
+      }
+      case 'stone':
+      case 'earth': {
+        hazardDraw.time = time;
+        if (tg.kind === 'stone') drawStone(tg, hazardDraw);
+        else drawEarth(tg, hazardDraw);
         break;
       }
       case 'rise': {
@@ -2126,6 +2147,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       meshes.wing.destroy();
       meshes.mound.destroy();
       meshes.shard.destroy();
+      stoneMesh.destroy();
       glowMat.add.destroy();
       glowMat.top.destroy();
       glowMat.dark.destroy();

@@ -169,6 +169,8 @@ const ATTACK_NOUN: Record<HurtAttack, [string, string]> = {
   slam: ['slam', 'slams'],
   charge: ['charge', 'charges'],
   toll: ['toll', 'tolls'],
+  stone: ['thrown headstone', 'thrown headstones'],
+  earth: ['grasp of the earth', 'grasps of the earth'],
 };
 
 function kindName(kind: EnemyKind): string {

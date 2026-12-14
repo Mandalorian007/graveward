@@ -24,6 +24,7 @@ import {
   PHASE_DYING,
   PHASE_RISING,
 } from './enemies';
+import { Hazards } from './hazards';
 import { Lunges } from './lunge';
 import { collide } from './motion';
 import type { Random } from './rng';
@@ -93,7 +94,7 @@ export const NIGHT = {
   eliteCurve: 3.6,
   hpTier: 0.6,
   /** Damage climbs on a curve too: little by the middle of the night, most of it after 6:00. */
-  dmgRamp: 1.3,
+  dmgRamp: 1.0,
   dmgCurve: 3,
   dmgTier: 0.25,
   /**
@@ -101,7 +102,16 @@ export const NIGHT = {
    * climbs to full by `softUntil` seconds. A new player who only stands and looks lives past 0:30.
    */
   softStart: 0.3,
-  softUntil: 240,
+  softUntil: 330,
+  /**
+   * The clumsy floor: from `easeFrom` to `easeTo` seconds (minutes 2 to 4, after a stander has
+   * already fallen) every blow of the dead is this much lighter at most, eased in and out over
+   * `easeEdge` seconds, so a player still finding the keys reaches the fifth minute.
+   */
+  ease: 0.4,
+  easeFrom: 90,
+  easeTo: 270,
+  easeEdge: 30,
   /** The common dead walk faster as the night goes: this much more by dawn. */
   speedRamp: 0.3,
   /** The dead rise this far past the edge of the screen (metres): out of sight, a step away. */
@@ -167,6 +177,8 @@ export class Director {
   private bossRisen = false;
   /** Seconds the hero has stood on each open grave (by ground id). */
   readonly lunges: Lunges;
+  /** Thrown headstones and the grasping earth: harm that does not wait for the crowd. */
+  readonly hazards: Hazards;
   private readonly seal = new Map<number, number>();
   private readonly rise = new Map<number, number>();
 
@@ -177,6 +189,7 @@ export class Director {
   ) {
     this.elites = new Elites(w);
     this.lunges = new Lunges(w);
+    this.hazards = new Hazards(w);
   }
 
   /**
@@ -211,7 +224,22 @@ export class Director {
   /** The night's damage ramp without the soft start: what a lunge hits with. */
   rampScale(): number {
     const t = Math.min(1, this.w.time / NIGHT.dawn);
-    return (1 + NIGHT.dmgRamp * t ** NIGHT.dmgCurve) * (1 + NIGHT.dmgTier * this.w.tier);
+    return (
+      (1 + NIGHT.dmgRamp * t ** NIGHT.dmgCurve) * (1 + NIGHT.dmgTier * this.w.tier) * this.ease()
+    );
+  }
+
+  /** 1 outside minutes 2 to 4; `1 - NIGHT.ease` inside, eased at both ends (`NIGHT.easeFrom`). */
+  ease(): number {
+    if (this.practice) return 1;
+    const t = this.w.time;
+    const e = NIGHT.easeEdge;
+    const k = Math.min(
+      1,
+      Math.max(0, (t - NIGHT.easeFrom) / e),
+      Math.max(0, (NIGHT.easeTo - t) / e),
+    );
+    return 1 - NIGHT.ease * k * k * (3 - 2 * k);
   }
 
   dmgScale(): number {
@@ -220,7 +248,12 @@ export class Director {
     const soft = this.practice
       ? 1
       : NIGHT.softStart + (1 - NIGHT.softStart) * Math.min(1, this.w.time / NIGHT.softUntil) ** 2;
-    return (1 + NIGHT.dmgRamp * t ** NIGHT.dmgCurve) * (1 + NIGHT.dmgTier * this.w.tier) * soft;
+    return (
+      (1 + NIGHT.dmgRamp * t ** NIGHT.dmgCurve) *
+      (1 + NIGHT.dmgTier * this.w.tier) *
+      soft *
+      this.ease()
+    );
   }
 
   /** True in the breath at the end of a minute and before an elite climbs out. */

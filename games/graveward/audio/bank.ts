@@ -1293,6 +1293,35 @@ export const BANK = {
     0.5,
     2,
   ),
+  /**
+   * The ground is marked: a thrown headstone's circle or the grasping earth. Four dry ticks
+   * climbing through the one-second warning, the last on the strike, so the ear counts down with
+   * the dark cut closing on the ring. Clicks, not tones: nothing a state's voice owns.
+   */
+  'warn.ground': sfx(
+    spec(1.05, [
+      ...[0, 0.32, 0.6, 0.84].map(
+        (start, i): Layer => ({
+          source: noise('white', 475 + i),
+          env: env(0.002, 0.035),
+          filter: bp(1400 + 650 * i, 6),
+          start,
+          gain: 0.55 + 0.15 * i,
+        }),
+      ),
+      {
+        source: osc('triangle', 300, { freqEnd: 720 }),
+        env: env(0.8, 0.1),
+        filter: lp(1600),
+        gain: 0.12,
+      },
+    ]),
+    { minGap: 0.25, burst: 3, window: 1.2 },
+    3,
+    0.45,
+    0.5,
+    3,
+  ),
   /** The Bell-Eater swings its bell back: the toll heard backwards, swelling to the strike. */
   'warn.toll': sfx(
     spec(1.1, [

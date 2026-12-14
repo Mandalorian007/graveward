@@ -257,6 +257,8 @@ export const ATTACK_WORD: Record<HurtAttack, string> = {
   slam: 'Slam',
   charge: 'Charge',
   toll: 'Toll',
+  stone: 'Headstone',
+  earth: 'Grasped',
 };
 
 /** "A Grave Knight", for the line when an elite climbs out. */
@@ -321,6 +323,10 @@ export function endCopy(r: RunResult, gaveUp: boolean = !r.won && !r.death): End
     tip:
       r.death.attack === 'touch'
         ? null
-        : `A ${ATTACK_WORD[r.death.attack].toLowerCase()} is drawn on the ground before it lands. Step out of the shape.`,
+        : r.death.attack === 'stone'
+          ? 'Where a headstone will land is drawn on the ground first. Step out of the circle.'
+          : r.death.attack === 'earth'
+            ? 'The ground shows a ring before it opens. Step off it before the hands come up.'
+            : `A ${ATTACK_WORD[r.death.attack].toLowerCase()} is drawn on the ground before it lands. Step out of the shape.`,
   };
 }

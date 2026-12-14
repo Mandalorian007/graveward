@@ -230,6 +230,8 @@ const HURT_BY: Record<HurtAttack, RunEvent & { type: 'hurt' }> = {
   slam: { type: 'hurt', amount: 31, by: 'bell-eater', attack: 'slam', x: 0, z: 3 },
   charge: { type: 'hurt', amount: 18, by: 'brute', attack: 'charge', x: 3, z: 1 },
   toll: { type: 'hurt', amount: 14, by: 'bell-eater', attack: 'toll', x: 0, z: 4 },
+  stone: { type: 'hurt', amount: 26, by: 'brute', attack: 'stone', x: 3, z: 2 },
+  earth: { type: 'hurt', amount: 20, by: 'shambler', attack: 'earth', x: 0, z: 1 },
 };
 
 export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
