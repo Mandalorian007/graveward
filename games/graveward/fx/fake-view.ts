@@ -1,7 +1,7 @@
 /**
  * A fake run for the fx dev scene and tests: a `RunView` and a stream of `RunEvent`s that show
- * every skill, every ground kind, all four states on a crowd and chain flashes, without the
- * rules. Pure TypeScript (no engine), deterministic, allocation-free per step.
+ * every skill, every ground kind, all four states on a crowd, chain flashes, every enemy warning,
+ * the shrines and the boss, without the rules. Parts and fields are the ones the rules emit. Pure TypeScript (no engine), deterministic, allocation-free per step.
  */
 import type {
   EnemyView,
@@ -9,9 +9,12 @@ import type {
   GroundKind,
   RunEvent,
   RunView,
+  Shrine,
+  ShrineFx,
   SkillActor,
   SkillId,
   StateId,
+  Telegraph,
 } from '../rules/types';
 import { ENEMY_KINDS, STATE_BIT } from '../rules/types';
 
@@ -20,6 +23,7 @@ export type FakeMode =
   | 'states'
   | 'ground'
   | 'events'
+  | 'danger'
   | 'gravediggers-arc'
   | 'coffin-nails'
   | 'hearse-wheel'
@@ -37,6 +41,7 @@ export const FAKE_MODES: readonly FakeMode[] = [
   'states',
   'ground',
   'events',
+  'danger',
   'gravediggers-arc',
   'coffin-nails',
   'hearse-wheel',
@@ -122,14 +127,43 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     z: new Float32Array(128),
     homing: new Uint8Array(128),
   };
+  const shrines: Shrine[] = [];
+  const telegraphs: Telegraph[] = [];
+  const shrineFx: ShrineFx[] = [];
+  const telPool: Telegraph[] = [];
+  for (let i = 0; i < 8; i++) {
+    telPool.push({
+      id: 500 + i,
+      enemyId: 0,
+      kind: 'slam',
+      x: 0,
+      z: 0,
+      yaw: 0,
+      r: 1,
+      arc: 0,
+      len: 0,
+      t: 0,
+      grow: 0,
+    });
+  }
+  const sfxPool: ShrineFx[] = [];
+  for (let i = 0; i < 6; i++) {
+    sfxPool.push({ id: 600 + i, kind: 'arc', x: 0, z: 0, x2: 0, z2: 0, t: 0 });
+  }
   const view: RunView = {
     hero: { x: 0, z: 0, yaw: 0, moving: false, hp: 100, hpMax: 100, guard01: 0, hurtT: 99 },
     enemies,
     ground,
     actors,
     shards,
-    shrines: [],
+    shrines,
     arenaRadius: 30,
+    telegraphs,
+    shrineFx,
+    bossPhase: 0,
+    stormT: 0,
+    pyreT: 0,
+    tier: 0,
   };
   const events: RunEvent[] = [];
   const evPool: RunEvent[] = [];
@@ -190,6 +224,11 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     g.state = s;
     g.life = 9999;
     g.ttl = 9998;
+    if (kind === 'open-grave') {
+      // The rules put the fraction still open in ttl for this kind.
+      g.life = 1;
+      g.ttl = 1;
+    }
     if (x2 === undefined) {
       delete g.x2;
       delete g.z2;
@@ -215,6 +254,13 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     ground.length = 0;
     actors.length = 0;
     shards.count = 0;
+    shrines.length = 0;
+    telegraphs.length = 0;
+    shrineFx.length = 0;
+    view.bossPhase = 0;
+    view.stormT = 0;
+    view.pyreT = 0;
+    view.tier = 0;
     seed = 12345;
     const m = state.mode;
     if (m === 'states') {
@@ -249,6 +295,28 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
       addGround('grave', -6, -4.5, 1, 'grave');
       addGround('grave', -9, -0.5, 1, 'grave');
       addGround('candle', 7, 2, 3.6, 'candlelight');
+    } else if (m === 'danger') {
+      // The Bell-Eater and a Grave Knight by the hero, three shrines, an open grave.
+      enemies.count = 2;
+      const put = (i: number, kind: number, x: number, z: number) => {
+        enemies.id[i] = i + 1;
+        enemies.kind[i] = kind;
+        enemies.x[i] = x;
+        enemies.z[i] = z;
+        enemies.yaw[i] = Math.atan2(-x, -z);
+        enemies.hp01[i] = 1;
+        enemies.states[i] = 0;
+        enemies.phase[i] = 1;
+        enemies.phaseT[i] = 5;
+        enemies.hitT[i] = 9;
+      };
+      put(0, 4, -6, -6);
+      put(1, 3, 5, 2);
+      shrines.push({ id: 1, kind: 'font', x: -9, z: 5, ready01: 1 });
+      shrines.push({ id: 2, kind: 'pyre', x: 9, z: -6, ready01: 1 });
+      shrines.push({ id: 3, kind: 'storm', x: 2, z: 9, ready01: 0.4 });
+      addGround('open-grave', 8, 7, 1.2, null);
+      view.bossPhase = 1;
     } else if (m === 'ground') {
       enemies.count = 0;
       addGround('grave', -6, -6, 1, 'grave');
@@ -327,6 +395,83 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     return a;
   };
 
+  const tel = (kind: Telegraph['kind'], x: number, z: number, yaw: number, t: number) => {
+    const g = telPool[telegraphs.length]!;
+    g.kind = kind;
+    g.x = x;
+    g.z = z;
+    g.yaw = yaw;
+    g.t = Math.min(1, t);
+    g.r = 1;
+    g.arc = 0;
+    g.len = 0;
+    g.grow = 0;
+    telegraphs.push(g);
+    return g;
+  };
+
+  /** Every warning in turn (8 s each way round), the shrines' gifts, and rage in the second half. */
+  const danger = (T: number) => {
+    telegraphs.length = 0;
+    shrineFx.length = 0;
+    const bx = enemies.x[0]!;
+    const bz = enemies.z[0]!;
+    const kx = enemies.x[1]!;
+    const kz = enemies.z[1]!;
+    const hx = view.hero.x;
+    const hz = view.hero.z;
+    view.bossPhase = T % 20 >= 10 ? 2 : 1;
+    // The knight's cleave, every 2.4 s (numbers from rules/elites.ts).
+    const cu = (T % 2.4) / 1.2;
+    if (cu < 1) {
+      const c = tel('cleave', kx, kz, Math.atan2(hx - kx, hz - kz), cu);
+      c.r = 3.8;
+      c.arc = Math.PI / 3;
+    }
+    // The boss: slam, charge, toll, one after another.
+    const u = T % 10;
+    if (u < 1.5) tel('slam', hx + 2.5, hz - 3, 0, u / 1.5).r = 3;
+    else if (u >= 2 && u < 3.6) {
+      const c = tel('charge', bx, bz, Math.atan2(hx - bx, hz - bz), (u - 2) / 1.1);
+      c.len = 14;
+      c.r = 1.6;
+    } else if (u >= 4.5 && u < 7) {
+      const c = tel('toll', bx, bz, 0, (u - 4.5) / 1.0);
+      c.r = 9;
+      c.grow = Math.max(0, Math.min(9, (u - 5.5) * 6));
+    }
+    const ru = (T % 6) / 1.6;
+    if (ru < 1) tel('rise', -1, 8, 0, ru).r = 1.35;
+    // The pyre burns the knight for 4 s in every 8; the storm rides the hero for 6 in every 9.
+    const pu = T % 8;
+    view.pyreT = pu < 4 ? 4 - pu : 0;
+    if (pu < 4) {
+      const f = sfxPool[shrineFx.length]!;
+      f.kind = 'beam';
+      f.x = 9;
+      f.z = -6;
+      f.x2 = kx;
+      f.z2 = kz;
+      f.t = pu / 4;
+      shrineFx.push(f);
+    }
+    const su = T % 9;
+    view.stormT = su < 6 ? 6 - su : 0;
+    if (su < 6 && su % 0.35 < 0.25) {
+      const f = sfxPool[shrineFx.length]!;
+      const j = Math.floor(su / 0.35) % 2;
+      f.kind = 'arc';
+      f.x = hx;
+      f.z = hz;
+      f.x2 = j ? kx : bx;
+      f.z2 = j ? kz : bz;
+      f.t = (su % 0.35) / 0.25;
+      shrineFx.push(f);
+    }
+    for (const s of shrines) if (s.kind === 'storm') s.ready01 = su < 6 ? su / 6 : 1;
+    view.tier = T >= 14 ? 1 : 0;
+  };
+
   const skillOn = (s: SkillId) => state.mode === 'all' || state.mode === s;
 
   const animate = () => {
@@ -363,19 +508,6 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
           a.t = u;
         }
       }
-      if (state.mode === 'coffin-nails') {
-        // The nail rain: a few nails falling round the hero.
-        for (let k = 0; k < 6; k++) {
-          const a = actor('coffin-nails', 'nail-fall');
-          if (!a) break;
-          const f = (T * 0.9 + k / 6) % 1;
-          const ang = k * 1.9 + Math.floor(T * 0.9 + k / 6) * 0.7;
-          a.x = hx + Math.sin(ang) * (3 + k * 0.8);
-          a.z = hz + Math.cos(ang) * (3 + k * 0.8);
-          a.y = (1 - f) * 6;
-          a.t = f;
-        }
-      }
     }
     if (skillOn('hearse-wheel')) {
       const u = (T % 3) / 3;
@@ -386,6 +518,9 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
       a.z = hz + Math.cos(dir) * d;
       a.yaw = u < 0.5 ? dir : dir + Math.PI;
       a.t = u;
+      // y is the wheel's radius; every third roll is the big rank-5 wheel.
+      a.scale = Math.floor(T / 3) % 3 === 2 ? 1.5 : 1;
+      a.y = 0.9 * a.scale;
     }
     if (skillOn('passing-bell') && state.mode !== 'all') {
       const b = actor('passing-bell', 'bell')!;
@@ -426,8 +561,10 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
       const c = actor(skill, 'coffin')!;
       c.x = cx;
       c.z = cz;
-      c.y = lift;
+      c.y = 1.1 + lift;
       c.yaw = yaw;
+      c.t = lift / 1.3;
+      c.scale = skill === 'funeral-march' ? 1.15 : 1;
       for (let k = 0; k < 4; k++) {
         const b = actor(skill, 'bearer');
         if (!b) break;
@@ -437,14 +574,6 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
         b.z = cz - Math.sin(yaw) * side * 0.75 + Math.cos(yaw) * fwd;
         b.y = 0;
         b.t = lift;
-      }
-      if (skill === 'funeral-march') {
-        const bl = actor(skill, 'bell')!;
-        bl.x = cx;
-        bl.z = cz;
-        bl.y = lift + 1.3;
-        bl.t = u;
-        bl.scale = 0.6;
       }
       if (u > 0.86) {
         const s = actor(skill, 'slam')!;
@@ -463,17 +592,6 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     };
     if (skillOn('pallbearers')) procession('pallbearers');
     if (state.mode === 'funeral-march') procession('funeral-march');
-    if (skillOn('grasping-plot')) {
-      for (let k = 0; k < 3; k++) {
-        const h = actor('grasping-plot', 'hand');
-        if (!h) break;
-        h.x = 4 + Math.sin(k * 2.1) * 1.2;
-        h.z = -5 + Math.cos(k * 2.1) * 1.2;
-        h.yaw = k * 2;
-        h.t = ((T * 0.7 + k * 0.3) % 1) * 0.5;
-        h.scale = 1.4;
-      }
-    }
     if (skillOn('murder-of-ravens')) {
       for (let k = 0; k < 6; k++) {
         const r = actor('murder-of-ravens', 'raven');
@@ -501,9 +619,25 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
         const a = (k / 3) * TAU + T * 0.3;
         c.x = hx + Math.sin(a) * 2.5;
         c.z = hz + Math.cos(a) * 2.5;
+        c.yaw = a + Math.PI;
         c.t = (T % 2) / 2;
       }
+      const u = (T % 2) / 0.9;
+      if (u < 1) {
+        const r = actor('ossuary-choir', 'ring')!;
+        r.x = hx + Math.sin(T * 0.3) * 2.5;
+        r.z = hz + Math.cos(T * 0.3) * 2.5;
+        r.t = u;
+        r.scale = 5 * u;
+      }
     }
+    if (state.mode === 'ground' || state.mode === 'danger') {
+      // The open grave seals and reopens: ttl is the fraction still open.
+      for (const g of ground) {
+        if (g.kind === 'open-grave') g.ttl = Math.min(1, Math.max(0, 1.4 - ((T % 5) / 5) * 1.6));
+      }
+    }
+    if (state.mode === 'danger') danger(T);
     if (state.mode === 'events' || state.mode === 'all') {
       // An unknown part, to show the default.
       if (state.mode === 'events') {
@@ -535,6 +669,9 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
       to: c[1],
       x,
       z,
+      // The rules give the other end; here it is the hero.
+      sx: view.hero.x,
+      sz: view.hero.z,
       first,
     });
   };
@@ -578,7 +715,7 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
       state.nextEvent -= dt;
       if (state.nextEvent <= 0) {
         state.nextEvent = 1.1;
-        const k = state.eventStep++ % 9;
+        const k = state.eventStep++ % 12;
         const ex = Math.sin(T) * 6;
         const ez = Math.cos(T) * 6;
         if (k === 0) push({ type: 'level', level: 2 + state.eventStep });
@@ -590,13 +727,16 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
         else if (k === 5) push({ type: 'state', state: 'named', enemyId: 1, x: ex, z: ez });
         else if (k === 6) push({ type: 'grave-sealed', x: ex, z: ez });
         else if (k === 7) push({ type: 'union', skill: 'funeral-march' });
+        else if (k === 8) push({ type: 'boss', phase: 'rise' });
+        else if (k === 9) push({ type: 'boss', phase: 'rage' });
+        else if (k === 10) push({ type: 'boss', phase: 'dead' });
         else push({ type: 'shard', xp: 1 });
       }
     }
   };
 
   const moveCrowd = (dt: number) => {
-    if (state.mode === 'states') return;
+    if (state.mode === 'states' || state.mode === 'danger') return;
     for (let i = 0; i < enemies.count; i++) {
       if (enemies.states[i]! & STATE_BIT.pinned) continue;
       const x = enemies.x[i]!;

@@ -260,7 +260,13 @@ export type RunEvent =
     }
   | { type: 'kill'; enemyId: number; kind: EnemyKind; x: number; z: number }
   | { type: 'state'; state: StateId; enemyId: number | null; x: number; z: number }
-  /** A chain fired: `first` is true the first time this chain fires this night (UI names it). */
+  /**
+   * A chain fired: `first` is true the first time this chain fires this night (UI names it).
+   * `x, z` is where the state was cashed in (the marked enemy, the candle, the grave). `sx, sz`
+   * is the other end, for the arc fx draws: where the blow came from (the wheel, the coffin's
+   * landing, the centre of the toll, the hero for ravens, candles and the plot); for a slam in
+   * candlelight, the candle that lit it.
+   */
   | {
       type: 'chain';
       chainId: string;
@@ -269,6 +275,8 @@ export type RunEvent =
       to: SkillId;
       x: number;
       z: number;
+      sx: number;
+      sz: number;
       first: boolean;
     }
   /** The hero was hurt: `amount` after Guard, by what, and from where (for hurt numbers). */

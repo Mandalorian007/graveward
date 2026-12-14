@@ -162,3 +162,47 @@ Read cold from screenshots of every gallery mode and every skill at 50 and 300 d
 - HUD: the chain name is yours; fx draws the arc only. The arc lasts 0.55 s (0.85 s first time), so the name should appear with it and may stay longer. No change is needed to the HUD glyphs: the world marks were moved to match them.
 - Art: marks sit at `KIND_HEIGHT` plus a margin (nail head about 0.9 m above the head, sigil above that). Please keep headgear and elite crowns under that, and keep the dead and the ground free of the four state hues.
 - rules-core: a chain's arc starts at the nearest actor of the `from` skill, then at matching ground, then at the hero. A source position on the `chain` event would make it exact (proposal for the PM, contract change).
+
+## Wave 2 (2026-12-14): fx on the real night
+
+Fx now draws the real rules' view over the real yard, crowd and Warden. Judged from stills of the gallery's fake `danger` mode and of bot-played nights (seeds 1 to 3) at 60 s, 300 s, an elite's cleave, both shrine gifts, an elite rising, the boss at 610 s and the boss enraged, at 1280x720 and 667x375.
+
+**What a player sees now**
+- Enemy warnings are a thing of their own: a patch of ground darkened with soot, a hard white-hot rim round exactly the area that will hurt, and an ash-pale fill that creeps from the attacker to the rim. It lands when the fill is full. No skill of the hero's fills the ground, and the colour is near-white (no state hue, no gold, no violet), so the filled shape is what says danger.
+  - Cleave: the knight's real sector (reach and half-angle from the rules). Slam: the whole circle.
+  - Charge: the whole lane, filling from the boss outward, with faint chevrons pointing the way it goes.
+  - Toll: the whole circle shows faintly while it winds up; then a hot band as wide as the part that hurts runs out to a thin rim that marks where it stops.
+  - Rise: not a blow, so nothing fills. A bone ring tightens onto a dark patch where the elite climbs out.
+- Shrines (art does not draw them): each has a quiet beacon when ready and an arc that refills while it is spent. The pyre's beam and the storm's forked arcs are drawn from `shrineFx`; while `stormT` or `pyreT` runs, a thin arc round the Warden's feet counts it down. Storm is pale ice-white now, not violet.
+- Open graves: a dark pit that shrinks as it is sealed, a ring at the standing distance (1.4 m), a bone arc that shows sealing progress, and a breath of cold light. Sealing ends in bone dust, not in a state colour.
+- The boss: a slow ring beats at its feet from the moment it rises. Enraged, the ring is faster and hotter, soot comes off it and it carries a light. Rise, rage and death each flash at the boss, not at the hero. A dawn tier going up sends one pale pulse out from the Warden and ash falls after.
+- Chains start where the rules say (`sx`, `sz`), not where fx guessed.
+- Smaller and quieter: impact flashes are shorter, kill rings and soul shards are dimmer, so a late night (1,500 fx instances) still shows the warnings on top.
+
+**Contract edit (made on the PM's behalf, as authorised)**
+- `RunEvent` `chain` gained `sx: number` and `sz: number`: the other end of the arc. `x`, `z` stay where the state was cashed in. The source is the wheel, the coffin's landing, the toll's centre, or the hero for ravens, candles and the plot; for a slam in candlelight it is the nearest candle or fire wall.
+- Emitted in `rules/world.ts` (`chain(id, from, to, x, z, sx, sz)`) from `rules/skills/{wheel,pallbearers,rings,ravens,plot,candles}.ts`. No allocation, no rng use. `docs/architecture.md` C4 row updated. `audio/route.ts` needed nothing; `audio/route.test.ts` got the two fields in its literals.
+
+**Real strings**
+- `parts.ts` knows only what the rules emit, and only under the skill that emits it; `nail-fall`, `knell`, `hand`, `dive` and the part-alone fallback are gone. A test plays a real night and fails if any actor part falls to the default renderer.
+- Sizes come from `@game/art` (`KIND_HEIGHT`, `KIND_RADIUS`, `WARDEN_HEIGHT`, `WARDEN_RADIUS`); fx keeps no copies. The wheel's radius is read from the actor's height.
+
+**Dev gallery**
+- `?scene=fx&mode=sim&seed=1&t=<s>`: the real rules played by the bot, fast-forwarded and paused at `t`. `until=<cleave|slam|charge|toll|rise|beam|arc|rage|sealing>` runs on until that is on screen. `god=0` lets the bot die; `stay=<n>` stays past that many dawns (default 3); `live=1` keeps playing.
+- `mode=danger`: every warning, both shrine gifts, an open grave and the boss calm and enraged, on a loop. `at=<s>` pauses a fake mode.
+- The real yard, crowd and Warden are behind fx (`createWorldArt`). `yard=0`, or a failure to build the art, falls back to the plain floor and says so in the overlay. It did not fail here.
+
+**Budgets**
+- 17 draws at most (limit 20), 6 point lights, no allocation in `draw`. The shard batch holds the rules' cap (1,200). New fake-GPU tests: the `danger` run for 21 s, each warning kind as exactly an underlay and a shape, a real night of 700 s drawn from 140 s on (boss, rage, past dawn), and the chain arc's start.
+
+**Not verified**
+- Frame rate. Headless fps (10 to 30 here) is not a measure. Fx CPU read 0.3 to 1.3 ms a frame at 1,400 to 1,500 instances.
+- Motion. Warnings were read from stills at several moments of the fill, not from video.
+- The boss's slam on a real night: the bot keeps its distance, so string seeds 1 to 3 never drew one. It is covered in `danger` mode and by a test on numeric seed 2.
+- Dawn-tier ash and pulse were not caught in a still.
+
+**Requests**
+- ui (`ui/hud.test.ts`, `scenes/dev/hud.ts`) and shell (`scenes/dev/audio.ts`): chain event literals need `sx` and `sz`.
+- Shell: call `fx.draw` after `art.draw` (art sets the frame's lights and fx adds to them), pass the real view each frame, and feed every drained event to `fx.onEvents`.
+- Art: the pyre brazier burns red-orange, close to Candlelight and Named. Shrine bodies exist but fx draws their ready and spent state on the ground. Headstones and their mounds can hide the Warden completely when the hero stands behind one.
+- Rules: grave mounds and soul shards pile up late (36 graves, 1,200 shards on screen); the ground gets busy. A look at the caps may help more than dimming.

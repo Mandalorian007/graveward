@@ -283,14 +283,27 @@ export function slam(
   const r = r0;
   if (litAt(w, x, z)) {
     dmg *= PALL.litMul;
-    w.chain('carried-by-candlelight', 'vigil-candles', skill, x, z);
+    // The chain's other end is the candle (or wall of fire) that lit the landing.
+    let sx = x;
+    let sz = z;
+    let best = Number.POSITIVE_INFINITY;
+    for (const g of w.ground.live) {
+      if (g.kind !== 'candle' && g.kind !== 'fire-wall') continue;
+      const d = (g.x - x) ** 2 + (g.z - z) ** 2;
+      if (d < best) {
+        best = d;
+        sx = g.x;
+        sz = g.z;
+      }
+    }
+    w.chain('carried-by-candlelight', 'vigil-candles', skill, x, z, sx, sz);
   }
   const v = w.en.view;
   const n = w.grid.query(w.en, x, z, r, w.q1);
   for (let k = 0; k < n; k++) {
     const i = w.q1[k]!;
     if (v.states[i]! & STATE_BIT.pinned) {
-      w.chain('crushed-in-place', w.pinner(i), skill, v.x[i]!, v.z[i]!);
+      w.chain('crushed-in-place', w.pinner(i), skill, v.x[i]!, v.z[i]!, x, z);
       w.hit(i, dmg * PALL.pinnedMul, skill, true);
     } else if (!w.hit(i, dmg, skill)) {
       knock(w, i, x, z, PALL.knock);

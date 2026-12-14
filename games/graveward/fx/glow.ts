@@ -22,6 +22,13 @@ export const SHAPE_FLAME = 4;
 export const SHAPE_STAR = 5;
 export const SHAPE_ARC = 6;
 export const SHAPE_WISP = 7;
+/**
+ * Enemy warnings (rules `Telegraph`): a filled sector or circle, and a filled lane. No skill of
+ * the hero's fills the ground, so a filled shape with a hard rim always means "this will hurt".
+ * The fill (knob `k`, 0..1) creeps from the attacker to the rim: it lands when the fill is full.
+ */
+export const SHAPE_SECTOR = 8;
+export const SHAPE_LANE = 9;
 
 export const GLOW_WGSL = /* wgsl */ `
 // Signed distance to a lozenge, half-width a and half-height b.
@@ -115,6 +122,43 @@ fn gw_lozenge(p: vec2f, a: f32, b: f32) -> f32 {
       let bead = 1.0 - smoothstep(0.1, 0.26, length(p - vec2f(0.0, -0.7)));
       g = max(thread * 0.85, bead);
       core = bead;
+    }
+    case 8u: {
+      // Warning sector: half-angle params.w about +v (4 or more: a whole circle), true to the
+      // edge (the rim is the reach). k = how far the fill has crept from the centre (0..1).
+      let half = in.params.w;
+      let whole = step(3.5, half);
+      let da = half - abs(atan2(p.x, p.y));
+      let inA = max(whole, smoothstep(0.0, 0.02, da));
+      let inR = 1.0 - smoothstep(0.985, 1.0, r);
+      let rim = 1.0 - smoothstep(0.0, 0.045, abs(r - 0.955));
+      let side = (1.0 - smoothstep(0.0, 0.04, r * sin(clamp(da, 0.0, 1.57)))) * (1.0 - whole);
+      let front = (1.0 - smoothstep(0.0, 0.05, abs(r - k))) * step(0.02, k);
+      let fill = 1.0 - smoothstep(k - 0.02, k, r);
+      let line = max(max(rim, side), front * 0.8);
+      // core below zero: the flat underlay (the whole area, no lines).
+      let under = step(in.params.z, -0.5);
+      g = inA * inR * mix(max(line, 0.008 + 0.07 * fill), 1.0, under);
+      core = inA * inR * line;
+    }
+    case 9u: {
+      // Warning lane: v runs from the attacker to the far end, params.w = width / length so the
+      // rim is as wide on every side. k = how far the fill has crept along it. Chevrons point
+      // the way the charge will go.
+      let v = in.local.y;
+      let ax = abs(p.x);
+      let e = 0.14;
+      let ev = e * in.params.w * 0.5;
+      let rim = max(smoothstep(1.0 - e, 1.0 - e * 0.5, ax),
+        max(smoothstep(1.0 - ev, 1.0 - ev * 0.5, v), smoothstep(ev, ev * 0.5, v)));
+      let front = (1.0 - smoothstep(0.0, ev, abs(v - k))) * step(0.02, k);
+      let fill = 1.0 - smoothstep(k - ev * 0.5, k, v);
+      let ch = abs(fract(v / max(in.params.w, 0.01) * 0.5 + ax * 0.5) - 0.5);
+      let chevron = (1.0 - smoothstep(0.06, 0.1, ch)) * 0.04;
+      let line = max(rim, front * 0.8);
+      let under = step(in.params.z, -0.5);
+      g = mix(max(line, 0.008 + 0.07 * fill + chevron), 1.0, under);
+      core = line;
     }
     default: {
       g = exp(-r * r * 3.0) * (1.0 - smoothstep(0.7, 1.0, r));

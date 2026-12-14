@@ -3,8 +3,10 @@ import { Lights, Renderer } from '@thunderclap-engine/engine/render';
 import { createFakeDevice, fakeRendererGpu } from '@thunderclap-engine/engine/testing';
 import { describe, expect, it } from 'vitest';
 import { SKILLS } from '../content/skills';
-import type { RunEvent, RunView, SkillId } from '../rules/types';
-import { STATE_COLOR } from '../rules/types';
+import { botChoice, botInput } from '../rules/bot';
+import { createSim } from '../rules/run';
+import type { RunEvent, RunInput, RunView, SkillId, Telegraph } from '../rules/types';
+import { STATE_COLOR, UI_GOLD } from '../rules/types';
 import { chainState } from './chain';
 import { createFakeRun, FAKE_MODES } from './fake-view';
 import { GLOW_WGSL } from './glow';
@@ -122,7 +124,7 @@ describe('fx under load', () => {
     };
     expect(v.enemies.count).toBe(0);
     const lights = new Lights();
-    // Events before the first draw: there is no view to find a chain's source in yet.
+    // Events before the first draw: there is no view yet.
     const early: RunEvent[] = [
       {
         type: 'chain',
@@ -132,6 +134,8 @@ describe('fx under load', () => {
         name: 'x',
         x: 1,
         z: 1,
+        sx: 0,
+        sz: 0,
         first: true,
       },
       { type: 'level', level: 2 },
@@ -159,6 +163,8 @@ describe('fx under load', () => {
         name: 'x',
         x: 4,
         z: 2,
+        sx: 0,
+        sz: 0,
         first: false,
       },
     ];
@@ -188,6 +194,8 @@ describe('fx under load', () => {
         name: 'x',
         x: Math.sin(i) * 8,
         z: Math.cos(i) * 8,
+        sx: 0,
+        sz: 0,
         first: i % 3 === 0,
       });
     }
@@ -262,15 +270,32 @@ describe('the state language', () => {
         expect(Math.min(d, 360 - d), `${name} against a state hue`).toBeGreaterThan(25);
       }
     }
-    // The palest of them still must not be a washed-out state: storm violet is the closest call.
-    const storm = hsv(NEUTRAL.storm);
-    const pinned = hsv(hex(STATE_COLOR.pinned));
-    expect(Math.abs(storm.h - pinned.h)).toBeGreaterThan(25);
+  });
+
+  it("uses no violet (the Warden's) and no pale gold (the UI's)", () => {
+    const gold = hsv(hex(UI_GOLD));
+    for (const [name, c] of Object.entries(NEUTRAL)) {
+      const n = hsv(c);
+      // Near-white and near-black have no hue to speak of.
+      if (n.s < 0.12 || n.v < 0.2) continue;
+      expect(n.h < 250 || n.h > 300, `${name} is violet`).toBe(true);
+      if (n.s > 0.3) {
+        const d = Math.abs(n.h - gold.h);
+        expect(Math.min(d, 360 - d), `${name} against UI gold`).toBeGreaterThan(15);
+      }
+    }
+    // The warning colour is close to white: it is the filled shape that says danger, not a hue.
+    expect(hsv(NEUTRAL.danger).s).toBeLessThan(0.15);
   });
 
   it('gives the shader one silhouette per state', () => {
     expect(GLOW_WGSL).toContain('gw_lozenge');
     expect(GLOW_WGSL).toContain('case 7u');
+  });
+
+  it('has the two warning shapes: a filled sector and a filled lane', () => {
+    expect(GLOW_WGSL).toContain('case 8u');
+    expect(GLOW_WGSL).toContain('case 9u');
   });
 });
 
@@ -282,14 +307,186 @@ describe('actorDraw', () => {
       }
     }
     expect(actorDraw('coffin-nails', 'mystery')).toBe('default');
-    // A part known to another skill still draws as that part.
-    expect(actorDraw('coffin-nails', 'raven')).toBe('raven');
+    // Names the rules no longer emit are gone, and a part is only known under its own skill.
+    expect(actorDraw('coffin-nails', 'nail-fall')).toBe('default');
+    expect(actorDraw('passing-bell', 'knell')).toBe('default');
+    expect(actorDraw('coffin-nails', 'raven')).toBe('default');
+    expect(actorDraw('hearse-wheel', 'wheel-leap')).toBe('wheel');
+    expect(actorDraw('ossuary-choir', 'ring')).toBe('toll');
   });
 
   it('lists parts for every skill', () => {
     for (const id of Object.keys(SKILLS)) {
       expect(EXPECTED_PARTS[id as SkillId]).toBeDefined();
     }
+  });
+});
+
+describe('fx on the real rules', () => {
+  /** A night played by the bot (its life topped up so it reaches any hour), drawn as it goes. */
+  const play = (
+    seed: number,
+    seconds: number,
+    drawFrom: number,
+    seen: { parts: Set<string>; tel: Set<string>; sfx: Set<string>; rage: boolean },
+  ) => {
+    const s = setup();
+    const sim = createSim({ seed, classId: 'warden' });
+    const run = sim.run;
+    const input: RunInput = { moveX: 0, moveZ: 0 };
+    const events: RunEvent[] = [];
+    const lights = new Lights();
+    let stays = 2;
+    let maxDraws = 0;
+    const steps = Math.round(seconds * 60);
+    for (let f = 0; f < steps; f++) {
+      const p = run.pending;
+      if (p) {
+        if (p.kind === 'ended') break;
+        if (p.kind === 'dawn' && stays-- > 0) run.choose({ kind: 'stay' });
+        else {
+          const c = botChoice(run);
+          if (!c) break;
+          run.choose(c);
+        }
+        continue;
+      }
+      sim.w.hero.hp = sim.w.hero.hpMax;
+      run.step(botInput(run, input), 1 / 60);
+      const n = run.drainEvents(events);
+      const v = run.view;
+      for (const a of v.actors) seen.parts.add(`${a.skill}/${a.part}`);
+      for (const t of v.telegraphs) seen.tel.add(t.kind);
+      for (const x of v.shrineFx) seen.sfx.add(x.kind);
+      if (v.bossPhase >= 2) seen.rage = true;
+      if (f < drawFrom * 60 || f % 2) continue;
+      s.fx.onEvents(events, n);
+      s.fx.update(1 / 30);
+      s.particles.update(1 / 30);
+      const frame = s.r.beginFrame(f / 60, 1 / 30);
+      lights.points.length = 0;
+      frame.lights = lights;
+      s.fx.draw(frame, s.r.camera, v, 1);
+      s.r.endFrame();
+      maxDraws = Math.max(maxDraws, s.r.stats.drawCalls);
+      expect(s.fx.stats.lights).toBeLessThanOrEqual(FX_LIGHTS);
+      expect(s.fx.stats.dropped).toBe(0);
+      expect(s.fx.stats.emits).toBeLessThanOrEqual(MAX_EMITS);
+    }
+    expect(s.fake.errors).toEqual([]);
+    expect(maxDraws).toBeGreaterThan(0);
+    expect(maxDraws).toBeLessThanOrEqual(20);
+    s.fx.dispose();
+  };
+
+  it('draws a real night to the boss and past dawn inside every budget, and knows every part', () => {
+    const seen = {
+      parts: new Set<string>(),
+      tel: new Set<string>(),
+      sfx: new Set<string>(),
+      rage: false,
+    };
+    // The whole night is stepped; the frames from the first elite on are drawn.
+    play(2, 700, 140, seen);
+    // Every part the rules put in the view has a renderer of its own: nothing falls to the default.
+    expect(seen.parts.size).toBeGreaterThan(3);
+    for (const sp of seen.parts) {
+      const [skill, part] = sp.split('/') as [SkillId, string];
+      expect(actorDraw(skill, part), sp).not.toBe('default');
+    }
+    // The night showed fx the knight's cleave and all three of the boss's warnings, and its rage.
+    // ('rise' only comes with one elite; the fake danger run below covers it.)
+    for (const k of ['charge', 'cleave', 'slam', 'toll']) expect(seen.tel.has(k), k).toBe(true);
+    expect(seen.rage).toBe(true);
+  }, 120_000);
+});
+
+describe('warnings, shrines and the boss', () => {
+  it('draws every warning kind, both shrine gifts and the enraged boss within the budgets', () => {
+    const s = setup();
+    const run = createFakeRun('danger', 0);
+    const events: RunEvent[] = [];
+    const lights = new Lights();
+    const kinds = new Set<string>();
+    const gifts = new Set<string>();
+    let rage = false;
+    let quiet = Number.POSITIVE_INFINITY;
+    let loud = 0;
+    for (let f = 0; f < 60 * 21; f++) {
+      run.step(1 / 60);
+      run.drainEvents(events);
+      frameOf(s, run.view, events, lights, f);
+      for (const t of run.view.telegraphs) kinds.add(t.kind);
+      for (const x of run.view.shrineFx) gifts.add(x.kind);
+      if (run.view.bossPhase >= 2) rage = true;
+      quiet = Math.min(quiet, s.fx.stats.instances);
+      loud = Math.max(loud, s.fx.stats.instances);
+      expect(s.r.stats.drawCalls).toBeLessThanOrEqual(20);
+      expect(lights.points.length).toBeLessThanOrEqual(FX_LIGHTS);
+      expect(s.fx.stats.dropped).toBe(0);
+    }
+    expect([...kinds].sort()).toEqual(['charge', 'cleave', 'rise', 'slam', 'toll']);
+    expect([...gifts].sort()).toEqual(['arc', 'beam']);
+    expect(rage).toBe(true);
+    expect(loud).toBeGreaterThan(quiet);
+    expect(s.fake.errors).toEqual([]);
+    s.fx.dispose();
+  });
+
+  it('draws a warning as a soot back and a filled shape, and nothing once it is gone', () => {
+    const s = setup();
+    const run = createFakeRun('ground', 0);
+    const lights = new Lights();
+    const tel: Telegraph = {
+      id: 1,
+      enemyId: 1,
+      kind: 'cleave',
+      x: 2,
+      z: 2,
+      yaw: 0.5,
+      r: 3.8,
+      arc: Math.PI / 3,
+      len: 0,
+      t: 0.5,
+      grow: 0,
+    };
+    const base: RunView = { ...run.view, ground: [], telegraphs: [] };
+    frameOf(s, base, [], lights, 0);
+    expect(s.fx.stats.instances).toBe(0);
+    for (const kind of ['cleave', 'slam', 'charge'] as const) {
+      tel.kind = kind;
+      tel.len = kind === 'charge' ? 14 : 0;
+      frameOf(s, { ...base, telegraphs: [tel] }, [], lights, 1);
+      expect(s.fx.stats.instances, kind).toBe(2);
+    }
+    frameOf(s, base, [], lights, 2);
+    expect(s.fx.stats.instances).toBe(0);
+    expect(s.fake.errors).toEqual([]);
+    s.fx.dispose();
+  });
+
+  it('starts a chain arc where the rules say the blow came from', () => {
+    const s = setup();
+    const run = createFakeRun('ground', 0);
+    const lights = new Lights();
+    const base: RunView = { ...run.view, ground: [] };
+    const chain: RunEvent = {
+      type: 'chain',
+      chainId: 'c',
+      from: 'coffin-nails',
+      to: 'hearse-wheel',
+      name: 'x',
+      x: 6,
+      z: 0,
+      sx: -6,
+      sz: 0,
+      first: true,
+    };
+    frameOf(s, base, [chain], lights, 0);
+    expect(s.fx.stats.chains).toBe(1);
+    // Twelve arc segments, the head, and the ring where the arc leaves its source.
+    expect(s.fx.stats.instances).toBe(14);
+    s.fx.dispose();
   });
 });
 
