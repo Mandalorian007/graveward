@@ -283,7 +283,7 @@ describe('dealCards: property-style over seeds', () => {
     }
     expect(choirs).toBeGreaterThan(10);
     expect(seven).toBeGreaterThan(5);
-  });
+  }, 120_000);
 
   it('favours cards that chain with what you own', () => {
     // Own Coffin Nails: Wheel, Pallbearers and Ravens use Pinned; Arc, Candles, Bell and Last

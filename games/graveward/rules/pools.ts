@@ -86,12 +86,13 @@ export class GroundPool {
   }
 
   /** Removes the oldest (least ttl) live effect of one kind made by one skill. */
-  removeOldest(kind: GroundKind, skill: SkillId | null): void {
+  /** Removes the oldest ground of `kind` left by `skill` (absent: left by anything). */
+  removeOldest(kind: GroundKind, skill?: SkillId | null): void {
     let best = -1;
     let bestTtl = Number.POSITIVE_INFINITY;
     for (let i = 0; i < this.live.length; i++) {
       const g = this.live[i]!;
-      if (g.kind === kind && g.skill === skill && g.ttl < bestTtl) {
+      if (g.kind === kind && (skill === undefined || g.skill === skill) && g.ttl < bestTtl) {
         best = i;
         bestTtl = g.ttl;
       }

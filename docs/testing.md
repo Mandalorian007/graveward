@@ -109,7 +109,19 @@ window. Nothing here runs in the gate; run it before and after any change that c
   browser's long tasks, and every GPU object made just before it. The bar is no frame over
   50 ms in any 20 s of the night. It prints the machine's load average beside each one and how
   late the frame callback itself was: a late frame with no game work, on a loaded machine, is
-  the machine's.
+  the machine's. It ends with the whole night's frame interval p50/p95/p99 and worst, the
+  count over 20/33/50 ms, and the dead on the field. Use `--until 690` to include the
+  Bell-Eater (it rises at dawn, 600 s).
+- **The Bell-Eater's rise** (`scripts/perf-rise.mjs --runs 10`): fresh headed browsers, the
+  night fast-forwarded to 588 s, then real speed through the rise; a rise is clean with no
+  frame over 50 ms from half a second before it to 2.5 s after. Long frames elsewhere in the
+  watch are printed as the background rate to judge it against.
+- **The crowd's GPU cost** (`scripts/perf-crowd.mjs --count 480`): the dev art scene's horde,
+  still, at full detail; prints the scene pass and GPU p50/p95 as the least and median of
+  several short windows (the least is the cleanest reading on a busy machine). `--shot` and
+  `--clip` take matching crops for a before/after look.
+- `perf-night.mjs --shed 0` pins full detail (turns the governor off) so a comparison is not
+  confounded by the picture stepping down.
 - **The alive cap**: `node scripts/perf-night.mjs --rite open-gate --seeds 1 --sizes 1920x1080
   --at 60,150,300,400,450,500,560` takes the Open Gate rite at dusk (twice the dead).
 - **The blend check** (`scripts/perf-blend.mjs <seconds|boss> [vsync]`): runs the night with the

@@ -8,6 +8,7 @@ import { CHAINS, type ChainId } from '../content/skills';
 import { ENEMY_CAP, Enemies, F_BOSS, F_ELITE, Grid, KIND_STATS, PHASE_DYING } from './enemies';
 import { ActorPool, type Ground, GroundPool } from './pools';
 import type { Random } from './rng';
+import { Tally } from './tally';
 import type {
   BuildState,
   EnemyKind,
@@ -331,6 +332,8 @@ export class World {
   readonly telegraphs: Telegraph[] = [];
   readonly shrineFx: ShrineFx[] = [];
   readonly events: RunEvent[] = [];
+  /** The night's numbers for the end-of-night report (counters only; see `tally.ts`). */
+  readonly tally = new Tally();
   /** Scratch index buffers for grid queries (one per nesting level). */
   readonly q0 = new Int32Array(ENEMY_CAP);
   readonly q1 = new Int32Array(ENEMY_CAP);
@@ -358,6 +361,11 @@ export class World {
   lastHurtAttack: HurtAttack = 'touch';
   /** Reliquaries owed (elite kills) not yet turned into a pending choice. */
   reliquariesOwed = 0;
+  /**
+   * The daily night's rule (content/daily.ts), as numbers; 1 everywhere on a plain night.
+   * Font heal multiplier (0: the fonts are dry), common dead's pace, reliquaries per knight, crowd.
+   */
+  readonly rule = { fontHeal: 1, deadSpeed: 1, reliquaries: 1, crowd: 1 };
   /** The boss: alive id or 0, and whether it has been beaten. */
   bossId = 0;
   /** Damage the Bell-Eater's hide will still let through right now (`BOSS_HIDE`). */
@@ -572,6 +580,7 @@ export class World {
   }
 
   emit(e: RunEvent): void {
+    this.tally.event(e, this.time);
     this.events.push(e);
   }
 
@@ -621,6 +630,7 @@ export class World {
     v.hp01[i] = Math.max(0, hp / this.en.hpMax[i]!);
     v.hitT[i] = 0;
     if (skill) this.en.lastBy[i] = skillIndex(skill) + 1;
+    this.tally.dealt(skill ? this.en.lastBy[i]! : 0, dmg + Math.min(0, hp));
     const e = this.hitEvents.take();
     e.enemyId = v.id[i]!;
     e.x = v.x[i]!;
@@ -679,6 +689,7 @@ export class World {
     v.states[i] = 0;
     en.pinT[i] = 0;
     this.kills++;
+    this.tally.kill(kindIdx, en.lastBy[i]!, (en.flags[i]! & F_ELITE) !== 0, this.time);
     const ke = this.killEvents.take();
     ke.enemyId = v.id[i]!;
     ke.kind = kind;
@@ -705,17 +716,21 @@ export class World {
         this.bossId = 0;
         this.emit({ type: 'boss', phase: 'dead' });
       } else {
-        this.reliquariesOwed++;
+        this.reliquariesOwed += this.rule.reliquaries;
         this.elitesSlain++;
       }
     }
   }
 
-  /** Graves: where the Arc buries the dead. Capped at `GRAVE_CAP`; the oldest goes first. */
+  /**
+   * Graves: where the Arc buries the dead. Capped at `GRAVE_CAP`; the oldest goes first, whoever
+   * dug it. `owner` is the skill that dug it (null: no skill, the Grave Shroud); it is credited
+   * with the chains the grave starts in the end-of-night report.
+   */
   graveTtl = 9;
-  addGrave(x: number, z: number): Ground {
+  addGrave(x: number, z: number, owner: SkillId | null = 'gravediggers-arc'): Ground {
     if (this.ground.count('grave') >= GRAVE_CAP) {
-      this.ground.removeOldest('grave', 'gravediggers-arc');
+      this.ground.removeOldest('grave');
     }
     const g = this.ground.add(
       'grave',
@@ -724,7 +739,7 @@ export class World {
       0.9 * this.mods.groundRadius,
       this.graveTtl * this.mods.groundDuration,
       'grave',
-      'gravediggers-arc',
+      owner,
     );
     this.state('grave', null, x, z);
     return g;
@@ -772,7 +787,9 @@ export class World {
    * A chain fired: one skill cashed in a state another left. `first` is set the first time
    * each chain id fires this night. Repeats of one chain id closer than 0.12 s are folded into
    * one event so a slam over ten pinned dead flashes once. (x, z) is where the state was cashed
-   * in; (sx, sz) is where the blow came from (the event's source end).
+   * in; (sx, sz) is where the blow came from (the event's source end). `credit` is the skill
+   * the report credits with leaving the state, when it is not the chain's own `from` (a grave
+   * another skill dug; null: no skill).
    */
   chain(
     id: ChainId,
@@ -782,9 +799,11 @@ export class World {
     z: number,
     sx: number,
     sz: number,
+    credit: SkillId | null = from,
   ): void {
     const k = CHAIN_INDEX[id];
     this.chainCount[k]!++;
+    this.tally.chain(credit, to, this.time);
     const first = this.chainFired[k] === 0;
     if (!first && this.time - this.chainLast[k]! < 0.12) return;
     if (first) {
@@ -864,6 +883,7 @@ export class World {
       return 0;
     }
     const dmg = amount * (1 - h.guard);
+    this.tally.hurt(this.time, dmg, h.hp, this.en.view.kind[i]!, attack, elite);
     h.hp = Math.max(0, h.hp - dmg);
     h.hurtT = 0;
     const by = ENEMY_KINDS[this.en.view.kind[i]!]!;
@@ -876,7 +896,7 @@ export class World {
       h.shroudCd = P.shroudEvery;
       h.kx = 0;
       h.kz = 0;
-      this.addGrave(h.x, h.z);
+      this.addGrave(h.x, h.z, null);
       knock = 0;
     }
     if (knock > 0 && !this.flags.pallbearersTread) {

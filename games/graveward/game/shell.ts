@@ -15,12 +15,17 @@ import { withParticles } from '@thunderclap-engine/engine/kit';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { focusableWithin } from '@thunderclap-engine/engine/ui';
 import { createSound, defineSounds, type Sound } from '../audio';
+import { dailyFor } from '../rules/daily';
+import { createCodexScene } from '../scenes/codex';
 import { createEndScene } from '../scenes/end';
 import { createNightScene, type NightScene } from '../scenes/night';
 import { createPauseScene, type PauseScene } from '../scenes/pause';
 import { createTitleScene } from '../scenes/title';
 import { configureUi } from '../ui';
+import { defaultYardPicks, openDaily, openYard, type YardPicks } from '../ui/modes';
 import { openOssuary } from '../ui/ossuary';
+import { recordCodex } from './codex-save';
+import { seededSave } from './codex-seed';
 import type { Action, GwCtx } from './ctx';
 import { createProbe, type DevHandle, exposeDev, exposeOverflows } from './dev';
 import { Flow, type SceneName } from './flow';
@@ -31,9 +36,10 @@ import { openSettings } from './panels';
 import { installPauseAudio } from './pause-audio';
 import { createPerf, type Perf } from './perf';
 import { createQuality } from './quality';
-import { createGwSave, type GwSave, SAVE_GAME_ID } from './save';
+import { createGwSave, dailyStreak, type GwSave, SAVE_GAME_ID } from './save';
 import { SettingsController } from './settings';
 import { ensureGameStyles, THEME } from './styles';
+import { dateText, todayKey } from './today';
 import { installTouch } from './touch';
 
 export const GAME_TITLE = 'Graveward';
@@ -143,6 +149,30 @@ export function startShell(
       },
     );
 
+  // The practice yard's sheet as last set, for this session only (the yard keeps nothing).
+  const yardPicks: YardPicks = defaultYardPicks();
+  let fallToast: { readonly element: HTMLElement; dismiss(): void } | null = null;
+  const showYard = () =>
+    openYard(ctx, yardPicks, (yard) => {
+      flow.practice(yard, dev?.seed);
+    });
+  /** Beside "Daily night" on the title: the streak while one is going. */
+  const dailyNote = () => {
+    const n = dailyStreak(save.get().daily, todayKey());
+    return n > 1 ? `${n} days in a row` : '';
+  };
+  const showDaily = () => {
+    const date = todayKey();
+    const data = save.get();
+    openDaily(ctx, {
+      night: dailyFor(date),
+      dateText: dateText(),
+      best: data.daily.days[date] ?? null,
+      streak: dailyStreak(data.daily, date),
+      onBegin: () => flow.daily(date),
+    });
+  };
+
   const flow: Flow<GwScene> = new Flow<GwScene>(
     { clear: () => stack.clear(), push: (s) => void stack.push(s) },
     save,
@@ -160,18 +190,43 @@ export function startShell(
             save.get().best.nights > 0 || save.get().ossuary.earned > 0
               ? { remembrance: save.get().ossuary.remembrance, onOpen: showOssuary }
               : undefined,
+          onCodex: () => flow.toCodex(),
+          daily: { note: dailyNote(), onOpen: showDaily },
+          onPractice: showYard,
         });
       },
-      night: ({ seed, unlocks }) => {
+      codex: () => {
+        night = null;
+        const data = save.get();
+        return createCodexScene(ctx, {
+          best: data.best,
+          codex: data.codex,
+          onBack: () => flow.toTitle(),
+        });
+      },
+      night: ({ seed, unlocks, run }) => {
         night = createNightScene(ctx, {
           seed,
           unlocks,
+          run,
+          // One "would have fallen" notice at a time, and none left over the end report.
+          onFall: (falls) => {
+            if (fallToast?.element.isConnected) return;
+            const n = falls === 1 ? '' : ` (${falls} times)`;
+            fallToast = ui.toasts.show(`You would have fallen${n}. Can't die is on.`, {
+              duration: 2600,
+            });
+          },
           sound: sound(),
           probe,
           perf,
           bot: dev?.bot,
           speed: dev?.speed,
-          onEnd: (result) => flow.end(result),
+          onEnd: (result) => {
+            fallToast?.dismiss();
+            fallToast = null;
+            flow.end(result);
+          },
         });
         return night;
       },
@@ -189,11 +244,30 @@ export function startShell(
   };
   flow.onChange(setScene);
 
+  /** The codex over the pause menu: read-only, and back lands on the menu again. */
+  const openCodexOverNight = () => {
+    if (!pauseScene || stack.top !== pauseScene) return;
+    const data = save.get();
+    // Tonight so far, folded into a copy for the page only: the save is written at the night's end.
+    const live = night?.giveUpResult();
+    const codex = live ? recordCodex(data.codex, live, data.best.nights + 1).codex : data.codex;
+    const scene: GwScene = createCodexScene(ctx, {
+      best: data.best,
+      codex,
+      fromNight: true,
+      onBack: () => {
+        if (stack.top === scene) stack.pop();
+      },
+    });
+    void stack.push(scene);
+  };
+
   const pause = () => {
     if (pauseScene || flow.state !== 'night' || !night) return;
     const scene = createPauseScene(ctx, {
       hud: night.hud(),
       onSettings: showSettings,
+      onCodex: openCodexOverNight,
       onGiveUp: () => {
         const n = night;
         if (n) flow.end(n.giveUpResult(), true);
@@ -291,9 +365,13 @@ export function startShell(
       begin: (seed) => flow.begin(seed),
       pause,
       toTitle: () => flow.toTitle(),
+      toCodex: () => flow.toCodex(),
+      seedSave: (kind) => save.set(seededSave(kind)),
       choose: (choice) => night?.choose(choice) ?? false,
       botPick: () => night?.botPick() ?? null,
       speed: (n) => night?.setSpeed(n),
+      saveData: () => save.get(),
+      mode: () => flow.mode,
     };
     exposeDev(handle);
   }

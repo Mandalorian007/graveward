@@ -654,8 +654,8 @@ const CSS = `
   .gw-panel[data-panel="title"] .gw-sheet { padding: 18px 14px 10px; gap: 4px; max-height: none; overflow: visible; }
   .gw-panel[data-panel="title"] .gw-title-word { font-size: 40px; }
   .gw-panel[data-panel="title"] .gw-hint { display: block; font-size: 11px; }
-  .gw-panel[data-panel="title"] .gw-menu { flex-direction: row; min-width: 0; }
-  .gw-panel[data-panel="title"] .gw-menu .gw-btn { min-width: 170px; }
+  .gw-panel[data-panel="title"] .gw-menu { flex-direction: row; flex-wrap: wrap; justify-content: center; min-width: 0; }
+  .gw-panel[data-panel="title"] .gw-menu .gw-btn { min-width: 150px; }
   .gw-field { min-height: 36px; font-size: 13px; }
   .gw-panel[data-veil] > .gw-sheet { padding: 6px 16px; gap: 7px; max-height: 100vh; }
   .gw-panel[data-veil] .gw-dusk-kicker { display: none; }

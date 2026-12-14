@@ -6,7 +6,10 @@
  * the finished dead are cleared away, and levels are counted. Choices (rite, level-up,
  * reliquary, dawn) pause the night until `choose` answers them.
  */
+
+import { NIGHT_RULES } from '../content/daily';
 import { GEAR } from '../content/gear';
+import { CHAIN_IDS } from '../content/skills';
 import {
   applyCard,
   applyGear,
@@ -25,7 +28,7 @@ import {
   VOW_SKILL,
 } from './build';
 import { Director, NIGHT } from './director';
-import { F_BOSS, F_ELITE, KIND_STATS, PHASE_DYING } from './enemies';
+import { F_BOSS, F_ELITE, KIND_STATS, PHASE_ACTIVE, PHASE_DYING } from './enemies';
 import { stepGround } from './ground';
 import { compactDead, moveEnemies, moveHero, updateGuard } from './motion';
 import { carryUnlocks, cleanUnlocks, NO_UNLOCKS } from './ossuary';
@@ -33,12 +36,15 @@ import { createRandom } from './rng';
 import { Shrines } from './shrines';
 import { createSkill, type SkillRuntime } from './skills';
 import { placeCandle } from './skills/candles';
+import { TALLY } from './tally';
 import type {
   BuildState,
   Card,
   Choice,
   EnemyKind,
+  GearId,
   HurtAttack,
+  NightCodex,
   OwnedSkill,
   Pending,
   RiteId,
@@ -53,8 +59,9 @@ import type {
   SlotView,
 } from './types';
 import { ENEMY_KINDS } from './types';
+import { onScreen, VIEW } from './view';
 import { emptyFlags, HERO, readFlags, World } from './world';
-import { ARENA_RADIUS } from './yard';
+import { ARENA_RADIUS, districtAt, YARD_DISTRICTS, yardDepth } from './yard';
 
 /** XP to go from `level` to `level + 1`. Tuned so a bot night reaches about 23 by dawn. */
 export function xpToNext(level: number): number {
@@ -113,6 +120,21 @@ export function ritesFor(seed: string | number): RiteId[] {
   return dealRites(createRandom(seed).fork('rites'));
 }
 
+/** How near (metres) the dead must stand to count as met: about what the camera shows. */
+export const MET_RANGE = 14;
+/** How often (seconds of the night) the codex looks around for kinds not yet met. */
+const MET_EVERY = 0.5;
+
+const CODEX = new WeakMap<Run, () => NightCodex>();
+
+/**
+ * What the night has shown so far, for the codex: the same block a finished night carries in
+ * `RunResult.codex`. For a night ended from outside the rules (given up from the pause menu).
+ */
+export function nightCodex(run: Run): NightCodex | undefined {
+  return CODEX.get(run)?.();
+}
+
 export function createRun(opts: RunOptions): Run {
   return createSim(opts).run;
 }
@@ -130,10 +152,18 @@ export function createSim(opts: RunOptions): {
 } {
   const rng = createRandom(opts.seed);
   const practice = opts.practice !== undefined;
+  // The practice yard the player set up: a real night from `startAt` with a build of their own.
+  const yard = practice ? undefined : opts.yard;
   const build: BuildState = createBuild(opts.classId, rng.fork('build'));
   if (opts.practice) Object.assign(build, opts.practice);
-  // What the Ossuary sends along (nothing in the practice yard). With none, nothing here acts.
-  const boon = practice ? NO_UNLOCKS : cleanUnlocks(opts.unlocks);
+  if (yard) {
+    build.skills = yard.build.skills.map((s) => ({ ...s }));
+    build.keepsakes = yard.build.keepsakes.map((k) => ({ ...k }));
+    build.gear = { ...yard.build.gear };
+    build.rites = yard.build.rites.slice();
+  }
+  // What the Ossuary sends along (nothing in either practice yard). With none, nothing here acts.
+  const boon = practice || yard ? NO_UNLOCKS : cleanUnlocks(opts.unlocks);
   carryUnlocks(build, boon);
   const cardRng = rng.fork('cards');
   const lootRng = rng.fork('loot');
@@ -142,6 +172,22 @@ export function createSim(opts: RunOptions): {
   const flags = emptyFlags();
   const w = new World(build, mods, rng.fork('world'));
   const director = new Director(w, rng.fork('director'), practice);
+  // The daily night's rule, as numbers the world, director and shrines read.
+  const rule = opts.rule ? NIGHT_RULES[opts.rule]?.params : undefined;
+  if (rule) {
+    w.rule.fontHeal = rule.fontHeal ?? 1;
+    w.rule.deadSpeed = rule.deadSpeed ?? 1;
+    w.rule.reliquaries = rule.reliquaries ?? 1;
+    w.rule.crowd = rule.crowd ?? 1;
+  }
+  if (!practice && (yard || rule?.firstKnight !== undefined)) {
+    // Whole seconds before dawn; the night opens there with that minute's table.
+    const at = yard ? Math.max(0, Math.min(NIGHT.dawn - 60, Math.floor(yard.startAt))) : 0;
+    w.time = at;
+    director.startAt(at, rule?.firstKnight);
+  }
+  /** "Can't die" in the practice yard: the blows that would have ended you. */
+  let falls = 0;
   const shrines = new Shrines(w);
 
   const view: { -readonly [K in keyof RunView]: RunView[K] } = {
@@ -218,6 +264,69 @@ export function createSim(opts: RunOptions): {
   };
   rebuild();
 
+  // ---------------------------------------------------------------- codex ----
+  // What the night showed, kept in fixed arrays and sets so the step allocates nothing.
+  const metOrder: EnemyKind[] = [];
+  const metKind = new Uint8Array(ENEMY_KINDS.length);
+  const slainKind = new Uint32Array(ENEMY_KINDS.length);
+  const seenCards = new Set<string>();
+  const seenGear = new Set<GearId>();
+  const seenRites = new Set<RiteId>();
+  const seenUnions = new Set<SkillId>();
+  let metT = 0;
+  /** Where in `w.events` the codex has read up to. */
+  let noted = 0;
+  const meet = (k: number) => {
+    if (metKind[k]) return;
+    metKind[k] = 1;
+    metOrder.push(ENEMY_KINDS[k]!);
+  };
+  /** Counts the kills not yet read from `w.events` and, now and then, looks for kinds not yet met. */
+  const noteCodex = () => {
+    const ev = w.events;
+    const from = noted;
+    noted = ev.length;
+    for (let k = from; k < ev.length; k++) {
+      const e = ev[k]!;
+      if (e.type === 'kill') {
+        const kind = ENEMY_KINDS.indexOf(e.kind);
+        slainKind[kind]!++;
+        meet(kind);
+      } else if (e.type === 'hurt') meet(ENEMY_KINDS.indexOf(e.by));
+    }
+    if (w.time < metT) return;
+    metT = w.time + MET_EVERY;
+    if (metOrder.length === ENEMY_KINDS.length) return;
+    const v = w.en.view;
+    const h = w.hero;
+    const r2 = MET_RANGE * MET_RANGE;
+    for (let i = 0; i < v.count; i++) {
+      const kind = v.kind[i]!;
+      if (metKind[kind] || v.phase[i] !== PHASE_ACTIVE) continue;
+      if ((v.x[i]! - h.x) ** 2 + (v.z[i]! - h.z) ** 2 <= r2) meet(kind);
+    }
+  };
+  const codex = (): NightCodex => {
+    noteCodex();
+    const slain: NightCodex['slain'] = {};
+    for (let k = 0; k < slainKind.length; k++) {
+      if (slainKind[k]! > 0) slain[ENEMY_KINDS[k]!] = slainKind[k]!;
+    }
+    const chains: Record<string, number> = {};
+    for (let k = 0; k < w.chainCount.length; k++) {
+      if (w.chainCount[k]! > 0) chains[CHAIN_IDS[k]!] = w.chainCount[k]!;
+    }
+    return {
+      met: metOrder.slice(),
+      slain,
+      cards: [...seenCards],
+      gear: [...seenGear],
+      rites: [...seenRites],
+      unions: [...seenUnions],
+      chains,
+    };
+  };
+
   // -------------------------------------------------------------- choices ----
   // A head start is levels already in hand: the cards for them are dealt as the night opens.
   let level = 1 + boon.headStart;
@@ -230,8 +339,9 @@ export function createSim(opts: RunOptions): {
   let dawnOwed = false;
   let plateT = 0;
   let won = false;
-  if (!practice) {
+  if (!practice && !yard) {
     const dealt = dealRites(rng.fork('rites'));
+    for (const r of dealt) seenRites.add(r);
     // The rite may be sworn before the night (the dusk step); then no choice opens at 0:00.
     if (opts.rite && dealt.includes(opts.rite)) {
       applyRite(build, opts.rite);
@@ -244,6 +354,26 @@ export function createSim(opts: RunOptions): {
   let canRerollNow = false;
   /** The union has been carried to you once (see `openNext`). */
   let unionBrought = false;
+
+  /** The dead still standing within `reach` metres of the warden, and those on screen. */
+  const crowd = { near: 0, onScreen: 0 };
+  const countCrowd = (reach: number) => {
+    const v = w.en.view;
+    const h = w.hero;
+    const dist = w.bossId !== 0 ? VIEW.distBoss : VIEW.dist;
+    let near = 0;
+    let seen = 0;
+    for (let i = 0; i < v.count; i++) {
+      if (v.phase[i] === PHASE_DYING) continue;
+      const dx = v.x[i]! - h.x;
+      const dz = v.z[i]! - h.z;
+      if (dx * dx + dz * dz <= reach * reach) near++;
+      if (onScreen(dx, dz, dist)) seen++;
+    }
+    crowd.near = near;
+    crowd.onScreen = seen;
+    return crowd;
+  };
 
   const result = (didWin: boolean): RunResult => {
     let chainsFired = 0;
@@ -259,24 +389,41 @@ export function createSim(opts: RunOptions): {
       chainsFired,
       elitesSlain: w.elitesSlain,
       bossSlain: w.bossBeaten,
+      codex: codex(),
     };
+    if (yard?.cantDie) r.falls = falls;
     if (!didWin && w.hero.hp <= 0) {
+      const c = countCrowd(TALLY.nearReach);
       r.death = {
         by: w.lastHurtBy,
         attack: w.lastHurtAttack,
         text: deathText(w.lastHurtBy, w.lastHurtAttack),
+        detail: w.tally.deathDetail(
+          w.time,
+          {
+            x: w.hero.x,
+            z: w.hero.z,
+            fence01: fenceShare(w.hero.x, w.hero.z, w.yardRadius),
+            near: c.near,
+            onScreen: c.onScreen,
+          },
+          w.hero.hpMax,
+        ),
       };
     }
+    r.stats = w.tally.stats(w.xp, w.chainCount);
     return r;
   };
 
   const end = (didWin: boolean) => {
+    if (!didWin && w.hero.hp <= 0) w.tally.mark(w.time, 'death');
     ended = true;
     pending = { kind: 'ended', result: result(didWin) };
   };
 
   /** Shows a hand (or nothing, if there is no card left to deal). */
   const offer = (cards: Card[]) => {
+    for (const c of cards) seenCards.add(c.id);
     pending = cards.length > 0 ? { kind: 'level-up', cards } : null;
     canRerollNow = cards.length > 0 && canReroll(build, cards, level);
   };
@@ -309,6 +456,9 @@ export function createSim(opts: RunOptions): {
       const items = rollReliquary(build, lootRng);
       const union = availableUnion(build);
       if (items.length > 0 || union) {
+        w.tally.mark(w.time, 'reliquary');
+        for (const g of items) seenGear.add(g);
+        if (union) seenUnions.add(union);
         pending = { kind: 'reliquary', items, union };
         return;
       }
@@ -403,7 +553,7 @@ export function createSim(opts: RunOptions): {
   const gainXp = (xp: number) => {
     w.xp += xp;
     w.shard(xp);
-    if (practice) return;
+    if (practice || (yard && !yard.cards)) return;
     xpInto += xp;
     let need = xpToNext(level);
     while (xpInto >= need) {
@@ -456,6 +606,14 @@ export function createSim(opts: RunOptions): {
       w.heal(HERO.mend * (1 - w.hero.hp / w.hero.hpMax) * dt);
     }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
+    if (w.tally.sampleDue(w.time)) {
+      w.tally.sample(w.time, w.hero.hp / w.hero.hpMax, countCrowd(TALLY.nearReach).onScreen);
+    }
+    if (yard?.cantDie && w.hero.hp <= 0) {
+      // The practice yard's "can't die": the blow is counted and you stand again, whole.
+      falls++;
+      w.hero.hp = w.hero.hpMax;
+    }
     if (w.hero.hp <= 0) {
       w.emit({ type: 'death' });
       end(false);
@@ -490,6 +648,7 @@ export function createSim(opts: RunOptions): {
       let fired = 0;
       for (let k = 0; k < w.chainCount.length; k++) fired += w.chainCount[k]!;
       hud.chainsFired = fired;
+      if (yard?.cantDie) hud.falls = falls;
       hud.hp01 = h.hpMax > 0 ? h.hp / h.hpMax : 0;
       hud.hp = h.hp;
       hud.hpMax = h.hpMax;
@@ -533,11 +692,13 @@ export function createSim(opts: RunOptions): {
         w.events.length = 0;
         w.flipEvents();
       }
+      noted = w.events.length;
       while (left > 1e-9 && !pending) {
         const d = Math.min(left, MAX_STEP);
         left -= d;
         stepOnce(input, d);
       }
+      noteCodex();
       syncView();
     },
     drainEvents(out: RunEvent[]) {
@@ -545,10 +706,14 @@ export function createSim(opts: RunOptions): {
       const ev = w.events;
       for (let k = 0; k < ev.length; k++) out.push(ev[k]!);
       ev.length = 0;
+      noted = 0;
       // Hits, kills, states, shards and casts are pooled: these stay as they are until the next
       // drain, then they are reused.
       w.flipEvents();
       return out.length;
+    },
+    result() {
+      return ended && pending?.kind === 'ended' ? pending.result : result(false);
     },
     choose(choice: Choice) {
       const p = pending;
@@ -598,6 +763,7 @@ export function createSim(opts: RunOptions): {
           }
           if (choice.kind !== 'stay') return;
           nextExit = p.nextExitAt;
+          w.tally.mark(w.time, 'stay');
           exitIdx++;
           w.tier++;
           pending = null;
@@ -635,6 +801,18 @@ export function createSim(opts: RunOptions): {
     return plate;
   };
 
+  CODEX.set(run, codex);
   syncView();
   return { run, w, director, rebuild };
+}
+
+/**
+ * How far out toward the fence a point is: 0 the middle of the district it stands in, 1 the fence
+ * itself. (The yard is districts, not one disc: the middle of the bell field is not "near the
+ * fence" for being far from the court. A fence moved out past the map, tests only, is a disc.)
+ */
+function fenceShare(x: number, z: number, fence: number): number {
+  if (fence > ARENA_RADIUS) return Math.min(1, Math.hypot(x, z) / fence);
+  const r = YARD_DISTRICTS[districtAt(x, z)]!.r;
+  return Math.min(1, Math.max(0, 1 - yardDepth(x, z) / r));
 }

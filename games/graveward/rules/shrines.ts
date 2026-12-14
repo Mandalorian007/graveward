@@ -62,6 +62,11 @@ export class Shrines {
           : s.kind === 'pyre'
             ? SHRINE.pyreRecharge
             : SHRINE.stormRecharge;
+      // The fonts are dry (a daily rule): they stay unlit all night.
+      if (s.kind === 'font' && w.rule.fontHeal <= 0) {
+        s.ready01 = 0;
+        continue;
+      }
       if (s.ready01 < 1) {
         s.ready01 = Math.min(1, s.ready01 + dt / recharge);
         continue;
@@ -71,7 +76,7 @@ export class Shrines {
       if (s.kind === 'pyre' && w.nearestElite(h.x, h.z, SHRINE.pyreRange) < 0) continue;
       s.ready01 = 0;
       w.emit({ type: 'shrine', kind: s.kind, x: s.x, z: s.z });
-      if (s.kind === 'font') w.heal(h.hpMax * SHRINE.fontHeal);
+      if (s.kind === 'font') w.heal(h.hpMax * SHRINE.fontHeal * w.rule.fontHeal);
       else if (s.kind === 'pyre') {
         w.pyreT = SHRINE.pyreTime;
         this.pyreX = s.x;
