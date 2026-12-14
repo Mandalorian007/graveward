@@ -89,6 +89,8 @@ class BatchBase {
    */
   cover = 0;
   measure: ViewBasis | null = null;
+  /** Frames left in which an empty batch still draws, so its pipeline compiles at the start. */
+  private warm = 4;
 
   constructor(renderer: Renderer, mesh: Mesh, material: Material, cap: number, shadow: boolean) {
     this.cap = cap;
@@ -158,6 +160,13 @@ class BatchBase {
 
   draw(frame: Frame): void {
     if (this.n > 0) frame.list(this.list);
+    else if (this.warm > 0) {
+      // One instance of no size: the pipeline is built now, not on the frame of the first cast.
+      this.m.fill(0);
+      this.list.set(0, this.m, this.ip);
+      frame.list(this.list);
+    }
+    if (this.warm > 0) this.warm--;
   }
 
   dispose(): void {

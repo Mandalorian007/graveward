@@ -94,6 +94,18 @@ const STICK_CSS = `
 
 let injected: WeakSet<Document> | undefined;
 
+/**
+ * What the compositor is told, for frame time only (nothing here changes a pixel). A damage
+ * number that is put away keeps its layer (transparent) where the engine's rule would drop it:
+ * dropping and remaking a layer of shadowed text two or three times a frame was a raster on the
+ * GPU's main thread every frame. A cooldown wipe gets a layer of its own, so its sweep repaints
+ * a slot and not the HUD's tiles.
+ */
+const LAYER_CSS = `
+.tc-layer > .tc-floats[hidden] { display: block; opacity: 0 !important; }
+.gw-slot .gw-cd { will-change: transform; }
+`;
+
 /** Inject the game stylesheet once per document (`createGame({ styles })`). */
 export function ensureGameStyles(doc: Document = document): void {
   injected ??= new WeakSet();
@@ -101,6 +113,6 @@ export function ensureGameStyles(doc: Document = document): void {
   injected.add(doc);
   const el = doc.createElement('style');
   el.dataset.gw = 'shell';
-  el.textContent = toFrameUnits(scaleFontSizes(CSS)) + STICK_CSS + BANDS_CSS;
+  el.textContent = toFrameUnits(scaleFontSizes(CSS)) + STICK_CSS + BANDS_CSS + LAYER_CSS;
   doc.head.append(el);
 }

@@ -80,6 +80,7 @@ describe('settings panel', () => {
         shake: 0.5,
         damageNumbers: true,
         reducedFlashes: false,
+        adaptive: true,
       },
       persistent: false,
       onChange,

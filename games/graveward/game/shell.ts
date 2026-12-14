@@ -10,6 +10,7 @@
  */
 import type { CreateGameOptions, EngineCtx, KitParticleFields } from '@thunderclap-engine/engine';
 import type { Scene } from '@thunderclap-engine/engine/core';
+import type { Host } from '@thunderclap-engine/engine/host';
 import { withParticles } from '@thunderclap-engine/engine/kit';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { focusableWithin } from '@thunderclap-engine/engine/ui';
@@ -23,9 +24,12 @@ import type { Action, GwCtx } from './ctx';
 import { createProbe, type DevHandle, exposeDev, exposeOverflows } from './dev';
 import { Flow, type SceneName } from './flow';
 import { BINDINGS, BUTTON_KEYS, latchHeld } from './input';
+import type { Pacing } from './pacing';
 import { PadKeys, padPressed } from './pad-keys';
 import { openSettings } from './panels';
 import { installPauseAudio } from './pause-audio';
+import { createPerf, type Perf } from './perf';
+import { createQuality } from './quality';
 import { createGwSave, type GwSave, SAVE_GAME_ID } from './save';
 import { SettingsController } from './settings';
 import { ensureGameStyles, THEME } from './styles';
@@ -38,7 +42,7 @@ export type GwEngine = EngineCtx<Action, GwSave> & KitParticleFields;
 
 export function engineOptions(
   root: HTMLElement,
-  extra: { forceUnsupported?: boolean } = {},
+  extra: { forceUnsupported?: boolean; host?: Host } = {},
 ): CreateGameOptions<Action, GwSave> & { particles: ReturnType<typeof withParticles> } {
   return {
     root,
@@ -66,6 +70,8 @@ export interface DevLevers {
   /** The rules bot walks. `'full'` also takes every choice; `'walk'` leaves them to the panels. */
   bot?: 'full' | 'walk' | null;
   speed?: number;
+  /** Show the frame meter's overlay (`?perf=1`). */
+  perf?: boolean;
   /** Open the night straight away instead of the title. */
   night?: boolean;
   /** main.ts is about to open a dev scene: start no scene and no session sound. */
@@ -79,11 +85,28 @@ export interface Shell {
   pause(): void;
 }
 
-export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLevers | null): Shell {
+export function startShell(
+  engine: GwEngine,
+  appRoot: HTMLElement,
+  dev: DevLevers | null,
+  pacing: Pacing | null = null,
+): Shell {
   const { ui, input, save, stack, hooks } = engine;
   const settings = new SettingsController(save, engine.audio, ui.root);
+  // The picture's detail follows the frame rate while the setting is on (game/quality.ts).
+  const quality = createQuality(engine.renderer, settings.adaptive);
+  settings.onChange(() => {
+    quality.adaptive = settings.adaptive;
+  });
+  if (pacing) pacing.onFrame = (ts, intervalMs, cpuMs) => quality.frame(ts, intervalMs, cpuMs);
   const ctx = Object.assign(engine, { settings }) as GwCtx;
   const probe = createProbe();
+  // Dev only: the frame meter. A production build never makes one.
+  let perf: Perf | undefined;
+  if (import.meta.env.DEV) {
+    perf = createPerf(ctx);
+    if (dev?.perf) perf.overlay(true);
+  }
 
   // One Sound for the whole session: the music carries across title, night and end, and nothing
   // is rebuilt per night. Made on first use, so a dev scene (which brings its own) never has two.
@@ -119,6 +142,7 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
           seed,
           sound: sound(),
           probe,
+          perf,
           bot: dev?.bot,
           speed: dev?.speed,
           onEnd: (result) => flow.end(result),
@@ -232,9 +256,11 @@ export function startShell(engine: GwEngine, appRoot: HTMLElement, dev: DevLever
   });
 
   exposeOverflows(ctx);
-  if (import.meta.env.DEV) {
+  if (import.meta.env.DEV && perf) {
     const handle: DevHandle = {
       ctx,
+      perf,
+      quality,
       state: () => ({ ...probe, scene: flow.state, paused: pauseScene !== null }),
       begin: (seed) => flow.begin(seed),
       pause,

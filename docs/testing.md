@@ -86,3 +86,31 @@ not be the build players get.
 | `boot.spec.ts` | preview | title boots with a version stamp, focus on Begin and no dev handle; dev routes inert; nothing fetched from another origin and all four font faces load; settings opens and closes (Back, Esc); a setting applies at once and survives a reload; Up and Down walk settings; Enter begins; a night given up shows as the best night, and its end never says the dead took you; the title and settings fit 667x375 with the move hint on screen |
 | `night.spec.ts` | dev | a seeded night at speed (bot walks, the test picks): the rite, a level-up by keyboard, chains, an elite, and an end that says dawn or what killed you; standing still dies and the end names the killer; R rerolls and B banishes, each spending one; Esc and P pause and resume with time frozen; settings over pause; the HUD pause button is hidden on a desktop and opens the menu on a touch screen; give up asks first, then ends; night, a choice, pause and end fit 667x375 |
 | `dev-scenes.spec.ts` | dev | each `scenes/dev/*.ts` opens with no errors |
+
+## Frame time (measured by hand, in a real window)
+
+Headless Chromium has no vsync and no real GPU load, so frame time is measured in a headed
+window. Nothing here runs in the gate; run it before and after any change that could cost frames.
+
+- **The meter** (`game/perf.ts`, dev only): `?perf=1` shows it on screen; `window.__gw.perf`
+  has `reset()`, `report()` and `overlay(on)`. It reports the frame interval (p50/p95/p99/max,
+  frames over 1.5 refreshes), the game's own work per frame split into sim, art, fx, ui and
+  engine, how many sim steps each frame ran (0/1/2/3+), GPU time per pass when timestamp queries
+  are there, the backbuffer size and the render scale. `window.__gw.quality` is the detail
+  governor (`quality.line`, `quality.scale`, `quality.governor.set(n)`).
+- **The matrix** (`scripts/perf-night.mjs`): start a dev server, then
+  `node scripts/perf-night.mjs --label after --out after.json`. It opens Chromium headed at
+  device pixel ratio 2, lets the bot play seeds 1 to 3 at 1440x900 and 1920x1080, fast-forwards
+  to 30/150/300/450/560 s and the Bell-Eater, and at each point reads the meter over 8 s of
+  real-time play, once plain and once with the CPU throttled 4x. `--shed N` holds the picture N
+  governor steps down to show what each step buys; `--alloc` adds a sampled allocation profile.
+- **The hitch hunt** (`scripts/perf-hitch.mjs`): `node scripts/perf-hitch.mjs --seed 1` plays a
+  whole night at real speed and prints every frame over 50 ms with the game's work in it, the
+  browser's long tasks, and every GPU object made just before it. The bar is no frame over
+  50 ms in any 20 s of the night.
+- Keep the window in front and unoccluded, and do not edit game files while it runs (Vite
+  reloads the page). Other programs on the same GPU show up as late frames with no game work
+  in them; the meter's `worst` list tells the two apart.
+- **The guard in the gate** is `game/budget.test.ts`: a seeded bot night in Node, with a budget
+  on a step's CPU time and garbage, and checks that the between-steps blend and the frame pacer
+  keep nothing per frame.

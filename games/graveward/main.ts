@@ -8,6 +8,7 @@
  *   ?bot=1          the rules bot walks and picks; no choice panels
  *   ?bot=walk       the rules bot walks; every choice still opens its panel
  *   ?speed=<n>      run n fixed steps per tick (1..64); `__gw.speed(n)` changes it mid-night
+ *   ?perf=1         the frame meter's overlay (game/perf.ts); `__gw.perf.report()` has the numbers
  *   ?nogpu          show the unsupported-WebGPU screen
  *   window.__gw     state(), the flow and the ctx (game/dev.ts)
  *
@@ -17,8 +18,10 @@
 import './game/fonts';
 import { createGame, installCrashScreen } from '@thunderclap-engine/engine';
 import type { Scene } from '@thunderclap-engine/engine/core';
+import { createWebHost } from '@thunderclap-engine/engine/host';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { GwCtx } from './game/ctx';
+import { createPacing } from './game/pacing';
 import { type DevLevers, engineOptions, GAME_TITLE, type GwEngine, startShell } from './game/shell';
 
 type DevSceneModule = { default: (ctx: GwCtx) => Scene<unknown, Frame, Camera> };
@@ -36,18 +39,22 @@ async function main(root: HTMLElement): Promise<void> {
       seed: Number.isFinite(seed) && seed > 0 ? Math.floor(seed) : undefined,
       bot: query.get('bot') === '1' ? 'full' : query.get('bot') === 'walk' ? 'walk' : null,
       speed: Number(query.get('speed')) || 1,
+      perf: query.get('perf') === '1',
       night: devScene === 'night',
       devScene: devScene !== null && devScene !== 'night',
     };
   }
 
+  // The game drives the loop from the display's own frame times (game/pacing.ts).
+  const pacing = createPacing(createWebHost());
   const engine = (await createGame(
-    engineOptions(root, { forceUnsupported: noGpu }),
+    engineOptions(root, { forceUnsupported: noGpu, host: pacing.host }),
   )) as GwEngine | null;
   // No WebGPU: the engine has already shown its screen.
   if (!engine) return;
+  pacing.attach(engine.loop);
 
-  const shell = startShell(engine, root, levers);
+  const shell = startShell(engine, root, levers, pacing);
 
   if (import.meta.env.DEV && devScene && devScene !== 'night') {
     const mods = import.meta.glob<DevSceneModule>('./scenes/dev/*.ts');

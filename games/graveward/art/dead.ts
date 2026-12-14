@@ -121,6 +121,8 @@ export function createCrowd(renderer: Renderer): Crowd {
   };
 
   const m = new Float32Array(12);
+  /** Frames left in which every kind is drawn, seen or not, so no pipeline compiles mid-night. */
+  let warmFrames = 4;
   const tint = new Float32Array([1, 1, 1, 1]);
   const uv = new Float32Array([0, 0, 0, 0]);
   const pose = new Float32Array(4);
@@ -145,6 +147,7 @@ export function createCrowd(renderer: Renderer): Crowd {
     rising,
     draw(frame, e, hx, hz, dt, time, bossPhase) {
       stamp++;
+      if (warmFrames > 0) warmFrames--;
       rage += ((bossPhase >= 2 ? 1 : 0) - rage) * Math.min(1, dt * 1.6);
       if (Math.abs(rage - rageSent) > 0.004 || (rage < 0.004 && rageSent !== 0)) {
         rageSent = rage < 0.004 ? 0 : rage;
@@ -316,6 +319,13 @@ export function createCrowd(renderer: Renderer): Crowd {
       for (let k = 0; k < lists.length; k++) {
         drawn += fill[k];
         if (fill[k] > 0) frame.list(lists[k]);
+        else if (warmFrames > 0) {
+          // One body of no size by the Warden: the kind's pipelines compile now, not on the
+          // frame its first one rises.
+          trs(hx, 0, hz, 0, 0, 0, 0, 0, 0, m);
+          lists[k].set(0, m, inst);
+          frame.list(lists[k]);
+        }
       }
     },
     dispose() {
