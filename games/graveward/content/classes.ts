@@ -59,12 +59,12 @@ export const CLASSES: Record<ClassId, ClassData> = {
     feel: 'Frail and quick. Lays light on the ground and leads the dead through it.',
     passive: {
       name: 'Lantern',
-      text: 'The dead inside your lantern light walk a quarter slower. Candlelight you stand in mends you.',
+      text: 'The dead inside your lantern light walk a little slower. Candlelight you stand in mends you.',
     },
     starters: inGame(CANDLE_STARTERS),
-    life: 80,
-    speed: 5.4,
-    lantern: { reach: 3.4, slow: 0.25, mend: 1.5 },
+    life: 50,
+    speed: 5.2,
+    lantern: { reach: 3.4, slow: 0.15, mend: 0.5 },
   },
 };
 

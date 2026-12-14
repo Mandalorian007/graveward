@@ -127,8 +127,11 @@ describe('the Lamplighter', () => {
       for (let s = 0; s < 120; s++) run.step({ moveX: 0, moveZ: 0 }, DT);
       return w.hero.hp - 40;
     };
-    // What mends them both (the slow mending every warden has) is not the lantern's doing.
-    expect(mended('lamplighter') - mended('lamplighter', false)).toBeCloseTo(lantern.mend * 2, 1);
+    // What mends them both (the slow mending every warden has) is not the lantern's doing. That
+    // mending slows as life fills, so the lantern's share comes out a little under its full rate.
+    const lit = mended('lamplighter') - mended('lamplighter', false);
+    expect(lit).toBeLessThanOrEqual(lantern.mend * 2 + 1e-6);
+    expect(lit).toBeGreaterThan(lantern.mend * 2 * 0.9);
     expect(mended('warden')).toBeCloseTo(mended('warden', false), 5);
   });
 });

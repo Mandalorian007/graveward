@@ -743,3 +743,10 @@ She won: dawn at level 27, 13,825 slain, and the Bell-Eater killed with 76% life
 - Her body at the moment of death. The night that killed her (seed 7, standing still, "A Wraith's charge" at 1:09) went straight to the end panel at speed 12 (`death-lamplighter-*.png`).
 - Eight-direction captures inside a crowd. Only the four turnaround facings in open ground, plus crowd stills from the bot's night, were taken.
 - Frame rate. Her one extra point light and two ring instances were not measured on an integrated GPU.
+
+## 2026-12-14: the Lamplighter, round 2 (w4-class)
+Captures are in `screens/local/w4-class2/`, which is git-ignored.
+
+- **Her cloth is now warm olive drab, `#6e6a34`** (dark `#3a381e`, light `#a29e84`). It replaces lamp-oil green, which could read as grave green. In OKLab the coat has chroma 0.075 at hue 105, so it sits 60° from grave green (165) and far from UI gold, candle orange and violet. `art/lamplighter.test.ts` checks every entry in OKLab: its distance from each state colour and from gold, its hue gap from violet and from grave green, and a chroma cap. In the 4:00 and 8:00 crowds (`night-1366-240.png`, `night-1366-480.png`) she reads as khaki next to the green grave wisps.
+- **The lantern ring is fainter** (strength 0.3 → 0.22). It is still the brazier's warm light and no state colour. The first time one of the dead walks into it, a one-line hint names it (`night-1366-hint.png`, at 0:02).
+- **Tall screens:** while the class choice is open, the picture band is drawn larger. It is scaled 1.9× and moved up into the empty space under the heading (CSS in `ui/classes.ts`). The camera stands back a little (`scenes/backdrop.ts`: dist 4.8, lift 1.3). At 390x844 she now stands about 330 px tall, hood to hem, lantern pole included (`choice-390-lamp.png`, `choice-390-warden.png`). The cost is softness, because the band's pixels are scaled up.

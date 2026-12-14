@@ -19,7 +19,7 @@ test('choosing the Lamplighter starts her night with a Candle skill, and is reme
   await expect(choice.locator('[data-class]')).toHaveCount(2);
   await expect(choice.locator('[data-class="warden"]')).toBeFocused();
   await expect(choice.locator('[data-class="lamplighter"]')).toContainText('Lantern');
-  await expect(choice.locator('[data-class="lamplighter"]')).toContainText('Life 80');
+  await expect(choice.locator('[data-class="lamplighter"]')).toContainText('Life 50');
   // The arrows walk the cards.
   await tap(page, 'ArrowDown');
   await expect(choice.locator('[data-class="lamplighter"]')).toBeFocused();
