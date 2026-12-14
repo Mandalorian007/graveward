@@ -21,11 +21,11 @@ import {
 import { configureUi, play, resetUiNight, shared, type UiConfig } from './shared';
 import { ensureUiStyles } from './style';
 
-export { type CardView, cardView } from './copy';
+export { buildOf, type CardText, canBanish, cardCopy, unionCopy } from './copy';
 export type { PauseOptions, SettingsOptions, SettingsValues, TitleOptions } from './menus';
 export { pausePanel, settingsPanel, titlePanel } from './menus';
 export type { EndPanelOptions, PanelView } from './panels';
-export { cardFace, digitIndex, endPanel, stateChip } from './panels';
+export { buildList, cardFace, digitIndex, endPanel, stateChip } from './panels';
 export type { UiConfig, UiSound } from './shared';
 export { configureUi, resetUiNight } from './shared';
 
@@ -93,6 +93,19 @@ export function showPanel(ctx: PanelCtx, view: PanelView, opts: ShowPanelOptions
   const element = view.element;
   if (!armed) element.dataset.arming = '';
 
+  let released = false;
+  /** Undoes everything this call set up, once, however the panel went away. */
+  const release = () => {
+    if (released) return;
+    released = true;
+    modalCount(doc, -1);
+    if (timer) clearTimeout(timer);
+    doc.removeEventListener('keydown', onKey);
+    doc.removeEventListener('keyup', onKeyUp);
+    element.removeEventListener('click', onClickCapture, true);
+    element.removeEventListener('pointerover', onOver);
+  };
+
   const handle = ctx.ui.stack.push({
     content: element,
     label: opts.label,
@@ -103,6 +116,8 @@ export function showPanel(ctx: PanelCtx, view: PanelView, opts: ShowPanelOptions
     className: 'gw-stack-panel',
     initialFocus: view.focus ?? undefined,
     arrowNav: 'both',
+    // The shell may clear the stack itself (a scene change): still stop listening and undim.
+    onClose: release,
   });
 
   const timer = armed
@@ -112,16 +127,28 @@ export function showPanel(ctx: PanelCtx, view: PanelView, opts: ShowPanelOptions
         delete element.dataset.arming;
       }, armMs);
 
+  /** Enter or Space pressed before the panel armed: its release must not click a button. */
+  let heldActivate: string | null = null;
   const onKey = (e: KeyboardEvent) => {
     if (e.repeat || !handle.open || ctx.ui.stack.top !== handle) return;
+    // Browser and system shortcuts (Ctrl+R, Cmd+B, Alt+1) are never a pick.
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!armed) {
-      if (e.code !== 'Tab') e.preventDefault();
+      if (isActivate(e.code)) {
+        heldActivate = e.code;
+        e.preventDefault();
+      }
       return;
     }
     if (view.key(e.code)) {
       e.preventDefault();
       e.stopPropagation();
     }
+  };
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.code !== heldActivate) return;
+    heldActivate = null;
+    e.preventDefault();
   };
   // Swallow clicks until armed (capture, so the card's own handler never sees them).
   const onClickCapture = (e: Event) => {
@@ -137,22 +164,20 @@ export function showPanel(ctx: PanelCtx, view: PanelView, opts: ShowPanelOptions
     lastHover = t;
   };
   doc.addEventListener('keydown', onKey);
+  doc.addEventListener('keyup', onKeyUp);
   element.addEventListener('click', onClickCapture, true);
   element.addEventListener('pointerover', onOver);
   if (opts.sound !== false) play(ctx, 'open');
   modalCount(doc, 1);
 
-  let closed = false;
   return () => {
-    if (closed) return;
-    closed = true;
-    modalCount(doc, -1);
-    if (timer) clearTimeout(timer);
-    doc.removeEventListener('keydown', onKey);
-    element.removeEventListener('click', onClickCapture, true);
-    element.removeEventListener('pointerover', onOver);
+    release();
     if (handle.open) handle.close();
   };
+}
+
+function isActivate(code: string): boolean {
+  return code === 'Enter' || code === 'NumpadEnter' || code === 'Space';
 }
 
 /** Dims the HUD under our panels (`:root[data-gw-modal]`). */
@@ -228,16 +253,18 @@ export function openChoice(
       break;
     case 'ended': {
       const onEnd = s.config.onEnd;
+      // One answer per end panel: a double tap must not start two nights.
+      const end = (action: 'again' | 'title') => {
+        if (done || !onEnd) return;
+        done = true;
+        if (action === 'again') play(ctx, 'pick');
+        onEnd(action);
+      };
       view = endPanel(doc, {
         result: pending.result,
         chainNames: s.chains,
-        onAgain: onEnd
-          ? () => {
-              play(ctx, 'pick');
-              onEnd('again');
-            }
-          : undefined,
-        onTitle: onEnd ? () => onEnd('title') : undefined,
+        onAgain: onEnd ? () => end('again') : undefined,
+        onTitle: onEnd ? () => end('title') : undefined,
       });
       label = pending.result.won ? 'You saw the dawn' : 'You fell';
       break;

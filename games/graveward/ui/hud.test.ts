@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import type { RunEvent, RunHud } from '../rules/types';
+import { type RunEvent, type RunHud, STATE_COLOR, UI_GOLD } from '../rules/types';
 import { buildHud, type HudCtx } from './hud';
 import { configureUi } from './shared';
 
@@ -115,6 +115,15 @@ describe('HUD', () => {
     expect(spawn.mock.calls[0]![0]).toBe('12');
     expect(spawn.mock.calls[1]![2]).toMatchObject({ crit: true });
     expect(spawn.mock.calls[1]![2].size).toBeGreaterThan(spawn.mock.calls[0]![2].size);
+    // Damage numbers stay out of the state hues and out of gold ("yours").
+    const taken = [...Object.values(STATE_COLOR), UI_GOLD].map((c) => c.toLowerCase());
+    for (const call of spawn.mock.calls) expect(taken).not.toContain(call[2].color.toLowerCase());
+    // One shared options object per kind: nothing allocated per hit.
+    view.onEvents(events, 2, CAM);
+    expect(spawn.mock.calls[2]![2]).toBe(spawn.mock.calls[0]![2]);
+    expect(spawn.mock.calls[3]![2]).toBe(spawn.mock.calls[1]![2]);
+    spawn.mockClear();
+    view.onEvents(events, events.length, CAM);
     const line = layer.querySelector<HTMLElement>('.gw-line')!;
     expect(line.textContent).toBe('New chainNail and Wheel');
     expect(line.hasAttribute('data-show')).toBe(true);
@@ -122,6 +131,23 @@ describe('HUD', () => {
     configureUi(ctx, { damageNumbers: false });
     view.onEvents(events, 1, CAM);
     expect(spawn).toHaveBeenCalledTimes(2);
+  });
+
+  it('rewrites the rites only when the ids change, not the array', async () => {
+    const { layer, view } = setup();
+    view.update(model({ rites: ['salt'] }), CAM);
+    const seen: MutationRecord[] = [];
+    const obs = new MutationObserver((r) => seen.push(...r));
+    const rite = layer.querySelector('.gw-rite')!;
+    obs.observe(rite, { subtree: true, childList: true, attributes: true, characterData: true });
+    view.update(model({ rites: ['salt'] }), CAM);
+    await Promise.resolve();
+    expect(seen).toHaveLength(0);
+    view.update(model({ rites: ['salt', 'mourning'] }), CAM);
+    await Promise.resolve();
+    obs.disconnect();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(rite.children).toHaveLength(2);
   });
 
   it('shows a pause button only when wired', () => {

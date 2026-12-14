@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, RunHud } from '../rules/types';
-import { cardView, clock, joinNames } from './copy';
+import {
+  buildOf,
+  canBanish,
+  cardCopy,
+  clock,
+  gearCopy,
+  joinNames,
+  keepsakeText,
+  riteCopy,
+  STATE_HELP,
+  STATE_ORDER,
+  skillMaxRank,
+  stateLinks,
+  unionCopy,
+} from './copy';
 
 const hud = (slots: RunHud['slots']): RunHud => ({
   time: 0,
@@ -19,65 +33,165 @@ const hud = (slots: RunHud['slots']): RunHud => ({
   boss: null,
 });
 
-describe('cardView', () => {
-  it('lights the chain line with the skills it chains with', () => {
-    const card: Card = {
-      id: 'skill:hearse-wheel',
-      kind: 'skill',
-      skill: 'hearse-wheel',
-      chainsWith: ['coffin-nails'],
-    };
-    const v = cardView(card);
-    expect(v.chainLine).toBe('Chains with your Coffin Nails');
+const NAILS = hud([{ id: 'coffin-nails', rank: 2, oath: null, cooldown01: 0 }]);
+const WHEEL: Card = {
+  id: 'skill:hearse-wheel',
+  kind: 'skill',
+  skill: 'hearse-wheel',
+  chainsWith: ['coffin-nails'],
+};
+
+describe('card copy', () => {
+  it('has exactly the cardText shape, with the chain line naming your skill', () => {
+    const v = cardCopy(WHEEL, buildOf(NAILS));
+    expect(Object.keys(v).sort()).toEqual([
+      'body',
+      'chainLine',
+      'kicker',
+      'leaves',
+      'title',
+      'uses',
+    ]);
     expect(v.title).toBe('Hearse Wheel');
-    expect(v.kicker).toBe('New skill');
-    expect(v.showStates).toBe(true);
+    expect(v.kicker).toContain('New skill');
+    expect(v.chainLine).toMatch(/^With your Coffin Nails: /);
     expect(v.uses).toEqual(['pinned']);
     expect(v.leaves).toEqual([]);
   });
 
   it('has no chain line when nothing matches', () => {
-    const v = cardView({
-      id: 'skill:last-words',
-      kind: 'skill',
-      skill: 'last-words',
-      chainsWith: [],
-    });
+    const v = cardCopy(
+      { id: 'skill:last-words', kind: 'skill', skill: 'last-words', chainsWith: [] },
+      buildOf(hud([])),
+    );
     expect(v.chainLine).toBeNull();
     expect(v.leaves).toEqual(['named']);
+  });
+
+  it('reads ranks, Oaths and keepsakes', () => {
+    const b = buildOf(NAILS);
+    const rank = cardCopy(
+      { id: 'rank:coffin-nails:3', kind: 'rank', skill: 'coffin-nails', rank: 3, chainsWith: [] },
+      b,
+    );
+    expect(rank.kicker).toContain('Rank 3');
+    const oath = cardCopy(
+      { id: 'oath:pallbearers:oath', kind: 'oath', skill: 'pallbearers', chainsWith: [] },
+      b,
+    );
+    expect(oath.kicker).toContain('Oath');
+    expect(oath.kicker).toContain('Pallbearers');
+    const keep = cardCopy(
+      { id: 'keep:spare-nails', kind: 'keepsake', keepsake: 'spare-nails', chainsWith: [] },
+      b,
+    );
+    expect(keep.title).toBe('Spare Nails');
+    expect(keep.leaves).toEqual([]);
+    expect(keep.chainLine).toContain('Coffin Nails');
+  });
+
+  it('reads a card the tables do not know without throwing', () => {
+    const v = cardCopy(
+      { id: 'skill:grave-wind', kind: 'skill', skill: 'grave-wind' as never, chainsWith: [] },
+      buildOf(null),
+    );
+    expect(v.title).toBe('Grave wind');
+    expect(v.chainLine).toBeNull();
+    expect(unionCopy('nope' as never, buildOf(null)).kicker).toBe('Union');
+  });
+
+  it('names the union and what it is made of', () => {
+    const v = unionCopy('funeral-march', buildOf(NAILS));
+    expect(v.title).toBe('Funeral March');
+    expect(v.body.length).toBeGreaterThan(0);
+  });
+
+  it('only new skills and keepsakes can be banished', () => {
+    expect(canBanish(WHEEL)).toBe(true);
+    expect(canBanish({ id: 'k', kind: 'keepsake', keepsake: 'tallow', chainsWith: [] })).toBe(true);
+    expect(
+      canBanish({ id: 'r', kind: 'rank', skill: 'coffin-nails', rank: 3, chainsWith: [] }),
+    ).toBe(false);
+    expect(canBanish({ id: 'o', kind: 'oath', skill: 'pallbearers', chainsWith: [] })).toBe(false);
+  });
+});
+
+describe('stateLinks', () => {
+  it('names the skill of yours that leaves what a card uses', () => {
+    const b = buildOf(NAILS);
+    const links = stateLinks(WHEEL, cardCopy(WHEEL, b), b);
+    expect(links.uses).toEqual([{ state: 'pinned', partners: ['Coffin Nails'] }]);
+    expect(links.leaves).toEqual([]);
+  });
+
+  it('names the skill of yours that uses what a card leaves', () => {
+    const b = buildOf(hud([{ id: 'hearse-wheel', rank: 1, oath: null, cooldown01: 0 }]));
+    const nails: Card = {
+      id: 'skill:coffin-nails',
+      kind: 'skill',
+      skill: 'coffin-nails',
+      chainsWith: [],
+    };
+    const links = stateLinks(nails, cardCopy(nails, b), b);
+    expect(links.leaves).toEqual([{ state: 'pinned', partners: ['Hearse Wheel'] }]);
+  });
+
+  it('never pairs a skill with itself, and reads chainsWith when the HUD is missing', () => {
+    const rank: Card = {
+      id: 'rank:coffin-nails:3',
+      kind: 'rank',
+      skill: 'coffin-nails',
+      rank: 3,
+      chainsWith: [],
+    };
+    const b = buildOf(NAILS);
+    for (const l of stateLinks(rank, cardCopy(rank, b), b).leaves) expect(l.partners).toEqual([]);
+    const none = buildOf(null);
+    expect(stateLinks(WHEEL, cardCopy(WHEEL, none), none).uses[0]!.partners).toEqual([
+      'Coffin Nails',
+    ]);
+  });
+});
+
+describe('small copy', () => {
+  it('turns the HUD model into the build cardText reads', () => {
+    const b = buildOf({
+      ...NAILS,
+      keepsakes: [{ id: 'tallow', rank: 2 }],
+      gear: { helm: 'veiled-helm' },
+      rites: ['salt'],
+      rerolls: 3,
+    });
+    expect(b.skills).toEqual([{ id: 'coffin-nails', rank: 2, oath: null, endless: 0 }]);
+    expect(b.keepsakes).toEqual([{ id: 'tallow', rank: 2 }]);
+    expect(b.gear).toEqual({ helm: 'veiled-helm' });
+    expect(b.rites).toEqual(['salt']);
+    expect(b.rerolls).toBe(3);
+    expect(buildOf(null).skills).toEqual([]);
+  });
+
+  it('reads gear, rites and keepsakes by id, and unknown ids as plain words', () => {
+    expect(gearCopy('veiled-helm')?.name).toBe('Veiled Helm');
+    expect(gearCopy('no-such-thing')).toBeNull();
+    const salt = riteCopy('salt');
+    expect(salt.name.length).toBeGreaterThan(0);
+    expect(salt.rule.length).toBeGreaterThan(0);
+    expect(salt.detail.length).toBeGreaterThan(0);
+    expect(riteCopy('nope' as never)).toEqual({ name: 'Nope', rule: '', detail: '' });
+    expect(keepsakeText('tallow', 1)).not.toBe(keepsakeText('tallow', 3));
+    expect(keepsakeText('tallow', 9)).toBe(keepsakeText('tallow', 3));
+    expect(skillMaxRank('coffin-nails')).toBeGreaterThan(0);
+  });
+
+  it('has one plain line for each of the four states', () => {
+    expect(STATE_ORDER).toEqual(['grave', 'pinned', 'candlelight', 'named']);
+    for (const id of STATE_ORDER) expect(STATE_HELP[id].length).toBeGreaterThan(10);
   });
 
   it('joins several names in plain words', () => {
     expect(joinNames(['A'])).toBe('A');
     expect(joinNames(['A', 'B'])).toBe('A and B');
     expect(joinNames(['A', 'B', 'C'])).toBe('A, B and C');
-  });
-
-  it('reads ranks, Oaths and keepsakes', () => {
-    const rank = cardView({
-      id: 'rank:coffin-nails:3',
-      kind: 'rank',
-      skill: 'coffin-nails',
-      rank: 3,
-      chainsWith: [],
-    });
-    expect(rank.kicker).toBe('Rank 3');
-    expect(rank.rank).toBe(3);
-    const oath = cardView({
-      id: 'oath:pallbearers:oath',
-      kind: 'oath',
-      skill: 'pallbearers',
-      chainsWith: [],
-    });
-    expect(oath.kicker).toBe('Oath');
-    expect(oath.sub).toContain('Pallbearers');
-    const keep = cardView(
-      { id: 'keep:spare-nails', kind: 'keepsake', keepsake: 'spare-nails', chainsWith: [] },
-      hud([{ id: 'coffin-nails', rank: 2, oath: null, cooldown01: 0 }]),
-    );
-    expect(keep.title).toBe('Spare Nails');
-    expect(keep.showStates).toBe(false);
-    expect(keep.chainLine).toBe('Lifts your Coffin Nails');
   });
 
   it('formats the clock', () => {

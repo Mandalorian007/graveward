@@ -17,8 +17,17 @@ import type {
   RunHud,
   SkillId,
 } from '../rules/types';
-import { UI_GOLD } from '../rules/types';
-import { clock, GEAR_SLOTS, gearName, KEEPSAKES, RITES, SLOT_NAME, skillName } from './copy';
+import {
+  clock,
+  GEAR_SLOTS,
+  gearName,
+  keepsakeName,
+  keepsakeText,
+  riteCopy,
+  SLOT_NAME,
+  skillMaxRank,
+  skillName,
+} from './copy';
 import { el, flag, fractionTable, numStr, quantize } from './dom';
 import { emptyGlyph, gearGlyph, keepsakeGlyph, riteGlyph, skillGlyph } from './glyphs';
 import { shared, type UiShared } from './shared';
@@ -41,7 +50,15 @@ const KEEP_COUNT = 4;
 const MAX_PIPS = 6;
 const FLOATS_PER_FRAME = 14;
 const LINE_SECONDS = 3.2;
-const BONE = '#eadfc8';
+/**
+ * Damage numbers stay out of the colour language: no state hue, and not gold (gold means
+ * "yours / this matches"). A hit is parchment; a crit is the same ink, whiter and bigger.
+ */
+const HIT_COLOR = '#d9cfb8';
+const CRIT_COLOR = '#fffaf0';
+/** Shared spawn options: the engine reads them and keeps nothing, so a hit allocates nothing. */
+const HIT_FLOAT = { crit: false, color: HIT_COLOR, size: 1 } as const;
+const CRIT_FLOAT = { crit: true, color: CRIT_COLOR, size: 1.6 } as const;
 
 interface SlotEls {
   root: HTMLElement;
@@ -153,7 +170,7 @@ export function buildHud(ctx: HudCtx): HudView {
   }
   const riteLine = el(doc, 'div', 'gw-rite');
   riteLine.hidden = true;
-  let riteCount = 0;
+  const riteIds: RiteId[] = [];
   carried.append(keepRow, gearRow, riteLine);
 
   const centre = el(doc, 'div', 'gw-centre');
@@ -303,7 +320,7 @@ export function buildHud(ctx: HudCtx): HudView {
     if (s.rank !== rank || s.oath !== oath) {
       s.rank = rank;
       s.oath = oath;
-      setPips(s.pips, id ? rank : 0, MAX_PIPS, oath !== null);
+      setPips(s.pips, id ? rank : 0, id ? skillMaxRank(id) : MAX_PIPS, oath !== null);
       flag(s.root, 'oath', oath !== null);
     }
     const q = id ? quantize(cd01, CD_STEPS) : 0;
@@ -319,23 +336,30 @@ export function buildHud(ctx: HudCtx): HudView {
       c.glyph.replaceChildren(id ? keepsakeGlyph(doc, id) : emptyGlyph(doc));
       flag(c.root, 'empty', id === null);
       flag(c.root, 'on', id !== null);
-      c.root.title = id ? `${KEEPSAKES[id].name}: ${KEEPSAKES[id].text}` : 'Empty keepsake slot';
       c.rank = -1;
     }
     if (c.rank !== rank) {
       c.rank = rank;
       setPips(c.pips, id ? rank : 0, 3, false);
+      c.root.title = id ? `${keepsakeName(id)}: ${keepsakeText(id, rank)}` : 'Empty keepsake slot';
     }
   }
 
   function setRites(rites: readonly RiteId[]) {
-    if (rites.length === riteCount) return;
-    riteCount = rites.length;
+    // Compare ids, not just the count: a new night can carry a different rite in the same place.
+    let same = rites.length === riteIds.length;
+    for (let i = 0; same && i < rites.length; i++) same = rites[i] === riteIds[i];
+    if (same) return;
+    riteIds.length = 0;
     riteLine.replaceChildren();
     for (const r of rites) {
+      riteIds.push(r);
+      const entry = el(doc, 'span');
       const i = el(doc, 'i');
       i.append(riteGlyph(doc, r));
-      riteLine.append(i, doc.createTextNode(RITES[r]?.name ?? r));
+      entry.append(i, doc.createTextNode(riteCopy(r).name));
+      entry.title = riteCopy(r).rule;
+      riteLine.append(entry);
     }
     riteLine.hidden = rites.length === 0;
   }
@@ -455,11 +479,7 @@ export function buildHud(ctx: HudCtx): HudView {
             at[0] = e.x;
             at[1] = 1.5;
             at[2] = e.z;
-            floats.spawn(numStr(e.amount), at, {
-              crit: e.crit,
-              color: e.crit ? UI_GOLD : BONE,
-              size: e.crit ? 1.45 : 1,
-            });
+            floats.spawn(numStr(e.amount), at, e.crit ? CRIT_FLOAT : HIT_FLOAT);
             break;
           case 'hurt':
             if (e.amount > 0) hurtFlash(e.amount);

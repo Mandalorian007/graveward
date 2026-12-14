@@ -30,6 +30,41 @@ describe('pause panel', () => {
   });
 });
 
+describe('pause legend', () => {
+  it('names the four states, and the build when there is one', () => {
+    const bare = pausePanel({ onResume: vi.fn(), onSettings: vi.fn(), onGiveUp: vi.fn() });
+    const states = [...bare.element.querySelectorAll('.gw-legend .gw-state')].map(
+      (e) => (e as HTMLElement).dataset.state,
+    );
+    expect(states).toEqual(['grave', 'pinned', 'candlelight', 'named']);
+    expect(bare.element.textContent).toContain('Guard.');
+    expect(bare.element.textContent).not.toContain('Your build');
+    const full = pausePanel({
+      onResume: vi.fn(),
+      onSettings: vi.fn(),
+      onGiveUp: vi.fn(),
+      hud: {
+        time: 100,
+        dawnAt: 600,
+        level: 4,
+        xp01: 0,
+        kills: 10,
+        hp01: 1,
+        guard01: 1,
+        slots: [{ id: 'coffin-nails', rank: 2, oath: null, cooldown01: 0 }],
+        keepsakes: [],
+        gear: {},
+        rites: [],
+        rerolls: 0,
+        banishes: 0,
+        boss: null,
+      },
+    });
+    expect(full.element.textContent).toContain('Your build');
+    expect(full.element.textContent).toContain('Coffin Nails');
+  });
+});
+
 describe('settings panel', () => {
   it('reports changes as patches', () => {
     const onChange = vi.fn();

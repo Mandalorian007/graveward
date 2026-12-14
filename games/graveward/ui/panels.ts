@@ -21,18 +21,27 @@ import type {
 } from '../rules/types';
 import { STATE_COLOR } from '../rules/types';
 import {
-  type CardView,
-  cardView,
+  buildOf,
+  type CardText,
+  canBanish,
+  cardCopy,
   clock,
   GEAR_SLOTS,
   gearCopy,
   gearName,
   humanize,
-  KEEPSAKES,
-  RITES,
+  joinNames,
+  KEEPSAKE_MAX_RANK,
+  keepsakeName,
+  riteCopy,
   SLOT_NAME,
   STATE_NAME,
+  type StateLink,
+  skillMaxRank,
   skillName,
+  stateLinks,
+  UNION_PARTS,
+  unionCopy,
 } from './copy';
 import { el, flag } from './dom';
 import { gearGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';
@@ -67,13 +76,13 @@ function btn(
   doc: Document,
   label: string,
   onClick: () => void,
-  opts: { key?: string; primary?: boolean; count?: number } = {},
+  opts: { key?: string; primary?: boolean; left?: number } = {},
 ): HTMLButtonElement {
   const b = el(doc, 'button', 'gw-btn');
   b.type = 'button';
   if (opts.primary) b.dataset.primary = '';
   b.append(doc.createTextNode(label));
-  if (opts.count !== undefined) b.append(el(doc, 'span', 'gw-count', String(opts.count)));
+  if (opts.left !== undefined) b.append(el(doc, 'span', 'gw-count', `${opts.left} left`));
   if (opts.key) b.append(keyBadge(doc, opts.key));
   b.addEventListener('click', onClick);
   return b;
@@ -90,11 +99,38 @@ export function stateChip(doc: Document, id: StateId): HTMLElement {
   return chip;
 }
 
-function stateLine(doc: Document, ids: readonly StateId[]): HTMLElement {
+/**
+ * One "Leaves" or "Uses" line. A state that one of your skills meets is ringed in gold and says
+ * whose it is, so the row reads as a sentence: "Uses [Pinned] from your Coffin Nails",
+ * "Leaves [Candlelight] for your Passing Bell".
+ */
+function stateLine(doc: Document, links: readonly StateLink[], word: 'for' | 'from'): HTMLElement {
   const box = el(doc, 'span', 'gw-chips');
-  if (ids.length === 0) box.append(el(doc, 'span', 'gw-none', 'nothing'));
-  for (const id of ids) box.append(stateChip(doc, id));
+  if (links.length === 0) box.append(el(doc, 'span', 'gw-none', 'nothing'));
+  for (const l of links) {
+    const chip = stateChip(doc, l.state);
+    if (l.partners.length === 0) {
+      box.append(chip);
+      continue;
+    }
+    chip.dataset.lit = '';
+    const group = el(doc, 'span', 'gw-link');
+    group.append(chip, el(doc, 'span', 'gw-with', `${word} your ${joinNames(l.partners)}`));
+    box.append(group);
+  }
   return box;
+}
+
+/** The same line in plain words, for screen readers. */
+function stateWords(label: string, links: readonly StateLink[], word: 'for' | 'from'): string {
+  if (links.length === 0) return `${label} nothing`;
+  return `${label} ${links
+    .map((l) =>
+      l.partners.length > 0
+        ? `${STATE_NAME[l.state]} ${word} your ${joinNames(l.partners)}`
+        : STATE_NAME[l.state],
+    )
+    .join(', ')}`;
 }
 
 function bigGlyph(doc: Document, svg: SVGSVGElement): HTMLElement {
@@ -116,46 +152,85 @@ function rankPips(doc: Document, rank: number, max: number): HTMLElement {
   return row;
 }
 
-/** One level-up card's face (exported for the dev scene and tests). */
-export function cardFace(doc: Document, view: CardView, index: number): HTMLButtonElement {
-  const b = el(doc, 'button', 'gw-card');
-  b.type = 'button';
-  b.dataset.kind =
-    view.glyph?.kind === 'keepsake' ? 'keepsake' : view.kicker.includes('Oath') ? 'oath' : 'skill';
-  if (view.chainLine) b.dataset.chain = '';
-  b.append(keyBadge(doc, String(index + 1)));
-  b.append(el(doc, 'span', 'gw-kicker', view.kicker));
-  const head = el(doc, 'span', 'gw-head');
-  if (view.glyph) {
-    head.append(
-      bigGlyph(
-        doc,
-        view.glyph.kind === 'skill'
-          ? skillGlyph(doc, view.glyph.id)
-          : keepsakeGlyph(doc, view.glyph.id),
-      ),
-    );
+/** The rank a card brings its skill or keepsake to, for the pips. Null when it has no ranks. */
+function cardRank(card: Card): { rank: number; max: number } | null {
+  if (card.keepsake && (card.kind === 'keepsake' || card.kind === 'keepsake-rank')) {
+    return { rank: card.kind === 'keepsake' ? 1 : (card.rank ?? 2), max: KEEPSAKE_MAX_RANK };
   }
-  const titles = el(doc, 'span');
-  titles.append(el(doc, 'span', 'gw-title', view.title));
-  if (view.sub) titles.append(el(doc, 'span', 'gw-sub', view.sub));
+  if (!card.skill || SKILLS[card.skill]?.special) return null;
+  const max = skillMaxRank(card.skill);
+  if (card.kind === 'skill') return { rank: 1, max };
+  if (card.kind === 'rank') return { rank: Math.min(max, card.rank ?? 2), max };
+  if (card.kind === 'oath') return { rank: max, max };
+  return null;
+}
+
+interface FaceParts {
+  text: CardText;
+  glyph: SVGSVGElement | null;
+  pips: { rank: number; max: number } | null;
+  /** Null for a card with no skill (keepsakes): no Leaves / Uses lines at all. */
+  links: { leaves: StateLink[]; uses: StateLink[] } | null;
+}
+
+/** Fills a card button, top to bottom, and returns its spoken label. */
+function fillFace(doc: Document, b: HTMLElement, index: number, f: FaceParts): string {
+  const { text, links } = f;
+  if (text.chainLine) b.dataset.chain = '';
+  b.append(keyBadge(doc, String(index + 1)));
+  b.append(el(doc, 'span', 'gw-kicker', text.kicker));
+  const head = el(doc, 'span', 'gw-head');
+  if (f.glyph) head.append(bigGlyph(doc, f.glyph));
+  const titles = el(doc, 'span', 'gw-titles');
+  titles.append(el(doc, 'span', 'gw-title', text.title));
+  if (f.pips) titles.append(rankPips(doc, f.pips.rank, f.pips.max));
   head.append(titles);
   b.append(head);
-  if (view.rank !== null) b.append(rankPips(doc, view.rank, view.maxRank));
-  if (view.body) b.append(el(doc, 'span', 'gw-body', view.body));
-  if (view.showStates) {
+  if (text.body) b.append(el(doc, 'span', 'gw-body', text.body));
+  const said = [text.kicker, text.title, text.body];
+  if (links) {
     const grid = el(doc, 'span', 'gw-states');
-    grid.append(el(doc, 'span', '', 'Leaves'), stateLine(doc, view.leaves));
-    grid.append(el(doc, 'span', '', 'Uses'), stateLine(doc, view.uses));
+    grid.append(el(doc, 'span', 'gw-states-label', 'Leaves'), stateLine(doc, links.leaves, 'for'));
+    grid.append(el(doc, 'span', 'gw-states-label', 'Uses'), stateLine(doc, links.uses, 'from'));
     b.append(grid);
+    said.push(stateWords('Leaves', links.leaves, 'for'), stateWords('Uses', links.uses, 'from'));
   }
-  if (view.chainLine) b.append(el(doc, 'span', 'gw-chain', view.chainLine));
-  if (view.note) b.append(el(doc, 'span', 'gw-note', view.note));
-  b.append(el(doc, 'span', 'gw-banished', 'Banish'));
-  const label = [view.kicker, view.title, view.sub, view.body, view.chainLine]
+  if (text.chainLine) {
+    b.append(el(doc, 'span', 'gw-chain', text.chainLine));
+    said.push(text.chainLine);
+  }
+  return `${index + 1}: ${said
     .filter(Boolean)
-    .join('. ');
-  b.setAttribute('aria-label', `${index + 1}: ${label}`);
+    .map((s) => s.replace(/[.!?]$/, ''))
+    .join('. ')}`;
+}
+
+/**
+ * One level-up card's face (exported for the dev scene and tests). `text` is `cardText`'s
+ * output; the glyph, rank pips and the lit state chips come from the card and the build.
+ */
+export function cardFace(
+  doc: Document,
+  card: Card,
+  text: CardText,
+  index: number,
+  build: BuildState,
+): HTMLButtonElement {
+  const b = el(doc, 'button', 'gw-card');
+  b.type = 'button';
+  const keepsake = card.kind === 'keepsake' || card.kind === 'keepsake-rank';
+  b.dataset.kind = keepsake ? 'keepsake' : card.kind === 'oath' ? 'oath' : 'skill';
+  const glyph = keepsake
+    ? card.keepsake
+      ? keepsakeGlyph(doc, card.keepsake)
+      : null
+    : card.skill
+      ? skillGlyph(doc, card.skill)
+      : null;
+  const links = !keepsake && card.skill ? stateLinks(card, text, build) : null;
+  const label = fillFace(doc, b, index, { text, glyph, pips: cardRank(card), links });
+  b.append(el(doc, 'span', 'gw-banished'));
+  b.setAttribute('aria-label', label);
   return b;
 }
 
@@ -177,8 +252,9 @@ export interface LevelUpOptions {
 export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
   const p = panel(doc, 'level-up');
   if (o.intro) p.dataset.intro = '';
-  const rerolls = o.rerolls ?? o.hud?.rerolls ?? 0;
-  const banishes = o.banishes ?? o.hud?.banishes ?? 0;
+  const rerolls = Math.max(0, o.rerolls ?? o.hud?.rerolls ?? 0);
+  const banishes = Math.max(0, o.banishes ?? o.hud?.banishes ?? 0);
+  const build = buildOf(o.hud);
   p.append(el(doc, 'div', 'gw-banner', 'Level up'));
   const lede = el(doc, 'p', 'gw-lede');
   lede.textContent = o.hud ? `Level ${o.hud.level}. Choose one.` : 'Choose one.';
@@ -187,49 +263,71 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
   let banishing = false;
   const row = el(doc, 'div', 'gw-cards');
   const faces: HTMLButtonElement[] = [];
+  const banishable: boolean[] = [];
+  let anyChain = false;
   o.cards.forEach((card, i) => {
-    const face = cardFace(doc, cardView(card, o.hud), i);
+    const text = cardCopy(card, build);
+    if (text.chainLine) anyChain = true;
+    const face = cardFace(doc, card, text, i, build);
     face.dataset.cardId = card.id;
+    const can = canBanish(card);
+    banishable.push(can);
+    if (!can) face.dataset.nobanish = '';
+    face.querySelector('.gw-banished')!.textContent = can ? 'Banish' : 'Cannot be banished';
     face.addEventListener('click', () => choose(i));
     faces.push(face);
     row.append(face);
   });
   p.append(row);
+  // Say once, in gold, what gold means: the cards then teach chaining on their own.
+  if (anyChain) {
+    lede.append(' ', el(doc, 'span', 'gw-goldkey', 'Gold'), ' marks what works with your skills.');
+  }
 
+  const canBanishAny = banishes > 0 && banishable.includes(true);
   const actions = el(doc, 'div', 'gw-actions');
-  const reroll = btn(doc, 'Reroll', () => doReroll(), { key: 'R', count: rerolls });
+  const reroll = btn(doc, 'Reroll', () => doReroll(), { key: 'R', left: rerolls });
   reroll.disabled = rerolls <= 0;
-  reroll.setAttribute('aria-label', `Reroll, ${rerolls} left`);
-  const banish = btn(doc, 'Banish', () => setBanish(!banishing), { key: 'B', count: banishes });
-  banish.disabled = banishes <= 0;
-  banish.setAttribute('aria-label', `Banish a card for the rest of the night, ${banishes} left`);
+  reroll.setAttribute('aria-label', `Reroll: deal new cards. ${rerolls} left`);
+  const banish = btn(doc, 'Banish', () => setBanish(!banishing), { key: 'B', left: banishes });
+  banish.disabled = !canBanishAny;
+  banish.setAttribute(
+    'aria-label',
+    banishes > 0 && !canBanishAny
+      ? `Banish: none of these cards can be banished. ${banishes} left`
+      : `Banish: remove a card for the rest of the night. ${banishes} left`,
+  );
   banish.setAttribute('aria-pressed', 'false');
   actions.append(reroll, banish);
   p.append(actions);
-  const hint = el(doc, 'div', 'gw-hint', defaultHint(o.cards.length));
+  const hint = el(doc, 'div', 'gw-hint', defaultHint());
   p.append(hint);
 
-  function defaultHint(n: number): string {
-    return n > 1 ? `Press 1 to ${n}, or tap a card` : 'Press 1, or tap the card';
+  function defaultHint(): string {
+    const n = o.cards.length;
+    const how = n > 1 ? `Press 1 to ${n}, or tap a card.` : 'Press 1, or tap the card.';
+    return `${how} Reroll deals new cards. Banish removes one for the night.`;
   }
 
   function setBanish(on: boolean): void {
-    if (on && banishes <= 0) return;
+    if (on && !canBanishAny) return;
     if (banishing === on) return;
     banishing = on;
     flag(p, 'banish', on);
     banish.setAttribute('aria-pressed', on ? 'true' : 'false');
     hint.textContent = on
-      ? 'Pick a card to banish it for the rest of the night. Esc to cancel.'
-      : defaultHint(o.cards.length);
+      ? `Pick a card to banish it for the rest of the night.${
+          banishable.includes(false) ? ' Only new skills and keepsakes can be banished.' : ''
+        } Esc to cancel.`
+      : defaultHint();
     o.onBanishMode?.(on);
   }
 
   function choose(i: number): void {
     const card = o.cards[i];
     if (!card) return;
-    if (banishing) o.pick({ kind: 'banish', cardId: card.id });
-    else o.pick({ kind: 'card', cardId: card.id });
+    if (!banishing) o.pick({ kind: 'card', cardId: card.id });
+    else if (banishable[i]) o.pick({ kind: 'banish', cardId: card.id });
   }
 
   function doReroll(): void {
@@ -245,13 +343,15 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
         choose(i);
         return true;
       }
+      // R, B and Esc belong to this panel even when they do nothing, so they never fall through
+      // to the night underneath.
       if (code === 'KeyR') {
         doReroll();
-        return rerolls > 0;
+        return true;
       }
       if (code === 'KeyB') {
         setBanish(!banishing);
-        return banishes > 0;
+        return true;
       }
       if (code === 'Escape' && banishing) {
         setBanish(false);
@@ -281,6 +381,7 @@ function slotOf(id: GearId): GearSlot | null {
 export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
   const p = panel(doc, 'reliquary');
   p.dataset.intro = '';
+  const build = buildOf(o.hud);
   p.append(el(doc, 'h2', 'gw-heading', 'Reliquary'));
   p.append(
     el(
@@ -288,8 +389,8 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
       'p',
       'gw-lede',
       o.union
-        ? 'Take one, merge two skills into a union, or salvage everything for a reroll.'
-        : 'Take one, or salvage both for a reroll.',
+        ? 'Take one thing. Or salvage it all for one more reroll.'
+        : 'Take one. Or salvage both for one more reroll.',
     ),
   );
   const row = el(doc, 'div', 'gw-cards');
@@ -330,33 +431,32 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
   });
   const unionIndex = o.items.length;
   if (o.union) {
-    const s = SKILLS[o.union];
+    const union = o.union;
+    const parts: readonly SkillId[] = UNION_PARTS[union] ?? [];
+    const text = unionCopy(union, build);
+    // The merged skills are gone after the union, so they light nothing on its card.
+    const after: BuildState = {
+      ...build,
+      skills: build.skills.filter((s) => s.id !== union && !parts.includes(s.id)),
+    };
     const b = el(doc, 'button', 'gw-card gw-union');
     b.type = 'button';
-    b.dataset.union = o.union;
-    b.append(keyBadge(doc, String(unionIndex + 1)));
-    b.append(el(doc, 'span', 'gw-kicker', 'Union'));
-    const head = el(doc, 'span', 'gw-head');
-    head.append(
-      bigGlyph(doc, skillGlyph(doc, o.union)),
-      el(doc, 'span', 'gw-title', skillName(o.union)),
-    );
-    b.append(head);
-    b.append(el(doc, 'span', 'gw-body', s?.blurb ?? ''));
-    b.append(
-      el(doc, 'span', 'gw-chain', 'Merges two of your rank 6 skills into one and frees a slot'),
-    );
-    b.setAttribute(
-      'aria-label',
-      `${unionIndex + 1}: Union, ${skillName(o.union)}. ${s?.blurb ?? ''}`,
-    );
+    b.dataset.union = union;
+    const card: Card = { id: `skill:${union}`, kind: 'skill', skill: union, chainsWith: [] };
+    const label = fillFace(doc, b, unionIndex, {
+      text,
+      glyph: SKILLS[union] ? skillGlyph(doc, union) : null,
+      pips: null,
+      links: SKILLS[union] ? stateLinks(card, text, after) : null,
+    });
+    b.setAttribute('aria-label', label);
     b.addEventListener('click', () => o.pick({ kind: 'union' }));
     faces.push(b);
     row.append(b);
   }
   p.append(row);
   const actions = el(doc, 'div', 'gw-actions');
-  actions.append(btn(doc, 'Salvage for a reroll', () => o.pick({ kind: 'salvage' }), { key: 'S' }));
+  actions.append(btn(doc, 'Salvage: +1 reroll', () => o.pick({ kind: 'salvage' }), { key: 'S' }));
   p.append(actions);
 
   return {
@@ -397,18 +497,16 @@ export function ritePanel(
   const row = el(doc, 'div', 'gw-cards');
   const faces: HTMLButtonElement[] = [];
   o.rites.forEach((id, i) => {
-    const copy = RITES[id];
+    const copy = riteCopy(id);
     const b = el(doc, 'button', 'gw-card');
     b.type = 'button';
     b.dataset.rite = id;
     b.append(keyBadge(doc, String(i + 1)), el(doc, 'span', 'gw-kicker', 'Rite'));
     const head = el(doc, 'span', 'gw-head');
-    head.append(
-      bigGlyph(doc, riteGlyph(doc, id)),
-      el(doc, 'span', 'gw-title', copy?.name ?? humanize(id)),
-    );
-    b.append(head, el(doc, 'span', 'gw-body', copy?.text ?? ''));
-    b.setAttribute('aria-label', `${i + 1}: ${copy?.name ?? id}. ${copy?.text ?? ''}`);
+    head.append(bigGlyph(doc, riteGlyph(doc, id)), el(doc, 'span', 'gw-title', copy.name));
+    b.append(head, el(doc, 'span', 'gw-rule', copy.rule));
+    if (copy.detail) b.append(el(doc, 'span', 'gw-detail', copy.detail));
+    b.setAttribute('aria-label', `${i + 1}: ${copy.name}. ${copy.rule} ${copy.detail}`.trim());
     b.addEventListener('click', () => o.pick({ kind: 'rite', rite: id }));
     faces.push(b);
     row.append(b);
@@ -490,7 +588,8 @@ export interface EndPanelOptions {
   onTitle?: () => void;
 }
 
-function buildList(doc: Document, build: BuildState): HTMLElement {
+/** A build as a list: skills with rank or Oath, keepsakes, gear, rites. */
+export function buildList(doc: Document, build: BuildState): HTMLElement {
   const list = el(doc, 'div', 'gw-build');
   const entry = (svg: SVGSVGElement, name: string, detail: string) => {
     const e = el(doc, 'div', 'gw-entry');
@@ -509,13 +608,13 @@ function buildList(doc: Document, build: BuildState): HTMLElement {
     entry(skillGlyph(doc, s.id), skillName(s.id), oath ? `· ${oath}` : `· rank ${s.rank}`);
   }
   for (const k of build.keepsakes) {
-    entry(keepsakeGlyph(doc, k.id), KEEPSAKES[k.id]?.name ?? humanize(k.id), `· rank ${k.rank}`);
+    entry(keepsakeGlyph(doc, k.id), keepsakeName(k.id), `· rank ${k.rank}`);
   }
   for (const slot of GEAR_SLOTS) {
     const id = build.gear[slot];
     if (id) entry(gearGlyph(doc, slot), gearName(id), '');
   }
-  for (const r of build.rites) entry(riteGlyph(doc, r), RITES[r]?.name ?? humanize(r), '');
+  for (const r of build.rites) entry(riteGlyph(doc, r), riteCopy(r).name, '');
   return list;
 }
 

@@ -4,9 +4,9 @@
  * `view.element` in your own stack entry with `chrome: 'none'`.
  */
 import type { RunHud } from '../rules/types';
-import { clock } from './copy';
+import { buildOf, clock, STATE_HELP, STATE_ORDER } from './copy';
 import { el } from './dom';
-import type { PanelView } from './panels';
+import { buildList, type PanelView, stateChip } from './panels';
 import { ensureUiStyles } from './style';
 
 function button(
@@ -81,7 +81,7 @@ export interface PauseOptions {
   onSettings: () => void;
   /** Ends the night as a loss. The button asks once more before it calls this. */
   onGiveUp: () => void;
-  /** The current HUD model, for a one-line summary. */
+  /** The current HUD model: a one-line summary and the build, by name. */
   hud?: RunHud | null;
   doc?: Document;
 }
@@ -101,7 +101,28 @@ export function pausePanel(o: PauseOptions): PanelView {
       ),
     );
   }
-  const menu = el(doc, 'div', 'gw-menu');
+  // The one place that names everything the HUD shows as icons, and says what the marks mean.
+  if (o.hud && o.hud.slots.length > 0) {
+    body.append(el(doc, 'div', 'gw-section', 'Your build'));
+    body.append(buildList(doc, buildOf(o.hud)));
+  }
+  body.append(el(doc, 'div', 'gw-section', 'What your skills leave and use'));
+  const legend = el(doc, 'div', 'gw-legend');
+  for (const id of STATE_ORDER) {
+    const row = el(doc, 'div', 'gw-legend-row');
+    row.append(stateChip(doc, id), el(doc, 'span', '', STATE_HELP[id]));
+    legend.append(row);
+  }
+  body.append(legend);
+  const tips = el(doc, 'p', 'gw-tips');
+  tips.append(
+    el(doc, 'b', '', 'Chains.'),
+    ' A skill that uses a mark hits harder where another skill leaves it. ',
+    el(doc, 'b', '', 'Guard.'),
+    ' Iron skills grant it: the more of the dead stand close to you, the less each hit hurts.',
+  );
+  body.append(tips);
+  const menu = el(doc, 'div', 'gw-actions');
   const resume = button(doc, 'Resume', o.onResume, true);
   let armed = false;
   const giveUp = button(doc, 'Give up the night', () => {

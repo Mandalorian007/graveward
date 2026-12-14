@@ -52,9 +52,16 @@ describe('level-up panel', () => {
     expect(wheel.textContent).toContain('Leaves');
     expect(wheel.textContent).toContain('nothing');
     expect(wheel.querySelector('.gw-state[data-state="pinned"]')).not.toBeNull();
-    expect(wheel.querySelector('.gw-chain')?.textContent).toBe('Chains with your Coffin Nails');
+    expect(wheel.querySelector('.gw-chain')?.textContent).toMatch(/^With your Coffin Nails: /);
+    // The chip that chains is lit, and says which of your skills is on the other end.
+    const lit = wheel.querySelector('.gw-state[data-state="pinned"]')!;
+    expect(lit.hasAttribute('data-lit')).toBe(true);
+    expect(wheel.querySelector('.gw-with')?.textContent).toBe('from your Coffin Nails');
+    expect(el.querySelector('.gw-goldkey')?.textContent).toBe('Gold');
     const candles = cards[1]!;
     expect(candles.querySelector('.gw-chain')).toBeNull();
+    expect(candles.querySelector('.gw-state[data-lit]')).toBeNull();
+    expect(candles.querySelector('.gw-with')).toBeNull();
     expect(candles.querySelector('.gw-state[data-state="candlelight"]')).not.toBeNull();
     expect(candles.querySelector('.gw-state[data-state="grave"]')?.textContent).toBe(
       'Fresh graves',
@@ -83,8 +90,8 @@ describe('level-up panel', () => {
   it('shows reroll and banish counts and uses them', () => {
     const { pick, view, el } = levelUp(hud({ rerolls: 2, banishes: 1 }));
     const buttons = [...el.querySelectorAll<HTMLButtonElement>('.gw-actions .gw-btn')];
-    expect(buttons[0]!.querySelector('.gw-count')?.textContent).toBe('2');
-    expect(buttons[1]!.querySelector('.gw-count')?.textContent).toBe('1');
+    expect(buttons[0]!.querySelector('.gw-count')?.textContent).toBe('2 left');
+    expect(buttons[1]!.querySelector('.gw-count')?.textContent).toBe('1 left');
     view.key('KeyR');
     expect(pick).toHaveBeenCalledWith({ kind: 'reroll' });
     view.key('KeyB');
@@ -106,9 +113,11 @@ describe('level-up panel', () => {
     const { pick, view, el } = levelUp(hud({ rerolls: 0, banishes: 0 }));
     const buttons = [...el.querySelectorAll<HTMLButtonElement>('.gw-actions .gw-btn')];
     expect(buttons.every((b) => b.disabled)).toBe(true);
-    expect(buttons[0]!.querySelector('.gw-count')?.textContent).toBe('0');
-    view.key('KeyR');
-    view.key('KeyB');
+    expect(buttons[0]!.querySelector('.gw-count')?.textContent).toBe('0 left');
+    // R and B are still ours at zero: they must not fall through to the game or the browser.
+    expect(view.key('KeyR')).toBe(true);
+    expect(view.key('KeyB')).toBe(true);
+    expect(el.dataset.banish).toBeUndefined();
     view.key('Digit1');
     expect(pick).toHaveBeenCalledTimes(1);
     expect(pick).toHaveBeenCalledWith({ kind: 'card', cardId: 'skill:hearse-wheel' });
@@ -124,8 +133,78 @@ describe('level-up panel', () => {
       intro: false,
       pick,
     });
-    expect(view.element.querySelector('.gw-count')?.textContent).toBe('1');
+    expect(view.element.querySelector('.gw-count')?.textContent).toBe('1 left');
     expect(view.element.dataset.intro).toBeUndefined();
+  });
+
+  it('lights "for your" on a card that leaves what your skill uses', () => {
+    const pick = vi.fn();
+    const view = levelUpPanel(document, {
+      cards: [{ id: 'skill:coffin-nails', kind: 'skill', skill: 'coffin-nails', chainsWith: [] }],
+      hud: hud({ slots: [{ id: 'hearse-wheel', rank: 1, oath: null, cooldown01: 0 }] }),
+      intro: false,
+      pick,
+    });
+    const card = view.element.querySelector('.gw-card')!;
+    expect(card.querySelector('.gw-state[data-state="pinned"]')?.hasAttribute('data-lit')).toBe(
+      true,
+    );
+    expect(card.querySelector('.gw-with')?.textContent).toBe('for your Hearse Wheel');
+  });
+
+  it('says nothing about gold when no card chains', () => {
+    const pick = vi.fn();
+    const view = levelUpPanel(document, {
+      cards: [CARDS[1]!],
+      hud: hud({ slots: [] }),
+      intro: false,
+      pick,
+    });
+    expect(view.element.querySelector('.gw-goldkey')).toBeNull();
+  });
+
+  it('will not banish a rank or an Oath, and says so', () => {
+    const pick = vi.fn<(c: Choice) => void>();
+    const rank: Card = {
+      id: 'rank:coffin-nails:3',
+      kind: 'rank',
+      skill: 'coffin-nails',
+      rank: 3,
+      chainsWith: [],
+    };
+    const view = levelUpPanel(document, {
+      cards: [rank, CARDS[1]!],
+      hud: hud(),
+      intro: false,
+      pick,
+    });
+    const cards = view.element.querySelectorAll<HTMLElement>('.gw-card');
+    expect(cards[0]!.hasAttribute('data-nobanish')).toBe(true);
+    expect(cards[0]!.querySelector('.gw-banished')?.textContent).toBe('Cannot be banished');
+    expect(cards[1]!.hasAttribute('data-nobanish')).toBe(false);
+    view.key('KeyB');
+    expect(view.element.dataset.banish).toBe('');
+    expect(view.key('Digit1')).toBe(true);
+    cards[0]!.click();
+    expect(pick).not.toHaveBeenCalled();
+    view.key('Digit2');
+    expect(pick).toHaveBeenCalledWith({ kind: 'banish', cardId: 'skill:vigil-candles' });
+  });
+
+  it('disables Banish when no card on offer can be banished', () => {
+    const pick = vi.fn();
+    const rank: Card = {
+      id: 'rank:coffin-nails:3',
+      kind: 'rank',
+      skill: 'coffin-nails',
+      rank: 3,
+      chainsWith: [],
+    };
+    const view = levelUpPanel(document, { cards: [rank], hud: hud(), intro: false, pick });
+    const banish = view.element.querySelectorAll<HTMLButtonElement>('.gw-actions .gw-btn')[1]!;
+    expect(banish.disabled).toBe(true);
+    view.key('KeyB');
+    expect(view.element.dataset.banish).toBeUndefined();
   });
 });
 
@@ -167,6 +246,9 @@ describe('rite panel', () => {
     const view = ritePanel(document, { rites: ['salt', 'open-gate', 'mourning'], hud: null, pick });
     expect(view.element.querySelectorAll('.gw-card')).toHaveLength(3);
     expect(view.element.textContent).toContain('Rite of the Open Gate');
+    // Each rite says the rule and then exactly what changes.
+    expect(view.element.querySelectorAll('.gw-rule')).toHaveLength(3);
+    expect(view.element.querySelector('.gw-detail')?.textContent?.length).toBeGreaterThan(0);
     view.key('Digit3');
     expect(pick).toHaveBeenCalledWith({ kind: 'rite', rite: 'mourning' });
   });

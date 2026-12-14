@@ -50,6 +50,27 @@ const HUD: RunHud = {
   boss: null,
 };
 
+const ENDED: Pending = {
+  kind: 'ended',
+  result: {
+    won: true,
+    time: 620,
+    level: 20,
+    kills: 3000,
+    chainsSeen: [],
+    build: {
+      classId: 'warden',
+      skills: [],
+      keepsakes: [],
+      gear: {},
+      rites: [],
+      rerolls: 0,
+      banishes: 0,
+      banished: [],
+    },
+  },
+};
+
 afterEach(() => {
   document.body.replaceChildren();
   delete document.documentElement.dataset.gwModal;
@@ -105,9 +126,88 @@ describe('openChoice', () => {
     press('KeyR');
     expect(choose).toHaveBeenCalledWith({ kind: 'reroll' });
     const counts = [...document.querySelectorAll('.gw-count')].map((e) => e.textContent);
-    expect(counts).toEqual(['1', '1']);
+    expect(counts).toEqual(['1 left', '1 left']);
     // The banner plays once per level.
     expect(document.querySelector('.gw-panel')?.hasAttribute('data-intro')).toBe(false);
+  });
+
+  it('leaves browser shortcuts alone', () => {
+    const { ctx } = fakeCtx();
+    shared(ctx).hud = HUD;
+    const choose = vi.fn();
+    openChoice(ctx, LEVEL_UP, choose);
+    for (const mod of ['ctrlKey', 'metaKey', 'altKey'] as const) {
+      const e = new KeyboardEvent('keydown', {
+        code: 'KeyR',
+        bubbles: true,
+        cancelable: true,
+        [mod]: true,
+      });
+      document.dispatchEvent(e);
+      expect(e.defaultPrevented).toBe(false);
+    }
+    expect(choose).not.toHaveBeenCalled();
+  });
+
+  it('swallows an Enter held from before the panel armed', () => {
+    vi.useFakeTimers();
+    try {
+      const { ctx } = fakeCtx(300);
+      openChoice(ctx, LEVEL_UP, vi.fn());
+      const down = new KeyboardEvent('keydown', { code: 'Enter', bubbles: true, cancelable: true });
+      document.dispatchEvent(down);
+      expect(down.defaultPrevented).toBe(true);
+      vi.advanceTimersByTime(320);
+      const up = new KeyboardEvent('keyup', { code: 'Enter', bubbles: true, cancelable: true });
+      document.dispatchEvent(up);
+      expect(up.defaultPrevented).toBe(true);
+      // A fresh press afterwards is the player's own.
+      const up2 = new KeyboardEvent('keyup', { code: 'Enter', bubbles: true, cancelable: true });
+      document.dispatchEvent(up2);
+      expect(up2.defaultPrevented).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('undims the HUD and stops listening when the stack is cleared under it', () => {
+    const { ctx, stack } = fakeCtx();
+    const choose = vi.fn();
+    const close = openChoice(
+      ctx,
+      { kind: 'rite', rites: ['salt', 'open-gate', 'mourning'] },
+      choose,
+    );
+    expect(document.documentElement.dataset.gwModal).toBe('1');
+    stack.clear();
+    expect(document.documentElement.dataset.gwModal).toBeUndefined();
+    press('Digit1');
+    expect(choose).not.toHaveBeenCalled();
+    // Closing afterwards is harmless and does not count down twice.
+    close();
+    expect(document.documentElement.dataset.gwModal).toBeUndefined();
+  });
+
+  it('answers the end panel once', () => {
+    vi.useFakeTimers();
+    try {
+      const { ctx } = fakeCtx();
+      const onEnd = vi.fn();
+      configureUi(ctx, { onEnd, armMs: 0 });
+      openChoice(ctx, ENDED, vi.fn());
+      const again = document.querySelector<HTMLButtonElement>('.gw-actions .gw-btn')!;
+      // The end panel holds its buttons a little longer, so a mashed key cannot skip it.
+      again.click();
+      expect(onEnd).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      again.click();
+      again.click();
+      press('Escape');
+      expect(onEnd).toHaveBeenCalledTimes(1);
+      expect(onEnd).toHaveBeenCalledWith('again');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('only the top panel takes keys', () => {
@@ -129,26 +229,7 @@ describe('openChoice', () => {
     const kinds: Pending[] = [
       { kind: 'reliquary', items: ['veiled-helm', 'long-spade'], union: null },
       { kind: 'dawn', nextExitAt: 900 },
-      {
-        kind: 'ended',
-        result: {
-          won: true,
-          time: 620,
-          level: 20,
-          kills: 3000,
-          chainsSeen: [],
-          build: {
-            classId: 'warden',
-            skills: [],
-            keepsakes: [],
-            gear: {},
-            rites: [],
-            rerolls: 0,
-            banishes: 0,
-            banished: [],
-          },
-        },
-      },
+      ENDED,
     ];
     for (const p of kinds) {
       const close = openChoice(ctx, p, vi.fn());

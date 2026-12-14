@@ -1,11 +1,22 @@
 /**
- * Card and panel copy, read by id. Skills come from `content/skills.ts` (C16). Keepsake, gear and
- * rite copy are a stop-gap from the pitch's tables until rules-build lands `content/cards.ts`
- * (`cardText`), `content/gear.ts` and friends: then `cardView` delegates to `cardText` and the
- * tables below go (hud Log, Requests).
+ * The words the HUD and panels print, read by id. This file is a thin adapter: the copy itself
+ * belongs to the content tables, and the UI only decides how to lay it out.
+ *
+ * INTEGRATION: the import block below is the only thing to change when rules-build lands.
+ * Replace it with
+ *
+ *   import { type CardText, cardText, unionText } from '../content/cards';
+ *   import { GEAR } from '../content/gear';
+ *   import { KEEPSAKE_MAX_RANK, KEEPSAKES } from '../content/keepsakes';
+ *   import { RITES } from '../content/rites';
+ *   import { maxRank, UNION_PARTS } from '../content/skills';
+ *   import { canBanish } from '../rules/build';
+ *
+ * and delete `copy-stopgap.ts`. Names, signatures and return shapes already match.
  */
 import { SKILLS, STATE_NAME } from '../content/skills';
 import type {
+  BuildState,
   Card,
   GearId,
   GearSlot,
@@ -14,84 +25,22 @@ import type {
   RunHud,
   SkillId,
   StateId,
-  Trait,
 } from '../rules/types';
+import {
+  type CardText,
+  canBanish,
+  cardText,
+  GEAR,
+  KEEPSAKE_MAX_RANK,
+  KEEPSAKES,
+  maxRank,
+  RITES,
+  UNION_PARTS,
+  unionText,
+} from './copy-stopgap';
 
-export { STATE_NAME };
-
-export const MAX_RANK = 6;
-export const KEEPSAKE_MAX_RANK = 3;
-
-export interface KeepsakeCopy {
-  name: string;
-  text: string;
-  trait: Trait;
-  /** Plain words for the trait, for "Lifts every ___". */
-  lifts: string;
-}
-
-/** Pitch "Keepsakes" table. */
-export const KEEPSAKES: Record<KeepsakeId, KeepsakeCopy> = {
-  whetstone: {
-    name: 'Whetstone',
-    text: 'Blades and swings hit harder.',
-    trait: 'swing',
-    lifts: 'swing',
-  },
-  'spare-nails': {
-    name: 'Spare Nails',
-    text: 'One more projectile on everything thrown.',
-    trait: 'thrown',
-    lifts: 'thrown skill',
-  },
-  tallow: {
-    name: 'Tallow',
-    text: 'Anything left on the ground lasts longer.',
-    trait: 'ground',
-    lifts: 'ground skill',
-  },
-  'black-ribbon': {
-    name: 'Black Ribbon',
-    text: 'One more spirit or beast per summon.',
-    trait: 'summon',
-    lifts: 'summon',
-  },
-};
-
-export interface GearCopy {
-  name: string;
-  slot: GearSlot;
-  text: string;
-}
-
-/** Pitch "Gear" table (ids guessed until `content/gear.ts` lands). */
-export const GEAR: Record<string, GearCopy> = {
-  'long-spade': {
-    name: 'The Long Spade',
-    slot: 'weapon',
-    text: "Gravedigger's Arc reaches twice as far and swings slower.",
-  },
-  'veiled-helm': {
-    name: 'Veiled Helm',
-    slot: 'helm',
-    text: 'You see elites before they rise, and the first hit from each one misses.',
-  },
-  'mourning-plate': {
-    name: 'Mourning Plate',
-    slot: 'armor',
-    text: 'More life. Taking a hit lights a Vigil Candle at your feet.',
-  },
-  'pallbearers-tread': {
-    name: "Pallbearer's Tread",
-    slot: 'boots',
-    text: 'Slower, but nothing can push or pin you.',
-  },
-  'bell-ringers-rope': {
-    name: "Bell-Ringer's Rope",
-    slot: 'relic',
-    text: 'Passing Bell tolls a second time.',
-  },
-};
+export type { CardText };
+export { canBanish, KEEPSAKE_MAX_RANK, STATE_NAME, UNION_PARTS };
 
 export const GEAR_SLOTS: readonly GearSlot[] = ['weapon', 'helm', 'armor', 'boots', 'relic'];
 
@@ -103,37 +52,60 @@ export const SLOT_NAME: Record<GearSlot, string> = {
   relic: 'Relic',
 };
 
-export interface RiteCopy {
-  name: string;
-  text: string;
-}
-
-/** Pitch "Rites" table. */
-export const RITES: Record<RiteId, RiteCopy> = {
-  salt: { name: 'Rite of Salt', text: 'Ground effects are twice as large and last half as long.' },
-  'open-gate': { name: 'Rite of the Open Gate', text: 'Twice the dead, twice the shards.' },
-  mourning: {
-    name: 'Rite of Mourning',
-    text: 'Every elite you kill makes you permanently stronger tonight.',
-  },
-};
-
-/** "Long Spade" for an id we have no copy for yet. */
+/** "Long spade" for an id we have no copy for. */
 export function humanize(id: string): string {
   const s = id.replace(/[-_:]+/g, ' ').trim();
   return s ? s[0]!.toUpperCase() + s.slice(1) : id;
 }
 
+export interface GearCopy {
+  slot: GearSlot;
+  name: string;
+  text: string;
+}
+
+/** Gear ids are plain strings in the contract, so an unknown one reads as null, not a crash. */
 export function gearCopy(id: GearId): GearCopy | null {
-  return GEAR[id] ?? null;
+  return (GEAR as Record<string, GearCopy | undefined>)[id] ?? null;
 }
 
 export function gearName(id: GearId): string {
-  return GEAR[id]?.name ?? humanize(id);
+  return gearCopy(id)?.name ?? humanize(id);
 }
 
 export function skillName(id: SkillId): string {
   return SKILLS[id]?.name ?? humanize(id);
+}
+
+export function keepsakeName(id: KeepsakeId): string {
+  return KEEPSAKES[id]?.name ?? humanize(id);
+}
+
+/** What a keepsake does at `rank` (1..3). */
+export function keepsakeText(id: KeepsakeId, rank: number): string {
+  const k = KEEPSAKES[id];
+  if (!k) return '';
+  return k.ranks[Math.max(1, Math.min(KEEPSAKE_MAX_RANK, rank)) - 1] ?? k.blurb;
+}
+
+export interface RiteCopy {
+  name: string;
+  /** The rule in one line. */
+  rule: string;
+  /** Exactly what changes, in plain numbers. */
+  detail: string;
+}
+
+export function riteCopy(id: RiteId): RiteCopy {
+  const r = RITES[id];
+  return r
+    ? { name: r.name, rule: r.rule, detail: r.detail }
+    : { name: humanize(id), rule: '', detail: '' };
+}
+
+/** The top rank a skill reaches through cards (the pips on its card and slot). */
+export function skillMaxRank(id: SkillId): number {
+  return SKILLS[id] ? maxRank(id) : 6;
 }
 
 /** "Coffin Nails", "Coffin Nails and Last Words", "A, B and C". */
@@ -150,136 +122,109 @@ export function clock(seconds: number): string {
   return `${m < 10 ? '0' : ''}${m}:${r < 10 ? '0' : ''}${r}`;
 }
 
-/** What one level-up card says, read cold. */
-export interface CardView {
-  /** "New skill", "Rank 3", "Oath", "Awakened Oath", "Keepsake", "Keepsake rank 2", "Endless". */
-  kicker: string;
-  title: string;
-  /** A second line under the title: the skill an Oath or rank belongs to. */
-  sub: string | null;
-  body: string;
-  /** Skill cards always show both lines ("nothing" when empty); others show none. */
-  showStates: boolean;
-  leaves: StateId[];
-  uses: StateId[];
-  /** Lit in gold: what this card chains with, or lifts, that you already own. */
-  chainLine: string | null;
-  /** A muted extra line (an Awakened Oath key, a rank 6 warning). */
-  note: string | null;
-  glyph: { kind: 'skill'; id: SkillId } | { kind: 'keepsake'; id: KeepsakeId } | null;
-  /** The rank this card brings the thing to, for pips; null when it has no ranks. */
-  rank: number | null;
-  maxRank: number;
-}
+const EMPTY_BUILD: BuildState = {
+  classId: 'warden',
+  skills: [],
+  keepsakes: [],
+  gear: {},
+  rites: [],
+  rerolls: 0,
+  banishes: 0,
+  banished: [],
+};
 
-function ownedSkillIds(hud: RunHud | null | undefined): SkillId[] {
-  return hud ? hud.slots.map((s) => s.id) : [];
-}
-
-/** The card's copy. `hud` (the last HUD model) adds "Lifts your …" lines to keepsake cards. */
-export function cardView(card: Card, hud?: RunHud | null): CardView {
-  const chain =
-    card.chainsWith.length > 0
-      ? `Chains with your ${joinNames(card.chainsWith.map(skillName))}`
-      : null;
-  const skill = card.skill ? SKILLS[card.skill] : undefined;
-  if (skill) {
-    const base = {
-      showStates: true,
-      leaves: [...skill.leaves],
-      uses: [...skill.uses],
-      chainLine: chain,
-      glyph: { kind: 'skill' as const, id: skill.id },
-      maxRank: MAX_RANK,
-    };
-    if (card.kind === 'skill') {
-      return {
-        ...base,
-        kicker: skill.special === 'vow' ? 'Vow' : 'New skill',
-        title: skill.name,
-        sub: null,
-        body: skill.blurb,
-        note: null,
-        rank: 1,
-      };
-    }
-    if (card.kind === 'oath') {
-      const awakened = card.id.endsWith(':awakened');
-      const oath = awakened ? skill.awakened : skill.oath;
-      const needs = awakened && skill.awakened ? KEEPSAKES[skill.awakened.needs]?.name : null;
-      return {
-        ...base,
-        kicker: awakened ? 'Awakened Oath' : 'Oath',
-        title: oath?.name ?? `${skill.name} Oath`,
-        sub: `${skill.name}, rank 6`,
-        body: oath?.text ?? 'The last rank: it changes what the skill does.',
-        note: needs ? `Awakened by your ${needs}` : 'The last rank. Pick one Oath per skill.',
-        rank: MAX_RANK,
-      };
-    }
-    if (card.kind === 'endless') {
-      return {
-        ...base,
-        kicker: 'Endless',
-        title: skill.name,
-        sub: null,
-        body: 'A small rank that never runs out.',
-        note: null,
-        rank: null,
-      };
-    }
-    // rank
-    const n = card.rank ?? 2;
-    return {
-      ...base,
-      kicker: `Rank ${n}`,
-      title: skill.name,
-      sub: null,
-      body: skill.ranks[n - 2] ?? (n % 2 === 0 ? 'Hits harder.' : 'Changes shape.'),
-      note: n === 5 ? 'Next comes its Oath.' : null,
-      rank: n,
-    };
-  }
-
-  const keep = card.keepsake ? KEEPSAKES[card.keepsake] : undefined;
-  if (keep && card.keepsake) {
-    const owned = ownedSkillIds(hud).filter((id) => SKILLS[id]?.traits.includes(keep.trait));
-    const lifts =
-      owned.length > 0 ? `Lifts your ${joinNames(owned.map(skillName))}` : (chain ?? null);
-    const key = (Object.values(SKILLS) as (typeof SKILLS)[SkillId][]).find(
-      (s) => s.awakened?.needs === card.keepsake,
-    );
-    const rank = card.kind === 'keepsake-rank' ? (card.rank ?? 2) : 1;
-    return {
-      kicker: card.kind === 'keepsake-rank' ? `Keepsake rank ${rank}` : 'Keepsake',
-      title: keep.name,
-      sub: null,
-      body: keep.text,
-      showStates: false,
-      leaves: [],
-      uses: [],
-      chainLine: lifts,
-      note: key?.awakened ? `Awakens ${key.awakened.name} on ${key.name}` : null,
-      glyph: { kind: 'keepsake', id: card.keepsake },
-      rank,
-      maxRank: KEEPSAKE_MAX_RANK,
-    };
-  }
-
-  // endless:<stat> and anything without copy yet.
-  const stat = card.id.startsWith('endless:') ? card.id.slice('endless:'.length) : card.id;
+/**
+ * The build as the HUD model shows it, in the shape `cardText` reads. The panels only ever see
+ * `RunHud` (C11), which carries everything card copy needs except endless ranks and the banish
+ * list; those read as none.
+ */
+export function buildOf(hud: RunHud | null | undefined): BuildState {
+  if (!hud) return EMPTY_BUILD;
   return {
-    kicker: card.kind === 'endless' ? 'Endless' : humanize(card.kind),
-    title: humanize(stat),
-    sub: null,
-    body: card.kind === 'endless' ? 'A small rank that never runs out.' : '',
-    showStates: false,
-    leaves: [],
-    uses: [],
-    chainLine: chain,
-    note: null,
-    glyph: null,
-    rank: null,
-    maxRank: MAX_RANK,
+    classId: 'warden',
+    skills: hud.slots.map((s) => ({ id: s.id, rank: s.rank, oath: s.oath, endless: 0 })),
+    keepsakes: hud.keepsakes.map((k) => ({ id: k.id, rank: k.rank })),
+    gear: { ...hud.gear },
+    rites: [...hud.rites],
+    rerolls: hud.rerolls,
+    banishes: hud.banishes,
+    banished: [],
   };
 }
+
+function known(card: Card): boolean {
+  if (card.kind === 'keepsake' || card.kind === 'keepsake-rank') {
+    return card.keepsake !== undefined && KEEPSAKES[card.keepsake] !== undefined;
+  }
+  return card.skill !== undefined && SKILLS[card.skill] !== undefined;
+}
+
+/**
+ * Everything printed on a level-up card: `content/cards.ts cardText`, unchanged. A card the
+ * tables do not know (a future kind, an id with no copy) still reads as something, not a crash.
+ */
+export function cardCopy(card: Card, build: BuildState): CardText {
+  if (known(card)) return cardText(card, build);
+  const tail = card.id.includes(':') ? card.id.slice(card.id.indexOf(':') + 1) : card.id;
+  return {
+    title: humanize(tail),
+    kicker: humanize(card.kind),
+    body: '',
+    leaves: [],
+    uses: [],
+    chainLine: null,
+  };
+}
+
+/** The words for a union offered by a reliquary: `content/cards.ts unionText`, unchanged. */
+export function unionCopy(union: SkillId, build: BuildState): CardText {
+  if (SKILLS[union]) return unionText(union, build);
+  return {
+    title: humanize(union),
+    kicker: 'Union',
+    body: '',
+    leaves: [],
+    uses: [],
+    chainLine: null,
+  };
+}
+
+/** One state on a card, and the skills you own that meet it. */
+export interface StateLink {
+  state: StateId;
+  /** Names of your skills on the other end of the chain; empty when nothing you own matches. */
+  partners: string[];
+}
+
+/**
+ * Which of your skills each state on a card connects to. A state the card **uses** is fed by
+ * your skills that leave it; a state it **leaves** feeds your skills that use it. This is the
+ * leaves/uses table read both ways, so the card can light the exact chip that chains.
+ */
+export function stateLinks(
+  card: Card,
+  text: CardText,
+  build: BuildState,
+): { leaves: StateLink[]; uses: StateLink[] } {
+  const mine: SkillId[] = [];
+  for (const s of build.skills) if (s.id !== card.skill && !mine.includes(s.id)) mine.push(s.id);
+  for (const id of card.chainsWith) if (id !== card.skill && !mine.includes(id)) mine.push(id);
+  const link = (state: StateId, side: 'leaves' | 'uses'): StateLink => ({
+    state,
+    partners: mine.filter((id) => SKILLS[id]?.[side].includes(state)).map(skillName),
+  });
+  return {
+    leaves: text.leaves.map((st) => link(st, 'uses')),
+    uses: text.uses.map((st) => link(st, 'leaves')),
+  };
+}
+
+/** What each state is, for the pause legend (pitch, "The four states"). */
+export const STATE_HELP: Record<StateId, string> = {
+  grave: 'Left where the spade buries the dead. Bone skills rise from them.',
+  pinned: 'Nails and hands hold the dead still for heavy hits.',
+  candlelight: 'Lit ground that strengthens what happens inside it.',
+  named: 'One marked enemy that other skills hunt.',
+};
+
+export const STATE_ORDER: readonly StateId[] = ['grave', 'pinned', 'candlelight', 'named'];
