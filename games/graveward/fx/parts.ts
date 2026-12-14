@@ -18,6 +18,10 @@ export type ActorDraw =
   | 'slam'
   | 'raven'
   | 'chorister'
+  | 'fence'
+  | 'censer'
+  | 'smoke'
+  | 'hound'
   | 'default';
 
 /**
@@ -57,6 +61,16 @@ export const EXPECTED_PARTS: Record<SkillId, Record<string, ActorDraw>> = {
   },
   // 'chorister': x,z, y = 0, yaw toward the hero, t = 0..1 of a verse; its verse is a 'ring'.
   'ossuary-choir': { chorister: 'chorister', ring: 'toll' },
+  // 'row': one standing row of pickets. x,z = its middle, y = how many pickets, yaw = the way the
+  // row runs, t = 0..1 of its standing time, scale = half its length (m).
+  'fence-line': { row: 'fence' },
+  // 'censer': x,y,z = the bowl, yaw = the way it flies, t = 0..1 round the circle, scale = the
+  // chain's length (m). 'smoke' / 'smoke-lit' (burning in candlelight): x,z, t = 0..1 of its
+  // life, scale = its radius (m).
+  censer: { censer: 'censer', smoke: 'smoke', 'smoke-lit': 'smoke' },
+  // 'hound': x,z, yaw = heading, scale = 0..1 as it claws out or crumbles, t: 0 at heel,
+  // 0.2 trotting, 0.4 running prey down, 0.6 dragging, 0.8 clawing out, 1 crumbling.
+  'restless-hound': { hound: 'hound' },
 };
 
 const BY_SKILL = new Map<SkillId, Map<string, ActorDraw>>();

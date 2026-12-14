@@ -3,8 +3,11 @@ import type { SkillId } from '../types';
 import { createArc } from './arc';
 import { createBell } from './bell';
 import { createCandles } from './candles';
+import { createCenser } from './censer';
 import { createChoir } from './choir';
 import type { SkillRuntime } from './common';
+import { createFence } from './fence';
+import { createHound } from './hound';
 import { createLastWords } from './lastwords';
 import { createNails } from './nails';
 import { createFuneralMarch, createPallbearers } from './pallbearers';
@@ -26,6 +29,9 @@ const FACTORY: Record<SkillId, () => SkillRuntime> = {
   'murder-of-ravens': createRavens,
   'funeral-march': createFuneralMarch,
   'ossuary-choir': createChoir,
+  'fence-line': createFence,
+  censer: createCenser,
+  'restless-hound': createHound,
 };
 
 export function createSkill(id: SkillId): SkillRuntime {

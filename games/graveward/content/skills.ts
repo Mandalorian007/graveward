@@ -243,6 +243,79 @@ export const SKILLS: Record<SkillId, SkillData> = {
       pinned: 'The ravens hit the Pinned twice as hard.',
     },
   },
+  'fence-line': {
+    id: 'fence-line',
+    name: 'Fence Line',
+    school: 'iron',
+    traits: ['ground'],
+    blurb:
+      'A row of iron pickets bursts from the ground. It pins the dead it spears, and the rest cannot cross it.',
+    leaves: ['pinned'],
+    uses: [],
+    ranks: [
+      '40% more damage',
+      'Nine pickets in the row instead of five',
+      '40% more damage, and the fence stands 2 seconds longer',
+      'A second row bursts up behind the first',
+    ],
+    oath: {
+      name: 'No Trespass',
+      text: 'The dead that walk into a standing fence are speared on it: hurt, and Pinned.',
+    },
+    awakened: null,
+    special: null,
+    useText: {},
+  },
+  censer: {
+    id: 'censer',
+    name: 'Censer',
+    school: 'candle',
+    traits: ['swing'],
+    blurb:
+      'A censer swings round you on its chain, trailing smoke. The dead in the smoke move at half speed.',
+    leaves: [],
+    uses: ['candlelight'],
+    ranks: [
+      '40% more damage',
+      'A second censer swings opposite the first',
+      '40% more damage, and the smoke hangs twice as long',
+      'The chain lets out: the censers swing 50% wider',
+    ],
+    oath: {
+      name: 'Ashes to Ashes',
+      text: 'Anything that dies in the smoke bursts into a cloud of it.',
+    },
+    awakened: null,
+    special: null,
+    useText: {
+      candlelight: 'The smoke catches fire in candlelight and burns the dead inside it.',
+    },
+  },
+  'restless-hound': {
+    id: 'restless-hound',
+    name: 'Restless Hound',
+    school: 'bone',
+    traits: ['summon'],
+    blurb: 'A bone hound bites one of the dead and drags it to you. It fetches soul shards too.',
+    leaves: [],
+    uses: ['grave', 'named'],
+    ranks: [
+      '40% more damage',
+      'A second hound',
+      '40% more damage, and the hound bites again as it lets go',
+      'Each hound drags two more of the dead along with its prey',
+    ],
+    oath: {
+      name: 'Marrow Pack',
+      text: 'Whatever a hound kills gets up as one more hound for a single hunt.',
+    },
+    awakened: null,
+    special: null,
+    useText: {
+      grave: 'One more hound claws out of a fresh grave near you for each hunt.',
+      named: 'The hound goes for the Named first and bites them twice as hard.',
+    },
+  },
   'funeral-march': {
     id: 'funeral-march',
     name: 'Funeral March',
@@ -283,7 +356,7 @@ export const SKILLS: Record<SkillId, SkillData> = {
   },
 };
 
-/** The nine skills that can be dealt as cards in the first build. */
+/** The skills that can be dealt as cards: the first build's nine, then wave 4's three. */
 export const DEALT_SKILLS: readonly SkillId[] = [
   'gravediggers-arc',
   'coffin-nails',
@@ -294,6 +367,9 @@ export const DEALT_SKILLS: readonly SkillId[] = [
   'pallbearers',
   'grasping-plot',
   'murder-of-ravens',
+  'fence-line',
+  'censer',
+  'restless-hound',
 ];
 
 export const STATE_NAME: Record<StateId, string> = {
@@ -320,7 +396,7 @@ export function maxRank(id: SkillId): number {
   return SKILLS[id].oath ? 6 : 5;
 }
 
-/** The nine chains of the first build: a state, and the skill that cashes it in. */
+/** The chains: a state, and the skill that cashes it in (nine in the first build, three more in wave 4). */
 export type ChainId =
   | 'nailed-and-broken'
   | 'crushed-in-place'
@@ -330,7 +406,10 @@ export type ChainId =
   | 'toll-for-the-flame'
   | 'the-bell-knows-the-name'
   | 'carried-by-candlelight'
-  | 'carrion-call';
+  | 'carrion-call'
+  | 'smoke-and-flame'
+  | 'up-from-the-grave'
+  | 'run-to-ground';
 
 export interface ChainData {
   id: ChainId;
@@ -377,6 +456,9 @@ export const CHAINS: readonly ChainData[] = [
     to: 'pallbearers',
   },
   { id: 'carrion-call', name: 'Carrion call', state: 'named', to: 'murder-of-ravens' },
+  { id: 'smoke-and-flame', name: 'Smoke and flame', state: 'candlelight', to: 'censer' },
+  { id: 'up-from-the-grave', name: 'Up from the grave', state: 'grave', to: 'restless-hound' },
+  { id: 'run-to-ground', name: 'Run to ground', state: 'named', to: 'restless-hound' },
 ];
 
 export const CHAIN_IDS: readonly ChainId[] = CHAINS.map((c) => c.id);
