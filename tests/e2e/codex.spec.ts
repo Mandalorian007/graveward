@@ -24,7 +24,8 @@ test('the codex opens from the title, turns its pages by keyboard, and Esc retur
 }) => {
   await boot(page);
   await armed(page, 'title');
-  await tap(page, 'ArrowDown');
+  // Down from Begin walks past the daily night and the practice yard to the codex.
+  for (let i = 0; i < 3; i++) await tap(page, 'ArrowDown');
   await expect(button(page, 'Codex')).toBeFocused();
   await tap(page, 'Enter');
   await expect(screen(page, 'codex')).toBeAttached();
