@@ -6,7 +6,7 @@
 import { KIND_STATS } from '../rules/enemies';
 import { createRandom } from '../rules/rng';
 import type { EnemyView, RunView } from '../rules/types';
-import { YARD_OBSTACLES } from '../rules/yard';
+import { ARENA_RADIUS, YARD_OBSTACLES } from '../rules/yard';
 import { KIND_RADIUS } from './bodies';
 import { DIE_TIME, RISE_TIME } from './dead';
 
@@ -67,7 +67,7 @@ export function emptyRunView(): RunView {
       xp: new Float32Array(0),
     },
     shrines: [],
-    arenaRadius: 30,
+    arenaRadius: ARENA_RADIUS,
     telegraphs: [],
     shrineFx: [],
     bossPhase: 0,

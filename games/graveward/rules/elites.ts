@@ -68,6 +68,9 @@ interface Attack {
   windup: number;
   radius: number;
   hitHero: boolean;
+  /** How many times running the Bell-Eater has picked the same attack. */
+  same: number;
+  last: string;
   dirX: number;
   dirZ: number;
   travelled: number;
@@ -94,6 +97,8 @@ export class Elites {
       windup: 0,
       radius: 0,
       hitHero: false,
+      same: 0,
+      last: '',
       dirX: 0,
       dirZ: 0,
       travelled: 0,
@@ -219,6 +224,13 @@ export class Elites {
         if (d < 4.5) pick = roll < 0.75 ? 'slam' : 'toll';
         else if (d < BOSS.tollRadius) pick = roll < 0.6 ? 'charge' : 'toll';
         else pick = 'charge';
+        // Never the same thing three times running when it has another in reach: the toll
+        // breaks a run of slams or charges, and a slam or charge breaks a run of tolls.
+        if (pick === at.last && at.same >= 2 && d < BOSS.tollRadius) {
+          pick = pick === 'toll' ? (d < 4.5 ? 'slam' : 'charge') : 'toll';
+        }
+        at.same = pick === at.last ? at.same + 1 : 1;
+        at.last = pick;
         at.t = 0;
         at.hitHero = false;
         en.speed[i] = 0;

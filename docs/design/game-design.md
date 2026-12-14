@@ -30,12 +30,22 @@ Base values at dusk. Life and damage scale with the night (see the director).
 | Kind | Life | Speed | Radius | Contact damage | Shard XP | Rise / die (s) | Notes |
 |---|---|---|---|---|---|---|---|
 | Shambler | 10 | 2.1 | 0.45 | 6 | 1 | 0.8 / 0.6 | Fodder: many, slow, one blow each at dusk |
-| Wraith | 7 | 4.6 | 0.4 | 5 | 1 | 0.6 / 0.5 | The one that catches a runner: nearly your speed at dusk, faster than you by dawn; fragile; drifts through the crowd (ghost 0.85) |
+| Wraith | 7 | 4.6 | 0.4 | 5 | 1 | 0.6 / 0.5 | The one that catches a runner: nearly your speed at dusk, faster than you by dawn; fragile; drifts through the crowd (ghost 0.85); lunges (below) |
 | Brute | 60 | 1.5 | 0.8 | 12 | 4 | 1.1 / 0.8 | Slow and heavy; knocks you back; pins hold it 70% as long |
 | Grave Knight | 700 | 2.0 | 1.0 | 24 | 30 | 2.0 / 1.4 | Elite; pins hold it 35% as long |
-| The Bell-Eater | 7000 | 1.6 | 1.8 | 30 | 0 | 3.0 / 3.0 | Boss; pins hold it 15% as long; its hide (below) caps how fast it can be hurt |
+| The Bell-Eater | 8400 | 1.6 | 1.8 | 30 | 0 | 3.0 / 3.0 | Boss; pins hold it 15% as long; its hide (below) caps how fast it can be hurt |
 
 The store holds 640 of the dead. Every enemy goes rising, then active, then dying (`phase`), so art can show the dead climbing out and falling.
+
+### The wraith's lunge (`rules/lunge.ts`, `LUNGE`; held by `rules/threat.test.ts`)
+
+A wraith 3 to 8 m from you stops, shows a `charge` lane (the Bell-Eater's warning, 9 m long and 1.4 m wide) for 0.9 s, then goes down it at 16 m/s. Caught in the lane you take 2.6 times a wraith's touch (13 at dusk, about 30 at dawn), and the soft start does not soften it.
+
+- **Before 6:00 it only goes for a warden who is standing** (slower than 1.5 m/s) and aims at where they stand. Walk and it never starts. This is what ends a standing player before 2:00.
+- **From 6:00 it goes for anyone** and starts to aim ahead of your walk, up to 0.75 s ahead by 8:30: running in a straight line is then the path that fails; turn, or step out of the lane. A lunge that lands keeps the next from landing for 2 s.
+- How many may lunge at once is the stage's `lunge`: 0 in the first minute, 4 through minute 6, then 1, 2, 4 and 6 for minutes 7 to 10. One starts every 2.4 s divided by that number.
+- A Pinned or stunned wraith cannot lunge, and one pinned in its windup loses the lunge and the warning.
+- Fairness is the same rule as every telegraph: react in 0.5 s, then the slowest warden walks out of the lane with room to spare.
 
 ### The Grave Knight (`rules/elites.ts`, `KNIGHT`)
 
@@ -56,6 +66,7 @@ It rises at 10:00 with `boss: rise`, waits 4 s, then attacks every 2.6 s (every 
 | Toll | 1.0 s | A ring that grows from it to 9 m at 6 m/s and stops; you are hit if the 0.9 m front passes you | 14 |
 
 - **Phase two, below half life:** a `boss: rage` event fires once (`RunView.bossPhase` goes from 1 to 2), 12 shamblers rise around it, and slams come in volleys of three. The second and third slam land where you stand then, each with its own 1.2 s warning and a 2.4 m circle.
+- **No attack three times running** while another is in reach: a toll breaks a run of slams or charges.
 - **Fairness:** every windup leaves room for a player who takes 0.5 s to react and then walks straight out at the slowest hero speed (`REACTION`; `rules/review.test.ts` checks each shape).
 - Instant kills (Death Knell, Six Feet Under, Here Lies' burst) never one-shot an elite or the Bell-Eater: they take a heavy blow of at most 250 instead (`HEAVY_BLOW`).
 - Its kill sends `boss: dead`, then `dawn`, and the night is won.
@@ -65,25 +76,28 @@ It rises at 10:00 with `boss: rise`, waits 4 s, then attacks every 2.6 s (every 
 
 The night is ten one-minute stages. Each has a name, a count of the dead it keeps alive, a mix of kinds, and set pieces at fixed times. The count steps up over 8 s at the start of each minute (`stepIn`), and drops to 45% (`lullShare`) for the last 5 to 10 s of the minute and the 8 s before a Grave Knight, so every spike is heard coming.
 
-Safety at dusk comes from what the dead are, not from an empty yard: ten shamblers are already climbing out in a ring round you at 0:00, they fall to one blow, they walk at 2.1 m/s against your 5, and their touch starts at 20% (`softStart`) and reaches full at 1:30 on a square curve (`softUntil`). Standing still lives past 0:30 on every seed tested and dies between 1:42 and 2:40 on most.
+**The floor (`NightStage.screen`, `LULL_SCREEN`).** The count alive is not what the player sees, so the night also holds a number of the dead inside the camera's frame: 50 in the first minute, 58, 66, 76, 88, 96, 104, 122, 146 and 175 after. In a lull the floor falls to 80% of that: a lull is fewer, not none. When the frame is short of its floor (a burst of kills, a fast walk) the dead rise four times as fast as usual (`floorHaste`) and climb out just inside the rim of the frame (`rimDepth`), in sight, as a ring does. The floor is counted in the camera's frame (hero plus the camera's lead) and never looks at the size of the yard. Measured on eight seeds, the fewest in frame during a lull after 0:20 (worst seed / median seed, kiter): 23 / 30 in minute 1, 24 / 34, 27 / 41, 37 / 41, 48 / 53 in minute 5, 82 / 93 in minute 9. Round 1 had 6 / 14 in minute 1 and 5 / 17 in minute 5.
+
+Safety at dusk comes from what the dead are, not from an empty yard: ten shamblers are already climbing out in a ring round you at 0:00, they fall to one blow, they walk at 2.1 m/s against your 5, and their touch starts at 20% (`softStart`) and reaches full at 6:00 on a square curve (`softUntil`; it was 1:30, and there are now twice as many of them to be touched by). Standing still lives past 0:30 on every seed tested and dies between 1:10 and 1:34 on all ten: the first wraiths arrive at 1:00 and lunge at a warden who does not move.
 
 ### The curve (`NIGHT_STAGES`, `NIGHT_EVENTS`; held by `rules/pace.test.ts`)
 
 "On screen" is the mean count of the dead inside the camera's footprint over the minute, median of eight seeds, for the kiter and the bot. "Alive" is what the stage asks for.
 
-| Minute | Name | Alive | On screen (target) | Measured kiter / bot | Kinds | Set pieces |
-|---|---|---|---|---|---|---|
-| 0:00–0:10 | The first to rise | 14 → 48 | 15 | 14 / 16 | Shamblers | 0:00 a ring of 10 rises round you |
-| 0:10–1:00 | The first to rise | 48 | 25 | 25 / 27 | Shamblers | 0:30 a pack of 12 |
-| 1 | Wraiths | 72 | 35 | 34 / 36 | 16% wraiths | 1:00 a pack of 8 wraiths; 1:30 a ring of 18 |
-| 2 | The first knight | 86 | 40 | 36 / 40 | 18% wraiths | 2:00 a pack of 20; 2:30 the Grave Knight |
-| 3 | The heavy dead | 102 | 50 | 44 / 54 | 20% wraiths, 3% brutes | 3:00 a pack of 4 brutes; 3:30 a ring of 22 |
-| 4 | The yard fills | 124 | 55 | 46 / 63 | 22% wraiths, 4% brutes | 4:00 a knight; 4:30 a pack of 16 wraiths |
-| 5 | Midnight | 160 | 70 | 63 / 75 | 24% wraiths, 5% brutes | 5:00 a ring of 44; 5:30 a knight |
-| 6 | The long dark | 210 | 95 | 88 / 99 | 26% wraiths, 7% brutes | 6:00 a pack of 8 brutes; 6:30 a pack of 24 wraiths |
-| 7 | No ground left | 260 | 115 | 121 / 109 | 28% wraiths, 8% brutes | 7:00 a ring of 50; a knight; 7:30 a pack of 10 brutes |
-| 8 | The small hours | 300 | 140 | 132 / 150 | 30% wraiths, 10% brutes | 8:00 a ring of 60; 8:30 a pack of 30 wraiths; a knight |
-| 9 | Before the bell | 340 | 160 | 136 / 171 | 32% wraiths, 12% brutes | 9:00 a ring of 70; 9:30 a pack of 12 brutes; a 10 s hush; the Bell-Eater at 10:00 |
+| Minute | Name | Alive | In frame (floor) | Measured kiter / bot | Kinds | Lunges | Set pieces |
+|---|---|---|---|---|---|---|---|
+| 0 | The first to rise | 14 → 48 | 50 | 42 / 41 | Shamblers | 0 | 0:00 a ring of 10 rises round you; 0:30 a pack of 12 |
+| 1 | Wraiths | 72 | 58 | 53 / 51 | 16% wraiths | 4 | 1:00 a pack of 8 wraiths; 1:30 a ring of 18 |
+| 2 | The first knight | 86 | 66 | 56 / 55 | 18% wraiths | 4 | 2:00 a pack of 20; 2:30 the Grave Knight |
+| 3 | The heavy dead | 102 | 76 | 65 / 65 | 20% wraiths, 3% brutes | 4 | 3:00 a pack of 4 brutes; 3:30 a ring of 22 |
+| 4 | The yard fills | 124 | 88 | 75 / 74 | 22% wraiths, 4% brutes | 4 | 4:00 a knight; 4:30 a pack of 12 wraiths |
+| 5 | Midnight | 146 | 96 | 81 / 82 | 22% wraiths, 5% brutes | 4 | 5:00 a ring of 30; 5:30 a knight |
+| 6 | The long dark | 180 | 104 | 92 / 92 | 26% wraiths, 7% brutes | 1 | 6:00 a pack of 6 brutes; 6:30 a pack of 16 wraiths |
+| 7 | No ground left | 230 | 122 | 109 / 117 | 28% wraiths, 8% brutes | 2 | 7:00 a ring of 44; a knight; 7:30 a pack of 10 brutes |
+| 8 | The small hours | 285 | 146 | 139 / 139 | 30% wraiths, 10% brutes | 4 | 8:00 a ring of 60; 8:30 a pack of 30 wraiths; a knight |
+| 9 | Before the bell | 340 | 175 | 161 / 184 | 32% wraiths, 12% brutes | 6 | 9:00 a ring of 70; 9:30 a pack of 12 brutes; a 10 s hush; the Bell-Eater at 10:00 |
+
+"In frame" is the mean over the whole minute (the floor is what the night steers to; kills and the lull hold the mean under it). Before 6:00 the lunges are only for a warden who stands still.
 
 About 55 to 70% of the dead alive are on screen for a player who keeps moving; the rest are the next few seconds of arrivals just past the edge.
 
@@ -93,7 +107,7 @@ About 55 to 70% of the dead alive are on screen for a player who keeps moving; t
 
 ### Where the dead rise (`rules/view.ts`)
 
-The rules mirror the night camera (distance 22 m, pitch 52°, field of view 40°, 16:9) and know its footprint on the ground: from your feet the screen ends 7.9 m toward the camera, 14.2 m away from it and 23 m out at the far corners. 667×375 is the same 16:9 shape, so the same footprint. The crowd rises 0.8 to 3.2 m past that edge (`edgeMin`, `edgeMax`), on every side, weighted by how much edge each side has. Nothing in the crowd rises on screen (only rings and the yard's open graves do, on purpose), and nothing rises far off: the common dead left more than 5 m past the edge, unhurt and unmarked, sink and rise again at the edge (`strayPast`).
+The rules mirror the night camera (distance 22 m, pitch 52°, field of view 40°, 16:9) and know its footprint on the ground: from your feet the screen ends 7.9 m toward the camera, 14.2 m away from it and 23 m out at the far corners. 667×375 is the same 16:9 shape, so the same footprint. The crowd rises 0.8 to 3.2 m past that edge (`edgeMin`, `edgeMax`), on every side, weighted by how much edge each side has. A walking warden meets 60% of them ahead, within 1.5 rad of the way they are going (`aheadShare`, `aheadArc`), so running does not outpace the night. The crowd rises out of sight unless the frame is short of its floor: then they climb out up to 4.4 m inside the rim, never at your feet. Nothing rises far off: the common dead left more than 5 m past the edge, unhurt and unmarked, sink and rise again at the edge (`strayPast`).
 
 ### The rest of the numbers
 
@@ -101,8 +115,8 @@ The rules mirror the night camera (distance 22 m, pitch 52°, field of view 40°
 |---|---|
 | Dawn (the Bell-Eater rises) | 600 s |
 | Rises per second | half the shortfall, clamped to 2 at least and 40 at most |
-| Life scale | (1 + 12 × (t/600)^2.4) × (1 + 0.6 × tier): ×1.3 at 2:00, ×3.3 at 5:00, ×7 at 8:00, ×13 at 10:00 |
-| Damage scale | (1 + 0.8 × t/600) × (1 + 0.25 × tier) × the soft start: ×1.8 at 10:00 |
+| Life scale | (1 + 13 × (t/600)^3.6) × (1 + 0.6 × tier): ×1.04 at 2:00, ×2.1 at 5:00, ×6.8 at 8:00, ×14 at 10:00 |
+| Damage scale | (1 + 1.3 × (t/600)^3) × (1 + 0.25 × tier) × the soft start: ×1.16 at 5:00 (times 0.76 soft), ×1.7 at 8:00, ×2.3 at 10:00 |
 | Walking speed of the common dead | +30% by dawn (`speedRamp`): wraiths pass your speed at about 2:50 |
 | First Grave Knight | 2:30 |
 | Then | every 90 s ± 10 s; none in the 20 s before the Bell-Eater; never a second while one still stands before dawn (the next comes 14 s after it falls) |
@@ -112,7 +126,7 @@ The rules mirror the night camera (distance 22 m, pitch 52°, field of view 40°
 
 - **Dawn:** beating the Bell-Eater opens `Pending: dawn` with leave or stay. Staying raises the tier by one: the dead get 60% more life, 25% more damage and 15% more of them. The next exit then comes at 15, 20 or 25 minutes and asks again. Staying past 25 minutes ends the night won.
 - **The Rite** is sworn before the night: pass `rite` in `RunOptions` (one of `ritesFor(seed)`) and the night starts with it. Without it, it is the first pending of the night, before the first step. All three come through `Modifiers` (`computeModifiersInto`, folded only when the build changes). Salt doubles ground radius (graves, candles, plots, trenches) and halves ground duration, once. Open Gate doubles the dead on the field; each still drops its one shard, so there are twice the shards. Mourning gives every skill +10% damage and you +10% life per elite killed, for the rest of the night.
-- **The practice yard** (`practice` in `RunOptions`) keeps a steady 60 of the dead at their 5:00 toughness, with no rite, elites or boss. You are healed to full below 25% life.
+- **The practice yard** (`practice` in `RunOptions`) keeps a steady 60 of the dead at their 6:00 toughness, with no rite, elites or boss. You are healed to full below 25% life.
 
 ### Open graves
 
@@ -130,12 +144,12 @@ The rules mirror the night camera (distance 22 m, pitch 52°, field of view 40°
 - Shards follow you (`XP.driftAfter`, `driftAccel`, `driftMax`): a shard 1.5 s old starts toward a walking warden, gathering speed at 5 m/s² up to 11 m/s, so running a lap never leaves the night's worth behind. Stand still and they lie where they fell.
 - Shards gather (`SHARD_GATHER`): past 16 on the ground a new shard joins the nearest one within a reach that grows with the count (1.2 m, plus 0.05 m for each shard past 16), and at 28 it joins the nearest anywhere. Measured: never more than 28 loose. The XP is summed, never lost; `ShardView.xp` is each shard's worth, and fx draws a gathered shard bigger and brighter.
 - Shards fly home once inside `Modifiers.pickupRadius` (2.5 m), accelerating at 40 m/s². They are taken at 0.6 m.
-- XP to the next level is round(4 + 3l + 2l²), where l = level − 1. That is 4 to reach level 2, 9 for level 3, 234 for level 11 and 1038 for level 23. The night kills about 8,000 to 9,500 (it was about 5,300), and the curve is cut to that: a second skill at 6 to 12 s, level 5 by 0:30, level 9 by 1:30, about 24 to 26 by dawn.
+- XP to the next level is round(4 + 3l + 2.7l²), where l = level − 1. That is 4 to reach level 2, 10 for level 3, 304 for level 11 and 1377 for level 23 (the square term was 2; the fuller screen feeds more kills). The night kills about 8,000 to 9,500 (it was about 5,300), and the curve is cut to that: a second skill at 6 to 12 s, level 5 by 0:30, level 9 by 1:30, about 24 to 26 by dawn.
 - Each level opens `Pending: level-up` with three cards from `dealCards`. Reroll and banish are C13's `rerollCards` and `banishCard`. A reroll that could not change the hand spends nothing; `RunHud.canReroll` says so, so the HUD can grey the button.
 - Each elite kill opens `Pending: reliquary` with `rollReliquary` (and `availableUnion`). Two never open within 25 s of play of each other (`RELIQUARY_GAP`); the second waits. A reliquary is also owed once, at once, when both halves of the union first hold rank 6; if the union is turned down it waits in the next elite's reliquary. Salvaging is `salvageReliquary` (one reroll).
 - The order when several are owed: dawn, then level-ups, then reliquaries.
 
-Measured over twenty bot nights (`rules/sim.test.ts`, the real build system), the median level at 10:00 is 26; the kiter's is 24.
+Measured over twenty bot nights (`rules/sim.test.ts`, the real build system), the median level at 10:00 is 26; the kiter's is 26.
 
 ## Shrines (`rules/shrines.ts`, `SHRINE`, `SHRINE_PLACES`)
 
@@ -229,7 +243,7 @@ Numbers come from `content/gear.ts` `params`, `content/keepsakes.ts` `effects` a
 | State | Who leaves it | How it lives |
 |---|---|---|
 | Fresh grave | Gravedigger's Arc: anything it kills. Also Potter's Field and the Grave Shroud | A `grave` ground effect, 0.9 m, for 9 s (15 at Arc rank 4), times Tallow and Salt; at most 14 (`GRAVE_CAP`), the oldest closes first |
-| Pinned | Coffin Nails (1.3 s; 2.3 s at rank 4), Grasping Plot (while inside) | A per-enemy bit; the dead cannot move. Elites are held for less time (`pinMul`) |
+| Pinned | Coffin Nails (1.3 s; 2.3 s at rank 4), Grasping Plot (while inside) | A per-enemy bit; the dead cannot move. Elites are held for less time (`pinMul`). Nothing is held more than 3.5 s at a stretch however often it is pinned again, and one that has come free cannot be pinned for 2 s (`PIN` in `rules/world.ts`) |
 | Candlelight | Vigil Candles (and the Mourning Plate's candle) | A per-enemy bit, set each step for the dead inside a candle's light |
 | Named | Last Words | A per-enemy bit until death; the Named take +25% (+50% at rank 4) from everything. If the carve kills, the name passes to the next strongest |
 
@@ -271,12 +285,12 @@ These strings are the whole list; fx can switch on them.
 | Funeral March | `coffin`, `bearer`, `slam`, `ring`, `echo` (all with `skill: 'funeral-march'`) | – |
 | Ossuary Choir | `chorister`, and `ring` for its own toll (with `skill: 'ossuary-choir'`) | – |
 
-Telegraph kinds: `cleave`, `slam`, `charge`, `toll`, `rise`. `RunView` also carries `shrineFx`, `bossPhase` (0 none, 1 standing, 2 enraged), `stormT`, `pyreT` and `tier`.
+Telegraph kinds: `cleave`, `slam`, `charge`, `toll`, `rise`. A `charge` now also comes from a wraith (`r` 0.7 m half-width, `len` 9 m, `enemyId` the wraith): the same lane, a quarter the width of the Bell-Eater's. `RunView` also carries `shrineFx`, `bossPhase` (0 none, 1 standing, 2 enraged), `stormT`, `pyreT` and `tier`.
 
 ## The bot (`rules/bot.ts`)
 
 - It moves by summing repulsion from the dead nearby and a hard push out of telegraphs. It drifts toward shards, goes to a font below 50% life, and seals open graves when calm. It steers clear of obstacles, and the pull back from the fence grows with the square of how close it is, so a crowd cannot pin it on the rail.
-- **The kiter** (`kiteInput`) is what a player does without thinking: it runs a lap of the yard at half its radius, leans away from whatever is within 6 m, steps out of telegraphs, and never turns back for a shard or a font. The pacing tests hold the night to what it gets.
+- **The kiter** (`kiteInput`) is what a player does without thinking: it runs a lap of the yard at half its radius, leans away from whatever is within 6 m, steps out of telegraphs, and never turns back for a shard or a font. It turns in from the last 7 m before the fence, as a player does. The pacing tests hold the night to what it gets.
 - **Cards:** it goes deep before wide: ranks and Oaths on what it owns, a new skill when one chains with what it has or a slot would otherwise sit empty.
 - **Other choices:** the Rite of Mourning, then any union, then the first gear (or salvage), and it leaves at dawn.
 

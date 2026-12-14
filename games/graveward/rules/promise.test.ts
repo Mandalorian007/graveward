@@ -1145,7 +1145,7 @@ P['skill:murder-of-ravens:use:pinned'] = {
     const l = lab([own(RAVENS)]);
     const free = l.dummy(0, 3);
     const pinned = l.dummy(0, 7);
-    l.go(5, () => l.pin(pinned));
+    l.go(3, () => l.pin(pinned));
     // And they go for the Pinned before the nearer one.
     expect(l.hits(pinned, RAVENS).length).toBeGreaterThan(0);
     expect(l.hits(free, RAVENS).length).toBe(0);

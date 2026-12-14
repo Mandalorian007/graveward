@@ -94,7 +94,7 @@ export const RELIQUARY_GAP = 25;
 export const XP = {
   base: 4,
   linear: 3,
-  square: 2,
+  square: 2.7,
   /** Shards fly home at this acceleration once inside pickup range, and are taken this close. */
   homeAccel: 40,
   collect: 0.6,
@@ -413,11 +413,12 @@ export function createSim(opts: RunOptions): {
     w.candleCastCount = 0;
     w.tick(dt);
     director.step(dt);
-    w.grid.rebuild(w.en);
+    w.grid.rebuild(w.en, w.hero.x, w.hero.z);
     moveHero(w, input, dt);
     director.elites.step(dt);
+    director.lunges.step(dt, director.lungeAllowed(), director.rampScale());
     moveEnemies(w, dt);
-    w.grid.rebuild(w.en);
+    w.grid.rebuild(w.en, w.hero.x, w.hero.z);
     updateGuard(w);
     stepGround(w, dt);
     w.actors.begin();

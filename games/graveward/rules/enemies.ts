@@ -103,7 +103,7 @@ export const KIND_STATS: readonly KindStats[] = [
   {
     kind: 'bell-eater',
     name: 'The Bell-Eater',
-    hp: 7000,
+    hp: 8400,
     speed: 1.6,
     r: 1.8,
     dmg: 30,
@@ -128,6 +128,9 @@ export class Enemies {
   readonly dmg = new Float32Array(ENEMY_CAP);
   /** Seconds left pinned. */
   readonly pinT = new Float32Array(ENEMY_CAP);
+  /** Seconds it has been pinned without a break, and seconds until it can be pinned again. */
+  readonly pinAge = new Float32Array(ENEMY_CAP);
+  readonly pinRest = new Float32Array(ENEMY_CAP);
   /** Index into SKILL_ORDER of the skill that pinned this one (for chain events). */
   readonly pinBy = new Uint8Array(ENEMY_CAP);
   /** Seconds until this one may hit the hero again. */
@@ -185,6 +188,8 @@ export class Enemies {
       this.speed,
       this.dmg,
       this.pinT,
+      this.pinAge,
+      this.pinRest,
       this.pinBy,
       this.atkCd,
       this.kx,
@@ -227,6 +232,8 @@ export class Enemies {
     this.speed[i] = k.speed;
     this.dmg[i] = k.dmg * dmgScale;
     this.pinT[i] = 0;
+    this.pinAge[i] = 0;
+    this.pinRest[i] = 0;
     this.pinBy[i] = 0;
     this.atkCd[i] = 0.5;
     this.kx[i] = 0;
@@ -267,18 +274,27 @@ export class Enemies {
 // ------------------------------------------------------------------ grid ----
 
 const CELL = 2;
-const HALF = 34;
+/**
+ * The grid is centred on the hero and reaches well past the edge of the screen, whatever the
+ * size or shape of the yard. Anything farther off is kept in the border cells, so a query out
+ * there is still right, only slower.
+ */
+const HALF = 44;
 const DIM = Math.ceil((HALF * 2) / CELL);
 
-/** A counting-sort uniform grid over the arena, rebuilt each step in O(n). */
+/** A counting-sort uniform grid round the hero, rebuilt each step in O(n). */
 export class Grid {
   readonly start = new Int32Array(DIM * DIM + 1);
   readonly items = new Int32Array(ENEMY_CAP);
   private readonly cellOf = new Int32Array(ENEMY_CAP);
 
-  static cell(x: number, z: number): number {
-    let cx = Math.floor((x + HALF) / CELL);
-    let cz = Math.floor((z + HALF) / CELL);
+  /** The grid's centre, set by `rebuild`. */
+  private ox = 0;
+  private oz = 0;
+
+  cell(x: number, z: number): number {
+    let cx = Math.floor((x - this.ox + HALF) / CELL);
+    let cz = Math.floor((z - this.oz + HALF) / CELL);
     if (cx < 0) cx = 0;
     else if (cx >= DIM) cx = DIM - 1;
     if (cz < 0) cz = 0;
@@ -286,13 +302,15 @@ export class Grid {
     return cz * DIM + cx;
   }
 
-  rebuild(e: Enemies): void {
+  rebuild(e: Enemies, ox = 0, oz = 0): void {
+    this.ox = ox;
+    this.oz = oz;
     const v = e.view;
     const n = v.count;
     const start = this.start;
     start.fill(0);
     for (let i = 0; i < n; i++) {
-      const c = Grid.cell(v.x[i]!, v.z[i]!);
+      const c = this.cell(v.x[i]!, v.z[i]!);
       this.cellOf[i] = c;
       start[c + 1]!++;
     }
@@ -314,14 +332,11 @@ export class Grid {
   query(e: Enemies, x: number, z: number, r: number, out: Int32Array, withDying = false): number {
     const v = e.view;
     const pad = r + 2;
-    let x0 = Math.floor((x - pad + HALF) / CELL);
-    let x1 = Math.floor((x + pad + HALF) / CELL);
-    let z0 = Math.floor((z - pad + HALF) / CELL);
-    let z1 = Math.floor((z + pad + HALF) / CELL);
-    if (x0 < 0) x0 = 0;
-    if (z0 < 0) z0 = 0;
-    if (x1 >= DIM) x1 = DIM - 1;
-    if (z1 >= DIM) z1 = DIM - 1;
+    const last = DIM - 1;
+    const x0 = Math.max(0, Math.min(last, Math.floor((x - this.ox - pad + HALF) / CELL)));
+    const x1 = Math.max(0, Math.min(last, Math.floor((x - this.ox + pad + HALF) / CELL)));
+    const z0 = Math.max(0, Math.min(last, Math.floor((z - this.oz - pad + HALF) / CELL)));
+    const z1 = Math.max(0, Math.min(last, Math.floor((z - this.oz + pad + HALF) / CELL)));
     let n = 0;
     for (let cz = z0; cz <= z1; cz++) {
       for (let cx = x0; cx <= x1; cx++) {
