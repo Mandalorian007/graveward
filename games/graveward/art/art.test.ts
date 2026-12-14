@@ -13,6 +13,7 @@ import {
   KIND_RADIUS,
 } from './index';
 import { bakeGround, pathAt } from './yard';
+import { GROUND_SIZE } from './yard-ground';
 
 function setup() {
   const fake = createFakeDevice();
@@ -143,7 +144,10 @@ describe('the ground bake', () => {
     expect(Number.isInteger(size)).toBe(true);
     const at = (x: number, z: number, ch: number) =>
       data[
-        (Math.floor((z / 160 + 0.5) * size) * size + Math.floor((x / 160 + 0.5) * size)) * 4 + ch
+        (Math.floor((z / GROUND_SIZE + 0.5) * size) * size +
+          Math.floor((x / GROUND_SIZE + 0.5) * size)) *
+          4 +
+          ch
       ];
     // On the crypt path and well off any path.
     expect(pathAt(0, -8)).toBeGreaterThan(0.9);
