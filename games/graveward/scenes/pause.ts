@@ -30,6 +30,8 @@ export interface PauseOptions {
   /** The night's HUD model as it stands: the panel names the build from it. */
   hud: RunHud | null;
   onSettings(): void;
+  /** Opens the codex over the menu (the button is only there when this is given). */
+  onCodex?(): void;
   /** The player confirmed giving the night up. The menu has already closed. */
   onGiveUp(): void;
   /** The menu closed (any way, including the flow clearing the stack under it). */
@@ -76,6 +78,7 @@ export function createPauseScene(ctx: GwCtx, opts: PauseOptions): PauseScene {
         hud: opts.hud,
         onResume: finish,
         onSettings: () => opts.onSettings(),
+        onCodex: opts.onCodex ? () => opts.onCodex?.() : undefined,
         onGiveUp: () => {
           finish();
           opts.onGiveUp();

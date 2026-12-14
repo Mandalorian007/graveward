@@ -52,7 +52,7 @@ ${R} .gw-rnote { font: 400 var(--gw-t-xs) var(--gw-body); color: var(--gw-muted)
 /* What the night carried out of the yard: quiet lines under the tiles, never louder than them. */
 ${R} .gw-rnotes { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px calc(22 * var(--gw-u));
   margin-top: calc(-4 * var(--gw-u)); }
-${R} .gw-end-note { margin: 0; font: 400 var(--gw-t-s) var(--gw-body); letter-spacing: .02em; color: var(--gw-parch);
+${R} .gw-rnote-line { margin: 0; font: 400 var(--gw-t-s) var(--gw-body); letter-spacing: .02em; color: var(--gw-parch);
   font-variant-numeric: tabular-nums lining-nums; }
 
 ${R} .gw-rhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; text-align: left; }

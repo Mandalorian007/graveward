@@ -224,6 +224,8 @@ describe('the tally of a whole night', () => {
     const s = r.stats!;
     const byKind = ENEMY_KINDS.reduce((n, k) => n + s.killsByKind[k], 0);
     expect(byKind).toBe(r.kills);
+    // The same count by kind as the codex, which reads the kill events.
+    for (const k of ENEMY_KINDS) expect(s.killsByKind[k]).toBe(r.codex!.slain[k] ?? 0);
     // Every kill belongs to the last skill that touched it, or to none (a shrine).
     expect(s.skills.reduce((n, k) => n + k.kills, 0)).toBeLessThanOrEqual(r.kills);
     expect(s.skills.reduce((n, k) => n + k.kills, 0)).toBeGreaterThan(r.kills * 0.9);
@@ -235,7 +237,8 @@ describe('the tally of a whole night', () => {
     }
     expect(s.chains.reduce((n, c) => n + c.count, 0)).toBe(r.chainsFired);
     expect(s.chains.map((c) => c.id).sort()).toEqual([...r.chainsSeen].sort());
-    expect(s.skills.reduce((n, k) => n + k.chainsStarted, 0)).toBe(r.chainsFired);
+    // A grave the Grave Shroud dug starts a chain no skill is credited with.
+    expect(s.skills.reduce((n, k) => n + k.chainsStarted, 0)).toBeLessThanOrEqual(r.chainsFired);
     expect(s.skills.reduce((n, k) => n + k.chainsFinished, 0)).toBe(r.chainsFired);
     expect(s.timeline.life.length).toBe(Math.floor(r.time / s.timeline.every));
     expect(s.timeline.dead.length).toBe(s.timeline.life.length);

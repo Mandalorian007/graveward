@@ -30,7 +30,7 @@ import { type Perf, SEC } from '../game/perf';
 import { applyNightLook, setDawnLook } from '../game/post';
 import { createSmooth } from '../game/smooth';
 import { botChoice, botInput } from '../rules/bot';
-import { createRun } from '../rules/run';
+import { createRun, nightCodex } from '../rules/run';
 import type {
   Choice,
   Pending,
@@ -331,6 +331,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         chainsSeen: [...chains],
         chainsFired: hd.chainsFired,
         dawnAt: hd.dawnAt,
+        codex: nightCodex(run),
       };
     },
     hud: () => run.hud(),
@@ -399,7 +400,13 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
           notePending(p);
           if (p.kind === 'ended') {
             ended = true;
-            if (probe) probe.death = p.result.death?.text ?? null;
+            if (probe) {
+              // The last step's numbers: the per-frame mirror below is skipped on this return.
+              probe.death = p.result.death?.text ?? null;
+              probe.time = p.result.time;
+              probe.level = p.result.level;
+              probe.kills = p.result.kills;
+            }
             opts.onEnd(p.result);
             return;
           }

@@ -13,13 +13,20 @@ import { buildReport, count, percent, type Report, type ReportExtras } from './r
 import { nightChart } from './report-chart';
 import { ensureReportStyles } from './report-style';
 
+export interface ReportNote {
+  text: string;
+  key: string;
+  value?: string;
+}
+
 export interface ReportPanelOptions extends ReportExtras {
   result: RunResult;
   /**
    * Quiet lines under the tiles, one per thing the night carried out of the yard (the Ossuary's
-   * remembrance; room for more). Empty or absent: no lines.
+   * remembrance, what the codex gained). Each line gets `data-note="<key>"` and, with a `value`,
+   * `data-<key>="<value>"` as a hook. Empty or absent: no lines.
    */
-  notes?: readonly string[];
+  notes?: readonly ReportNote[];
   onAgain?: () => void;
   onTitle?: () => void;
 }
@@ -252,10 +259,17 @@ export function reportPanel(doc: Document, o: ReportPanelOptions): PanelView {
   const top = el(doc, 'div', 'gw-rtop');
   top.append(el(doc, 'div', 'gw-banner', m.banner), causeBlock(doc, m));
   sheet.append(top, tiles(doc, m));
-  const notes = (o.notes ?? []).filter((n) => n.length > 0);
+  const notes = (o.notes ?? []).filter((n) => n.text.length > 0);
   if (notes.length > 0) {
     const box = el(doc, 'div', 'gw-rnotes');
-    for (const n of notes) box.append(el(doc, 'p', 'gw-end-note', n));
+    for (const n of notes) {
+      const line = el(doc, 'p', `gw-rnote-line gw-${n.key}`, n.text);
+      line.dataset.note = n.key;
+      if (n.value !== undefined) line.setAttribute(`data-${n.key}`, n.value);
+      // The Ossuary's line keeps its old hook.
+      if (n.key === 'remembrance') line.classList.add('gw-end-note');
+      box.append(line);
+    }
     sheet.append(box);
   }
 

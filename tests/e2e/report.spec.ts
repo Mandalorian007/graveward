@@ -101,7 +101,7 @@ test('a death: the report says what killed you, where, and how fast', async ({ p
 test('a dawn: the report shows the whole night on one screen', async ({ page }) => {
   test.setTimeout(400_000);
   await resize(page, 1366, 768);
-  await boot(page, night('seed=1&bot=1&speed=48'));
+  await boot(page, night('seed=7&bot=1&speed=48'));
   await pickAndLeave(page);
   await expect(screen(page, 'end')).toBeAttached({ timeout: 360_000 });
   const end = await armed(page, 'end');

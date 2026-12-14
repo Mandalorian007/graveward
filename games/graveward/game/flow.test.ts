@@ -29,6 +29,7 @@ function setup() {
       title: () => ({ name: 'title' }),
       night: ({ seed }) => ({ name: 'night', seed }),
       end: (info) => ({ name: 'end', info }),
+      codex: () => ({ name: 'codex' }),
     },
     { latch: () => latches++, newSeed: () => nextSeed++ },
   );
@@ -67,6 +68,47 @@ describe('flow', () => {
 
     t.flow.toTitle();
     expect(t.stack.map((s) => s.name)).toEqual(['title']);
+  });
+
+  it('title → codex → title, and a night fills the codex', () => {
+    const t = setup();
+    t.flow.toTitle();
+    t.flow.toCodex();
+    expect(t.stack.map((s) => s.name)).toEqual(['codex']);
+    expect(t.flow.state).toBe('codex');
+    t.flow.toTitle();
+    expect(t.stack.map((s) => s.name)).toEqual(['title']);
+
+    t.flow.begin(3);
+    t.flow.end({
+      ...result,
+      won: false,
+      death: { by: 'brute', attack: 'slam', text: "A Brute's slam" },
+      codex: {
+        met: ['shambler', 'brute'],
+        slain: { shambler: 899, brute: 1 },
+        cards: ['keep:tallow'],
+        gear: [],
+        rites: ['salt'],
+        unions: [],
+        chains: { 'carrion-call': 12 },
+      },
+    });
+    const c = t.data().codex;
+    expect(c.dead.brute).toEqual({ met: 1, slain: 1, killedYou: 1 });
+    expect(c.totalSlain).toBe(900);
+    // Two of the dead, a keepsake, a rite and the chain the result names.
+    expect(t.stack[0]?.info?.codexNew).toBe(5);
+    // The same night also paid the Ossuary: both halves of the save are written at the end.
+    expect(t.data().ossuary.nights).toBe(1);
+    expect(t.data().ossuary.remembrance).toBeGreaterThan(0);
+    expect(t.stack[0]?.info?.remembrance.total).toBe(t.data().ossuary.remembrance);
+
+    // The same things again are not new.
+    t.flow.begin(4);
+    t.flow.end(result);
+    expect(t.stack[0]?.info?.codexNew).toBe(0);
+    expect(t.data().codex.dead.shambler?.met).toBe(1);
   });
 
   it('latches held input and flushes the save on every change', () => {

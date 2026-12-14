@@ -48,7 +48,22 @@ export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Fra
         gaveUp: info.gaveUp,
         newBests: info.newBests,
         prev: info.prev,
-        notes: [remembranceLine(info.remembrance.earned, info.remembrance.total)],
+        // What the night carried out: remembrance for the Ossuary, then what the codex gained.
+        notes: [
+          {
+            text: remembranceLine(info.remembrance.earned, info.remembrance.total),
+            key: 'remembrance',
+          },
+          ...(info.codexNew > 0
+            ? [
+                {
+                  text: `${info.codexNew} new in the codex`,
+                  key: 'codex-new',
+                  value: String(info.codexNew),
+                },
+              ]
+            : []),
+        ],
         onAgain: onEnd ? () => answer('again') : undefined,
         onTitle: onEnd ? () => answer('title') : undefined,
       });

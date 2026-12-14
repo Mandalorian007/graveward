@@ -145,9 +145,51 @@ Branch `ws/w4-summary`. The end of a night is now a report: `scenes/end.ts` open
 
 ## Wave 4: report ported onto main (2026-12-14)
 Branch `ws/w4-summary2`: `31e6989` cherry-picked onto main after the Ossuary, pacing round 3, impact fx, audio and perf merges.
-- The report carries the Ossuary's remembrance line ("+41 remembrance. 41 to spend in the Ossuary.") as a quiet line under the tiles, in `.gw-rnotes > .gw-end-note` (the Ossuary e2e's hook). `ReportPanelOptions.notes` is a list: the Codex's "N new in the codex" can be one more entry from `scenes/end.ts`, no layout change.
+- The report carries the Ossuary's remembrance line ("+41 remembrance. 41 to spend in the Ossuary.") as a quiet line under the tiles, in `.gw-rnotes > .gw-end-note` (the Ossuary e2e's hook). `ReportPanelOptions.notes` is a list of `{ text, key, value? }`; after main merged the codex, its "N new in the codex" is the second entry (`data-codex-new`, the codex e2e's hook) in place of the codex's own line inserted into the old panel's DOM.
 - `RunResult` keeps both `elitesSlain` (Ossuary) and `stats.elitesKilled` (report); they count the same thing.
 - Grave owner (rules, additive): `World.addGrave(x, z, owner = 'gravediggers-arc')`. Potter's Field digs as `grasping-plot`, the Grave Shroud as `null` (no skill). `World.chain` takes an optional `credit` (default `from`) that only the tally reads; the chain event's `from` is unchanged, so the HUD still links the chain's own two skills. `GroundPool.removeOldest(kind, skill?)`: absent skill means any owner, so the grave cap holds for every grave. Tests in `rules/tally.test.ts`.
 - `fx/hero.test.ts` negative control ("with the rule off, the same night covers him") failed on main after pacing round 3: seed 1's late night went quiet (3 frames over a tenth with the guard off and on). A scan of seeds 1-5 at 545 s and 598 s: seed 4 at 545 s gives off 41 frames vs on 35, light 3.61 vs 1.08. The control now reads seed 4; the assertions are unchanged.
 
+- `rules/codex.test.ts > counts the slain by kind, the same as the kill events` (red on main after the codex merge): not a rules bug. The codex's count matched `w.kills` (742); the test's slow reader (drain every 7th frame) never read the events of the last few frames, and after pacing round 3 there were kills in them. The test now drains once more at the end; the assertion is unchanged. `rules/tally.test.ts` checks the report's kills by kind equal the codex's.
+
 **Gate** see the commit's report.
+
+## Wave 4: codex and bestiary (2026-12-14)
+
+**What the player gets.** A Codex button on the title (under Begin) and on the pause menu. It opens a full-screen book with four pages: The dead, Skills, Finds, Records.
+
+- **The dead.** Five entries. The selected one stands on a lit plinth, drawn by the same crowd rig the night uses (`createCrowd`), turning slowly, shuffling on the spot and reaching now and then. Drag to turn it by hand. Beside it: name, a line of lore, speed / toughness / blow as five pips each with a word, what it does, how it hurts you, how to handle it, and your record (slain, killed you, first met). An unmet entry is a black silhouette against a lit wall, and reads "Not yet met".
+- **Skills.** Every skill in `content/skills.ts` (new skills appear by themselves): school, the states it leaves and uses as state chips, ranks, Oath, Awakened Oath (hidden until a night offers it), the chains it joins, and nights carried / best rank / dawns won.
+- **Finds.** Chains (the two skills and the state between them, times fired), unions, vows, keepsakes, gear and rites. Unknown until first seen in a night.
+- **Records.** Nights, dawns, longest night, highest level, most dead, most chains, total slain, and slain by kind.
+- The end screen adds one line, "N new in the codex", when the night wrote anything in. New entries carry a "New" tag until the book is next closed.
+
+**How it works.**
+- Rules: `RunResult.codex?: NightCodex` (met, slain, cards offered, gear, rites, unions, chains fired), filled by `nightCodex(run)` in `rules/run.ts`. "Met" means it came within `MET_RANGE` of you, or you killed it. Tests in `rules/codex.test.ts`.
+- Save: version 2 adds `codex`; migration 1 builds it from a version 1 `best`. `game/codex-save.ts` holds the shape, repair and `recordCodex`; a test loads an old save.
+- Scene: `scenes/codex.ts` is an opaque scene with its own room, lights and a lens shift so the model sits in the middle of the DOM stage whatever the layout. Opened from pause it sits on top of the pause scene, hides the HUD and the menu, and puts the night's look and projection back when it closes.
+- Keys: Up/Down or W/S entries, Left/Right or Q/E pages, Esc back. Pad: d-pad entries, bumpers pages, B back. Touch: tap tabs and entries, drag the model.
+- Dev: `__gw.toCodex()` and `__gw.seedSave('some' | 'all')` (`game/codex-seed.ts`).
+
+**Shared files touched (all additive).** `rules/types.ts` and `rules/run.ts` (authorised), `scenes/night.ts` (give-up result carries the codex), `scenes/end.ts` (the one line), `scenes/title.ts`, `scenes/pause.ts`, `ui/menus.ts` (+ test: optional `onCodex`, one button on each menu), `game/flow.ts` (+ test: `codex` state, `toCodex()`, `EndInfo.codexNew`), `game/shell.ts`, `game/dev.ts`.
+
+**Proposed DECISIONS text (for the PM).** "The codex records what a night shows you, not what the game contains. An enemy is met when it stands within 14 units of you or you kill it; a card, gear piece or rite when it is offered; a chain or union when it happens. Skills are always listed; only the Awakened Oath text is hidden. The save is version 2 and carries a `codex` block; version 1 saves migrate."
+
+**Requests.**
+- The game canvas is letterboxed to 16:9 on a phone held upright, so the model window there is a short band and the title wordmark clips. The codex fits the model to the band; a real portrait layout is a shell/engine question.
+- New enemy kinds need a `DEAD_LORE` entry in `content/codex.ts` (a test fails until they have one).
+
+**Not verified.** A real gamepad or phone (stand-in pad and touch emulation only). Frame time on an integrated GPU (one model and a room; nothing allocates per frame by design, not measured). The three skills another lane is adding were not present in this worktree.
+
+**Port onto main with the Ossuary (2026-12-14).** Cherry-picked onto main after `ws/w4-ossuary`. Both features kept whole:
+- Title: Begin the night, The Ossuary (after the first night), Codex, Settings. End screen: the remembrance line, then "N new in the codex".
+- Save: one schema, version 2, `{ settings, best, ossuary, codex }`. Main's Ossuary was added inside version 1 (repaired when missing), so `MIGRATIONS[1]` spreads the old save and adds the codex: a v1 save with or without an Ossuary keeps it. Tests: v1 without Ossuary, v1 with Ossuary (round-trips both halves through v2), and the flow writes both at a night's end.
+- `RunResult` has `elitesSlain`, `bossSlain` and `codex`; `RunOptions.unlocks` is untouched.
+- From pause the book folds tonight so far (`night.giveUpResult()` through `recordCodex`) into a copy for the page only; nothing is saved until the night ends. The pause menu's dark backdrop is hidden behind the book.
+- The wall behind the plinth is coursed stone with dark joints, dimmer toward the edges, and flagstones under the plinth. The wall takes no shadow (the model's shadow aliased into stripes there). The dead on the plinth show main's surface texture (same material as the night).
+
+**Still wrong.**
+1. Unmet silhouettes show glowing eyes and the Bell-Eater's lit bell: emissive in the dead material, which the codex cannot turn off without an art/dead.ts hook.
+2. The Bell-Eater fills about half the window on a tall stage because its plinth sets the width.
+3. Unmet silhouettes keep a faint pale edge from the rig's own rim light.
+4. The lit wall is a plain grey; it could carry more of the yard's mood.
