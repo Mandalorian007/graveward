@@ -44,7 +44,7 @@ export type EnemyKind = 'shambler' | 'wraith' | 'brute' | 'grave-knight' | 'bell
 /** Skill traits keepsakes and gear key off. */
 export type Trait = 'swing' | 'thrown' | 'ground' | 'summon' | 'toll' | 'mark';
 
-export type ClassId = 'warden';
+export type ClassId = 'warden' | 'lamplighter';
 
 // --------------------------------------------------------- C2: build state ----
 

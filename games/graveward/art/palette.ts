@@ -151,6 +151,18 @@ export const HERO_HEX = {
   cloakLight: '#c3a2e6',
 } as const;
 
+/**
+ * The Lamplighter's coat: a lamp-oil green (hue ~87), the one hue left that sits 45° or more
+ * from every state hue and from the Warden's violet, and 40° from UI gold. Darker and yellower
+ * than Fresh graves' mint, and far more saturated than the yard's grey-green turf.
+ */
+export const LAMP_HEX = {
+  coat: '#4f7322',
+  coatDark: '#263616',
+  /** The braid on her cape and cuffs: the same green, washed pale. */
+  coatLight: '#a6bf82',
+} as const;
+
 function linearAll<T extends Record<string, string>>(hex: T): Record<keyof T, Rgb> {
   return Object.fromEntries(Object.entries(hex).map(([k, v]) => [k, lin(v)])) as Record<
     keyof T,
@@ -162,3 +174,4 @@ function linearAll<T extends Record<string, string>>(hex: T): Record<keyof T, Rg
 export const GLOW = linearAll(GLOW_HEX);
 export const FIRE = linearAll(FIRE_HEX);
 export const HERO = linearAll(HERO_HEX);
+export const LAMP = linearAll(LAMP_HEX);

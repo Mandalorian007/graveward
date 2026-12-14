@@ -2,6 +2,7 @@
  * The world every system steps: the dead, the hero, the ground, actors, shards, events and the
  * few shared operations (hit, kill, pin, chain, hurt). Systems are plain functions over a World.
  */
+import { CLASSES, type ClassData } from '../content/classes';
 import { GEAR } from '../content/gear';
 import { RITES } from '../content/rites';
 import { CHAINS, type ChainId } from '../content/skills';
@@ -428,11 +429,15 @@ export class World {
     yaw: 0,
   }));
 
+  /** The class walking this night: its life, pace and lantern (content/classes.ts). */
+  readonly cls: ClassData;
+
   constructor(
     readonly build: BuildState,
     mods: Modifiers,
     readonly rng: Random,
   ) {
+    this.cls = CLASSES[build.classId] ?? CLASSES.warden;
     this.mods = mods;
     this.flags = readFlags(mods, emptyFlags());
     this.hero = {
@@ -440,8 +445,8 @@ export class World {
       z: 0,
       yaw: 0,
       moving: false,
-      hp: HERO.life * mods.maxLife,
-      hpMax: HERO.life * mods.maxLife,
+      hp: this.cls.life * mods.maxLife,
+      hpMax: this.cls.life * mods.maxLife,
       hurtT: 99,
       vx: 0,
       vz: 0,
@@ -483,7 +488,7 @@ export class World {
   /** The hero's full life right now: the build's, and the Rite of Mourning's share per elite. */
   fullLife(): number {
     // Whole numbers, so the HUD never shows more life than there is.
-    return Math.round(HERO.life * this.mods.maxLife * (1 + P.mourningLife * this.mourningStacks));
+    return Math.round(this.cls.life * this.mods.maxLife * (1 + P.mourningLife * this.mourningStacks));
   }
 
   /** Hands the events of the last steps to the scene; pooled ones are reused after the next call. */

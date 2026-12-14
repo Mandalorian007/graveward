@@ -3,9 +3,9 @@
  * lights and the game camera, turned to any facing. Owned by the hero lane. It is what the
  * turnaround sheets and the "is he visible from every side" e2e check are taken from.
  *
- * URL: `&who=warden|knight|bell|none`, `&yaw=deg` (0 faces the camera, 180 shows the back),
+ * URL: `&who=warden|lamplighter|knight|bell|none`, `&yaw=deg` (0 faces the camera, 180 shows the back),
  * `&dist=metres` (camera distance; the game uses 22, and 27 with the Bell-Eater up),
- * `&walk=1`, `&state=idle|hurt|ward|rise|die|rage`, `&t=seconds` (into the rise or the death),
+ * `&walk=1`, `&state=idle|hurt|ward|rise|die|rage|cast`, `&t=seconds` (into the rise or the death),
  * `&at=x,z`, `&pause=1`, `&through=0`, `&crowd=N` (the dead chasing the Warden from the camera's side).
  * `window.__gwHero.set({...})` changes any of them without a reload; `frames` counts frames drawn.
  */
@@ -15,8 +15,8 @@ import { createWorldArt } from '../../art';
 import { emptyEnemies, emptyRunView } from '../../art/horde';
 import type { GwCtx } from '../../game/ctx';
 
-type Who = 'warden' | 'knight' | 'bell' | 'none';
-type State = 'idle' | 'hurt' | 'ward' | 'rise' | 'die' | 'rage';
+type Who = 'warden' | 'lamplighter' | 'knight' | 'bell' | 'none';
+type State = 'idle' | 'hurt' | 'ward' | 'rise' | 'die' | 'rage' | 'cast';
 
 interface HeroDev {
   who: Who;
@@ -44,8 +44,14 @@ declare global {
 
 const CAM_PITCH = (52 * Math.PI) / 180;
 const CAM_YAW = Math.PI / 4;
-const KIND: Record<Who, number> = { warden: -1, knight: 3, bell: 4, none: -2 };
-const SPEED: Record<Who, number> = { warden: 5, knight: 2.2, bell: 1.6, none: 5 };
+const KIND: Record<Who, number> = { warden: -1, lamplighter: -1, knight: 3, bell: 4, none: -2 };
+const SPEED: Record<Who, number> = {
+  warden: 5,
+  lamplighter: 5.4,
+  knight: 2.2,
+  bell: 1.6,
+  none: 5,
+};
 
 export default function heroScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   const q = new URLSearchParams(location.search);
@@ -89,6 +95,7 @@ export default function heroScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   if (!(dev.who in KIND)) dev.who = 'warden';
   window.__gwHero = dev;
   let time = 0;
+  let lastCast = 0;
   const eye = new Float32Array(3);
   const at = new Float32Array(3);
 
@@ -136,6 +143,13 @@ export default function heroScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
         view.bossPhase = 0;
       } else if (kind < 0) {
         art.showHero = true;
+        art.heroClass = dev.who === 'lamplighter' ? 'lamplighter' : 'warden';
+        // Dead (the Lamplighter falls and goes to ash), or casting once a second.
+        h.hp = dev.state === 'die' ? 0 : 1;
+        if (dev.state === 'cast' && !dev.pause && time - lastCast > 1) {
+          lastCast = time;
+          art.heroCast();
+        }
         e.count = crowd;
         for (let i = 0; i < crowd; i++) {
           e.x[i] = dev.x + offX[i];
@@ -176,6 +190,10 @@ export default function heroScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       camera.lookAt(eye, at);
       art.warden.showThrough = dev.through;
       art.warden.still = dev.pause;
+      if (art.lamplighter) {
+        art.lamplighter.showThrough = dev.through;
+        art.lamplighter.still = dev.pause;
+      }
       art.draw(frame, camera, view, alpha, time);
       dev.frames++;
     },

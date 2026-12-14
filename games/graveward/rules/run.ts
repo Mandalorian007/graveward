@@ -315,8 +315,8 @@ export function createSim(opts: RunOptions): {
     kills: 0,
     chainsFired: 0,
     hp01: 1,
-    hp: HERO.life,
-    hpMax: HERO.life,
+    hp: w.cls.life,
+    hpMax: w.cls.life,
     guard01: 0,
     slots,
     keepsakes: build.keepsakes,
@@ -445,6 +445,8 @@ export function createSim(opts: RunOptions): {
     if (w.hero.hp > 0) {
       const low = w.hero.hp < w.hero.hpMax * HERO.windBelow;
       w.heal(HERO.regen * (low ? HERO.windTimes : 1) * dt);
+      // The Lamplighter's lantern: candlelight she stands in mends her.
+      if (w.cls.lantern && w.heroLit) w.heal(w.cls.lantern.mend * dt);
     }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
     if (w.hero.hp <= 0) {
