@@ -51,6 +51,11 @@ export interface Crowd {
   readonly rage: number;
   /** 0..1 while a Grave Knight (0) or the Bell-Eater (1) is climbing out; 0 when none is. */
   readonly rising: Float32Array;
+  /**
+   * 0..1: how far every body is drawn as a plain black shape, with no glow, rim or eyes (the
+   * codex's dead you have not met). 0 in the night. Rides the instance's emissive as a negative.
+   */
+  silhouette: number;
   draw(
     frame: Frame,
     enemies: EnemyView,
@@ -138,6 +143,7 @@ export function createCrowd(renderer: Renderer): Crowd {
   return {
     bodies,
     lists,
+    silhouette: 0,
     get drawn() {
       return drawn;
     },
@@ -147,6 +153,7 @@ export function createCrowd(renderer: Renderer): Crowd {
     rising,
     draw(frame, e, hx, hz, dt, time, bossPhase) {
       stamp++;
+      const sil = Math.min(1, Math.max(0, this.silhouette));
       if (warmFrames > 0) warmFrames--;
       rage += ((bossPhase >= 2 ? 1 : 0) - rage) * Math.min(1, dt * 1.6);
       if (Math.abs(rage - rageSent) > 0.004 || (rage < 0.004 && rageSent !== 0)) {
@@ -322,7 +329,8 @@ export function createCrowd(renderer: Renderer): Crowd {
         tint[1] = wear;
         tint[2] = wear * (1 - warm + (1 - hp) * 0.05);
         // A blink, not a white-out: the great ones are hit all the time and must keep their look.
-        inst.emissive = hit < HIT_FLASH ? (1 - hit / HIT_FLASH) * (big ? 0.3 : 0.6) : 0;
+        inst.emissive =
+          sil > 0 ? -sil : hit < HIT_FLASH ? (1 - hit / HIT_FLASH) * (big ? 0.3 : 0.6) : 0;
         list.set(fill[k], m, inst).setKey(fill[k], id);
         fill[k]++;
       }

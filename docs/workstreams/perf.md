@@ -304,6 +304,43 @@ builds a whole new yard, ground bake and every material); one fx pipeline made l
 (`trail-additive` at 160 s); the rest have no GPU object made and under 2 ms of game work,
 which is the load. The branch ran at a higher load, so its over-33 count is not a regression.
 
+### Hitches (`ws/w5-hitch`)
+
+Measured with `node scripts/perf-start.mjs --case night|practice|trail` (headed Chromium,
+1920x1080 at DPR 2, seed 1) and `scripts/perf-hitch.mjs --size 1920x1080 --until 180`. The
+machine was shared: load 15 to 40 throughout, so a lone 50 to 80 ms frame with no GPU object
+made and no game work is the load.
+
+| Case | Before (worst frame) | After (worst frame) |
+| --- | --- | --- |
+| Night start, click to dusk screen | 933 to 1000 ms | 17 to 18 ms |
+| Dusk screen (rite up) | 100 to 115 ms | 19 ms |
+| First 1 s of the night | 19 to 20 ms | 19 ms |
+| End screen, first 1.5 s | 568 to 867 ms | 18 to 21 ms |
+| `trail-additive` | made at 160.7 s of play | made in the night's first frame; none late |
+| Practice yard at 8:00, first 1 s | 717 to 1650 ms (yard build) | 18 to 32 ms |
+| Practice yard at 8:00, first 3 s of play | 82 to 118 ms (1 pipeline) | 32 ms (0 pipelines) |
+
+What it was and what changed:
+- **One yard per session** (`scenes/world.ts`). The title backdrop, every night and the end
+  screen's backdrop share one `createWorldArt` (688 ms of CPU and about 20 pipelines each time
+  it was built). `WorldArtParts.reset(dawn)` (additive, `art/index.ts`) puts it back to dusk.
+  The end screen no longer builds a second yard; the report is unchanged.
+- **Audio context made behind the title** (`game/shell.ts`, 1.5 s after the shell starts).
+  Made on the first gesture, it cost 170 ms on the click of "Begin the night".
+- **Paint warm-up behind the title** (`scenes/title.ts`, 1.2 s after the title shows). It ran
+  on the dusk screen, where its frame (100 to 150 ms) landed on the begin click. The night still
+  calls it, which does nothing once the title has.
+- **Trail pipeline** (`fx/index.ts`): a triangle of no size is drawn with the trails' shared
+  material for the night's first 4 frames.
+- **Codex silhouettes** (`art/dead.ts`, `art/dead-rig.ts`, `scenes/codex.ts`):
+  `Crowd.silhouette` (0..1, rides the instance emissive as a negative) zeroes the lit colour and
+  the glow, so an unmet one is a black shape with no eyes and no lit bell. Screens:
+  `docs/design/screens/local/w5-hitch/codex-unmet-dead:*.png` and `codex-met-dead:bell-eater.png`.
+
+Files outside this lane, touched additively: `art/index.ts`, `art/dead.ts`, `art/dead-rig.ts`
+(art), `fx/index.ts` (fx), `scenes/codex.ts`, `scenes/title.ts`, `game/shell.ts` (shell).
+
 ## Requests
 - **HUD lane:** consider a lower cap on live damage numbers (now up to 64, 14 new a frame).
 - **Rules lane:** `moveEnemies` and `stepShards` make about 36 kB of boxed numbers a step
@@ -313,11 +350,11 @@ which is the load. The branch ran at a higher load, so its over-33 count is not 
 - **HUD lane:** a look that appears only mid-animation (a keyframe with a filter or blend the
   resting rule lacks) is not warmed. Put such looks in a rule of their own.
 - ~~**PM:** decide the governor's floor~~: 0.7, done in round 3.
-- **Shell / art lane:** the end screen builds a second yard (ground bake and every material),
-  a 1 to 2 s freeze when the night ends. Reuse the night's world or build it ahead.
+- ~~**Shell / art lane:** the end screen builds a second yard~~: shared yard, done in `ws/w5-hitch`.
 - **Fx lane:** `fx/hero.test.ts` "would catch it: with the rule off" fails on main 838731e
   (3 against 3), the same on this branch; `pnpm check` is red on it alone.
-- **Fx lane:** `trail-additive` is made at first use (about 160 s); add it to the warm list.
+- ~~**Fx lane:** `trail-additive` is made at first use~~: warmed, done in `ws/w5-hitch`.
+- **Art lane:** the dev scenes (`scenes/dev/*`) still build their own yard; harmless (dev only).
 
 ## Upstream asks
 - The loop should pace from the frame callback's timestamp, or `createGame` should expose
