@@ -73,6 +73,9 @@ function panel(doc: Document, kind: string): HTMLElement {
 
 /** The pad button that does what a key does in a panel (the shell maps X to R and Y to B). */
 const PAD_FOR_KEY: Readonly<Record<string, string>> = { R: 'X', B: 'Y' };
+/** The keys the shell sends for pad X and Y (`game/pad-keys.ts`). */
+const PAD_X = 'KeyR';
+const PAD_Y = 'KeyB';
 
 /**
  * A hint in three voices: keys, a pad, a finger. The stylesheet shows the one that fits what
@@ -113,7 +116,7 @@ function btn(
   doc: Document,
   label: string,
   onClick: () => void,
-  opts: { key?: string; primary?: boolean; left?: number; note?: string } = {},
+  opts: { key?: string; pad?: string; primary?: boolean; left?: number; note?: string } = {},
 ): HTMLButtonElement {
   const b = el(doc, 'button', 'gw-btn');
   b.type = 'button';
@@ -121,7 +124,11 @@ function btn(
   b.append(doc.createTextNode(label));
   if (opts.note !== undefined) b.append(el(doc, 'span', 'gw-count', opts.note));
   else if (opts.left !== undefined) b.append(el(doc, 'span', 'gw-count', `${opts.left} left`));
-  if (opts.key) b.append(keyBadge(doc, opts.key));
+  if (opts.key) {
+    const badge = keyBadge(doc, opts.key);
+    if (opts.pad) badge.dataset.pad = opts.pad;
+    b.append(badge);
+  }
   b.addEventListener('click', onClick);
   return b;
 }
@@ -564,6 +571,7 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
   actions.append(
     btn(doc, 'Salvage: +1 reroll', () => o.pick({ kind: 'salvage' }), {
       key: String(salvageIndex + 1),
+      pad: 'X',
     }),
   );
   p.append(actions);
@@ -581,7 +589,8 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
         o.pick({ kind: 'union' });
         return true;
       }
-      if (i === salvageIndex) {
+      // X on a pad (the shell sends it as R, which is not a move key).
+      if (i === salvageIndex || code === PAD_X) {
         o.pick({ kind: 'salvage' });
         return true;
       }
@@ -679,10 +688,14 @@ export function dawnPanel(
       : 'There is no way out after this one.';
   sheet.append(el(doc, 'p', 'gw-lede', stayText));
   const actions = el(doc, 'div', 'gw-actions');
-  const leave = btn(doc, 'Leave', () => o.pick({ kind: 'leave' }), { key: '1', primary: true });
+  const leave = btn(doc, 'Leave', () => o.pick({ kind: 'leave' }), {
+    key: '1',
+    pad: 'A',
+    primary: true,
+  });
   actions.append(leave);
   if (o.nextExitAt !== null) {
-    actions.append(btn(doc, 'Stay', () => o.pick({ kind: 'stay' }), { key: '2' }));
+    actions.append(btn(doc, 'Stay', () => o.pick({ kind: 'stay' }), { key: '2', pad: 'Y' }));
   }
   sheet.append(actions);
   p.append(sheet);
@@ -696,7 +709,8 @@ export function dawnPanel(
         o.pick({ kind: 'leave' });
         return true;
       }
-      if (i === 1 && o.nextExitAt !== null) {
+      // Y on a pad (sent as B). Leave is the lit button, so A leaves.
+      if ((i === 1 || code === PAD_Y) && o.nextExitAt !== null) {
         o.pick({ kind: 'stay' });
         return true;
       }
@@ -723,8 +737,6 @@ export function bestLine(bests: readonly EndBest[] | undefined): string | null {
 
 export interface EndPanelOptions {
   result: RunResult;
-  /** How many chains fired tonight, every one. Left out, only the kinds found are shown. */
-  chainsFired?: number;
   /** chainId → name, from tonight's chain events. Missing names fall back to the id. */
   chainNames?: ReadonlyMap<string, string>;
   /** The player ended the night from the pause menu. Defaults to a loss with no killer. */
@@ -803,7 +815,7 @@ export function endPanel(doc: Document, o: EndPanelOptions): PanelView {
   stat(String(r.level), 'Level');
   stat(String(r.kills), 'Slain');
   // Two different counts, so each is named: how many fired, and how many kinds were found.
-  if (o.chainsFired !== undefined) stat(String(o.chainsFired), 'Chains fired');
+  stat(String(r.chainsFired), 'Chains fired');
   stat(`${r.chainsSeen.length} of ${CHAIN_COUNT}`, 'Kinds found');
   sheet.append(stats);
   sheet.append(el(doc, 'div', 'gw-section', 'Your build'));

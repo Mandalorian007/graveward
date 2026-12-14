@@ -155,6 +155,24 @@ describe('HUD', () => {
     expect(plate.hasAttribute('data-boss')).toBe(false);
   });
 
+  it("shows the Bell-Eater's hide, and says why its life bar stopped", () => {
+    const { layer, view } = setup();
+    const plate = layer.querySelector<HTMLElement>('.gw-plate')!;
+    const fill = layer.querySelector<HTMLElement>('.gw-hidebar > i')!;
+    view.update(model({ boss: BELL }), CAM, { bossHide01: 0.5, bossAbsorbT: 99 });
+    expect(Number(fill.style.getPropertyValue('--v'))).toBe(0.5);
+    expect(plate.hasAttribute('data-shut')).toBe(false);
+    view.update(model({ boss: BELL }), CAM, { bossHide01: 0, bossAbsorbT: 0.1 });
+    expect(Number(fill.style.getPropertyValue('--v'))).toBe(0);
+    expect(plate.hasAttribute('data-shut')).toBe(true);
+    expect(plate.textContent).toBe('Its hide is closed. Blows glance off.The Bell-Eater');
+    view.update(model({ boss: BELL }), CAM, { bossHide01: 0.3, bossAbsorbT: 2 });
+    expect(plate.textContent).toBe('BossThe Bell-Eater');
+    // An elite has no hide.
+    view.update(model({ boss: KNIGHT }), CAM, { bossHide01: 0, bossAbsorbT: 0 });
+    expect(plate.hasAttribute('data-shut')).toBe(false);
+  });
+
   it('draws the vow in its own slot beside the six', () => {
     const { layer, view } = setup();
     const six = Array.from({ length: 6 }, (_, i) => ({

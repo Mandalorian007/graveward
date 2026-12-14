@@ -428,6 +428,10 @@ describe('the end of the night', () => {
     for (let k = 0; k < 60 * 5; k++) sim.run.step(input, DT);
     const en = sim.w.en;
     const i = en.spawn(K_SHAMBLER, 1, 0, 1, 1);
+    let fired = 0;
+    for (const n of sim.w.chainCount) fired += n;
+    sim.w.chainCount[0]! += 7;
+    sim.w.chainCount[1]! += 5;
     sim.w.hero.hp = 1;
     sim.w.hurt(50, 1, 0, 0, i, 'touch');
     sim.run.step(input, DT);
@@ -436,6 +440,8 @@ describe('the end of the night', () => {
     if (p?.kind !== 'ended') return;
     expect(p.result.won).toBe(false);
     expect(p.result.dawnAt).toBe(NIGHT.dawn);
+    // Every chain that fired, not the kinds.
+    expect(p.result.chainsFired).toBe(fired + 12);
     expect(p.result.death).toEqual({ by: 'shambler', attack: 'touch', text: "A Shambler's touch" });
     // Ended is ended: the night no longer moves.
     const t = sim.w.time;

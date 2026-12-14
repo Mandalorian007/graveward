@@ -89,31 +89,44 @@ export interface PauseOptions {
 export function pausePanel(o: PauseOptions): PanelView {
   const doc = o.doc ?? document;
   const { root, body } = sheet(doc, 'pause');
-  body.append(el(doc, 'h2', 'gw-heading', 'Paused'));
+  // Like the dusk step: the night held still under a dark veil, lettering and no box.
+  root.dataset.veil = '';
+  body.append(el(doc, 'div', 'gw-dusk-kicker', 'The night waits'));
+  body.append(el(doc, 'h2', 'gw-banner', 'Paused'));
   if (o.hud) {
     const left = o.hud.dawnAt - o.hud.time;
-    body.append(
-      el(
-        doc,
-        'p',
-        'gw-lede',
-        `${left > 0 ? `Dawn in ${clock(Math.ceil(left))}` : 'Past dawn'}. Level ${o.hud.level}, ${o.hud.kills} slain.`,
-      ),
+    const stats = el(doc, 'div', 'gw-stats');
+    const stat = (value: string, label: string) => {
+      const s = el(doc, 'div', 'gw-stat');
+      s.append(el(doc, 'b', '', value), el(doc, 'small', '', label));
+      stats.append(s);
+    };
+    stat(
+      left > 0 ? clock(Math.ceil(left)) : `+${clock(Math.floor(-left))}`,
+      left > 0 ? 'Dawn in' : 'Past dawn',
     );
+    stat(String(o.hud.level), 'Level');
+    stat(String(o.hud.kills), 'Slain');
+    body.append(stats);
   }
   // The one place that names everything the HUD shows as icons, and says what the marks mean.
+  const cols = el(doc, 'div', 'gw-cols');
   if (o.hud && o.hud.slots.length > 0) {
-    body.append(el(doc, 'div', 'gw-section', 'Your build'));
-    body.append(buildList(doc, buildOf(o.hud)));
+    const col = el(doc, 'div', 'gw-col');
+    col.append(el(doc, 'div', 'gw-section', 'Your build'), buildList(doc, buildOf(o.hud)));
+    cols.append(col);
   }
-  body.append(el(doc, 'div', 'gw-section', 'What your skills leave and use'));
+  const marks = el(doc, 'div', 'gw-col');
+  marks.append(el(doc, 'div', 'gw-section', 'What your skills leave and use'));
   const legend = el(doc, 'div', 'gw-legend');
   for (const id of STATE_ORDER) {
     const row = el(doc, 'div', 'gw-legend-row');
     row.append(stateChip(doc, id), el(doc, 'span', '', STATE_HELP[id]));
     legend.append(row);
   }
-  body.append(legend);
+  marks.append(legend);
+  cols.append(marks);
+  body.append(cols);
   const tips = el(doc, 'p', 'gw-tips');
   tips.append(
     el(doc, 'b', '', 'Chains.'),
@@ -177,8 +190,15 @@ type Bool = 'damageNumbers' | 'reducedFlashes';
 export function settingsPanel(o: SettingsOptions): PanelView {
   const doc = o.doc ?? document;
   const { root, body } = sheet(doc, 'settings');
-  body.append(el(doc, 'h2', 'gw-heading', 'Settings'));
-  const list = el(doc, 'div', 'gw-menu');
+  root.dataset.veil = '';
+  body.append(el(doc, 'h2', 'gw-banner', 'Settings'));
+  const groups = el(doc, 'div', 'gw-cols');
+  let list = el(doc, 'div', 'gw-col gw-fields');
+  const group = (title: string) => {
+    list = el(doc, 'div', 'gw-col gw-fields');
+    list.append(el(doc, 'div', 'gw-section', title));
+    groups.append(list);
+  };
   let first: HTMLElement | null = null;
 
   const range = (key: Num, label: string) => {
@@ -195,8 +215,10 @@ export function settingsPanel(o: SettingsOptions): PanelView {
     input.step = '5';
     input.value = String(Math.round(o.values[key] * 100));
     const out = el(doc, 'output', '', `${input.value}%`);
+    input.style.setProperty('--p', `${input.value}%`);
     input.addEventListener('input', () => {
       out.textContent = `${input.value}%`;
+      input.style.setProperty('--p', `${input.value}%`);
       o.onChange({ [key]: Number(input.value) / 100 } as Partial<SettingsValues>);
     });
     wrap.append(input, out);
@@ -219,13 +241,15 @@ export function settingsPanel(o: SettingsOptions): PanelView {
     row.append(lab, input);
     list.append(row);
   };
+  group('Sound');
   range('master', 'Volume');
   range('music', 'Music');
   range('sfx', 'Sounds');
+  group('Screen');
   range('shake', 'Screen shake');
   check('damageNumbers', 'Damage numbers');
   check('reducedFlashes', 'Fewer flashes');
-  body.append(list);
+  body.append(groups);
   if (!o.persistent) {
     body.append(el(doc, 'p', 'gw-hint', 'This browser will not keep these after you close it.'));
   }

@@ -214,6 +214,8 @@ export function createSim(opts: RunOptions): {
   let unionBrought = false;
 
   const result = (didWin: boolean): RunResult => {
+    let chainsFired = 0;
+    for (let k = 0; k < w.chainCount.length; k++) chainsFired += w.chainCount[k]!;
     const r: RunResult = {
       won: didWin,
       time: w.time,
@@ -222,6 +224,7 @@ export function createSim(opts: RunOptions): {
       kills: w.kills,
       build,
       chainsSeen: w.chainsSeen.slice(),
+      chainsFired,
     };
     if (!didWin && w.hero.hp <= 0) {
       r.death = {

@@ -51,6 +51,14 @@ const CSS = `
 .gw-hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 2px 6px #000, 0 0 2px #000; }
 .gw-hud[hidden] { display: none; }
 .gw-hud { transition: opacity .2s ease; }
+/* The bands the HUD owns are dimmed a little, so its lettering holds over fire pools and pale stone. */
+.gw-hud::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: var(--gw-band-top, 20%);
+  background: linear-gradient(180deg, #040508c7 0, #0405088a 50%, #04050800 100%); }
+.gw-hud::after { content: ""; position: absolute; left: calc(50% - var(--gw-band-centre, 30%)); right: calc(50% - var(--gw-band-centre, 30%));
+  bottom: 0; height: calc(100% - var(--gw-band-bottom, 79%));
+  background: radial-gradient(ellipse 50% 100% at 50% 100%, #040508b3 0, #04050866 55%, #04050800 100%); }
+.gw-hud[data-plate]::before { height: calc(var(--gw-band-top, 20%) * 1.15);
+  background: linear-gradient(180deg, #040508d9 0, #040508a6 60%, #04050800 100%); }
 :root[data-gw-modal] .gw-hud { opacity: .28; }
 .gw-top { position: absolute; left: 0; right: 0; top: 0; display: grid; grid-template-columns: 1fr auto 1fr;
   align-items: start; gap: calc(8 * var(--gw-u)); padding: calc(12 * var(--gw-u)) calc(16 * var(--gw-u)); }
@@ -88,10 +96,14 @@ const CSS = `
 .gw-chip .gw-pips { position: absolute; left: 0; right: 0; bottom: -3px; justify-content: center; gap: 2px; }
 .gw-chip .gw-pip { width: max(4px, calc(5 * var(--gw-u))); height: max(4px, calc(5 * var(--gw-u))); }
 /* What you just gained, said once in words. */
-.gw-gain { display: flex; flex-direction: column; gap: 1px; max-width: max(200px, calc(300 * var(--gw-u)));
-  padding: calc(7 * var(--gw-u)) calc(12 * var(--gw-u)) calc(8 * var(--gw-u)); border-left: 2px solid var(--gw-bronze);
-  background: linear-gradient(90deg, #07080be6, #07080b99 70%, transparent); opacity: 0; transform: translateX(-10px);
-  transition: opacity .3s ease, transform .3s ease; }
+/* It has its own band at the right edge, under the kills: never over what you carry. */
+.gw-gain { position: absolute; right: 0; top: var(--gw-band-toast-top, 10%); display: flex; flex-direction: column; gap: 1px;
+  align-items: flex-end; text-align: right; box-sizing: border-box;
+  max-width: min(var(--gw-band-toast-width, 27%), max(220px, calc(320 * var(--gw-u))));
+  max-height: calc(var(--gw-band-toast-bottom, 30%) - var(--gw-band-toast-top, 10%)); overflow: hidden;
+  padding: calc(8 * var(--gw-u)) calc(16 * var(--gw-u)) calc(9 * var(--gw-u)) calc(22 * var(--gw-u)); border-right: 2px solid var(--gw-bronze);
+  background: linear-gradient(270deg, #07080bf2, #07080bcc 72%, transparent); opacity: 0; transform: translateX(10px);
+  text-shadow: 0 1px 3px #000; transition: opacity .3s ease, transform .3s ease; }
 .gw-gain[data-show] { opacity: 1; transform: none; }
 .gw-gain small { font: 700 var(--gw-t-xs) var(--gw-display); letter-spacing: .18em; text-transform: uppercase; color: var(--gw-muted); }
 .gw-gain b { font: 700 var(--gw-t-m)/1.15 var(--gw-display); letter-spacing: .04em; color: var(--gw-bone); }
@@ -111,6 +123,13 @@ const CSS = `
   color: var(--gw-parch); text-transform: uppercase; }
 .gw-plate .gw-bar { margin-top: 4px; height: max(6px, calc(8 * var(--gw-u))); }
 .gw-plate .gw-notch { display: none; }
+.gw-plate .gw-bar.gw-hidebar { display: none; }
+.gw-plate[data-boss] .gw-bar.gw-hidebar { display: block; margin: 4px auto 0; width: 40%; height: max(3px, calc(4 * var(--gw-u)));
+  border: 0; border-radius: 2px; box-shadow: 0 0 0 1px #000; background: #08090cd9; }
+.gw-plate[data-boss] .gw-bar.gw-hidebar > i.gw-fill { background: #c9c3b2; transition: transform .15s linear; }
+.gw-plate[data-shut] .gw-bar.gw-hidebar { box-shadow: 0 0 0 1px #000, 0 0 0 2px #c9c3b2; animation: none; }
+.gw-plate[data-shut] small { color: #fff; letter-spacing: .12em; }
+.gw-plate[data-shut] .gw-bar:not(.gw-hidebar) > i.gw-fill { filter: saturate(.45) brightness(.8); }
 /* An elite: a small plate. The Bell-Eater: a wide one in a heavy frame, notched where it enrages. */
 .gw-plate:not([data-boss]) { width: max(150px, calc(250 * var(--gw-u))); }
 .gw-plate[data-boss] { width: max(240px, calc(520 * var(--gw-u))); }
@@ -392,6 +411,37 @@ const CSS = `
 .gw-dusk-kicker { font: 700 var(--gw-t-s) var(--gw-display); letter-spacing: .42em; text-indent: .42em; text-transform: uppercase;
   color: var(--gw-muted); display: flex; align-items: center; gap: calc(14 * var(--gw-u)); }
 .gw-dusk-kicker::before, .gw-dusk-kicker::after { content: ""; width: calc(54 * var(--gw-u)); height: 1px; background: var(--gw-line); }
+/* Pause and settings are the same kind of place: the night held still under the veil, no box. */
+.tc-panel.gw-stack-panel:has(.gw-panel[data-veil]) { width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
+.gw-panel[data-veil] { width: 100%; height: 100%; justify-content: center; padding: 0;
+  background: radial-gradient(ellipse at 50% 46%, #07080cd9 0%, #05060af5 78%); }
+.gw-panel[data-veil] > .gw-sheet { background: none; border: 0; box-shadow: none; border-radius: 0; align-items: center;
+  width: min(100%, calc(1040 * var(--gw-u))); max-height: 100%; overflow-y: auto; gap: calc(16 * var(--gw-u));
+  padding: calc(18 * var(--gw-u)) calc(26 * var(--gw-u)); }
+.gw-panel[data-veil] .gw-banner { color: var(--gw-bone); letter-spacing: .24em; text-indent: .24em; margin: 0;
+  text-shadow: 0 0 34px #cdb9ee30, 0 4px 10px #000; }
+.gw-panel[data-veil] .gw-stats { gap: calc(44 * var(--gw-u)); }
+.gw-cols { display: flex; gap: calc(44 * var(--gw-u)); align-items: flex-start; justify-content: center; width: 100%; }
+.gw-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: calc(10 * var(--gw-u)); max-width: calc(480 * var(--gw-u)); }
+.gw-col .gw-section { text-align: left; letter-spacing: .22em; }
+.gw-col .gw-build { grid-template-columns: 1fr 1fr; width: 100%; gap: calc(7 * var(--gw-u)) calc(14 * var(--gw-u)); }
+.gw-col .gw-legend { grid-template-columns: 1fr; width: 100%; gap: calc(9 * var(--gw-u)); }
+.gw-col .gw-legend-row { display: grid; grid-template-columns: max(108px, calc(128 * var(--gw-u))) 1fr; align-items: center; gap: calc(10 * var(--gw-u)); }
+.gw-col .gw-legend-row .gw-state { justify-self: start; }
+.gw-panel[data-veil] .gw-tips { border-top: 1px solid var(--gw-line); padding-top: calc(10 * var(--gw-u)); max-width: calc(860 * var(--gw-u)); }
+.gw-panel[data-panel="settings"] > .gw-sheet { width: min(100%, calc(900 * var(--gw-u))); gap: calc(22 * var(--gw-u)); }
+.gw-fields { gap: 0; }
+.gw-fields .gw-section { margin-bottom: calc(4 * var(--gw-u)); }
+.gw-fields .gw-field { border-bottom: 1px solid #ffffff0f; min-height: max(44px, calc(52 * var(--gw-u))); color: var(--gw-bone); }
+.gw-field input[type="range"] { appearance: none; -webkit-appearance: none; background: transparent; cursor: pointer; }
+.gw-field input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--gw-bronze), var(--gw-bronze)) 0 / var(--p, 50%) 100% no-repeat, #ffffff1f; }
+.gw-field input[type="range"]::-moz-range-track { height: 4px; border-radius: 2px; background: #ffffff1f; }
+.gw-field input[type="range"]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--gw-bronze); }
+.gw-field input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%;
+  background: var(--gw-bone); border: 2px solid #0c0e12; box-shadow: 0 0 0 1px var(--gw-bronze), 0 2px 4px #000; }
+.gw-field input[type="range"]::-moz-range-thumb { width: 13px; height: 13px; border-radius: 50%;
+  background: var(--gw-bone); border: 2px solid #0c0e12; box-shadow: 0 0 0 1px var(--gw-bronze); }
 .gw-feel { margin-top: auto; font: italic 600 var(--gw-t-s) var(--gw-body); color: var(--gw-bone); opacity: .92; }
 .gw-card .gw-pips { gap: 3px; }
 .gw-card .gw-pip { width: max(6px, calc(8 * var(--gw-u))); height: max(6px, calc(8 * var(--gw-u))); }
@@ -520,6 +570,7 @@ const CSS = `
   .gw-top { padding: 6px 10px; }
   .gw-centre { gap: 3px; }
   .gw-plate small { display: none; }
+  .gw-plate[data-shut] small { display: block; font-size: 9px; letter-spacing: .08em; }
   .gw-plate[data-boss] span { font-size: 13px; }
   .gw-chip { width: auto; }
   .gw-chip-name { display: none; }
@@ -580,6 +631,19 @@ const CSS = `
   .gw-panel[data-panel="title"] .gw-menu { flex-direction: row; min-width: 0; }
   .gw-panel[data-panel="title"] .gw-menu .gw-btn { min-width: 170px; }
   .gw-field { min-height: 36px; font-size: 13px; }
+  .gw-panel[data-veil] > .gw-sheet { padding: 6px 16px; gap: 7px; max-height: 100vh; }
+  .gw-panel[data-veil] .gw-dusk-kicker { display: none; }
+  .gw-panel[data-veil] .gw-banner { font-size: 20px; }
+  .gw-panel[data-veil] .gw-stats { gap: 30px; }
+  .gw-panel[data-veil] .gw-stat b { font-size: 16px; }
+  .gw-cols { gap: 22px; }
+  .gw-col { gap: 5px; }
+  .gw-col .gw-build { gap: 3px 8px; }
+  .gw-col .gw-legend { gap: 4px; }
+  .gw-col .gw-legend-row { grid-template-columns: 96px 1fr; gap: 6px; }
+  .gw-panel[data-veil] .gw-tips { padding-top: 5px; }
+  .gw-fields .gw-field { min-height: 44px; }
+  .gw-panel[data-panel="settings"] > .gw-sheet { gap: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gw-root *, .gw-root *::before, .gw-root *::after { animation: none !important; transition: none !important; }

@@ -64,6 +64,12 @@ export interface HudCtx {
 
 const BAR_STEPS = 200;
 const BAR = fractionTable(BAR_STEPS);
+/** Seconds between two chain-payoff numbers. */
+const PAY_GAP = 0.75;
+const HIDE_STEPS = 40;
+const HIDE = fractionTable(HIDE_STEPS);
+/** How long "Hide closed" stays up after the hide last turned a blow. */
+const HIDE_TOLD_SECONDS = 1.2;
 const CD_STEPS = 60;
 const CD = fractionTable(CD_STEPS);
 const SLOT_COUNT = SKILL_SLOTS;
@@ -208,9 +214,16 @@ interface ChipEls {
   rank: number;
 }
 
+/** The two fields of `RunView` the boss plate reads. */
+export interface BossHideView {
+  readonly bossHide01?: number;
+  readonly bossAbsorbT?: number;
+}
+
 export interface HudView {
   readonly root: HTMLElement;
-  update(hud: RunHud, camera: AnchorCamera): void;
+  /** `boss` is the run's view (or its two hide fields): the Bell-Eater's hide, shown on its plate. */
+  update(hud: RunHud, camera: AnchorCamera, boss?: BossHideView): void;
   onEvents(events: readonly RunEvent[], count: number, camera: AnchorCamera): void;
   show(): void;
   hide(): void;
@@ -328,7 +341,7 @@ export function buildHud(ctx: HudCtx): HudView {
   let gainLeft = 0;
   /** False until the first model has been drawn: what a night starts with is not "gained". */
   let primed = false;
-  carried.append(keepRow, gearRow, riteLine, gain);
+  carried.append(keepRow, gearRow, riteLine);
 
   const centre = el(doc, 'div', 'gw-centre');
   const clockEl = el(doc, 'div', 'gw-clock');
@@ -345,7 +358,12 @@ export function buildHud(ctx: HudCtx): HudView {
   const plateTrail = el(doc, 'i', 'gw-trail');
   const plateFill = el(doc, 'i', 'gw-fill');
   plateBar.append(plateTrail, plateFill, el(doc, 'u', 'gw-notch'));
-  plate.append(plateKicker, plateName, plateBar);
+  // The Bell-Eater's hide: how much more it can lose right now. It drains as you hit and mends
+  // by itself; when it is spent the life bar stops, and the line over its name says why.
+  const hideBar = el(doc, 'div', 'gw-bar gw-hidebar');
+  const hideFill = el(doc, 'i', 'gw-fill');
+  hideBar.append(hideFill);
+  plate.append(plateKicker, plateName, plateBar, hideBar);
   centre.append(clockEl, plate);
 
   const right = el(doc, 'div', 'gw-kills');
@@ -477,7 +495,7 @@ export function buildHud(ctx: HudCtx): HudView {
   let hurtNext = 0;
 
   const teach = buildTeach(doc, share);
-  root.append(hurt, top, line, tag, teach.root, bottom, ...hurtNums);
+  root.append(hurt, top, line, tag, gain, teach.root, bottom, ...hurtNums);
   host.append(root);
 
   // ----- bands
@@ -511,6 +529,8 @@ export function buildHud(ctx: HudCtx): HudView {
   const cTo: (SkillId | null)[] = new Array(CHAIN_MARKS).fill(null);
   let cNext = 0;
   let floatTokens = FLOAT_BURST;
+  /** Chain payoffs land together: one big number speaks for the burst, not a pile of them. */
+  let payHold = 0;
   let hitAvg = 0;
 
   /** True when a number born at this world point would sit in a band the HUD owns. */
@@ -530,6 +550,8 @@ export function buildHud(ctx: HudCtx): HudView {
       if (y01 > bands.bottom) return true;
       if ((lineLeft > 0 || tagLeft > 0) && y01 - FLOAT_RISE < bands.bannerBottom) return true;
     }
+    if (gainLeft > 0 && x01 > 1 - bands.toastWidth && y01 - FLOAT_RISE < bands.toastBottom)
+      return true;
     if (!big && off < HERO_BOX_X && y01 > HERO_BOX_TOP && y01 < HERO_BOX_BOTTOM) return true;
     return false;
   }
@@ -600,6 +622,7 @@ export function buildHud(ctx: HudCtx): HudView {
   function flushNumbers(dt: number): void {
     for (let c = 0; c < CHAIN_MARKS; c++) if ((cLeft[c] ?? 0) > 0) cLeft[c] = (cLeft[c] ?? 0) - dt;
     floatTokens = Math.min(FLOAT_BURST, floatTokens + dt * FLOATS_PER_SECOND);
+    if (payHold > 0) payHold -= dt;
     if (mLive === 0) return;
     for (let k = 0; k < MERGE_SLOTS; k++) {
       if (mId[k] === -1) continue;
@@ -619,7 +642,7 @@ export function buildHud(ctx: HudCtx): HudView {
       if (!big) hitAvg = hitAvg === 0 ? sum : hitAvg + (sum - hitAvg) * 0.08;
       const live = floats.live;
       const room = big
-        ? live < FLOATS_LIVE_MAX + 4 && floatTokens > -2
+        ? live < FLOATS_LIVE_MAX + 4 && floatTokens > -2 && (pay === 0 || payHold <= 0)
         : floatTokens >= 1 && live < (chip ? FLOATS_CHIP_MAX : FLOATS_LIVE_MAX);
       if (
         room &&
@@ -627,6 +650,7 @@ export function buildHud(ctx: HudCtx): HudView {
         !numberBlocked(mX[k] ?? 0, mZ[k] ?? 0, big)
       ) {
         floatTokens -= 1;
+        if (pay > 0) payHold = PAY_GAP;
         at[0] = mX[k] ?? 0;
         at[1] = 1.5;
         at[2] = mZ[k] ?? 0;
@@ -657,6 +681,8 @@ export function buildHud(ctx: HudCtx): HudView {
   let bossName: string | null = null;
   let bossIsBoss = false;
   let bossq = -1;
+  let hideq = -1;
+  let hideShut = false;
   let raged = false;
   let lowHp = false;
   let hpShown = -1;
@@ -828,7 +854,18 @@ export function buildHud(ctx: HudCtx): HudView {
     if (raged === on) return;
     raged = on;
     flag(plate, 'rage', on);
-    if (bossIsBoss) plateKicker.textContent = on ? 'Enraged' : 'Boss';
+    setKicker();
+  }
+
+  /** The small line over the plate's name: what it is, or why its life bar just stopped. */
+  function setKicker(): void {
+    plateKicker.textContent = !bossIsBoss
+      ? 'Elite'
+      : hideShut
+        ? 'Its hide is closed. Blows glance off.'
+        : raged
+          ? 'Enraged'
+          : 'Boss';
   }
 
   function setSlot(
@@ -908,12 +945,14 @@ export function buildHud(ctx: HudCtx): HudView {
     }
     riteLine.hidden = rites.length === 0;
     const last = rites[rites.length - 1];
-    if (last && primed) showGain('Rite', riteCopy(last).name, riteCopy(last).rule);
+    // The rite chosen at dusk was read a moment ago: only a rite gained in the night is news.
+    if (last && primed && (share.hud?.time ?? 0) > 1)
+      showGain('Rite', riteCopy(last).name, riteCopy(last).rule);
   }
 
   const view: HudView = {
     root,
-    update(hud, camera) {
+    update(hud, camera, bossView) {
       cam = camera;
       share.hud = hud;
       share.counts = null;
@@ -971,12 +1010,13 @@ export function buildHud(ctx: HudCtx): HudView {
         }
       }
       // Life as a figure: rounded up, so it never reads 0 while you still stand.
-      const hp = hud.hp > 0 ? Math.ceil(hud.hp) : 0;
+      // Both round the same way, or full life reads "111 of 110".
+      const hpMax = Math.ceil(hud.hpMax);
+      const hp = hud.hp > 0 ? Math.min(hpMax, Math.ceil(hud.hp)) : 0;
       if (hp !== hpShown) {
         hpShown = hp;
         life.num.textContent = numStr(hp);
       }
-      const hpMax = Math.round(hud.hpMax);
       if (hpMax !== hpMaxShown) {
         hpMaxShown = hpMax;
         life.max.textContent = `of ${numStr(hpMax)}`;
@@ -1055,8 +1095,7 @@ export function buildHud(ctx: HudCtx): HudView {
         if (name !== null) plateName.textContent = name;
         flag(plate, 'boss', isBoss);
         if (!isBoss) setRage(false);
-        else plateKicker.textContent = raged ? 'Enraged' : 'Boss';
-        if (!isBoss) plateKicker.textContent = 'Elite';
+        setKicker();
         bossq = -1;
       }
       if (boss) {
@@ -1066,6 +1105,22 @@ export function buildHud(ctx: HudCtx): HudView {
           plateFill.style.setProperty('--v', BAR[q]!);
           plateTrail.style.setProperty('--v', BAR[q]!);
         }
+      }
+      if (isBoss) {
+        const hq = quantize(bossView?.bossHide01 ?? 1, HIDE_STEPS);
+        if (hq !== hideq) {
+          hideq = hq;
+          hideFill.style.setProperty('--v', HIDE[hq]!);
+        }
+        const shut = (bossView?.bossAbsorbT ?? 99) < HIDE_TOLD_SECONDS;
+        if (shut !== hideShut) {
+          hideShut = shut;
+          flag(plate, 'shut', shut);
+          setKicker();
+        }
+      } else if (hideShut) {
+        hideShut = false;
+        flag(plate, 'shut', false);
       }
 
       ran += dt;
@@ -1123,7 +1178,6 @@ export function buildHud(ctx: HudCtx): HudView {
             const index = c ? c.index : CHAIN_COUNT;
             linkSlots(e.from, e.to, c ? c.state : null);
             noteChain(e.x, e.z, e.to, c ? c.state : null);
-            share.chainsFired++;
             teach.chain();
             if (e.first) {
               const up = showLine(
