@@ -48,3 +48,178 @@
 - A seeded deal printout over 24 levels reads like interesting choices; paste one into your log.
 
 ## Log
+
+### 2026-12-14 · wave 1 · rules-build
+
+**What landed**
+- `games/graveward/content/skills.ts` (C16): rank 2–5 copy and an Oath for every skill, Ossuary Choir ranks, and a `useText` line for each state each skill uses (the gold chain line and the chain spec for rules-core). Also `maxRank`, `chainLinks`, `chains` and `SPECIAL_SKILLS`. Leaves/uses are unchanged (the pitch table).
+- `content/keepsakes.ts`, `content/gear.ts` (10 items, flags + params), `content/rites.ts` (Salt, Open Gate, Mourning), `content/cards.ts` (`cardText`, `skillChainLine`, `keepsakeChainLine`, `stateList`, `ENDLESS_DAMAGE_PER_RANK`).
+- `rules/build/` (C13): `index.ts` (`createBuild` + re-exports), `deal.ts` (cards, reroll, banish, `applyCard`), `modifiers.ts`, `reliquary.ts` (gear, union, vow, rites), `deal-print.ts` (a seeded printout).
+- Tests: `rules/build/build.test.ts` (property-style over 300 seeded 40-level nights with random rerolls, banishes, reliquaries and the union; determinism; chain bias; Oath, Awakened and endless; the vow; modifiers per keepsake rank; gear; the flags-documented check) and `content/content.test.ts` (ids, the pitch table, copy for every possible card, no vague rank lines).
+- `docs/design/build-design.md`: every number and flag, and "Mismatches for the PM".
+
+**How to see it:** `pnpm exec tsx games/graveward/rules/build/deal-print.ts <seed> 24`. In the game, cards show once rules-core deals them and hud renders `cardText`.
+
+**Contracts exposed** (all C13 signatures unchanged)
+- `createBuild(classId, rng): BuildState`, `dealCards(build, level, rng): Card[]`, `applyCard(build, card): void`, `computeModifiers(build): Modifiers`, `rollReliquary(build, rng): GearId[]`, `applyGear(build, gearId): void`, `availableUnion(build): SkillId | null`, `applyUnion(build, union): void`, `dealRites(rng): RiteId[]`.
+- Added:
+  - `rerollCards(build, hand, level, rng): Card[] | null`;
+  - `banishCard(build, hand, cardId, level, rng): Card[] | null`;
+  - `canBanish(card): boolean`;
+  - `salvageReliquary(build): void`;
+  - `applyRite(build, rite): void`;
+  - `vowReady(build): boolean`;
+  - `computeModifiersInto(build, out): Modifiers` (allocation-free);
+  - `emptyModifiers()`, `endlessMultiplier(owned): number`, `hasFlag(mods, flag)`;
+  - `advances`, `cardFamily`, `fillHand`, `candidates`, `skillChainsWith`, `keepsakeChainsWith`;
+  - constants `WEIGHT`, `RELIC_WEIGHT`, `SKILL_SLOTS`, `HAND_SIZE`, `START_REROLLS`, `START_BANISHES`, `VOW_BONE_SKILLS`, `BASE_PICKUP_RADIUS`, `IRON_STARTERS`.
+- `cardText(card: Card, build: BuildState): { title: string; kicker: string; body: string; leaves: StateId[]; uses: StateId[]; chainLine: string | null }` from `content/cards.ts`.
+- Gear flags (`Modifiers.flags`): `long-spade`, `nailers-hammer`, `veiled-helm`, `epitaph-mask`, `mourning-plate`, `grave-shroud`, `pallbearers-tread`, `restless-boots`, `bell-ringers-rope`, `rosary-of-teeth`. Rite flags: `rite:salt`, `rite:open-gate`, `rite:mourning`. Numbers are in `GEAR[id].params` and `RITES[id].params`; meanings are in build-design.md.
+
+**Verified vs assumed**
+- Verified by tests:
+  - every deal rule over 300 seeds;
+  - determinism;
+  - chain cards drawn about 1.5× as often;
+  - Oaths gate on rank 5, and Awakened Oaths on the keepsake;
+  - endless ranks once everything is maxed;
+  - banish never returns a family;
+  - the union merge and the vow unlock;
+  - modifier numbers;
+  - every flag and param is in the doc.
+- Assumed:
+  - the base numbers the rank copy is relative to (Last Words 25%, Ravens ×2 on the Pinned, Choir 2 choristers at 50%); listed in build-design.md for rules-core;
+  - that a reliquary arrives about every 3–4 levels (the printout uses levels 7, 10, 13…).
+
+**Proposed decisions**
+1. Endless card ids are `endless:<skill>`, one per skill at +10% damage, not `endless:<stat>`.
+2. Only new skills and keepsakes can be banished (`canBanish`).
+3. The earned vow is in every hand while a slot is free.
+4. Funeral March takes the earlier slot at rank 6 with no Oath.
+5. Whetstone also lifts `mark` (Last Words carves).
+
+**Open issues**
+- The vow rarely fits once six slots are full. See Mismatch 4 in build-design.md.
+- `rules/run.ts` (M0 stub) calls `computeModifiers` every step, which allocates. rules-core should cache with `computeModifiersInto` when the build changes.
+
+**Requests**
+1. **PM, `.gitignore`:** `build/` matches `games/graveward/rules/build/`, so the M0 C13 stub never reached `main`, and `main` does not typecheck (`rules/run.ts` imports `./build`). Please change the line to `/build/`. My branch force-adds the folder.
+2. **PM/shell, `scripts/check-boundaries.mjs`:** `SKIP_DIRS` has `build`, so the boundary check never scans `rules/build/`. Biome also skips it through `vcs.useIgnoreFile`. Both clear up with the `.gitignore` fix plus skipping `build` only at the root. I checked by hand that `rules/build/` imports only `content/`, `../rng` and `../types`.
+3. **PM, `rules/types.ts`:** the C5 `Card.id` comment should say `endless:<skill>`.
+4. **rules-core:**
+   - call `rerollCards`, `banishCard`, `salvageReliquary` and `applyRite` from `choose`;
+   - read `useText` and rank copy as the spec;
+   - read `endlessMultiplier(owned)` for skill damage.
+5. **hud:**
+   - render `cardText`;
+   - grey out banish where `canBanish(card)` is false;
+   - get gear and rite copy from `GEAR[id].name/text` and `RITES[id].name/rule/detail`;
+   - get slot names from `SLOT_NAME`.
+
+**Sample deal (seed 1, 24 levels; `>` is the stand-in picker's choice, `[gold]` is the chain line)**
+```
+Seed 1. Start: Coffin Nails. Rite: Rite of Salt.
+L2:
+    Rank 2 | Coffin Nails: 40% more damage
+    New skill · Iron | Gravedigger's Arc: A wide spade swing. Everything it kills is buried, leaving a fresh grave.
+  > New skill · Bone | Pallbearers: Four spirits carry a coffin around you and bring it down hard.  [gold] With your Coffin Nails: The coffin crushes the Pinned for three times the damage.
+L3:
+    New skill · Bone | Grasping Plot: Hands break out of a patch of ground and hold whatever walks over it.  [gold] With your Pallbearers: The coffin crushes the Pinned for three times the damage.
+    New skill · Bone | Murder of Ravens: Ravens circle overhead, then dive.  [gold] With your Coffin Nails: The ravens hit the Pinned twice as hard.
+  > Rank 2 | Coffin Nails: 40% more damage  [gold] With your Pallbearers: The coffin crushes the Pinned for three times the damage.
+L4:
+    New skill · Iron | Gravedigger's Arc: A wide spade swing. Everything it kills is buried, leaving a fresh grave.
+    New skill · Iron | Hearse Wheel: A burning wheel rolls out through the horde and comes back.  [gold] With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin.
+  > Rank 2 | Pallbearers: The coffin slams more often  [gold] With your Coffin Nails: The coffin crushes the Pinned for three times the damage.
+L5:
+  > Rank 3 | Pallbearers: 50% more slam damage  [gold] With your Coffin Nails: The coffin crushes the Pinned for three times the damage.
+    New skill · Candle | Passing Bell: A toll that spreads outward and sets things off.
+    New skill · Candle | Vigil Candles: You leave lit candles behind you. Their light scorches the dead.  [gold] With your Pallbearers: The coffin slams twice as hard in candlelight.
+L6:
+    New skill · Candle | Last Words: Carves an epitaph on the strongest enemy nearby. It is Named until it dies.
+  > Rank 4 | Pallbearers: A second coffin  [gold] With your Coffin Nails: The coffin crushes the Pinned for three times the damage.
+    New skill · Candle | Vigil Candles: You leave lit candles behind you. Their light scorches the dead.  [gold] With your Pallbearers: The coffin slams twice as hard in candlelight.
+L7:
+  > Rank 3 | Coffin Nails: Five nails in the fan instead of three  [gold] With your Pallbearers: The coffin crushes the Pinned for three times the damage.
+    New skill · Iron | Gravedigger's Arc: A wide spade swing. Everything it kills is buried, leaving a fresh grave.
+    New skill · Candle | Last Words: Carves an epitaph on the strongest enemy nearby. It is Named until it dies.
+  Reliquary: Rosary of Teeth / Nailer's Hammer -> Rosary of Teeth
+L8:
+    New skill · Iron | Hearse Wheel: A burning wheel rolls out through the horde and comes back.  [gold] With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin.
+  > Rank 5 | Pallbearers: A wider slam  [gold] With your Coffin Nails: The coffin crushes the Pinned for three times the damage.
+    Rank 4 | Coffin Nails: 40% more damage, and pins hold a second longer  [gold] With your Pallbearers: The coffin crushes the Pinned for three times the damage.
+L9:
+    New skill · Candle | Passing Bell: A toll that spreads outward and sets things off.
+    New skill · Iron | Gravedigger's Arc: A wide spade swing. Everything it kills is buried, leaving a fresh grave.
+  > Rank 4 | Coffin Nails: 40% more damage, and pins hold a second longer  [gold] With your Pallbearers: The coffin crushes the Pinned for three times the damage.
+L10:
+    New keepsake | Whetstone: Swings deal 25% more damage. Carvings deal 15% more.
+    New skill · Bone | Grasping Plot: Hands break out of a patch of ground and hold whatever walks over it.  [gold] With your Pallbearers: The coffin crushes the Pinned for three times the damage.
+  > Rank 5 | Coffin Nails: Nails pass through the first enemy and pin the one behind it too  [gold] With your Pallbearers: The coffin crushes the Pinned for three times the damage.
+  Reliquary: Veiled Helm / Mourning Plate -> Veiled Helm
+L11:
+    New skill · Bone | Murder of Ravens: Ravens circle overhead, then dive.  [gold] With your Coffin Nails: The ravens hit the Pinned twice as hard.
+    New skill · Candle | Passing Bell: A toll that spreads outward and sets things off.
+  > Oath · Pallbearers | Honor Guard: The bearers block enemies and their shots.  [gold] With your Coffin Nails: The coffin crushes the Pinned for three times the damage.
+L12:
+    New skill · Iron | Hearse Wheel: A burning wheel rolls out through the horde and comes back.  [gold] With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin.
+    New skill · Bone | Grasping Plot: Hands break out of a patch of ground and hold whatever walks over it.  [gold] With your Pallbearers: The coffin crushes the Pinned for three times the damage.
+  > Oath · Coffin Nails | Nailed Shut: A pinned enemy that dies bursts into three nails that pin its neighbours.  [gold] With your Pallbearers: The coffin crushes the Pinned for three times the damage.
+L13:
+    New skill · Iron | Gravedigger's Arc: A wide spade swing. Everything it kills is buried, leaving a fresh grave.
+  > New skill · Candle | Vigil Candles: You leave lit candles behind you. Their light scorches the dead.  [gold] With your Pallbearers: The coffin slams twice as hard in candlelight.
+    Endless rank 1 | Pallbearers: 10% more damage.
+  Reliquary: Pallbearer's Tread / Nailer's Hammer -> Pallbearer's Tread
+L14:
+    New skill · Bone | Murder of Ravens: Ravens circle overhead, then dive.  [gold] With your Coffin Nails: The ravens hit the Pinned twice as hard.
+    New keepsake | Tallow: Anything left on the ground lasts 25% longer.  [gold] Lifts your Vigil Candles. Unlocks Thousand Lights for your Vigil Candles.
+  > Rank 2 | Vigil Candles: Candles burn longer  [gold] With your Pallbearers: The coffin slams twice as hard in candlelight.
+L15:
+    New skill · Bone | Grasping Plot: Hands break out of a patch of ground and hold whatever walks over it.  [gold] With your Pallbearers: The coffin crushes the Pinned for three times the damage.
+    New keepsake | Black Ribbon: One more spirit or beast per summon.  [gold] Lifts your Pallbearers.
+  > Rank 3 | Vigil Candles: 50% more scorch damage  [gold] With your Pallbearers: The coffin slams twice as hard in candlelight.
+L16:
+    New skill · Iron | Hearse Wheel: A burning wheel rolls out through the horde and comes back.  [gold] With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin.
+    New skill · Candle | Last Words: Carves an epitaph on the strongest enemy nearby. It is Named until it dies.
+  > Rank 4 | Vigil Candles: Two candles at a time  [gold] With your Pallbearers: The coffin slams twice as hard in candlelight.
+  Reliquary: Grave Shroud / Nailer's Hammer -> Grave Shroud
+L17:
+    New skill · Iron | Gravedigger's Arc: A wide spade swing. Everything it kills is buried, leaving a fresh grave.  [gold] With your Vigil Candles: A candle lights itself on every fresh grave you pass.
+    New skill · Candle | Passing Bell: A toll that spreads outward and sets things off.  [gold] With your Vigil Candles: The toll makes candlelight flare, scorching everything in it.
+  > Rank 5 | Vigil Candles: A wider pool of light  [gold] With your Pallbearers: The coffin slams twice as hard in candlelight.
+L18:
+    New skill · Candle | Last Words: Carves an epitaph on the strongest enemy nearby. It is Named until it dies.
+    New skill · Bone | Murder of Ravens: Ravens circle overhead, then dive.  [gold] With your Coffin Nails: The ravens hit the Pinned twice as hard.
+  > Oath · Vigil Candles | Wake: Standing in candlelight heals you.  [gold] With your Pallbearers: The coffin slams twice as hard in candlelight.
+L19:
+  > New skill · Iron | Hearse Wheel: A burning wheel rolls out through the horde and comes back.  [gold] With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin.
+    New keepsake | Black Ribbon: One more spirit or beast per summon.  [gold] Lifts your Pallbearers.
+    Endless rank 1 | Pallbearers: 10% more damage.
+  Reliquary: Restless Boots / Nailer's Hammer -> Restless Boots
+L20:
+    New skill · Bone | Murder of Ravens: Ravens circle overhead, then dive.  [gold] With your Coffin Nails: The ravens hit the Pinned twice as hard.
+    New skill · Candle | Passing Bell: A toll that spreads outward and sets things off.  [gold] With your Vigil Candles: The toll makes candlelight flare, scorching everything in it.
+  > Rank 2 | Hearse Wheel: 40% more damage  [gold] With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin.
+L21:
+    New skill · Iron | Gravedigger's Arc: A wide spade swing. Everything it kills is buried, leaving a fresh grave.  [gold] With your Vigil Candles: A candle lights itself on every fresh grave you pass.
+    New keepsake | Whetstone: Swings deal 25% more damage. Carvings deal 15% more.
+  > Rank 3 | Hearse Wheel: A second wheel, rolling the other way  [gold] With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin.
+L22:
+    New skill · Bone | Murder of Ravens: Ravens circle overhead, then dive.  [gold] With your Coffin Nails: The ravens hit the Pinned twice as hard.
+    New skill · Iron | Gravedigger's Arc: A wide spade swing. Everything it kills is buried, leaving a fresh grave.  [gold] With your Vigil Candles: A candle lights itself on every fresh grave you pass.
+  > Rank 4 | Hearse Wheel: 40% more damage, and the wheel rolls half again as far  [gold] With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin.
+  Reliquary: Mourning Plate / Nailer's Hammer -> Mourning Plate
+L23:
+  > New skill · Bone | Grasping Plot: Hands break out of a patch of ground and hold whatever walks over it.  [gold] Works with your Pallbearers and Hearse Wheel.
+    New skill · Candle | Passing Bell: A toll that spreads outward and sets things off.  [gold] With your Vigil Candles: The toll makes candlelight flare, scorching everything in it.
+    Rank 5 | Hearse Wheel: Wheels are half again as big  [gold] With your Coffin Nails: The wheel hits the Pinned three times as hard and breaks the pin.
+L24:
+    New skill · Candle | Passing Bell: A toll that spreads outward and sets things off.  [gold] With your Vigil Candles: The toll makes candlelight flare, scorching everything in it.
+    New skill · Iron | Gravedigger's Arc: A wide spade swing. Everything it kills is buried, leaving a fresh grave.  [gold] Works with your Vigil Candles and Grasping Plot.
+  > Rank 2 | Grasping Plot: 40% more damage  [gold] Works with your Pallbearers and Hearse Wheel.
+L25:
+    New skill · Bone | Murder of Ravens: Ravens circle overhead, then dive.  [gold] Works with your Coffin Nails and Grasping Plot.
+  > Rank 5 | Hearse Wheel: Wheels are half again as big  [gold] Works with your Coffin Nails and Grasping Plot.
+    New skill · Candle | Last Words: Carves an epitaph on the strongest enemy nearby. It is Named until it dies.
+End: Coffin Nails 6 (oath), Pallbearers 6 (oath), Vigil Candles 6 (oath), Hearse Wheel 5, Grasping Plot 2. Keepsakes: . Gear: rosary-of-teeth, veiled-helm, restless-boots, mourning-plate.
+```
