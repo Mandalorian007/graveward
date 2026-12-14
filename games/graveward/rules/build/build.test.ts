@@ -30,7 +30,9 @@ import {
   rollReliquary,
   SKILL_SLOTS,
   salvageReliquary,
+  skillSlotsUsed,
   vowReady,
+  vowSkill,
 } from './index';
 
 function build(partial: Partial<BuildState> = {}): BuildState {
@@ -57,6 +59,10 @@ function checkHand(b: BuildState, hand: readonly Card[]): void {
   expect(new Set(hand.map((c) => c.id)).size).toBe(3);
   expect(hand.some(advances)).toBe(true);
   const owned = new Map(b.skills.map((s) => [s.id, s]));
+  // Once earned, the vow is in every hand until it is taken or banished.
+  if (vowReady(b) && !owned.has('ossuary-choir') && !b.banished.includes('skill:ossuary-choir')) {
+    expect(hand.map((c) => c.id)).toContain('skill:ossuary-choir');
+  }
   for (const c of hand) {
     expect(b.banished).not.toContain(cardFamily(c));
     for (const w of c.chainsWith) expect(owned.has(w)).toBe(true);
@@ -68,10 +74,12 @@ function checkHand(b: BuildState, hand: readonly Card[]): void {
       case 'skill': {
         const id = c.skill!;
         expect(owned.has(id)).toBe(false);
-        expect(b.skills.length).toBeLessThan(SKILL_SLOTS);
         expect(c.id).toBe(`skill:${id}`);
         if (id === 'ossuary-choir') expect(vowReady(b)).toBe(true);
-        else expect(SKILLS[id].special).toBeNull();
+        else {
+          expect(SKILLS[id].special).toBeNull();
+          expect(skillSlotsUsed(b)).toBeLessThan(SKILL_SLOTS);
+        }
         if (owned.has('funeral-march')) expect(['passing-bell', 'pallbearers']).not.toContain(id);
         const expected = b.skills
           .filter(
@@ -124,7 +132,11 @@ function checkHand(b: BuildState, hand: readonly Card[]): void {
 }
 
 function checkBuild(b: BuildState): void {
-  expect(b.skills.length).toBeLessThanOrEqual(6);
+  // Six slots, plus the vow in its own slot, always last.
+  expect(skillSlotsUsed(b)).toBeLessThanOrEqual(6);
+  expect(b.skills.length).toBeLessThanOrEqual(7);
+  const choirAt = b.skills.findIndex((s) => s.id === 'ossuary-choir');
+  if (choirAt >= 0) expect(choirAt).toBe(b.skills.length - 1);
   expect(b.keepsakes.length).toBeLessThanOrEqual(4);
   expect(new Set(b.skills.map((s) => s.id)).size).toBe(b.skills.length);
   for (const s of b.skills) {
@@ -164,6 +176,11 @@ function randomNight(seed: number, levels: number): { b: BuildState; hands: stri
         checkHand(b, hand);
       } else expect(next).toBeNull();
     }
+    // Banish, then reroll: the banished family stays out of the rerolled hand too.
+    if (player.chance(0.05) && b.banished.length > 0 && b.rerolls > 0) {
+      hand = rerollCards(b, hand, level, cards)!;
+      checkHand(b, hand);
+    }
     if (player.chance(0.1)) {
       const target = player.pick(hand);
       const before = b.banishes;
@@ -174,9 +191,17 @@ function randomNight(seed: number, levels: number): { b: BuildState; hands: stri
       } else if (before > 0) {
         expect(b.banishes).toBe(before - 1);
         expect(b.banished).toContain(cardFamily(target));
+        const stayed = hand.filter((c) => c !== target);
+        const at = hand.indexOf(target);
         hand = next!;
         checkHand(b, hand);
         expect(hand.map((c) => c.id)).not.toContain(target.id);
+        // The two that stay do not move; the new card takes the banished card's place.
+        expect(hand.filter((_, i) => i !== at)).toEqual(stayed);
+        if (b.rerolls > 0) {
+          hand = rerollCards(b, hand, level, cards)!;
+          checkHand(b, hand);
+        }
       } else expect(next).toBeNull();
     }
     hands.push(hand.map((c) => c.id));
@@ -236,11 +261,23 @@ describe('dealCards: property-style over seeds', () => {
       const { b } = randomNight(seed, 60);
       oaths += b.skills.filter((s) => s.oath).length;
       keeps += b.keepsakes.length;
-      if (b.skills.length === 6) full++;
+      if (skillSlotsUsed(b) === 6) full++;
     }
     expect(oaths).toBeGreaterThan(100);
     expect(keeps).toBeGreaterThan(100);
     expect(full).toBeGreaterThan(50);
+  });
+
+  it('the vow is earned and taken on some random nights, with all six slots still usable', () => {
+    let choirs = 0;
+    let seven = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const { b } = randomNight(seed, 80);
+      if (vowSkill(b)) choirs++;
+      if (b.skills.length === 7) seven++;
+    }
+    expect(choirs).toBeGreaterThan(10);
+    expect(seven).toBeGreaterThan(5);
   });
 
   it('favours cards that chain with what you own', () => {
@@ -406,7 +443,7 @@ describe('union and vow', () => {
     }
   });
 
-  it('deals Ossuary Choir once two Bone skills reach rank 6, while a slot is free', () => {
+  it('deals Ossuary Choir once two Bone skills reach rank 6', () => {
     const b = build({ skills: [sk('pallbearers', 6, 'oath'), sk('grasping-plot', 5)] });
     expect(vowReady(b)).toBe(false);
     b.skills[1] = sk('grasping-plot', 6, 'oath');
@@ -449,7 +486,245 @@ describe('union and vow', () => {
     const choir = dealCards(b, 15, createRandom(1)).find((c) => c.skill === 'ossuary-choir')!;
     expect(choir.chainsWith).toEqual(['vigil-candles']);
     expect(cardText(choir, b).chainLine).toBe('Repeats your Vigil Candles.');
-    expect(cardText(choir, b).kicker).toBe('Vow · Earned tonight');
+    expect(cardText(choir, b).kicker).toBe('Vow earned · Takes no skill slot');
+  });
+
+  it('the vow needs no free slot: with six skills it is in every hand until taken', () => {
+    const six = () =>
+      build({
+        skills: [
+          sk('pallbearers', 6, 'oath'),
+          sk('grasping-plot', 6, 'oath'),
+          sk('coffin-nails', 3),
+          sk('hearse-wheel', 2),
+          sk('vigil-candles', 4),
+          sk('last-words'),
+        ],
+      });
+    for (let seed = 1; seed <= 100; seed++) {
+      const b = six();
+      const rng = createRandom(seed);
+      let hand = dealCards(b, 20, rng);
+      checkHand(b, hand);
+      expect(hand.filter((c) => c.kind === 'skill').map((c) => c.id)).toEqual([
+        'skill:ossuary-choir',
+      ]);
+      // A reroll keeps it in the hand.
+      hand = rerollCards(b, hand, 20, rng)!;
+      checkHand(b, hand);
+      // Leaving it unpicked brings it back next level.
+      applyCard(b, hand.find((c) => c.skill !== 'ossuary-choir')!);
+      hand = dealCards(b, 21, rng);
+      const vow = hand.find((c) => c.id === 'skill:ossuary-choir')!;
+      expect(vow.chainsWith).toEqual(['vigil-candles', 'last-words']);
+      applyCard(b, vow);
+      expect(b.skills).toHaveLength(7);
+      expect(b.skills.at(-1)).toEqual(sk('ossuary-choir'));
+      expect(vowSkill(b)).toBe(b.skills.at(-1));
+      expect(skillSlotsUsed(b)).toBe(6);
+      // Taken: it is not offered again, and its ranks are dealt like any other skill's.
+      for (let level = 22; level < 40; level++) {
+        hand = dealCards(b, level, rng);
+        checkHand(b, hand);
+        expect(hand.map((c) => c.id)).not.toContain('skill:ossuary-choir');
+        applyCard(b, hand.find((c) => c.skill === 'ossuary-choir') ?? hand[0]!);
+      }
+      expect(vowSkill(b)!.rank).toBeGreaterThan(1);
+    }
+  });
+
+  it('the vow does not use a slot: a skill taken after it goes in before it', () => {
+    const b = build({
+      skills: [
+        sk('pallbearers', 6, 'oath'),
+        sk('passing-bell', 6, 'oath'),
+        sk('grasping-plot', 6, 'oath'),
+        sk('coffin-nails'),
+        sk('ossuary-choir', 2),
+      ],
+    });
+    expect(skillSlotsUsed(b)).toBe(4);
+    const card = (id: SkillId): Card => ({
+      id: `skill:${id}`,
+      kind: 'skill',
+      skill: id,
+      chainsWith: [],
+    });
+    applyCard(b, card('hearse-wheel'));
+    applyCard(b, card('last-words'));
+    expect(b.skills.map((s) => s.id)).toEqual([
+      'pallbearers',
+      'passing-bell',
+      'grasping-plot',
+      'coffin-nails',
+      'hearse-wheel',
+      'last-words',
+      'ossuary-choir',
+    ]);
+    // Six slots are full now: a seventh slotted skill is refused, and none is dealt.
+    applyCard(b, card('vigil-candles'));
+    expect(b.skills).toHaveLength(7);
+    for (let seed = 1; seed <= 50; seed++) {
+      for (const c of dealCards(b, 30, createRandom(seed))) expect(c.kind).not.toBe('skill');
+    }
+    // The union frees a slot and leaves the vow last.
+    applyUnion(b, 'funeral-march');
+    expect(b.skills.map((s) => s.id)).toEqual([
+      'funeral-march',
+      'grasping-plot',
+      'coffin-nails',
+      'hearse-wheel',
+      'last-words',
+      'ossuary-choir',
+    ]);
+    expect(skillSlotsUsed(b)).toBe(5);
+    applyCard(b, card('vigil-candles'));
+    expect(b.skills.at(-2)!.id).toBe('vigil-candles');
+    expect(b.skills.at(-1)!.id).toBe('ossuary-choir');
+  });
+
+  it('a banished vow stays away, and the banish frees its place in the hand', () => {
+    const b = build({ skills: [sk('pallbearers', 6, 'oath'), sk('grasping-plot', 6, 'oath')] });
+    const rng = createRandom(5);
+    const hand = dealCards(b, 15, rng);
+    const next = banishCard(b, hand, 'skill:ossuary-choir', 15, rng)!;
+    checkHand(b, next);
+    expect(b.banished).toEqual(['skill:ossuary-choir']);
+    for (let level = 16; level < 30; level++) {
+      expect(dealCards(b, level, rng).map((c) => c.id)).not.toContain('skill:ossuary-choir');
+    }
+  });
+});
+
+describe('applyCard refuses illegal cards', () => {
+  const oath = (id: SkillId, which: 'oath' | 'awakened'): Card => ({
+    id: `oath:${id}:${which}`,
+    kind: 'oath',
+    skill: id,
+    rank: 6,
+    chainsWith: [],
+  });
+  const skill = (id: SkillId): Card => ({
+    id: `skill:${id}`,
+    kind: 'skill',
+    skill: id,
+    chainsWith: [],
+  });
+
+  it('an Awakened Oath needs its keepsake, and a skill that has one', () => {
+    const b = build({ skills: [sk('vigil-candles', 5), sk('coffin-nails', 5)] });
+    applyCard(b, oath('vigil-candles', 'awakened'));
+    expect(b.skills[0]).toEqual(sk('vigil-candles', 5));
+    applyCard(b, oath('coffin-nails', 'awakened'));
+    expect(b.skills[1]).toEqual(sk('coffin-nails', 5));
+    b.keepsakes.push({ id: 'tallow', rank: 1 });
+    applyCard(b, oath('vigil-candles', 'awakened'));
+    expect(b.skills[0]).toEqual(sk('vigil-candles', 6, 'awakened'));
+    // Taking one Oath closes the other.
+    applyCard(b, oath('vigil-candles', 'oath'));
+    expect(b.skills[0]!.oath).toBe('awakened');
+    applyCard(b, oath('coffin-nails', 'oath'));
+    expect(b.skills[1]).toEqual(sk('coffin-nails', 6, 'oath'));
+  });
+
+  it('no union by card, no vow before it is earned, no union parts once merged', () => {
+    const b = build({ skills: [sk('funeral-march', 6), sk('murder-of-ravens', 5)] });
+    applyCard(b, skill('ossuary-choir'));
+    applyCard(b, skill('passing-bell'));
+    applyCard(b, skill('pallbearers'));
+    expect(b.skills.map((s) => s.id)).toEqual(['funeral-march', 'murder-of-ravens']);
+    const fresh = build({ skills: [sk('coffin-nails')] });
+    applyCard(fresh, skill('funeral-march'));
+    applyCard(fresh, skill('not-a-skill' as SkillId));
+    applyCard(fresh, {
+      id: 'keep:nope',
+      kind: 'keepsake',
+      keepsake: 'nope' as KeepsakeId,
+      chainsWith: [],
+    });
+    expect(fresh.skills).toEqual([sk('coffin-nails')]);
+    expect(fresh.keepsakes).toEqual([]);
+    b.skills[1] = sk('murder-of-ravens', 6, 'oath');
+    applyCard(b, skill('ossuary-choir'));
+    expect(b.skills.at(-1)).toEqual(sk('ossuary-choir'));
+  });
+});
+
+describe('edge cases', () => {
+  it('a reroll in endless avoids the hand it threw away', () => {
+    const b = build({
+      skills: [
+        'gravediggers-arc',
+        'coffin-nails',
+        'hearse-wheel',
+        'last-words',
+        'passing-bell',
+        'vigil-candles',
+      ].map((id) => sk(id as SkillId, 6, 'oath')),
+      keepsakes: (['tallow', 'whetstone', 'spare-nails', 'black-ribbon'] as KeepsakeId[]).map(
+        (id) => ({ id, rank: 3 }),
+      ),
+    });
+    for (let seed = 1; seed <= 100; seed++) {
+      const rng = createRandom(seed);
+      b.rerolls = 1;
+      const hand = dealCards(b, 40, rng);
+      const next = rerollCards(b, hand, 40, rng)!;
+      checkHand(b, next);
+      for (const c of next) expect(hand.map((x) => x.id)).not.toContain(c.id);
+    }
+  });
+
+  it('deals fewer than three only when fewer legal cards exist, and never a duplicate', () => {
+    // One skill, everything else banished: the only legal cards are its rank and an endless rank.
+    const banished = [
+      ...Object.keys(SKILLS).map((id) => `skill:${id}`),
+      ...Object.keys(KEEPSAKES).map((id) => `keep:${id}`),
+    ].filter((id) => id !== 'skill:coffin-nails');
+    for (let seed = 1; seed <= 50; seed++) {
+      const b = build({ skills: [sk('coffin-nails', 3)], banished: [...banished] });
+      const rng = createRandom(seed);
+      const hand = dealCards(b, 9, rng);
+      expect(hand.map((c) => c.id).sort()).toEqual(['endless:coffin-nails', 'rank:coffin-nails:4']);
+      const again = rerollCards(b, hand, 9, rng)!;
+      expect(again.map((c) => c.id).sort()).toEqual([
+        'endless:coffin-nails',
+        'rank:coffin-nails:4',
+      ]);
+      b.skills[0] = sk('coffin-nails', 6, 'oath');
+      expect(dealCards(b, 10, rng).map((c) => c.id)).toEqual(['endless:coffin-nails']);
+    }
+  });
+
+  it('with two slotted skills maxed and the vow earned, the hand is the vow plus endless ranks or new things', () => {
+    const b = build({
+      skills: [sk('pallbearers', 6, 'oath'), sk('grasping-plot', 6, 'oath')],
+      keepsakes: (['tallow', 'whetstone', 'spare-nails', 'black-ribbon'] as KeepsakeId[]).map(
+        (id) => ({ id, rank: 3 }),
+      ),
+    });
+    for (let seed = 1; seed <= 100; seed++) {
+      const hand = dealCards(b, 20, createRandom(seed));
+      checkHand(b, hand);
+      expect(hand[0]!.id).toBe('skill:ossuary-choir');
+      expect(hand.filter((c) => c.kind === 'endless').length).toBeGreaterThanOrEqual(1);
+    }
+  });
+});
+
+describe('union', () => {
+  it('Funeral March goes endless and keeps counting as a Bone skill at rank 6', () => {
+    const b = build({ skills: [sk('pallbearers', 6, 'oath'), sk('passing-bell', 6, 'oath')] });
+    applyUnion(b, 'funeral-march');
+    expect(b.skills).toEqual([sk('funeral-march', 6)]);
+    for (let seed = 1; seed <= 50; seed++) {
+      const hand = dealCards(b, 20, createRandom(seed));
+      checkHand(b, hand);
+      for (const c of hand) if (c.skill === 'funeral-march') expect(c.kind).toBe('endless');
+    }
+    expect(
+      vowReady(build({ skills: [sk('funeral-march', 6), sk('grasping-plot', 6, 'oath')] })),
+    ).toBe(true);
   });
 });
 
@@ -502,6 +777,44 @@ describe('computeModifiers', () => {
       'pallbearers-tread',
       'rite:salt',
     ]);
+  });
+
+  it('computeModifiersInto raises flags in slot order and leaves an unchanged list alone', () => {
+    // Gear picked up in a different order gives the same flags in the same order.
+    const a = build({ gear: { relic: 'rosary-of-teeth', weapon: 'long-spade' }, rites: ['salt'] });
+    const b = build({ gear: { weapon: 'long-spade', relic: 'rosary-of-teeth' }, rites: ['salt'] });
+    const want = ['long-spade', 'rosary-of-teeth', 'rite:salt'];
+    expect(computeModifiers(a).flags).toEqual(want);
+    expect(computeModifiers(b).flags).toEqual(want);
+    // Folding the same build again writes nothing to the flags array (no clear-and-refill).
+    const out = emptyModifiers();
+    let writes = 0;
+    out.flags = new Proxy<string[]>([], {
+      set(target, key, value) {
+        writes++;
+        return Reflect.set(target, key, value);
+      },
+    });
+    computeModifiersInto(a, out);
+    expect([...out.flags]).toEqual(want);
+    writes = 0;
+    computeModifiersInto(b, out);
+    computeModifiersInto(a, out);
+    expect(writes).toBe(0);
+    expect([...out.flags]).toEqual(want);
+    // A shorter list trims in place; stale flags do not linger.
+    computeModifiersInto(build({ gear: { boots: 'restless-boots' } }), out);
+    expect([...out.flags]).toEqual(['restless-boots']);
+    // The build is only read.
+    const frozen = build({
+      keepsakes: [{ id: 'whetstone', rank: 2 }],
+      gear: { helm: 'veiled-helm' },
+    });
+    Object.freeze(frozen.keepsakes);
+    Object.freeze(frozen.gear);
+    Object.freeze(frozen);
+    expect(() => computeModifiersInto(frozen, out)).not.toThrow();
+    expect(out.damage.swing).toBeCloseTo(1.5);
   });
 
   it('computeModifiersInto reuses the same block and flags array', () => {

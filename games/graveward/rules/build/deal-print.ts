@@ -2,11 +2,14 @@
  * Prints a seeded night of level-up deals as the player would read them.
  * `pnpm exec tsx games/graveward/rules/build/deal-print.ts [seed] [levels]`
  *
- * The picker is a simple stand-in for a player: Oaths first, then cards that chain, then ranks,
- * then the first card. Reliquaries open at the levels an elite would fall (about every 90 s).
+ * The picker is a simple stand-in for a player: Oaths and the vow first, then cards that chain,
+ * then ranks, then the first card. It takes a keepsake that boosts something it owns ahead of a
+ * plain rank, so printouts exercise keepsakes and Awakened Oaths too. Reliquaries open at the
+ * levels an elite would fall (about every 90 s).
  */
 import { cardText } from '../../content/cards';
 import { GEAR, isGearId } from '../../content/gear';
+import { KEEPSAKES } from '../../content/keepsakes';
 import { RITES } from '../../content/rites';
 import { SKILLS } from '../../content/skills';
 import { createRandom } from '../rng';
@@ -33,6 +36,7 @@ export function pickCard(cards: readonly Card[]): Card {
     c.chainsWith.length * 20 +
     (c.kind === 'rank' ? 15 : 0) +
     (c.kind === 'skill' ? 12 : 0) +
+    (c.kind === 'keepsake' ? 18 : 0) +
     (c.kind === 'keepsake-rank' ? 8 : 0);
   let best = cards[0]!;
   for (const c of cards) if (score(c) > score(best)) best = c;
@@ -81,8 +85,11 @@ export function printNight(seed: string, levels: number): string[] {
   const skills = build.skills
     .map((s) => `${SKILLS[s.id].name} ${s.rank}${s.oath ? ` (${s.oath})` : ''}`)
     .join(', ');
-  const keeps = build.keepsakes.map((k) => `${k.id} ${k.rank}`).join(', ');
-  lines.push(`End: ${skills}. Keepsakes: ${keeps}. Gear: ${Object.values(build.gear).join(', ')}.`);
+  const keeps = build.keepsakes.map((k) => `${KEEPSAKES[k.id].name} ${k.rank}`).join(', ');
+  const gear = Object.values(build.gear)
+    .map((id) => (isGearId(id) ? GEAR[id].name : id))
+    .join(', ');
+  lines.push(`End: ${skills}. Keepsakes: ${keeps || 'none'}. Gear: ${gear || 'none'}.`);
   return lines;
 }
 

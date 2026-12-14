@@ -39,7 +39,7 @@ export const SKILLS: Record<SkillId, SkillData> = {
     ranks: [
       '40% more damage',
       'Sweeps a full half-circle',
-      '40% more damage, graves last longer',
+      '40% more damage, and graves last longer',
       'A second swing behind you',
     ],
     oath: { name: 'Sexton', text: 'Fresh graves pull nearby dead toward them.' },
@@ -84,8 +84,8 @@ export const SKILLS: Record<SkillId, SkillData> = {
     ranks: [
       '40% more damage',
       'A second wheel, rolling the other way',
-      '40% more damage, and the wheel rolls half again as far',
-      'Wheels are half again as big',
+      '40% more damage, and the wheel rolls 50% farther',
+      'Wheels are 50% bigger',
     ],
     oath: {
       name: 'Last Ride',
@@ -132,9 +132,9 @@ export const SKILLS: Record<SkillId, SkillData> = {
     uses: ['candlelight', 'named'],
     ranks: [
       '40% more damage',
-      'The toll spreads half again as far',
+      'The toll spreads 50% farther',
       '40% more damage, and the toll stuns the dead for half a second',
-      'The toll throws the dead back three paces',
+      'The toll knocks the dead back three steps',
     ],
     oath: {
       name: 'Death Knell',
@@ -152,18 +152,19 @@ export const SKILLS: Record<SkillId, SkillData> = {
     name: 'Last Words',
     school: 'candle',
     traits: ['mark'],
-    blurb: 'Carves an epitaph on the strongest enemy nearby. It is Named until it dies.',
+    blurb:
+      'Carves an epitaph on the strongest enemy nearby. That enemy is Named until it dies, and takes 25% more damage.',
     leaves: ['named'],
     uses: [],
     ranks: [
-      'The carving cuts 50% deeper',
+      '50% more carving damage',
       'Two enemies are Named at once',
       'The Named take 50% more damage from everything, up from 25%',
       'When the Named dies, the name passes to the strongest enemy near it',
     ],
     oath: {
       name: 'Here Lies',
-      text: 'When the Named dies it bursts, dealing a quarter of its life to everything near it.',
+      text: 'When the Named dies it bursts, hitting everything near it for a quarter of its full life.',
     },
     awakened: null,
     special: null,
@@ -207,7 +208,7 @@ export const SKILLS: Record<SkillId, SkillData> = {
       '40% more damage',
       'Two plots open at a time',
       '40% more damage, and plots stay open two seconds longer',
-      'Plots are half again as wide',
+      'Plots are 50% wider',
     ],
     oath: { name: "Potter's Field", text: 'Anything that dies on a plot leaves a fresh grave.' },
     awakened: null,
@@ -228,16 +229,16 @@ export const SKILLS: Record<SkillId, SkillData> = {
       '40% more damage',
       'Two more ravens join the flock',
       '40% more damage, and dives on the Pinned hit three times as hard, up from twice',
-      'Each dive tears on into a second enemy close by',
+      'Each dive also hits a second enemy close by',
     ],
     oath: {
       name: 'Unkindness',
-      text: 'The flock leaves you and circles the Named, diving it without pause until it dies.',
+      text: 'The flock leaves you and circles the Named, diving at it without pause until it dies.',
     },
     awakened: null,
     special: null,
     useText: {
-      named: 'The ravens dive the Named first.',
+      named: 'The ravens dive at the Named first.',
       pinned: 'The ravens hit the Pinned twice as hard.',
     },
   },
@@ -264,13 +265,14 @@ export const SKILLS: Record<SkillId, SkillData> = {
     name: 'Ossuary Choir',
     school: 'bone',
     traits: ['summon'],
-    blurb: 'Skeletal choristers stand behind you and repeat your Candle skills a beat later.',
+    blurb:
+      'Two skeletal choristers stand behind you and repeat your Candle skills a beat later, at half strength.',
     leaves: [],
     uses: [],
     ranks: [
-      'Echoes land at 75% of the strength, up from 50%',
+      'The choir repeats at 75% strength, up from 50%',
       'A third chorister',
-      'Echoes land at full strength',
+      'The choir repeats at full strength',
       'A fourth chorister',
     ],
     oath: null,
@@ -302,6 +304,11 @@ export const STATE_NAME: Record<StateId, string> = {
 
 /** Skills dealt by a reliquary (union) or unlocked mid-night (vow), never by the normal pool. */
 export const SPECIAL_SKILLS: readonly SkillId[] = ['funeral-march', 'ossuary-choir'];
+
+/** The two skills a union is made from (both at rank 6). The union takes the earlier slot. */
+export const UNION_PARTS: Partial<Record<SkillId, readonly [SkillId, SkillId]>> = {
+  'funeral-march': ['passing-bell', 'pallbearers'],
+};
 
 /**
  * The top rank a skill can reach through cards: 6 (the Oath) when it has one, otherwise 5.

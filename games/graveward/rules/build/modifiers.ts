@@ -5,8 +5,8 @@
  * their own `OwnedSkill`, and `endlessMultiplier` below.
  */
 import { ENDLESS_DAMAGE_PER_RANK } from '../../content/cards';
-import { GEAR, isGearId } from '../../content/gear';
-import { KEEPSAKES } from '../../content/keepsakes';
+import { GEAR, GEAR_SLOTS, isGearId } from '../../content/gear';
+import { KEEPSAKE_MAX_RANK, KEEPSAKES } from '../../content/keepsakes';
 import { RITES } from '../../content/rites';
 import type { BuildState, Modifiers, OwnedSkill, Trait } from '../types';
 
@@ -32,11 +32,13 @@ export function emptyModifiers(): Modifiers {
 }
 
 /**
- * Fold the build into `out` without allocating (the flags array is reused). Call it whenever the
- * build changes and keep the result; it is safe to call every step too.
+ * Fold the build into `out` without allocating: indexed loops only, and the flags array is
+ * written in place (its length is only touched when the number of flags changes). Flags come in
+ * a stable order: gear by slot (`GEAR_SLOTS`), then rites in the order they were taken. Call it
+ * whenever the build changes and keep the result; it is safe to call every step too.
  */
 export function computeModifiersInto(build: BuildState, out: Modifiers): Modifiers {
-  for (const t of TRAITS) out.damage[t] = 1;
+  for (let i = 0; i < TRAITS.length; i++) out.damage[TRAITS[i]!] = 1;
   out.extraProjectiles = 0;
   out.groundDuration = 1;
   out.groundRadius = 1;
@@ -45,33 +47,41 @@ export function computeModifiersInto(build: BuildState, out: Modifiers): Modifie
   out.pickupRadius = BASE_PICKUP_RADIUS;
   out.maxLife = 1;
   out.moveSpeed = 1;
-  out.flags.length = 0;
+  const flags = out.flags;
+  let n = 0;
 
-  for (const k of build.keepsakes) {
-    const fx = KEEPSAKES[k.id].effects[Math.min(3, Math.max(1, k.rank)) - 1]!;
-    if (fx.damage) for (const t of TRAITS) out.damage[t] *= fx.damage[t] ?? 1;
+  for (let i = 0; i < build.keepsakes.length; i++) {
+    const k = build.keepsakes[i]!;
+    const fx = KEEPSAKES[k.id].effects[Math.min(KEEPSAKE_MAX_RANK, Math.max(1, k.rank)) - 1]!;
+    const dmg = fx.damage;
+    if (dmg) {
+      for (let t = 0; t < TRAITS.length; t++) out.damage[TRAITS[t]!] *= dmg[TRAITS[t]!] ?? 1;
+    }
     out.extraProjectiles += fx.extraProjectiles ?? 0;
     out.groundDuration *= fx.groundDuration ?? 1;
     out.extraSummons += fx.extraSummons ?? 0;
   }
 
-  for (const slot in build.gear) {
-    const id = build.gear[slot as keyof BuildState['gear']];
+  for (let i = 0; i < GEAR_SLOTS.length; i++) {
+    const id = build.gear[GEAR_SLOTS[i]!];
     if (!id || !isGearId(id)) continue;
     const g = GEAR[id];
     out.maxLife *= g.mods.maxLife ?? 1;
     out.moveSpeed *= g.mods.moveSpeed ?? 1;
     out.cooldown *= g.mods.cooldown ?? 1;
     out.pickupRadius *= g.mods.pickupRadius ?? 1;
-    out.flags.push(g.flag);
+    if (flags[n] !== g.flag) flags[n] = g.flag;
+    n++;
   }
 
-  for (const r of build.rites) {
-    const rite = RITES[r];
+  for (let i = 0; i < build.rites.length; i++) {
+    const rite = RITES[build.rites[i]!];
     out.groundRadius *= rite.mods.groundRadius ?? 1;
     out.groundDuration *= rite.mods.groundDuration ?? 1;
-    out.flags.push(rite.flag);
+    if (flags[n] !== rite.flag) flags[n] = rite.flag;
+    n++;
   }
+  if (flags.length !== n) flags.length = n;
   return out;
 }
 

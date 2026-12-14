@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BuildState, Card, SkillId, StateId } from '../rules/types';
-import { cardText, ENDLESS_DAMAGE_PER_RANK, skillChainLine } from './cards';
+import { cardText, ENDLESS_DAMAGE_PER_RANK, skillChainLine, unionText } from './cards';
 import { GEAR, GEAR_IDS, SLOT_NAME } from './gear';
 import { DEALT_KEEPSAKES, KEEPSAKES } from './keepsakes';
 import { DEALT_RITES, RITES } from './rites';
@@ -36,6 +36,8 @@ function emptyBuild(skills: SkillId[] = []): BuildState {
 
 /** No vague copy: every rank line and Oath names something concrete. */
 const VAGUE = /\b(better|improved?|stronger|enhanced?|more powerful|upgraded?)\b/i;
+/** Words a first-time player has not been taught, or that hide a number. */
+const JARGON = /\b(half again|paces|echo(es)?|lifts?|buffs?|procs?|stacks?|aoe|cooldowns?)\b/i;
 
 describe('skills content', () => {
   it('ids match their keys and are unique', () => {
@@ -59,6 +61,9 @@ describe('skills content', () => {
       expect(s.oath?.name.length).toBeGreaterThan(0);
       expect(s.oath?.text).toMatch(/\.$/);
       for (const line of [...s.ranks, s.oath!.text]) expect(line).not.toMatch(VAGUE);
+      for (const line of [s.blurb, ...s.ranks, s.oath!.text, ...Object.values(s.useText)]) {
+        expect(line, id).not.toMatch(JARGON);
+      }
       expect(maxRank(id)).toBe(6);
     }
     expect(ALL_SKILLS.filter((id) => SKILLS[id].awakened)).toEqual([
@@ -165,30 +170,140 @@ describe('cardText', () => {
     expect(skillChainLine('last-words', ['coffin-nails'])).toBeNull();
   });
 
+  it('the gold line keeps the full sentence when every match does the same thing', () => {
+    expect(skillChainLine('pallbearers', ['coffin-nails', 'grasping-plot'])).toBe(
+      'With your Coffin Nails and Grasping Plot: The coffin crushes the Pinned for three times the damage.',
+    );
+    // A Candle skill card also says the Choir repeats it, next to its other match.
+    expect(skillChainLine('vigil-candles', ['gravediggers-arc', 'ossuary-choir'])).toBe(
+      "With your Gravedigger's Arc: A candle lights itself on every fresh grave you pass. Your Ossuary Choir repeats it.",
+    );
+    expect(skillChainLine('last-words', ['ossuary-choir'])).toBe('Your Ossuary Choir repeats it.');
+  });
+
+  it('the vow card says it takes no skill slot, and when it has nothing to repeat', () => {
+    const vow: Card = {
+      id: 'skill:ossuary-choir',
+      kind: 'skill',
+      skill: 'ossuary-choir',
+      chainsWith: [],
+    };
+    expect(cardText(vow, emptyBuild(['pallbearers', 'grasping-plot']))).toEqual({
+      title: 'Ossuary Choir',
+      kicker: 'Vow earned · Takes no skill slot',
+      body: 'Two skeletal choristers stand behind you and repeat your Candle skills a beat later, at half strength. You own no Candle skills yet.',
+      leaves: [],
+      uses: [],
+      chainLine: null,
+    });
+    const withBell = cardText(vow, emptyBuild(['pallbearers', 'passing-bell', 'last-words']));
+    expect(withBell.body).toBe(
+      'Two skeletal choristers stand behind you and repeat your Candle skills a beat later, at half strength.',
+    );
+    expect(withBell.chainLine).toBe('Repeats your Passing Bell and Last Words.');
+  });
+
+  it('the union says plainly that both Oaths are given up, by name', () => {
+    const b = emptyBuild(['passing-bell', 'coffin-nails', 'pallbearers']);
+    b.skills[0] = { id: 'passing-bell', rank: 6, oath: 'oath', endless: 0 };
+    b.skills[2] = { id: 'pallbearers', rank: 6, oath: 'awakened', endless: 0 };
+    const t = unionText('funeral-march', b);
+    expect(t).toEqual({
+      title: 'Funeral March',
+      kicker: 'Union · Passing Bell + Pallbearers',
+      body: 'The coffin carries the bell. Every slam tolls. It replaces your Passing Bell and Pallbearers and frees a skill slot. You give up both of their Oaths: Death Knell and Procession.',
+      leaves: [],
+      uses: ['candlelight', 'pinned', 'named'],
+      chainLine:
+        'With your Coffin Nails: The coffin crushes the Pinned for three times the damage.',
+    });
+    // Without the parts in the build the cost is still stated.
+    expect(unionText('funeral-march', emptyBuild()).body).toContain(
+      'You give up both of their Oaths.',
+    );
+    expect(
+      cardText(
+        { id: 'skill:funeral-march', kind: 'skill', skill: 'funeral-march', chainsWith: [] },
+        b,
+      ),
+    ).toEqual(t);
+  });
+
+  it('the pitch Oaths and rank lines are verbatim', () => {
+    const arc = SKILLS['gravediggers-arc'];
+    expect(arc.ranks).toEqual([
+      '40% more damage',
+      'Sweeps a full half-circle',
+      '40% more damage, and graves last longer',
+      'A second swing behind you',
+    ]);
+    expect(arc.oath).toEqual({
+      name: 'Sexton',
+      text: 'Fresh graves pull nearby dead toward them.',
+    });
+    expect(arc.awakened).toMatchObject({
+      name: 'Six Feet Under',
+      text: 'The swing opens a trench that swallows weakened enemies.',
+    });
+    const candles = SKILLS['vigil-candles'];
+    expect(candles.ranks).toEqual([
+      'Candles burn longer',
+      '50% more scorch damage',
+      'Two candles at a time',
+      'A wider pool of light',
+    ]);
+    expect(candles.oath).toEqual({ name: 'Wake', text: 'Standing in candlelight heals you.' });
+    expect(candles.awakened).toMatchObject({
+      name: 'Thousand Lights',
+      text: 'Flame arcs between candles, building walls of fire.',
+    });
+    const bearers = SKILLS.pallbearers;
+    expect(bearers.ranks).toEqual([
+      'The coffin slams more often',
+      '50% more slam damage',
+      'A second coffin',
+      'A wider slam',
+    ]);
+    expect(bearers.oath).toEqual({
+      name: 'Honor Guard',
+      text: 'The bearers block enemies and their shots.',
+    });
+    expect(bearers.awakened).toMatchObject({
+      name: 'Procession',
+      text: 'The coffins march through the horde to the nearest elite.',
+    });
+  });
+
   it('rank, Oath, Awakened, keepsake and endless cards', () => {
     const b = emptyBuild(['vigil-candles', 'gravediggers-arc']);
     b.keepsakes.push({ id: 'whetstone', rank: 1 });
     const t = (card: Omit<Card, 'chainsWith'>) => cardText({ ...card, chainsWith: [] }, b);
     expect(
       t({ id: 'rank:vigil-candles:4', kind: 'rank', skill: 'vigil-candles', rank: 4 }),
-    ).toMatchObject({ title: 'Vigil Candles', kicker: 'Rank 4', body: 'Two candles at a time' });
+    ).toMatchObject({ title: 'Vigil Candles', kicker: 'Rank 4', body: 'Two candles at a time.' });
     expect(
       t({ id: 'oath:vigil-candles:oath', kind: 'oath', skill: 'vigil-candles', rank: 6 }),
-    ).toMatchObject({ title: 'Wake', kicker: 'Oath · Vigil Candles' });
+    ).toMatchObject({ title: 'Wake', kicker: 'Oath · Vigil Candles rank 6' });
     expect(
       t({ id: 'oath:vigil-candles:awakened', kind: 'oath', skill: 'vigil-candles', rank: 6 }),
-    ).toMatchObject({ title: 'Thousand Lights', kicker: 'Awakened Oath · Vigil Candles (Tallow)' });
+    ).toMatchObject({
+      title: 'Thousand Lights',
+      kicker: 'Awakened Oath · Vigil Candles rank 6 · needs Tallow',
+      body: 'Flame arcs between candles, building walls of fire.',
+    });
     expect(t({ id: 'keep:tallow', kind: 'keepsake', keepsake: 'tallow' })).toMatchObject({
       title: 'Tallow',
       kicker: 'New keepsake',
-      chainLine: 'Lifts your Vigil Candles. Unlocks Thousand Lights for your Vigil Candles.',
+      chainLine:
+        'Boosts your Vigil Candles. Unlocks an Awakened Oath for your Vigil Candles: Thousand Lights.',
     });
     expect(
       t({ id: 'keep-rank:whetstone:2', kind: 'keepsake-rank', keepsake: 'whetstone', rank: 2 }),
     ).toMatchObject({
       kicker: 'Keepsake · Rank 2',
       body: 'Swings deal 50% more damage. Carvings deal 30% more.',
-      chainLine: "Lifts your Gravedigger's Arc. Unlocks Six Feet Under for your Gravedigger's Arc.",
+      // Already carried: the Oath it unlocked is not news on a rank card.
+      chainLine: "Boosts your Gravedigger's Arc.",
     });
     expect(
       t({ id: 'endless:gravediggers-arc', kind: 'endless', skill: 'gravediggers-arc' }),
@@ -233,7 +348,7 @@ describe('cardText', () => {
       const t = cardText(c, b);
       expect(t.title, c.id).toBeTruthy();
       expect(t.kicker, c.id).toBeTruthy();
-      expect(t.body, c.id).toBeTruthy();
+      expect(t.body, c.id).toMatch(/^[A-Z0-9].*\.$/);
     }
     expect(Object.keys(STATE_NAME)).toHaveLength(4);
   });

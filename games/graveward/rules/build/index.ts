@@ -26,6 +26,9 @@ export {
   START_BANISHES,
   START_REROLLS,
   skillChainsWith,
+  skillSlotsUsed,
+  VOW_SKILL,
+  vowSkill,
   WEIGHT,
 } from './deal';
 export {

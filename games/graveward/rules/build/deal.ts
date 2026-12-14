@@ -8,7 +8,10 @@ import type { Random } from '../rng';
 import type { BuildState, Card, KeepsakeId, OwnedSkill, SkillId } from '../types';
 import { vowReady } from './reliquary';
 
+/** The six skill slots. The vow does not use one: it sits in its own slot beside them. */
 export const SKILL_SLOTS = 6;
+/** The vow skill. `build.skills` keeps it last, after the (up to) six slotted skills. */
+export const VOW_SKILL: SkillId = 'ossuary-choir';
 export const HAND_SIZE = 3;
 export const START_REROLLS = 2;
 export const START_BANISHES = 1;
@@ -28,6 +31,21 @@ export const WEIGHT = {
   /** A card that was in the hand you just rerolled. */
   rerolled: 0.2,
 } as const;
+
+/** Skill slots in use, out of `SKILL_SLOTS`. The vow has its own slot and is not counted. */
+export function skillSlotsUsed(build: BuildState): number {
+  let n = 0;
+  for (let i = 0; i < build.skills.length; i++) if (build.skills[i]!.id !== VOW_SKILL) n++;
+  return n;
+}
+
+/** The vow skill, once taken (it is not one of the six slots), or null. */
+export function vowSkill(build: BuildState): OwnedSkill | null {
+  for (let i = 0; i < build.skills.length; i++) {
+    if (build.skills[i]!.id === VOW_SKILL) return build.skills[i]!;
+  }
+  return null;
+}
 
 /** The banish family of a card: banishing any card of a skill or keepsake removes all of them. */
 export function cardFamily(card: Card): string {
@@ -51,8 +69,8 @@ export function skillChainsWith(id: SkillId, build: BuildState): SkillId[] {
   for (const s of build.skills) {
     if (s.id === id) continue;
     const choirLink =
-      (id === 'ossuary-choir' && SKILLS[s.id].school === 'candle') ||
-      (s.id === 'ossuary-choir' && SKILLS[id].school === 'candle');
+      (id === VOW_SKILL && SKILLS[s.id].school === 'candle') ||
+      (s.id === VOW_SKILL && SKILLS[id].school === 'candle');
     if (choirLink || chains(id, s.id)) out.push(s.id);
   }
   return out;
@@ -118,7 +136,7 @@ function hasKeepsake(build: BuildState, id: KeepsakeId): boolean {
 
 /**
  * Every card that could be dealt right now, with its weight. The vow (when earned) is returned
- * separately because it is always offered while you can take it.
+ * separately: it needs no free skill slot, and it is in every hand until it is taken or banished.
  */
 export function candidates(
   build: BuildState,
@@ -128,7 +146,7 @@ export function candidates(
   const pool: Candidate[] = [];
   const chainK = (c: Card) => (c.chainsWith.length > 0 ? WEIGHT.chain : 1);
   const owned = new Set(build.skills.map((s) => s.id));
-  const slotFree = build.skills.length < SKILL_SLOTS;
+  const slotFree = skillSlotsUsed(build) < SKILL_SLOTS;
 
   for (const s of build.skills) {
     if (banned.has(`skill:${s.id}`)) continue;
@@ -174,13 +192,8 @@ export function candidates(
   }
 
   let vow: Card | null = null;
-  if (
-    slotFree &&
-    vowReady(build) &&
-    !owned.has('ossuary-choir') &&
-    !banned.has('skill:ossuary-choir')
-  ) {
-    vow = skillCard('skill', 'ossuary-choir', build);
+  if (vowReady(build) && !owned.has(VOW_SKILL) && !banned.has(`skill:${VOW_SKILL}`)) {
+    vow = skillCard('skill', VOW_SKILL, build);
   }
   return { pool, vow };
 }
@@ -196,8 +209,16 @@ function drawWeighted(pool: Candidate[], rng: Random): Candidate {
   return pool.splice(pool.length - 1, 1)[0]!;
 }
 
-/** Endless cards: skills at their top rank first; any owned skill only as a last resort. */
-function endlessCards(build: BuildState, taken: Set<string>, rng: Random): Card[] {
+/**
+ * Endless cards: skills at their top rank first; any owned skill only as a last resort. Shuffled,
+ * with the `avoid` ids (the hand a reroll threw away) moved to the back.
+ */
+function endlessCards(
+  build: BuildState,
+  taken: Set<string>,
+  rng: Random,
+  avoid: readonly string[] = [],
+): Card[] {
   const banned = new Set(build.banished);
   const ok = (s: OwnedSkill) => !banned.has(`skill:${s.id}`) && !taken.has(`endless:${s.id}`);
   let list = build.skills.filter((s) => ok(s) && s.rank >= maxRank(s.id));
@@ -207,16 +228,18 @@ function endlessCards(build: BuildState, taken: Set<string>, rng: Random): Card[
     const j = Math.floor(rng.next() * (i + 1));
     [out[i], out[j]] = [out[j]!, out[i]!];
   }
-  return out;
+  if (avoid.length === 0) return out;
+  return [...out.filter((c) => !avoid.includes(c.id)), ...out.filter((c) => avoid.includes(c.id))];
 }
 
 /**
  * Fill a hand to three. `keep` cards stay (a banish keeps the other two); `avoid` ids are
  * down-weighted (a reroll avoids the hand it threw away). Rules, in order:
- * 1. the earned vow is always offered while you can take it;
+ * 1. the earned vow is in every hand until it is taken or banished (it needs no free slot);
  * 2. weighted draws without repeats, chain matches favoured;
  * 3. at least one card advances something you own;
  * 4. anything still missing is an endless rank.
+ * The hand is shorter than three only when fewer than three legal cards exist at all.
  */
 export function fillHand(
   build: BuildState,
@@ -244,7 +267,9 @@ export function fillHand(
   if (!hand.some(advances)) {
     const adv = pool.filter((c) => advances(c.card));
     const replacement =
-      adv.length > 0 ? drawWeighted(adv, rng).card : (endlessCards(build, inHand, rng)[0] ?? null);
+      adv.length > 0
+        ? drawWeighted(adv, rng).card
+        : (endlessCards(build, inHand, rng, avoid)[0] ?? null);
     if (replacement) {
       // Replace the last drawn card that is neither kept nor the vow.
       let at = -1;
@@ -257,15 +282,16 @@ export function fillHand(
       if (at >= 0) {
         inHand.delete(hand[at]!.id);
         hand[at] = replacement;
+        inHand.add(replacement.id);
       } else if (hand.length < HAND_SIZE) {
         hand.push(replacement);
+        inHand.add(replacement.id);
       }
-      inHand.add(replacement.id);
     }
   }
 
   if (hand.length < HAND_SIZE) {
-    for (const c of endlessCards(build, inHand, rng)) {
+    for (const c of endlessCards(build, inHand, rng, avoid)) {
       if (hand.length >= HAND_SIZE) break;
       hand.push(c);
       inHand.add(c.id);
@@ -326,35 +352,64 @@ export function banishCard(
   const family = cardFamily(card);
   if (!build.banished.includes(family)) build.banished.push(family);
   const keep = hand.filter((c) => c.id !== cardId && cardFamily(c) !== family);
-  return fillHand(build, level, rng, keep, [cardId]);
+  const next = fillHand(build, level, rng, keep, [cardId]);
+  // The new card takes the banished card's place, so the two that stay do not move.
+  const at = hand.indexOf(card);
+  if (next.length === hand.length && keep.length === hand.length - 1 && at < keep.length) {
+    const fresh = next.pop()!;
+    next.splice(at, 0, fresh);
+  }
+  return next;
 }
 
-/** C13: take a card. Unknown or stale cards are ignored (the build never goes invalid). */
+/**
+ * C13: take a card. Unknown, stale or illegal cards are ignored (the build never goes invalid):
+ * no skill past six slots, no union by card, no vow before it is earned, no Oath a skill does not
+ * have, no Awakened Oath without its keepsake.
+ */
 export function applyCard(build: BuildState, card: Card): void {
   const owned = card.skill ? build.skills.find((s) => s.id === card.skill) : undefined;
   switch (card.kind) {
-    case 'skill':
-      if (card.skill && !owned && build.skills.length < SKILL_SLOTS) {
-        build.skills.push({ id: card.skill, rank: 1, oath: null, endless: 0 });
+    case 'skill': {
+      const id = card.skill;
+      if (!id || owned || !Object.hasOwn(SKILLS, id)) return;
+      const fresh: OwnedSkill = { id, rank: 1, oath: null, endless: 0 };
+      if (id === VOW_SKILL) {
+        // The vow has its own slot: it never needs a free one, and it always sits last.
+        if (vowReady(build)) build.skills.push(fresh);
+        return;
       }
+      if (SKILLS[id].special !== null || skillSlotsUsed(build) >= SKILL_SLOTS) return;
+      const merged = build.skills.some((s) => s.id === 'funeral-march');
+      if (merged && (id === 'passing-bell' || id === 'pallbearers')) return;
+      const vowAt = build.skills.findIndex((s) => s.id === VOW_SKILL);
+      if (vowAt >= 0) build.skills.splice(vowAt, 0, fresh);
+      else build.skills.push(fresh);
       return;
+    }
     case 'rank':
       if (owned && card.rank && card.rank === owned.rank + 1 && card.rank <= 5) {
         owned.rank = card.rank;
       }
       return;
-    case 'oath':
-      if (owned && owned.rank === 5 && maxRank(owned.id) === 6) {
-        owned.rank = 6;
-        owned.oath = card.id.endsWith(':awakened') ? 'awakened' : 'oath';
+    case 'oath': {
+      if (owned?.rank !== 5 || maxRank(owned.id) !== 6) return;
+      const data = SKILLS[owned.id];
+      const awakened = card.id.endsWith(':awakened');
+      if (awakened ? !data.awakened || !hasKeepsake(build, data.awakened.needs) : !data.oath) {
+        return;
       }
+      owned.rank = 6;
+      owned.oath = awakened ? 'awakened' : 'oath';
       return;
+    }
     case 'endless':
       if (owned) owned.endless++;
       return;
     case 'keepsake':
       if (
         card.keepsake &&
+        Object.hasOwn(KEEPSAKES, card.keepsake) &&
         !hasKeepsake(build, card.keepsake) &&
         build.keepsakes.length < KEEPSAKE_SLOTS
       ) {
