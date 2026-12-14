@@ -60,13 +60,16 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   const events: RunEvent[] = [];
 
   // ---- the real rules, played by the bot ----
-  const seed = q.get('seed') ?? '1';
+  const seed = q.get('sseed') ?? q.get('seed') ?? '1';
   const simTarget = Math.max(0, Number(q.get('t') ?? 60) || 0);
   const until = q.get('until');
   const god = q.get('god') !== '0';
   const live = q.get('live') === '1';
   let staysLeft = Math.max(0, Number(q.get('stay') ?? 3) || 0);
-  const sim = simMode ? createSim({ seed, classId: 'warden' }) : null;
+  // A whole number is the same night `?scene=night&seed=<n>` plays; `sseed=` gives a string seed.
+  const numSeed = Number(seed);
+  const simSeed = Number.isInteger(numSeed) && numSeed > 0 && !q.has('sseed') ? numSeed : seed;
+  const sim = simMode ? createSim({ seed: simSeed, classId: 'warden' }) : null;
   const input: RunInput = { moveX: 0, moveZ: 0 };
   let simT = 0;
   let simDone = !simMode;
@@ -186,11 +189,13 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     const st = fx.stats;
     overlay.textContent =
       `fx gallery  ${what}  dead ${v.enemies.count}  fps ${fps.toFixed(0)}${artNote}\n` +
-      `inst ${st.instances}  lights ${st.lights}  draws ${r.stats.drawCalls}` +
+      `inst ${st.instances}  cover ${st.cover.toFixed(2)}  lights ${st.lights}  draws ${r.stats.drawCalls}` +
       `  fx cpu ${fxMs.toFixed(2)} ms  frame cpu ${t.cpuMs.toFixed(2)} ms` +
       `  gpu ${t.gpuMs.toFixed(2)} ms (${t.source})` +
       `${paused ? '  paused' : ''}\n[ ] mode   C chain   - = crowd   P pause`;
     overlay.dataset.fps = fps.toFixed(1);
+    overlay.dataset.inst = String(st.instances);
+    overlay.dataset.cover = st.cover.toFixed(3);
     overlay.dataset.fxMs = fxMs.toFixed(3);
     overlay.dataset.cpuMs = t.cpuMs.toFixed(3);
     overlay.dataset.gpuMs = t.gpuMs.toFixed(3);

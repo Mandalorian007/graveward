@@ -206,3 +206,65 @@ Fx now draws the real rules' view over the real yard, crowd and Warden. Judged f
 - Shell: call `fx.draw` after `art.draw` (art sets the frame's lights and fx adds to them), pass the real view each frame, and feed every drained event to `fx.onEvents`.
 - Art: the pyre brazier burns red-orange, close to Candlelight and Named. Shrine bodies exist but fx draws their ready and spent state on the ground. Headstones and their mounds can hide the Warden completely when the hero stands behind one.
 - Rules: grave mounds and soul shards pile up late (36 graves, 1,200 shards on screen); the ground gets busy. A look at the caps may help more than dimming.
+
+## Wave 3 (2026-12-14): hierarchy and overdraw (branch ws/w3-fx)
+
+The owner rejected the build: late night was a wall of blue rings and nails, and effects added lag. This pass sets an order of loudness and cuts what the fx layer shades.
+
+**What the player sees**
+- Danger first. Every warning now has three parts: a soot back that dims the crowd under it, the filling shape, and an outline drawn over everything (no depth test) that beats faster as the blow nears. The boss's toll is a travelling line, not a filled band.
+- Marks on the dead are quiet. Pinned is the nail alone; the ground ring under each Pinned body is gone (elites and the boss keep it). Past about sixteen marked bodies on screen, a fixed hashed share stays full size and the rest shrink and dim. Every marked body still carries its mark. Candle flames and grave wisps follow the same rule.
+- Ground: the grave rim and the candle wash disc are gone; candle rims dim when several overlap. The Grasping Plot no longer paints a dark disc over its whole area: it is hands, a small dark patch under each, and a thin rim.
+- Big rings are lines. Any ring wider than 1.7 m is drawn as short strips along the circle, so it shades the line and not the square around it.
+- Chains: the first link, or one after a 0.22 s gap, gets the full arc, a wider beam, a longer hold and a star and ring where it lands. Links inside the gap show a star at the target only, so a burst reads as one beat and not a net of lines.
+- Hits: three sparks for a hit, twelve and a bigger star for a crit. Kills lose their ground ring. The slam cracks the ground (bone star, dust). The Passing Bell's toll is one white line; the old silver bloomed blue and read as Pinned.
+- Boss: a bone arc around its feet shows how much hide is left; when the hide turns a hit away, an ash plate flashes over its chest with iron sparks. Rage adds a soot disc and a flickering danger ring around it.
+- Shards are smaller and dimmer on the ground, brighter with a longer streak when they fly to the hero, and land with a small star at the chest.
+
+**After the critic's notes (same day)**
+- Chains come in three sizes. The first time a chain fires in the night: a long, wide arc from the cause to the target, a shaft and a ring in the state's colour, 36 motes; it is never held back. A chain not seen for 8 s: the same, smaller. A routine repeat: a thin short arc, at most one every 0.3 s; the rest show a star where they land.
+- The Warden being hurt now shows in the world (`hurt` was not drawn before): a bright arc at their feet on the side it came from, over a soot back, and a ring that closes on the attacker. Crowd bites show at most once every 0.14 s; a boss blow always shows, larger.
+- The hero is kept clear: shard pickups blink once per 0.16 s at the feet (dozens a frame had stacked into a white blob on the chest), and the Passing Bell's line has no fill and only brightens once it has left the Warden.
+- Sound: fx starts no sounds and emits no events, so there is nothing to limit here. The 19 starts a second come from the audio route reading rule events.
+
+**Contract (authorised)**
+- `RunView.bossHide01?` (1 = the hide lets everything through, 0 = spent) and `RunView.bossAbsorbT?` (seconds since the hide last turned damage away). Set in `rules/world.ts` (`hit`, hide refill) and `rules/run.ts` (`syncView`). Optional, so other lanes' view literals need no edit. `docs/architecture.md` C3 row updated. No rng use, no allocation.
+
+**Measured** (`fx/cost.test.ts`: real bot nights, fake GPU, ten-second means; seeds 1 to 10; `FX_SEEDS=... FX_LOG=1`)
+
+"Cover" is screens of fragments shaded by fx glow quads whose centre is in view (1 = every pixel once). It is an estimate from quad size, not a GPU count.
+
+| | instances, mean | instances, peak | cover, mean | cover, peak frame |
+|---|---|---|---|---|
+| 300 s before | 264 | 498 | 1.06 | 4.46 |
+| 300 s after | 386 | 998 | 0.18 | 0.85 |
+| 560 s before | 465 | 778 | 2.21 | 5.48 |
+| 560 s after | 622 | 1258 | 0.25 | 0.97 |
+
+Instances rose (a line ring is 24 to 44 strips) while shaded area fell about six-fold at 300 s and nine-fold at 560 s. Draw calls are unchanged (limit 20). The test now fails above 0.8 screens mean or 1,800 instances.
+
+**Seen** (`docs/design/screens/local/w3-fx/`, seed 4, `before-*` against `r3-*`): real nights at 60, 300, 560 s, boss and rage at 1280x720; 100 ms frame runs of the `danger`, `events` and `all` gallery modes.
+
+**Not verified**
+- Frame rate on a real GPU. Cover is an estimate; no GPU timing was taken on an integrated card.
+- Motion at real speed. Sequences are stills 100 ms apart from a paused gallery.
+- The hide arc and absorb flash on a real night: seen in `danger` mode only. In the real boss stills the bot stood far off and the boss's feet were covered by the crowd.
+- Reliquaries: fx draws none (nothing in the view names one), so this pass did not touch them.
+- Hitstop and screen shake: none added; both live in the shell.
+- The three chain sizes and the hurt mark were seen in the `events` gallery and in six frames of one real night (seed 4, 560 s), not across seeds. The cost table was taken before them; the two default seeds pass the budget with them in.
+- Whether a first-timer can point to a chain in a 10 s clip: not tested with a person or a video.
+
+**Still wrong, worst first**
+1. Damage numbers are now the loudest thing on screen ("9" on every body, stacks of "97", some over the boss bar and the HUD). They are `ui/hud.ts`.
+2. Plot and trench rims are thin but long; four or five at once still cross the screen as blue arcs.
+3. Candle rims still stack three or four deep around the hero.
+4. Quieted marks lean on the body tint from the crowd art lane. Without it, a dimmed Pinned body is hard to tell from a plain one at 667x375.
+
+**Requests**
+- Audio: limit sound starts at the route (per event type, per 100 ms); fx is not a source.
+- ui: show a chain's payoff number larger and in the state's colour (`chainState` in `fx/chain.ts` gives the state for a chain).
+- Shell: a two- or three-frame hitstop on a first-in-night chain.
+- ui: merge damage numbers per target and limit their rate; small for chip damage, large for crits and chain payoffs; keep them off the boss bar and the bottom HUD. Give the chain name tag a short hold. Consider a line on the boss bar for the hide (`bossHide01`).
+- Shell: a short shake or hitstop on the boss slam and on a chain's first link, behind the existing settings.
+- Crowd art: body-level state tint, since most marks are now small.
+- Rules: Vigil Candles place overlapping circles; fewer, or spaced, would read better than dimming.

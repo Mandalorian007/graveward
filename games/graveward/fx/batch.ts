@@ -28,10 +28,28 @@ export interface ViewBasis {
   ex: number;
   ey: number;
   ez: number;
+  /** Projection scale across and up (`projection[0]`, `projection[5]`), for the cost estimate. */
+  px: number;
+  py: number;
 }
 
 export function createBasis(): ViewBasis {
-  return { rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0, bx: 0, by: 0, bz: 1, ex: 0, ey: 10, ez: 10 };
+  return {
+    rx: 1,
+    ry: 0,
+    rz: 0,
+    ux: 0,
+    uy: 1,
+    uz: 0,
+    bx: 0,
+    by: 0,
+    bz: 1,
+    ex: 0,
+    ey: 10,
+    ez: 10,
+    px: 1,
+    py: 1,
+  };
 }
 
 export function readBasis(camera: Camera, out: ViewBasis): void {
@@ -49,6 +67,9 @@ export function readBasis(camera: Camera, out: ViewBasis): void {
   out.ex = p[0]!;
   out.ey = p[1]!;
   out.ez = p[2]!;
+  const pr = camera.projection;
+  out.px = pr[0]!;
+  out.py = pr[5]!;
 }
 
 class BatchBase {
@@ -62,6 +83,12 @@ class BatchBase {
   n = 0;
   /** Instances dropped this frame for lack of room (a test reads it). */
   dropped = 0;
+  /**
+   * Screens of fragments this batch's quads shade this frame (1 = every pixel once), summed when
+   * `measure` holds the frame's basis. A ring shades its whole quad, so this counts the quad.
+   */
+  cover = 0;
+  measure: ViewBasis | null = null;
 
   constructor(renderer: Renderer, mesh: Mesh, material: Material, cap: number, shadow: boolean) {
     this.cap = cap;
@@ -81,6 +108,7 @@ class BatchBase {
     this.list.clear();
     this.n = 0;
     this.dropped = 0;
+    this.cover = 0;
   }
 
   /** Colour (linear RGB, HDR ok), alpha, and bloom strength for the next instance. */
@@ -105,6 +133,27 @@ class BatchBase {
     }
     this.list.set(this.n, this.m, this.ip);
     this.n++;
+    const b = this.measure;
+    if (b !== null) {
+      // The quad's two edges in view space, over its depth squared: its share of the screen.
+      const m = this.m;
+      const depth = -((m[3]! - b.ex) * b.bx + (m[7]! - b.ey) * b.by + (m[11]! - b.ez) * b.bz);
+      // Only quads whose middle is in (or just off) the view: one beside the camera would
+      // otherwise count as a whole screen.
+      const ox = m[3]! - b.ex;
+      const oy = m[7]! - b.ey;
+      const oz = m[11]! - b.ez;
+      const nx = (ox * b.rx + oy * b.ry + oz * b.rz) * b.px;
+      const ny = (ox * b.ux + oy * b.uy + oz * b.uz) * b.py;
+      if (depth > 0.5 && Math.abs(nx) < depth * 1.2 && Math.abs(ny) < depth * 1.2) {
+        const ar = m[0]! * b.rx + m[4]! * b.ry + m[8]! * b.rz;
+        const au = m[0]! * b.ux + m[4]! * b.uy + m[8]! * b.uz;
+        const cr = m[2]! * b.rx + m[6]! * b.ry + m[10]! * b.rz;
+        const cu = m[2]! * b.ux + m[6]! * b.uy + m[10]! * b.uz;
+        const share = (Math.abs(ar * cu - au * cr) * b.px * b.py) / (4 * depth * depth);
+        this.cover += Math.min(share, 1);
+      }
+    }
   }
 
   draw(frame: Frame): void {
@@ -174,6 +223,29 @@ export class GlowBatch extends BatchBase {
     m[10] = dz;
     m[11] = (az + bz) * 0.5;
     this.push();
+  }
+
+  /**
+   * A circle on the ground drawn as a line: short strips end to end (set a hard-ended
+   * `SHAPE_BEAM` first). A ring quad shades the whole square it sits in; this shades only the
+   * line, so a wide ring costs a tenth of the fragments. `halfWidth` is the strip's half width
+   * (the visible line is about a third of it).
+   */
+  ringLine(x: number, y: number, z: number, r: number, halfWidth: number): void {
+    const n = r < 3 ? 24 : r < 6 ? 32 : 44;
+    const step = (Math.PI * 2) / n;
+    // Corners sit a little outside the circle so the line's middle follows it.
+    const rr = r / Math.cos(step * 0.5);
+    let px = x + rr;
+    let pz = z;
+    for (let i = 1; i <= n; i++) {
+      const a = i * step;
+      const qx = x + Math.cos(a) * rr;
+      const qz = z + Math.sin(a) * rr;
+      this.strip(px, pz, qx, qz, y, halfWidth);
+      px = qx;
+      pz = qz;
+    }
   }
 
   /** Facing the camera, centred on (x, y, z), `w` wide and `h` tall (v up), rolled by `roll`. */
