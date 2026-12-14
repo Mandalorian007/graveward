@@ -628,7 +628,7 @@ export class World {
       'grave',
       x,
       z,
-      0.9,
+      0.9 * this.mods.groundRadius,
       this.graveTtl * this.mods.groundDuration,
       'grave',
       'gravediggers-arc',

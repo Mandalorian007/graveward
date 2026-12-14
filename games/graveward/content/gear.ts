@@ -119,7 +119,7 @@ export const GEAR: Record<GearItemId, GearData> = {
     id: 'pallbearers-tread',
     slot: 'boots',
     name: "Pallbearer's Tread",
-    text: 'You move 12% slower, but nothing can push or pin you.',
+    text: 'You move 12% slower, but nothing can push you.',
     flag: 'pallbearers-tread',
     mods: { moveSpeed: 0.88 },
     params: {},

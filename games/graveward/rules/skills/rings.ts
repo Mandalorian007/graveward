@@ -123,6 +123,10 @@ export class Rings {
         const i = w.q1[q]!;
         const edge = Math.hypot(v.x[i]! - x, v.z[i]! - z) - w.en.r[i]!;
         if (prev > 0 && edge <= prev) continue;
+        // A toll that throws the dead outruns its own front for a moment; it must not strike
+        // them again when it catches up.
+        if (w.en.markA[i] === pass) continue;
+        w.en.markA[i] = pass;
         const named = (v.states[i]! & STATE_BIT.named) !== 0;
         const ex = v.x[i]!;
         const ez = v.z[i]!;

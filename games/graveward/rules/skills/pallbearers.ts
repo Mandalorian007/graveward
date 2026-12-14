@@ -10,8 +10,9 @@
  * Awakened (Black Ribbon), Procession: the coffins march through the horde to the nearest elite.
  *
  * Funeral March (the union of Passing Bell and Pallbearers) is this skill with the bell aboard:
- * every slam tolls (`createFuneralMarch`), and the toll is the bell's own at its Oath: it flares
- * candlelight, rings again from the Named, and the Bell-Ringer's Rope tolls it a second time.
+ * every slam tolls (`createFuneralMarch`). The toll is a plain one: both Oaths are given up, so
+ * it does not knell, stun or push. It still flares candlelight, rings again from the Named, and
+ * the Bell-Ringer's Rope tolls it a second time.
  */
 import { litAt } from '../ground';
 import type { OwnedSkill, SkillId } from '../types';

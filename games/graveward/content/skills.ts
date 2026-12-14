@@ -267,7 +267,7 @@ export const SKILLS: Record<SkillId, SkillData> = {
     school: 'bone',
     traits: ['summon'],
     blurb:
-      'Two skeletal choristers stand behind you and repeat your Candle skills a beat later, at half strength.',
+      'Two skeletal choristers stand behind you. Each repeats your Candle skills a beat later, at half strength.',
     leaves: [],
     uses: [],
     ranks: [

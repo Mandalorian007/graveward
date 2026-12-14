@@ -191,14 +191,14 @@ describe('cardText', () => {
     expect(cardText(vow, emptyBuild(['pallbearers', 'grasping-plot']))).toEqual({
       title: 'Ossuary Choir',
       kicker: 'Vow earned · Takes no skill slot',
-      body: 'Two skeletal choristers stand behind you and repeat your Candle skills a beat later, at half strength. You own no Candle skills yet.',
+      body: 'Two skeletal choristers stand behind you. Each repeats your Candle skills a beat later, at half strength. You own no Candle skills yet.',
       leaves: [],
       uses: [],
       chainLine: null,
     });
     const withBell = cardText(vow, emptyBuild(['pallbearers', 'passing-bell', 'last-words']));
     expect(withBell.body).toBe(
-      'Two skeletal choristers stand behind you and repeat your Candle skills a beat later, at half strength.',
+      'Two skeletal choristers stand behind you. Each repeats your Candle skills a beat later, at half strength.',
     );
     expect(withBell.chainLine).toBe('Repeats your Passing Bell and Last Words.');
   });

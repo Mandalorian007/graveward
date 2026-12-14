@@ -162,6 +162,11 @@ export function createWheel(): SkillRuntime {
           // Last Ride: before it rolls home, the wheel leaps to the nearest pinned enemy.
           let tx = h.x;
           let tz = h.z;
+          // A leap is spent once its target is struck (the rim reaches it before the hub does).
+          if (wh.leapAt && wh.hits.has(wh.leapAt)) {
+            wh.leaps++;
+            wh.leapAt = 0;
+          }
           if (lastRide && wh.leaps < WHEEL.leaps) {
             let ti = wh.leapAt ? w.en.find(wh.leapAt) : -1;
             if (ti < 0 || !w.en.alive(ti) || !(w.en.view.states[ti]! & STATE_BIT.pinned)) {
@@ -183,8 +188,6 @@ export function createWheel(): SkillRuntime {
               // It lands on the pinned one: `roll` below strikes it and breaks the pin.
               wh.x = tx;
               wh.z = tz;
-              wh.leaps++;
-              wh.leapAt = 0;
             } else {
               wh.dx = ddx / d;
               wh.dz = ddz / d;
