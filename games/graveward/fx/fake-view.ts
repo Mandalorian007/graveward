@@ -61,7 +61,8 @@ export interface FakeRun {
   readonly mode: FakeMode;
   /** Seconds since the mode began. */
   readonly time: number;
-  setMode(mode: FakeMode, crowd?: number): void;
+  /** `crowd` sizes the `all` mode; `skillCrowd` sizes the one-skill modes (default 80). */
+  setMode(mode: FakeMode, crowd?: number, skillCrowd?: number): void;
   step(dt: number): void;
   drainEvents(out: RunEvent[]): number;
   /** Queue a chain flash now (dev key). */
@@ -93,7 +94,7 @@ const CHAINS: readonly [SkillId, SkillId, string][] = [
   ['gravediggers-arc', 'grasping-plot', 'Restless earth'],
 ];
 
-export function createFakeRun(mode: FakeMode = 'all', crowd = 300): FakeRun {
+export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 80): FakeRun {
   const enemies = makeEnemies();
   const groundPool: GroundEffect[] = [];
   for (let i = 0; i < MAX_GROUND; i++) {
@@ -141,6 +142,7 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300): FakeRun {
   const state = {
     mode,
     crowd,
+    skillCrowd,
     time: 0,
     nextHit: 0,
     nextChain: 0.4,
@@ -256,7 +258,7 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300): FakeRun {
       addGround('fire-wall', 0, 6, 0.6, null, 6, 2);
       addGround('open-grave', 7, 5, 1, null);
     } else {
-      const n = m === 'all' ? state.crowd : 80;
+      const n = m === 'all' ? state.crowd : state.skillCrowd;
       placeCrowd(n, 3.5, m === 'all' ? 15 : 11);
       if (m === 'all' || m === 'vigil-candles') {
         addGround('candle', 5, 1, 3.4, 'candlelight');
@@ -629,9 +631,10 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300): FakeRun {
     get time() {
       return state.time;
     },
-    setMode(m, n) {
+    setMode(m, n, sn) {
       state.mode = m;
       if (n !== undefined) state.crowd = n;
+      if (sn !== undefined) state.skillCrowd = sn;
       reset();
     },
     step(dt) {

@@ -4,7 +4,13 @@
  * blend mode is one instance list and one draw however many shapes it carries.
  *
  * params: x = shape (SHAPE_*), y = shape knob (edge softness, ring thickness, ...), z = white-hot
- * core amount (0..1). The quad's uv (`in.local`) spans the shape; colour is `tint`.
+ * core amount (0..1), w = a second knob (arc half-angle, wisp phase, 1 = a beam with hard ends).
+ * The quad's uv (`in.local`) spans the shape; colour is `tint`.
+ *
+ * The state marks are four different silhouettes, the same four the HUD draws (ui/glyphs.ts
+ * `stateMark`): a wisp (Fresh grave), a nail through a ring (Pinned; the nail is a mesh), a flame
+ * (Candlelight) and a lozenge with a carved cross (Named). Skill effects use none of them in a
+ * state colour.
  */
 import type { Material, Renderer } from '@thunderclap-engine/engine/render';
 
@@ -15,12 +21,12 @@ export const SHAPE_SIGIL = 3;
 export const SHAPE_FLAME = 4;
 export const SHAPE_STAR = 5;
 export const SHAPE_ARC = 6;
+export const SHAPE_WISP = 7;
 
 export const GLOW_WGSL = /* wgsl */ `
-fn gw_tablet(p: vec2f) -> f32 {
-  let box = max(abs(p.x) - 0.6, abs(p.y + 0.33) - 0.6);
-  let top = length(p - vec2f(0.0, 0.27)) - 0.6;
-  return min(box, top);
+// Signed distance to a lozenge, half-width a and half-height b.
+fn gw_lozenge(p: vec2f, a: f32, b: f32) -> f32 {
+  return (abs(p.x) / a + abs(p.y) / b - 1.0) * (a * b / sqrt(a * a + b * b));
 }
 
 @fragment fn fs_main(in: VSOut) -> FragOut {
@@ -36,33 +42,32 @@ fn gw_tablet(p: vec2f) -> f32 {
       g = (1.0 - smoothstep(1.0 - max(k, 0.02), 1.0, r)) * (0.6 + 0.4 * (1.0 - r));
     }
     case 1u: {
-      // Ring of thickness k, its outer edge at r = 1, a faint fill inside.
+      // Ring of thickness k, its outer edge at r = 1. No fill: a ring never veils what is in it.
       let d = abs(r - (1.0 - k));
       g = 1.0 - smoothstep(0.0, k, d);
-      g = g * g + 0.08 * (1.0 - smoothstep(0.9, 1.0, r));
+      g = g * g;
     }
     case 2u: {
-      // Beam along v, soft across u, soft ends; k sharpens the core.
+      // Beam along v, soft across u; k sharpens the core. Soft ends, or hard ends (w = 1) so
+      // segments laid end to end make one unbroken line.
       let a = abs(p.x);
-      g = exp(-a * a * 5.0) * (1.0 - smoothstep(0.8, 1.0, abs(p.y)));
-      core = exp(-a * a * (30.0 + 60.0 * k)) * (1.0 - smoothstep(0.7, 1.0, abs(p.y)));
+      let ends = max(1.0 - smoothstep(0.8, 1.0, abs(p.y)), step(0.5, in.params.w));
+      g = exp(-a * a * 5.0) * ends * (1.0 - smoothstep(0.85, 1.0, a));
+      core = exp(-a * a * (30.0 + 60.0 * k)) * ends;
     }
     case 3u: {
-      // Epitaph sigil: an arched tablet outline, carved lines, a faint fill and halo.
-      let q = vec2f(p.x, p.y) * 1.08;
-      let d = gw_tablet(q);
-      let edge = 1.0 - smoothstep(0.035, 0.085, abs(d + 0.06));
-      var lines = 0.0;
-      for (var i = 0; i < 3; i = i + 1) {
-        let ly = 0.18 - f32(i) * 0.28;
-        let w = select(0.34, 0.22, i == 2);
-        lines = max(lines, (1.0 - smoothstep(0.035, 0.075, abs(q.y - ly)))
-          * (1.0 - smoothstep(w - 0.04, w, abs(q.x))));
-      }
+      // Epitaph sigil: a lozenge with a carved cross (the HUD's Named mark), outline, faint
+      // fill and a tight halo.
+      let d = gw_lozenge(p, 0.7, 0.92);
+      let edge = 1.0 - smoothstep(0.05, 0.1, abs(d + 0.1));
       let inside = 1.0 - smoothstep(-0.02, 0.02, d);
-      let halo = exp(-max(d, 0.0) * 9.0) * 0.45;
-      g = max(max(edge, lines * inside), halo) + inside * 0.22;
-      core = max(edge, lines * inside) * 0.5;
+      let upright = (1.0 - smoothstep(0.05, 0.09, abs(p.x))) * (1.0 - smoothstep(0.4, 0.46, abs(p.y)));
+      let bar = (1.0 - smoothstep(0.05, 0.09, abs(p.y - 0.1)))
+        * (1.0 - smoothstep(0.26, 0.32, abs(p.x)));
+      let cross = max(upright, bar);
+      let halo = exp(-max(d, 0.0) * 14.0) * 0.3;
+      g = max(max(edge, cross), halo) + inside * 0.3;
+      core = max(edge, cross) * 0.5;
     }
     case 4u: {
       // Flame or wisp: a teardrop, round at the bottom (v = 0), a tip at the top.
@@ -99,6 +104,18 @@ fn gw_tablet(p: vec2f) -> f32 {
       g = band * inArc * (0.25 + 0.75 * lead * lead);
       core = g * lead;
     }
+    case 7u: {
+      // Wisp: a thin thread of spirit winding up from a round bead (v = 0 is the bottom);
+      // params.w is its phase, so it wriggles as it rises.
+      let t = clamp(p.y * 0.5 + 0.5, 0.0, 1.0);
+      let cx = sin(t * 5.5 + in.params.w) * 0.3 * t;
+      let w = mix(0.2, 0.07, t);
+      let thread = (1.0 - smoothstep(w * 0.4, w, abs(p.x - cx)))
+        * smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.55, 1.0, t));
+      let bead = 1.0 - smoothstep(0.1, 0.26, length(p - vec2f(0.0, -0.7)));
+      g = max(thread * 0.85, bead);
+      core = bead;
+    }
     default: {
       g = exp(-r * r * 3.0) * (1.0 - smoothstep(0.7, 1.0, r));
     }
@@ -109,7 +126,7 @@ fn gw_tablet(p: vec2f) -> f32 {
   var o: FragOut;
   o.color = vec4f(rgb, a);
   // One gain for the whole lane's bloom: the per-instance emissive values are relative.
-  o.emissive = vec4f(rgb * in.emissive * 0.3, a);
+  o.emissive = vec4f(rgb * in.emissive * 0.2, a);
   return o;
 }
 `;
@@ -117,7 +134,7 @@ fn gw_tablet(p: vec2f) -> f32 {
 export interface GlowMaterials {
   /** Additive, depth-tested: pools, rings, flames, beams, sparks. */
   add: Material;
-  /** Additive, drawn over everything: the Named sigil, seen through the crowd. */
+  /** Additive, drawn over everything: the Named sigil and the chain arc, seen through the crowd. */
   top: Material;
   /** Alpha-blended: dark pits (open graves, trenches) and soot. */
   dark: Material;

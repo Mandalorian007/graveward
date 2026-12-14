@@ -3,9 +3,15 @@
  * flashes, drawn from the run's view and events. It never decides outcomes: every mark here
  * tells the truth about a rule (a pinned enemy shows nails because its Pinned bit is set).
  *
- * Budget: one instance list per mesh or blend mode (about 15 draws at full load), a fixed flash
- * pool, the shared particle pool, two trail batches and up to six point lights. Nothing is
- * allocated in `update` or `draw`.
+ * The look: state marks are the loudest things fx draws, and each is one colour and one shape
+ * (wisp, nail, flame, lozenge: the HUD's four glyphs). Skill effects are neutral (bone, silver,
+ * ash) and brief, so they punctuate; nothing fills the ground under the hero. A chain is the one
+ * flash allowed to shout: an arc in the state's colour from the source to the target.
+ *
+ * Budget: one instance list per mesh or blend mode (about 15 draws at full load), two fixed flash
+ * pools (a flood of kills can never push out a chain), the shared particle pool with a cap on
+ * emits per frame, two trail batches and up to six point lights. Nothing is allocated in
+ * `onEvents`, `update` or `draw`.
  */
 import type { EmitParams, ParticleSystem } from '@thunderclap-engine/engine/fx';
 import { TrailBatch } from '@thunderclap-engine/engine/fx';
@@ -25,6 +31,7 @@ import {
   SHAPE_RING,
   SHAPE_SIGIL,
   SHAPE_STAR,
+  SHAPE_WISP,
 } from './glow';
 import { createFxMeshes } from './meshes';
 import { KIND_HEIGHT, KIND_RADIUS, NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
@@ -41,12 +48,44 @@ export interface Fx {
 
 /** Point lights fx may add to the frame (the budget agreed with art). */
 export const FX_LIGHTS = 6;
+
+/** What the last drawn frame cost. Written in place by `draw`; the tests and the gallery read it. */
+export interface FxStats {
+  /** Glow, dark and solid instances drawn. */
+  instances: number;
+  /** Instances a full batch turned away (0 in any sane frame). */
+  dropped: number;
+  /** Chain arcs alive. */
+  chains: number;
+  /** Flashes alive, chains included. */
+  flashes: number;
+  /** Point lights fx put in the frame. */
+  lights: number;
+  /** Particle emit calls since the frame before. */
+  emits: number;
+}
+
+export interface FxDebug extends Fx {
+  readonly stats: FxStats;
+}
 /** The renderer's cap on point lights in one frame. */
 const MAX_POINTS = 16;
 
 const TAU = Math.PI * 2;
 const HALF_PI = Math.PI / 2;
-const FLASHES = 96;
+/** Flashes that must show: chains, pillars, shrine and boss effects. */
+const MAJOR = 48;
+/** Flashes that may be dropped under load: kill puffs, crit stars. */
+const MINOR = 64;
+const FLASHES = MAJOR + MINOR;
+/**
+ * Particle emits fx makes in one drawn frame. The engine's pool takes 256 emit calls between
+ * frames; hits, kills and state pops stop at `LOW_EMITS` so chains and shrines always get theirs.
+ */
+export const MAX_EMITS = 200;
+const LOW_EMITS = 96;
+/** Seconds a chain arc takes to cross from its source to its target. */
+const CHAIN_TRAVEL = 0.16;
 
 const F_CHAIN = 0;
 const F_RING = 1;
@@ -55,6 +94,7 @@ const F_STAR = 3;
 const F_DARK_RING = 4;
 const F_STORM = 5;
 const F_COLUMN = 6;
+const F_PUFF = 7;
 
 interface Flash {
   kind: number;
@@ -73,6 +113,8 @@ interface Flash {
   size: number;
   /** Casts a point light while alive. */
   light: boolean;
+  /** Particles to burst when a chain arc lands (0 once fired). */
+  burst: number;
 }
 
 function newFlash(): Flash {
@@ -91,6 +133,7 @@ function newFlash(): Flash {
     b: 1,
     size: 1,
     light: false,
+    burst: 0,
   };
 }
 
@@ -103,7 +146,11 @@ interface TrailSlots {
 function slotFor(s: TrailSlots, trail: TrailBatch, id: number, time: number, life: number): number {
   let free = -1;
   for (let i = 0; i < s.id.length; i++) {
-    if (s.id[i] === id) return i;
+    if (s.id[i] === id) {
+      // The same id after a gap (a new night reuses ids): start a fresh ribbon.
+      if (time - s.last[i]! > life + 0.1) trail.clear(i);
+      return i;
+    }
     if (free < 0 && (s.id[i] === -1 || time - s.last[i]! > life + 0.1)) free = i;
   }
   if (free >= 0) {
@@ -132,7 +179,7 @@ export function createFx(ctx: GwCtx): Fx {
 }
 
 /** Fx on any renderer (the fake-GPU tests build it here). `particles` may be null. */
-export function createFxOn(renderer: Renderer, particles: ParticleSystem | null): Fx {
+export function createFxOn(renderer: Renderer, particles: ParticleSystem | null): FxDebug {
   const meshes = createFxMeshes(renderer);
   const glowMat = createGlowMaterials(renderer);
   const solidMat = createStandardMaterial(renderer, {
@@ -142,7 +189,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   });
 
   const glow = new GlowBatch(renderer, meshes.quad, glowMat.add, 4096);
-  const top = new GlowBatch(renderer, meshes.quad, glowMat.top, 64);
+  // Room for every chain arc the flash pool can hold (13 quads each) and the Named sigils.
+  const top = new GlowBatch(renderer, meshes.quad, glowMat.top, 1024);
   const dark = new GlowBatch(renderer, meshes.quad, glowMat.dark, 256);
   const nails = new SolidBatch(renderer, meshes.nail, solidMat, 1024, false);
   const spades = new SolidBatch(renderer, meshes.spade, solidMat, 16);
@@ -173,7 +221,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     space: 'world',
     width: 0.5,
     widthCurve: [1, 0.2],
-    color: [NEUTRAL.silver[0] * 2.2, NEUTRAL.silver[1] * 2.2, NEUTRAL.silver[2] * 2.2, 0.9],
+    color: [NEUTRAL.silver[0] * 1.4, NEUTRAL.silver[1] * 1.4, NEUTRAL.silver[2] * 1.4, 0.8],
     lifetime: 0.22,
     minDistance: 0.05,
     facing: 'up',
@@ -205,13 +253,18 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
 
   const flashes: Flash[] = [];
   for (let i = 0; i < FLASHES; i++) flashes.push(newFlash());
-  let flashNext = 0;
+  let majorNext = 0;
+  let minorNext = 0;
+  /** Emit calls made since the last drawn frame, and those made for hits, kills and pops. */
+  let emits = 0;
+  let lowEmits = 0;
 
   const lights: PointLight[] = [];
   for (let i = 0; i < FX_LIGHTS; i++) {
     lights.push({ position: new Float32Array(3), color: new Float32Array(3), radius: 1 });
   }
   let lightsUsed = 0;
+  const stats: FxStats = { instances: 0, dropped: 0, chains: 0, flashes: 0, lights: 0, emits: 0 };
   const candleTaken = new Int32Array(FX_LIGHTS);
 
   const basis = createBasis();
@@ -350,11 +403,18 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   });
 
   const emit = (p: EmitParams, x: number, y: number, z: number, n: number) => {
-    if (!particles || n <= 0) return;
+    if (!particles || n <= 0 || emits >= MAX_EMITS) return;
+    emits++;
     p.x = x;
     p.y = y;
     p.z = z;
     particles.emit(p, n);
+  };
+  /** Small stuff (hit sparks, kill shards, state pops): dropped first when a frame is flooded. */
+  const emitLow = (p: EmitParams, x: number, y: number, z: number, n: number) => {
+    if (lowEmits >= LOW_EMITS) return;
+    lowEmits++;
+    emit(p, x, y, z, n);
   };
   const setStateColor = (s: StateId | null, boost: number) => {
     const c = s ? STATE_RGB[s] : NEUTRAL.silver;
@@ -386,9 +446,16 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     c: ArrayLike<number>,
     size: number,
     light = false,
+    minor = false,
   ): Flash => {
-    const f = flashes[flashNext]!;
-    flashNext = (flashNext + 1) % FLASHES;
+    let f: Flash;
+    if (minor) {
+      f = flashes[MAJOR + minorNext]!;
+      minorNext = (minorNext + 1) % MINOR;
+    } else {
+      f = flashes[majorNext]!;
+      majorNext = (majorNext + 1) % MAJOR;
+    }
     f.kind = kind;
     f.x = x;
     f.y = y;
@@ -403,6 +470,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     f.b = c[2]!;
     f.size = size;
     f.light = light;
+    f.burst = 0;
     return f;
   };
 
@@ -449,50 +517,58 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   const onEvent = (e: RunEvent) => {
     switch (e.type) {
       case 'hit': {
-        const n = e.crit ? 14 : 5;
-        emit(pSpark, e.x, 1.1, e.z, n);
-        if (e.crit) flash(F_STAR, e.x, 1.2, e.z, 0.18, NEUTRAL.bone, 1.3);
+        // A hit is small: a few bone sparks. A crit adds one star.
+        emitLow(pSpark, e.x, 1.1, e.z, e.crit ? 10 : 4);
+        if (e.crit) flash(F_STAR, e.x, 1.2, e.z, 0.16, NEUTRAL.bone, 1, false, true);
         break;
       }
       case 'kill': {
-        emit(pBone, e.x, 0.8, e.z, 10);
-        emit(pDust, e.x, 0.3, e.z, 4);
+        // A kill has its own shape, so it never reads as one more hit: the body goes to a puff of
+        // grave dust with bone flying out of it. Bigger dead leave a bigger puff.
+        const big = e.kind === 'bell-eater' ? 3 : e.kind === 'brute' ? 1.4 : 1;
+        const tall = e.kind === 'grave-knight' ? 1.5 : big;
+        flash(F_PUFF, e.x, 0.7 * tall, e.z, 0.45, NEUTRAL.bone, tall, false, true);
+        emitLow(pBone, e.x, 0.9, e.z, 9);
         break;
       }
       case 'state': {
+        // The mark itself is the news. A few motes in its colour say "just applied"; only Named,
+        // which is one enemy at a time, gets a shaft of its own.
         const c = STATE_RGB[e.state];
-        setStateColor(e.state, 3);
-        emit(pState, e.x, 1.0, e.z, 12);
-        flash(F_RING, e.x, 0.06, e.z, 0.35, c, 1.2);
-        if (e.state === 'named') flash(F_PILLAR, e.x, 0, e.z, 0.6, c, 1);
+        if (e.state === 'named') {
+          flash(F_PILLAR, e.x, 0, e.z, 0.45, c, 0.6);
+          setStateColor(e.state, 2.5);
+          emit(pState, e.x, 1.4, e.z, 10);
+        } else {
+          setStateColor(e.state, 2);
+          emitLow(pState, e.x, 1.0, e.z, 5);
+        }
         break;
       }
       case 'chain': {
+        // The signature moment: an arc in the state's colour leaps from the skill that left the
+        // state to the place the other skill cashed it in, and bursts there. Quick, then gone.
         const state = chainState(e.from, e.to);
         const c = state ? STATE_RGB[state] : NEUTRAL.silver;
-        const big = e.first ? 1.6 : 1;
-        const f = flash(F_CHAIN, e.x, 1.1, e.z, e.first ? 0.9 : 0.5, c, big, true);
+        const f = flash(F_CHAIN, e.x, 1.1, e.z, e.first ? 0.85 : 0.55, c, e.first ? 1.5 : 1, true);
         chainSource(f, e.from, state, e.x, e.z);
-        flash(F_RING, e.x, 0.06, e.z, e.first ? 0.7 : 0.45, c, 1.8 * big);
-        flash(F_STAR, e.x, 1.1, e.z, 0.3, c, 1.6 * big);
-        setStateColor(state, 4);
-        emit(pState, e.x, 1.1, e.z, e.first ? 40 : 18);
-        if (e.first) emit(pRise, e.x, 0.1, e.z, 24);
+        f.burst = e.first ? 28 : 12;
         break;
       }
       case 'shard': {
-        emit(pShard, heroX(), 1.0, heroZ(), 3);
+        emitLow(pShard, heroX(), 1.0, heroZ(), 3);
         break;
       }
       case 'level': {
-        flash(F_PILLAR, heroX(), 0, heroZ(), 1.1, NEUTRAL.silver, 1.6, true);
-        flash(F_RING, heroX(), 0.06, heroZ(), 0.8, NEUTRAL.silver, 3);
-        emit(pSilver, heroX(), 0.5, heroZ(), 40);
+        // A thin shaft and one ring: the hero stays visible inside it.
+        flash(F_PILLAR, heroX(), 0, heroZ(), 0.9, NEUTRAL.silver, 1, true);
+        flash(F_RING, heroX(), 0.06, heroZ(), 0.7, NEUTRAL.silver, 2.6);
+        emit(pSilver, heroX(), 0.5, heroZ(), 24);
         break;
       }
       case 'elite-rise': {
         flash(F_DARK_RING, e.x, 0.04, e.z, 1.2, NEUTRAL.raven, 2.5);
-        flash(F_RING, e.x, 0.06, e.z, 0.9, NEUTRAL.storm, 2.8);
+        flash(F_RING, e.x, 0.06, e.z, 0.9, NEUTRAL.bone, 2.8);
         emit(pBone, e.x, 0.3, e.z, 18);
         emit(pDust, e.x, 0.3, e.z, 10);
         break;
@@ -506,7 +582,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
               e.x + Math.sin(a) * 5,
               1,
               e.z + Math.cos(a) * 5,
-              0.5,
+              0.45,
               NEUTRAL.storm,
               1,
               i === 0,
@@ -515,13 +591,13 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             f.sy = 2.2;
             f.sz = e.z;
           }
-          emit(pStorm, e.x, 1.5, e.z, 30);
+          emit(pStorm, e.x, 1.5, e.z, 24);
         } else if (e.kind === 'pyre') {
-          flash(F_COLUMN, e.x, 0, e.z, 1.0, NEUTRAL.ember, 1.4, true);
-          emit(pEmber, e.x, 0.5, e.z, 40);
+          flash(F_COLUMN, e.x, 0, e.z, 0.9, NEUTRAL.ember, 1.2, true);
+          emit(pEmber, e.x, 0.5, e.z, 30);
         } else {
-          flash(F_COLUMN, e.x, 0, e.z, 1.0, NEUTRAL.silver, 1.2, true);
-          emit(pSilver, e.x, 0.5, e.z, 30);
+          flash(F_COLUMN, e.x, 0, e.z, 0.9, NEUTRAL.silver, 1, true);
+          emit(pSilver, e.x, 0.5, e.z, 24);
         }
         flash(
           F_RING,
@@ -535,27 +611,26 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         break;
       }
       case 'grave-sealed': {
-        setStateColor('grave', 3);
-        emit(pRise, e.x, 0.2, e.z, 14);
-        emit(pDust, e.x, 0.2, e.z, 6);
-        flash(F_RING, e.x, 0.06, e.z, 0.4, STATE_RGB.grave, 1.1);
+        setStateColor('grave', 2.5);
+        emit(pRise, e.x, 0.2, e.z, 10);
+        emit(pDust, e.x, 0.2, e.z, 5);
         break;
       }
       case 'union':
       case 'vow': {
-        flash(F_PILLAR, heroX(), 0, heroZ(), 1.4, NEUTRAL.silver, 2.2, true);
-        flash(F_RING, heroX(), 0.06, heroZ(), 1.2, NEUTRAL.silver, 6);
-        flash(F_RING, heroX(), 0.06, heroZ(), 0.9, NEUTRAL.bone, 3.5);
-        emit(pSilver, heroX(), 0.6, heroZ(), 80);
+        flash(F_PILLAR, heroX(), 0, heroZ(), 1.2, NEUTRAL.silver, 1.6, true);
+        flash(F_RING, heroX(), 0.06, heroZ(), 1.1, NEUTRAL.silver, 6);
+        flash(F_RING, heroX(), 0.06, heroZ(), 0.8, NEUTRAL.bone, 3.5);
+        emit(pSilver, heroX(), 0.6, heroZ(), 60);
         break;
       }
       case 'boss': {
         if (e.phase === 'rise') {
           flash(F_DARK_RING, heroX(), 0.04, heroZ(), 2.5, NEUTRAL.raven, 9);
-          flash(F_RING, heroX(), 0.06, heroZ(), 1.6, NEUTRAL.storm, 12);
+          flash(F_RING, heroX(), 0.06, heroZ(), 1.6, NEUTRAL.bone, 12);
         } else {
           flash(F_RING, heroX(), 0.06, heroZ(), 1.6, NEUTRAL.silver, 14);
-          emit(pSilver, heroX(), 1, heroZ(), 120);
+          emit(pSilver, heroX(), 1, heroZ(), 100);
         }
         break;
       }
@@ -602,67 +677,123 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       if (f.t >= f.life) continue;
       const k = f.t / f.life;
       const fade = 1 - k;
+      stats.flashes++;
       switch (f.kind) {
         case F_CHAIN: {
-          // An arc from the source to the target, drawn as beam segments, then a light.
+          stats.chains++;
+          // A comet from the source to the target, drawn over the crowd. Its head crosses in
+          // CHAIN_TRAVEL seconds; then the line lets go of the source and what is left points at
+          // the target, where a ring opens. A still frame shows which end is which.
           const dx = f.x - f.sx;
           const dz = f.z - f.sz;
           const dist = Math.hypot(dx, dz);
-          const lift = 0.6 + dist * 0.28;
-          const SEG = 10;
-          const reveal = clamp01(k * 4); // the arc shoots out in the first quarter
-          const w = 0.22 * f.size * (0.6 + 0.4 * fade);
-          let px = f.sx;
-          let py = f.sy;
-          let pz = f.sz;
+          const lift = 0.5 + dist * 0.22;
+          const ka = Math.min(0.5, CHAIN_TRAVEL / f.life);
+          const head = clamp01(k / ka);
+          const after = clamp01((k - ka) / (1 - ka));
+          const tail = after * after * 0.9;
+          const dim = 1 - after * after * after;
+          const w = 0.2 * f.size;
+          const SEG = 12;
+          let px = f.sx + dx * tail;
+          let pz = f.sz + dz * tail;
+          let py = f.sy + (f.y - f.sy) * tail + Math.sin(tail * Math.PI) * lift;
           for (let s = 1; s <= SEG; s++) {
-            const u = (s / SEG) * reveal;
+            const v = s / SEG;
+            const u = tail + (head - tail) * v;
             const qx = f.sx + dx * u;
             const qz = f.sz + dz * u;
             const qy = f.sy + (f.y - f.sy) * u + Math.sin(u * Math.PI) * lift;
-            glow.color(f.r * 2.5, f.g * 2.5, f.b * 2.5, fade, 2.5).shape(SHAPE_BEAM, 0.6, 0.9);
-            glow.beam(b, px, py, pz, qx, qy, qz, w);
+            top
+              .color(f.r * 2.2, f.g * 2.2, f.b * 2.2, (0.3 + 0.7 * v * v) * dim, 2.4)
+              .shape(SHAPE_BEAM, 0.5, 0.7, 1);
+            top.beam(b, px, py, pz, qx, qy, qz, w);
             px = qx;
             py = qy;
             pz = qz;
           }
-          glow.color(f.r * 2, f.g * 2, f.b * 2, fade, 2).shape(SHAPE_STAR, 0, 0.8);
-          glow.bill(b, f.sx, f.sy, f.sz, 0.9 * f.size, 0.9 * f.size, time * 3);
-          if (f.light) addLight(f.x, 1.6, f.z, fcol(f), 4 * fade * f.size, 6 * f.size);
+          // The head: a star riding the tip, flaring as it lands.
+          const hs = (0.9 + 0.8 * Math.sin(Math.min(1, after * 3) * Math.PI)) * f.size;
+          top.color(f.r * 2.4, f.g * 2.4, f.b * 2.4, dim, 2.6).shape(SHAPE_STAR, 0, 0.9);
+          top.bill(b, px, py, pz, hs, hs, 0.4);
+          // The source answers first: a small ring where the arc leaves.
+          if (after < 0.5) {
+            const sr = 0.35 + 0.5 * head + 0.4 * after;
+            glow
+              .color(f.r * 1.8, f.g * 1.8, f.b * 1.8, 0.9 * (1 - after * 2), 1.4)
+              .shape(SHAPE_RING, Math.min(0.5, 0.12 / sr), 0.3);
+            glow.ground(f.sx, 0.07, f.sz, sr, sr, 0);
+          }
+          if (head >= 1) {
+            // Landed: one ring opens at the target, with a burst of motes, once.
+            const r = (0.5 + 1.3 * Math.sqrt(after)) * f.size;
+            glow
+              .color(f.r * 2, f.g * 2, f.b * 2, 0.95 * (1 - after), 1.6)
+              .shape(SHAPE_RING, Math.min(0.5, 0.16 / r), 0.4);
+            glow.ground(f.x, 0.07, f.z, r, r, 0);
+            if (f.burst > 0) {
+              stateColor[0] = f.r * 3;
+              stateColor[1] = f.g * 3;
+              stateColor[2] = f.b * 3;
+              stateColor[3] = 1;
+              stateEnd[0] = f.r;
+              stateEnd[1] = f.g;
+              stateEnd[2] = f.b;
+              stateEnd[3] = 0;
+              emit(pState, f.x, 1.1, f.z, f.burst);
+              f.burst = 0;
+            }
+            if (f.light) addLight(f.x, 1.6, f.z, fcol(f), 2.6 * (1 - after) * f.size, 4.5 * f.size);
+          }
           break;
         }
         case F_RING: {
+          // A thin line that opens out: its width is in metres, so a big ring stays a line.
           const r = (0.4 + 0.6 * Math.sqrt(k)) * f.size;
-          glow.color(f.r * 2, f.g * 2, f.b * 2, fade * 0.9, 1.5).shape(SHAPE_RING, 0.12, 0.4);
+          glow
+            .color(f.r * 1.6, f.g * 1.6, f.b * 1.6, fade * 0.8, 1.2)
+            .shape(SHAPE_RING, Math.min(0.5, 0.16 / r), 0.3);
           glow.ground(f.x, f.y, f.z, r, r, 0);
           break;
         }
         case F_STAR: {
           const s = f.size * (0.6 + 0.6 * k);
-          glow.color(f.r * 3, f.g * 3, f.b * 3, fade, 3).shape(SHAPE_STAR, 0, 1);
+          glow.color(f.r * 2.2, f.g * 2.2, f.b * 2.2, fade, 2).shape(SHAPE_STAR, 0, 1);
           glow.bill(b, f.x, f.y, f.z, s, s, k * 1.5);
           break;
         }
         case F_PILLAR: {
-          const h = 7 * Math.min(1, k * 5);
-          glow.color(f.r * 2, f.g * 2, f.b * 2, fade * 0.8, 2).shape(SHAPE_BEAM, 0.3, 0.6);
-          glow.upright(b, f.x, f.y, f.z, 1.1 * f.size, h);
-          if (f.light) addLight(f.x, 2, f.z, fcol(f), 3 * fade, 7);
+          // A thin shaft: whoever stands in it stays visible.
+          const h = 5 * Math.min(1, k * 5);
+          glow.color(f.r * 1.6, f.g * 1.6, f.b * 1.6, fade * 0.55, 1.4).shape(SHAPE_BEAM, 0.3, 0.5);
+          glow.upright(b, f.x, f.y, f.z, 0.6 * f.size, h);
+          if (f.light) addLight(f.x, 2, f.z, fcol(f), 2 * fade, 6);
           break;
         }
         case F_COLUMN: {
-          const h = 9 * Math.min(1, k * 3);
-          glow.color(f.r * 3, f.g * 3, f.b * 3, fade, 2.5).shape(SHAPE_BEAM, 0.5, 0.8);
-          glow.upright(b, f.x, f.y, f.z, 1.6 * f.size, h);
-          glow.color(f.r * 2, f.g * 2, f.b * 2, fade * 0.7, 1.5).shape(SHAPE_DISC, 0.6);
-          glow.ground(f.x, 0.05, f.z, 2.4 * f.size, 2.4 * f.size, 0);
-          if (f.light) addLight(f.x, 2, f.z, fcol(f), 4 * fade, 9);
+          const h = 7 * Math.min(1, k * 3);
+          glow.color(f.r * 1.6, f.g * 1.6, f.b * 1.6, fade * 0.7, 1.4).shape(SHAPE_BEAM, 0.5, 0.6);
+          glow.upright(b, f.x, f.y, f.z, 0.9 * f.size, h);
+          if (f.light) addLight(f.x, 2, f.z, fcol(f), 1.6 * fade, 6);
           break;
         }
         case F_DARK_RING: {
           const r = (0.5 + 0.5 * Math.sqrt(k)) * f.size;
           dark.color(0.01, 0.01, 0.015, fade * 0.85, 0).shape(SHAPE_DISC, 0.5);
           dark.ground(f.x, f.y, f.z, r, r, 0);
+          break;
+        }
+        case F_PUFF: {
+          // Grave dust: a soft grey cloud that swells and thins. Not a glow, so it reads as matter.
+          // Under it one thin bone ring opens on the ground where the body stood.
+          const s = (1.0 + 1.4 * Math.sqrt(k)) * f.size;
+          dark.color(0.5, 0.48, 0.45, 0.7 * fade * fade, 0).shape(SHAPE_DISC, 0.95);
+          dark.bill(b, f.x, f.y + 0.5 * k, f.z, s, s);
+          const r = (0.35 + 0.75 * Math.sqrt(k)) * f.size;
+          glow
+            .color(f.r * 1.5, f.g * 1.5, f.b * 1.5, 0.75 * fade, 0.8)
+            .shape(SHAPE_RING, 0.09 / r, 0);
+          glow.ground(f.x, 0.06, f.z, r, r, 0);
           break;
         }
         case F_STORM: {
@@ -677,20 +808,21 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             const qx = f.sx + (f.x - f.sx) * u + (hash01(seed + s) - 0.5) * j;
             const qy = f.sy + (f.y - f.sy) * u + (hash01(seed + s + 50) - 0.5) * j;
             const qz = f.sz + (f.z - f.sz) * u + (hash01(seed + s + 99) - 0.5) * j;
-            glow.color(f.r * 4, f.g * 4, f.b * 4, fade, 3).shape(SHAPE_BEAM, 1, 1);
-            glow.beam(b, px, py, pz, qx, qy, qz, 0.18);
+            glow.color(f.r * 2.6, f.g * 2.6, f.b * 2.6, fade, 2.2).shape(SHAPE_BEAM, 1, 1, 1);
+            glow.beam(b, px, py, pz, qx, qy, qz, 0.14);
             px = qx;
             py = qy;
             pz = qz;
           }
-          if (f.light) addLight(f.sx, 2.5, f.sz, NEUTRAL.storm, 5 * fade, 9);
+          if (f.light) addLight(f.sx, 2.5, f.sz, NEUTRAL.storm, 3 * fade, 8);
           break;
         }
       }
     }
   };
 
-  // State marks on the crowd: one instance list per mark type, never one draw per enemy.
+  // State marks on the crowd: one instance list per mark type, never one draw per enemy. Each
+  // state is one shape in one colour, the HUD's glyph for it, placed where a crowd cannot hide it.
   const drawEnemyMarks = (view: RunView) => {
     const e = view.enemies;
     const pinned = STATE_RGB.pinned;
@@ -711,64 +843,53 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       const ph = hash01(id);
       // Rising enemies grow their marks in.
       const grow = phase === 0 ? clamp01(e.phaseT[i]! * 2) : 1;
+      // Toward the camera on the ground, so foot marks sit in front of their own body.
+      let cx = b.ex - x;
+      let cz = b.ez - z;
+      const cl = Math.hypot(cx, cz) || 1;
+      cx /= cl;
+      cz /= cl;
       if (bits & STATE_BIT.candlelight) {
-        const flick = 0.85 + 0.15 * Math.sin(time * 13 + ph * 40);
-        glow.rgb(candle, 1.6 * flick, 0.55 * grow, 0.8).shape(SHAPE_DISC, 0.7);
-        glow.ground(x, 0.05, z, rad + 0.55, rad + 0.55, 0);
-        // Small flames licking at the feet, either side.
-        const a = Math.atan2(b.rx, b.rz);
-        const ox = Math.sin(a) * rad * 0.8;
-        const oz = Math.cos(a) * rad * 0.8;
-        const fh = (0.5 + 0.15 * Math.sin(time * 9 + ph * 20)) * h * 0.35 * grow;
-        glow.rgb(candle, 2.5, 0.9, 2).shape(SHAPE_FLAME, 0, 0.7);
-        glow.upright(b, x - ox, 0.0, z - oz, fh * 0.55, fh);
-        glow.upright(b, x + ox, 0.0, z + oz, fh * 0.5, fh * 0.85);
+        // Standing in candlelight: one flame at the feet. The pool and its light do the rest.
+        const fh = (0.62 + 0.08 * Math.sin(time * 9 + ph * 20)) * grow;
+        glow.rgb(candle, 1.9, 0.95, 1.6).shape(SHAPE_FLAME, 0, 0.5);
+        glow.upright(
+          b,
+          x + cx * rad * 0.9 - cz * rad * 0.5,
+          0,
+          z + cz * rad * 0.9 + cx * rad * 0.5,
+          fh * 0.5,
+          fh,
+        );
       }
       if (bits & STATE_BIT.pinned) {
-        // Two or three nails standing out of the body, heads outward, glowing iron blue.
-        const count = 2 + ((id & 1) as number);
-        for (let n = 0; n < count; n++) {
-          const yaw = (ph + n / count) * TAU;
-          const hy = h * (0.42 + 0.18 * n);
-          const out = rad * 0.55;
-          nails.rgb(pinned, 1.5, 1, 2.2);
-          // The nail points inward (yaw + PI) and tips slightly down into the body.
-          nails.put(
-            x + Math.sin(yaw) * out,
-            hy,
-            z + Math.cos(yaw) * out,
-            yaw + Math.PI,
-            0.35,
-            0,
-            1.6 * grow,
-            1.6 * grow,
-            0.9 * grow,
-          );
-        }
-        glow.rgb(pinned, 2, 0.95 * grow, 1.4).shape(SHAPE_RING, 0.16, 0.3);
-        glow.ground(x, 0.07, z, rad + 0.3, rad + 0.3, 0);
+        // Pinned: one long nail driven down through the body, its head standing clear above, and
+        // a thin ring where it holds the ground.
+        nails.rgb(pinned, 1.3, 1, 0.4);
+        nails.put(x, h + 0.15, z, ph * TAU, HALF_PI, 0, 2.2 * grow, 2.2 * grow, 1.4 * grow);
+        const r = rad + 0.25;
+        glow.rgb(pinned, 1.3, 0.7 * grow, 0.6).shape(SHAPE_RING, 0.1 / r, 0);
+        glow.ground(x, 0.07, z, r, r, 0);
       }
       if (bits & STATE_BIT.grave) {
-        // A soul-green wisp circling the feet: this one is marked for the grave.
-        const a = time * 2.4 + ph * TAU;
-        const wx = x + Math.sin(a) * (rad + 0.25);
-        const wz = z + Math.cos(a) * (rad + 0.25);
-        glow.rgb(grave, 2.4, 0.95 * grow, 2).shape(SHAPE_FLAME, 0, 0.6);
-        glow.upright(b, wx, 0.15 + 0.1 * Math.sin(time * 5 + ph * 9), wz, 0.32, 0.6);
-        glow.rgb(grave, 1.2, 0.5 * grow, 0.6).shape(SHAPE_DISC, 0.8);
-        glow.ground(x, 0.06, z, rad + 0.2, rad + 0.2, 0);
+        // Marked for the grave: a soul-green wisp circling it at chest height, its thread rising
+        // past the head so a crowd cannot hide it.
+        const a = time * 1.6 + ph * TAU;
+        const wx = x + cx * rad * 0.5 + Math.sin(a) * (rad + 0.15);
+        const wz = z + cz * rad * 0.5 + Math.cos(a) * (rad + 0.15);
+        glow.rgb(grave, 1.9, 0.95 * grow, 1.6).shape(SHAPE_WISP, 0, 0.6, time * 4 + ph * TAU);
+        glow.upright(b, wx, h * 0.45, wz, 0.75, 1.5);
       }
       if (bits & STATE_BIT.named) {
-        // The epitaph sigil over the head, drawn over the crowd; a crimson ring and thread below.
-        const bob = Math.sin(time * 2.2 + ph * 7) * 0.12;
-        const sy = h + 0.85 + bob;
-        const s = (0.8 + 0.25 * Math.min(1, rad)) * grow;
-        top.rgb(named, 2.4, 1, 2.5).shape(SHAPE_SIGIL, 0, 0.6);
-        top.bill(b, x, sy, z, s * 1.0, s * 1.25);
-        glow.rgb(named, 1.6, 0.35 * grow, 1).shape(SHAPE_BEAM, 0, 0);
-        glow.beam(b, x, 0.1, z, x, sy - s * 0.6, z, 0.25);
-        glow.rgb(named, 2, 0.95 * grow, 1.6).shape(SHAPE_RING, 0.2, 0.3);
-        glow.ground(x, 0.08, z, rad + 0.55, rad + 0.55, time * 0.8);
+        // Named: the epitaph sigil over the head, drawn over the crowd, tied to its body by a
+        // faint thread.
+        const bob = Math.sin(time * 2.2 + ph * 7) * 0.1;
+        const s = (0.85 + 0.3 * Math.min(1, rad)) * grow;
+        const sy = h + 0.75 + s * 0.65 + bob;
+        top.rgb(named, 2, 1, 2).shape(SHAPE_SIGIL, 0, 0.5);
+        top.bill(b, x, sy, z, s, s * 1.3);
+        glow.rgb(named, 1.4, 0.4 * grow, 0.8).shape(SHAPE_BEAM, 0, 0);
+        glow.beam(b, x, h * 0.6, z, x, sy - s * 0.6, z, 0.12);
       }
     }
   };
@@ -789,12 +910,14 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const sink = (1 - fade) * 0.25;
           mounds.color(1, 1, 1, 1, 0.05).put(g.x, -sink, g.z, ph * TAU, 0, 0, 0.9, 0.9, 0.9);
           const bob = Math.sin(time * 3 + ph * 20) * 0.12;
-          glow.rgb(c, 2.6, 0.95 * fade, 2.2).shape(SHAPE_FLAME, 0, 0.7);
-          glow.upright(b, g.x, 0.35 + bob, g.z, 0.42, 0.85);
-          glow.rgb(c, 1.4, 0.55 * fade, 0.8).shape(SHAPE_DISC, 0.8);
-          glow.ground(g.x, 0.04, g.z, Math.max(0.9, g.r), Math.max(0.9, g.r), 0);
+          // The same wisp the marked dead carry, rising from the mound, and a thin rim for reach.
+          glow.rgb(c, 2, 0.95 * fade, 1.8).shape(SHAPE_WISP, 0, 0.7, time * 3 + ph * TAU);
+          glow.upright(b, g.x, 0.3 + bob, g.z, 0.6, 1.25);
+          const gr = Math.max(0.9, g.r);
+          glow.rgb(c, 1.3, 0.5 * fade, 0.6).shape(SHAPE_RING, 0.08 / gr, 0);
+          glow.ground(g.x, 0.04, g.z, gr, gr, 0);
           if (grave++ < 24) {
-            setStateColor('grave', 2.5);
+            setStateColor('grave', 2);
             emit(pMote, g.x, 0.6, g.z, rate(0, 3, dtd));
           }
           break;
@@ -804,12 +927,13 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const flick =
             0.88 + 0.12 * Math.sin(time * 17 + ph * 31) * Math.sin(time * 7.3 + ph * 11);
           candles.color(1, 1, 1, 1, 0.15).put(g.x, 0, g.z, ph * TAU, 0, 0, 1.4, 1.4, 1.4);
-          glow.rgb(c, 3, fade, 3).shape(SHAPE_FLAME, 0, 0.9);
-          glow.upright(b, g.x, 0.74, g.z, 0.22 * flick, 0.5 * flick);
-          // The pool of light: its soft edge is the reach of Candlelight.
-          glow.rgb(c, 1.2 * flick, 0.5 * fade, 0.5).shape(SHAPE_DISC, 0.45);
+          glow.rgb(c, 2.2, fade, 2.2).shape(SHAPE_FLAME, 0, 0.9);
+          glow.upright(b, g.x, 0.74, g.z, 0.26 * flick, 0.6 * flick);
+          // The pool of light: a faint wash (the point light does the lighting) and a thin rim
+          // that is the true reach of Candlelight. The dead inside stay readable.
+          glow.rgb(c, flick, 0.13 * fade, 0.15).shape(SHAPE_DISC, 0.7);
           glow.ground(g.x, 0.03, g.z, g.r, g.r, 0);
-          glow.rgb(c, 1.4, 0.35 * fade, 0.6).shape(SHAPE_RING, 0.05, 0);
+          glow.rgb(c, 1.4, 0.5 * fade, 0.6).shape(SHAPE_RING, 0.07 / Math.max(0.5, g.r), 0);
           glow.ground(g.x, 0.035, g.z, g.r, g.r, 0);
           break;
         }
@@ -818,7 +942,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           dark.color(0.035, 0.025, 0.02, 0.85 * fade, 0).shape(SHAPE_DISC, 0.35);
           dark.ground(g.x, 0.02, g.z, g.r, g.r, ph * TAU);
           const rc = sc ?? NEUTRAL.bone;
-          glow.rgb(rc, 1.4, 0.6 * fade, 0.8).shape(SHAPE_RING, 0.07, 0);
+          glow.rgb(rc, 1.3, 0.55 * fade, 0.6).shape(SHAPE_RING, 0.08 / Math.max(0.5, g.r), 0);
           glow.ground(g.x, 0.04, g.z, g.r, g.r, 0);
           const n = Math.min(7, 3 + Math.floor(g.r * 1.5));
           for (let k = 0; k < n; k++) {
@@ -855,8 +979,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             dark.ground(g.x, 0.02, g.z, isTrench ? g.r : 0.65, isTrench ? g.r : 1.15, ph * TAU);
           }
           const rc = sc ?? NEUTRAL.ash;
-          const s = sc ? 1.6 : 1.0;
-          glow.rgb(rc, s, 0.55 * fade, sc ? 1 : 0.2).shape(SHAPE_RING, 0.08, 0);
+          const s = sc ? 1.4 : 0.9;
+          glow
+            .rgb(rc, s, 0.5 * fade, sc ? 0.7 : 0.15)
+            .shape(SHAPE_RING, 0.08 / Math.max(0.5, isTrench ? g.r : 1), 0);
           if (hasEnd) {
             glow.shape(SHAPE_BEAM, 0, 0);
             const dx = g.x2! - g.x;
@@ -864,8 +990,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             const l = Math.hypot(dx, dz) || 1;
             const px = (-dz / l) * halfW;
             const pz = (dx / l) * halfW;
-            glow.strip(g.x + px, g.z + pz, g.x2! + px, g.z2! + pz, 0.04, 0.12);
-            glow.strip(g.x - px, g.z - pz, g.x2! - px, g.z2! - pz, 0.04, 0.12);
+            glow.strip(g.x + px, g.z + pz, g.x2! + px, g.z2! + pz, 0.04, 0.08);
+            glow.strip(g.x - px, g.z - pz, g.x2! - px, g.z2! - pz, 0.04, 0.08);
           } else {
             glow.ground(g.x, 0.04, g.z, isTrench ? g.r : 0.7, isTrench ? g.r : 1.2, ph * TAU);
           }
@@ -879,17 +1005,17 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const x2 = g.x2 ?? g.x;
           const z2 = g.z2 ?? g.z;
           const len = Math.hypot(x2 - g.x, z2 - g.z);
-          glow.rgb(c, 1.3, 0.6 * fade, 0.8).shape(SHAPE_BEAM, 0, 0.3);
-          glow.strip(g.x, g.z, x2, z2, 0.05, 0.6);
-          const n = Math.max(2, Math.min(14, Math.ceil(len / 0.6)));
+          glow.rgb(c, 0.9, 0.4 * fade, 0.4).shape(SHAPE_BEAM, 0, 0.2);
+          glow.strip(g.x, g.z, x2, z2, 0.05, 0.4);
+          const n = Math.max(2, Math.min(12, Math.ceil(len / 0.8)));
           for (let k = 0; k <= n; k++) {
             const u = k / n;
             const fl = 0.75 + 0.25 * Math.sin(time * 11 + k * 2.3 + ph * 10);
-            glow.rgb(c, 2.8, fade, 2.2).shape(SHAPE_FLAME, 0, 0.8);
-            glow.upright(b, g.x + (x2 - g.x) * u, 0, g.z + (z2 - g.z) * u, 0.55 * fl, 1.35 * fl);
+            glow.rgb(c, 1.2, 0.8 * fade, 1).shape(SHAPE_FLAME, 0, 0.5);
+            glow.upright(b, g.x + (x2 - g.x) * u, 0, g.z + (z2 - g.z) * u, 0.45 * fl, 1.0 * fl);
           }
           if (particles) {
-            const n2 = rate(1, 10 * len * 0.2, dtd);
+            const n2 = Math.min(4, rate(1, 10 * len * 0.2, dtd));
             for (let k = 0; k < n2; k++) {
               const u = hash01(Math.floor(time * 1000) + k);
               emit(pEmber, g.x + (x2 - g.x) * u, 0.6, g.z + (z2 - g.z) * u, 1);
@@ -898,7 +1024,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           break;
         }
         default: {
-          glow.rgb(sc ?? NEUTRAL.silver, 1.3, 0.5 * fade, 0.8).shape(SHAPE_DISC, 0.5);
+          glow
+            .rgb(sc ?? NEUTRAL.silver, 1.3, 0.5 * fade, 0.6)
+            .shape(SHAPE_RING, 0.08 / Math.max(0.5, g.r), 0);
           glow.ground(g.x, 0.04, g.z, g.r, g.r, 0);
         }
       }
@@ -925,8 +1053,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         const swept = t * half;
         const mid = a.yaw - half + swept;
         glow
-          .rgb(NEUTRAL.silver, 3, 0.9 * fade, 1.5)
-          .shape(SHAPE_ARC, 0.3, 0.8, Math.max(0.05, swept));
+          .rgb(NEUTRAL.silver, 1.6, 0.7 * fade, 1)
+          .shape(SHAPE_ARC, 0.3, 0.6, Math.max(0.05, swept));
         glow.ground(a.x, 0.06, a.z, reach, reach, mid);
         const slot = slotFor(spadeSlots, spadeTrail, a.id, time, 0.22);
         if (slot >= 0) {
@@ -939,7 +1067,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         nails
           .rgb(NEUTRAL.silver, 1, 1, 0.6)
           .put(a.x, a.y > 0 ? a.y : 1.1, a.z, a.yaw, 0, time * 20, 1.4 * sc, 1.4 * sc, 1.3 * sc);
-        glow.rgb(NEUTRAL.silver, 1.5, 0.6, 1.2).shape(SHAPE_BEAM, 0.5, 0.5);
+        glow.rgb(NEUTRAL.silver, 1.1, 0.45, 0.8).shape(SHAPE_BEAM, 0.5, 0.5);
         glow.beam(
           b,
           a.x - Math.sin(a.yaw) * 1.6,
@@ -956,7 +1084,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         // The nail rain: point down, a short streak above it, and where it will land on the ground.
         const y = Math.max(a.y, 0.2);
         nails.rgb(NEUTRAL.silver, 1, 1, 0.6).put(a.x, y, a.z, a.yaw, HALF_PI, 0, 1.4, 1.4, 1.3);
-        glow.rgb(NEUTRAL.silver, 1.5, 0.6, 1.2).shape(SHAPE_BEAM, 0.5, 0.5);
+        glow.rgb(NEUTRAL.silver, 1.1, 0.45, 0.8).shape(SHAPE_BEAM, 0.5, 0.5);
         glow.beam(b, a.x, y + 1.6, a.z, a.x, y, a.z, 0.12);
         glow.rgb(NEUTRAL.silver, 0.8, 0.5 * clamp01(a.t), 0.4).shape(SHAPE_RING, 0.2, 0);
         glow.ground(a.x, 0.04, a.z, 0.35, 0.35, 0);
@@ -972,26 +1100,24 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const fx = a.x + Math.cos(a.yaw) * 0 + Math.sin(a.yaw) * Math.sin(q) * r * 0.9;
           const fz = a.z + Math.cos(a.yaw) * Math.sin(q) * r * 0.9;
           const fy = r + Math.cos(q) * r * 0.9;
-          glow.rgb(NEUTRAL.ember, 2, 0.9, 2).shape(SHAPE_FLAME, 0, 0.9);
-          glow.upright(b, fx, fy - 0.2, fz, 0.45 * sc, 0.9 * sc);
+          glow.rgb(NEUTRAL.ember, 1.3, 0.85, 1.2).shape(SHAPE_FLAME, 0, 0.6);
+          glow.upright(b, fx, fy - 0.2, fz, 0.4 * sc, 0.8 * sc);
         }
-        glow.rgb(NEUTRAL.ember, 0.7, 0.5, 0.6).shape(SHAPE_DISC, 0.7);
-        glow.ground(a.x, 0.05, a.z, 1.4 * sc, 1.4 * sc, 0);
         const slot = slotFor(fireSlots, fireTrail, a.id, time, 0.4);
         if (slot >= 0) {
           fireSlots.last[slot] = time;
           fireTrail.push(slot, a.x, 0.08, a.z);
         }
-        emit(pEmber, a.x, r, a.z, rate(2, 50, dtd));
-        addLight(a.x, 1.2, a.z, NEUTRAL.ember, 6, 2.5);
+        emit(pEmber, a.x, r, a.z, rate(2, 30, dtd));
+        addLight(a.x, 1.2, a.z, NEUTRAL.ember, 2.5, 3);
         break;
       }
       case 'candle': {
         candles
           .color(1, 1, 1, 1, 0.15)
           .put(a.x, a.y, a.z, a.yaw, 0, 0, 1.4 * sc, 1.4 * sc, 1.4 * sc);
-        glow.rgb(STATE_RGB.candlelight, 3, 1, 3).shape(SHAPE_FLAME, 0, 0.9);
-        glow.upright(b, a.x, a.y + 0.74 * sc, a.z, 0.22 * sc, 0.5 * sc);
+        glow.rgb(STATE_RGB.candlelight, 2.2, 1, 2.2).shape(SHAPE_FLAME, 0, 0.9);
+        glow.upright(b, a.x, a.y + 0.74 * sc, a.z, 0.26 * sc, 0.6 * sc);
         break;
       }
       case 'bell': {
@@ -1000,8 +1126,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         bells
           .color(0.9, 0.92, 1, 1, 0.5)
           .put(a.x, y, a.z, a.yaw, 0, swing, 0.9 * sc, 0.9 * sc, 0.9 * sc);
-        glow.rgb(NEUTRAL.silver, 1.6, 0.5 * (1 - a.t * 0.5), 1).shape(SHAPE_DISC, 0.9);
-        glow.bill(b, a.x, y + 0.4 * sc, a.z, 2.2 * sc, 2.2 * sc);
+        glow.rgb(NEUTRAL.silver, 1, 0.22 * (1 - a.t * 0.5), 0.5).shape(SHAPE_DISC, 0.9);
+        glow.bill(b, a.x, y + 0.4 * sc, a.z, 1.5 * sc, 1.5 * sc);
         break;
       }
       case 'toll': {
@@ -1010,10 +1136,16 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         const t = clamp01(a.t);
         const r = Math.max(0.3, sc);
         const fade = 1 - t * t;
-        glow.rgb(NEUTRAL.silver, 2.4, fade, 2.2).shape(SHAPE_RING, 0.06, 0.8);
+        // Widths are in metres, so the ring is a line at any size and the middle stays clear.
+        glow
+          .rgb(NEUTRAL.silver, 1.3, 0.75 * fade, 0.9)
+          .shape(SHAPE_RING, Math.min(0.5, 0.13 / r), 0.3);
         glow.ground(a.x, 0.1, a.z, r, r, 0);
-        glow.rgb(NEUTRAL.silver, 1.4, fade * 0.5, 1).shape(SHAPE_RING, 0.04, 0.2);
-        glow.ground(a.x, 0.09, a.z, r * 0.82, r * 0.82, 0);
+        const r2 = r * 0.82;
+        glow
+          .rgb(NEUTRAL.silver, 1, fade * 0.25, 0.3)
+          .shape(SHAPE_RING, Math.min(0.5, 0.08 / r2), 0);
+        glow.ground(a.x, 0.09, a.z, r2, r2, 0);
         break;
       }
       case 'carve': {
@@ -1030,7 +1162,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const w = 0.7 * sc;
           const ax = a.x - b.rx * w * 0.5;
           const az = a.z - b.rz * w * 0.5;
-          glow.rgb(c, 3, 1 - t * 0.6, 3).shape(SHAPE_BEAM, 1, 1);
+          glow.rgb(c, 2.2, 1 - t * 0.6, 2.2).shape(SHAPE_BEAM, 1, 1);
           glow.beam(
             b,
             ax,
@@ -1044,8 +1176,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         }
         if (t > 0.4) {
           const s = clamp01((t - 0.4) / 0.4);
-          top.rgb(c, 2.4, s, 2.5).shape(SHAPE_SIGIL, 0, 0.6);
-          top.bill(b, a.x, sigilY + (1 - s) * -0.6, a.z, 0.9 * s, 1.1 * s);
+          top.rgb(c, 2.2, s, 2.2).shape(SHAPE_SIGIL, 0, 0.6);
+          top.bill(b, a.x, sigilY + (1 - s) * -0.6, a.z, 0.95 * s, 1.25 * s);
         }
         break;
       }
@@ -1059,16 +1191,17 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       case 'bearer': {
         const bob = Math.sin(time * 4 + hash01(a.id) * 10) * 0.08;
-        glow.rgb(NEUTRAL.silver, 1.6, 0.75, 1.2).shape(SHAPE_FLAME, 0, 0.5);
-        glow.upright(b, a.x, (a.y > 0 ? a.y - 1 : 0) + bob, a.z, 0.8 * sc, 1.9 * sc);
-        glow.rgb(NEUTRAL.silver, 1, 0.3, 0.4).shape(SHAPE_DISC, 0.8);
-        glow.ground(a.x, 0.04, a.z, 0.45 * sc, 0.45 * sc, 0);
+        // A pale shade under the coffin: a soft upright smear, dimmer than any state mark.
+        glow.rgb(NEUTRAL.silver, 0.8, 0.5, 0.4).shape(SHAPE_BEAM, 0, 0.2);
+        glow.upright(b, a.x, (a.y > 0 ? a.y - 1 : 0) + bob, a.z, 0.5 * sc, 1.5 * sc);
         break;
       }
       case 'slam': {
         const t = clamp01(a.t);
         const r = Math.max(0.4, sc * (0.3 + 0.7 * Math.sqrt(t)));
-        glow.rgb(NEUTRAL.bone, 2, 1 - t, 1.6).shape(SHAPE_RING, 0.18, 0.5);
+        glow
+          .rgb(NEUTRAL.bone, 1.5, 0.9 * (1 - t), 1.2)
+          .shape(SHAPE_RING, Math.min(0.5, 0.2 / r), 0.4);
         glow.ground(a.x, 0.08, a.z, r, r, 0);
         dark.color(0.02, 0.015, 0.01, 0.6 * (1 - t), 0).shape(SHAPE_DISC, 0.5);
         dark.ground(a.x, 0.03, a.z, r * 0.6, r * 0.6, 0);
@@ -1093,10 +1226,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         wings.color(1, 1, 1, 1, 0).put(a.x, y + 0.03, a.z, a.yaw, pitch, -flap, -s, s, s);
         dark.color(0, 0, 0, 0.35, 0).shape(SHAPE_DISC, 0.7);
         dark.ground(a.x, 0.02, a.z, 0.35 * s, 0.5 * s, a.yaw);
-        // Black birds at night: a faint moonlit halo behind and a pale eye keep them readable.
-        glow.rgb(NEUTRAL.bone, 0.22, 0.45, 0.15).shape(SHAPE_DISC, 0.5);
-        glow.bill(b, a.x, y, a.z, 2.2 * s, 1.4 * s);
-        glow.rgb(NEUTRAL.bone, 2.5, 1, 1.5).shape(SHAPE_STAR, 0, 1);
+        // Black birds at night: a very faint moonlit haze behind and a pale eye keep them readable.
+        glow.rgb(NEUTRAL.bone, 0.12, 0.4, 0.05).shape(SHAPE_DISC, 0.95);
+        glow.bill(b, a.x, y, a.z, 1.6 * s, 1.1 * s);
+        glow.rgb(NEUTRAL.bone, 2, 1, 1.2).shape(SHAPE_STAR, 0, 1);
         glow.bill(
           b,
           a.x + Math.sin(a.yaw) * 0.3 * s,
@@ -1109,10 +1242,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       case 'chorister': {
         const bob = Math.sin(time * 3 + a.id) * 0.1;
-        glow.rgb(NEUTRAL.bone, 1.8, 0.8, 1.4).shape(SHAPE_FLAME, 0, 0.6);
-        glow.upright(b, a.x, Math.max(a.y, 0) + bob, a.z, 0.7 * sc, 1.7 * sc);
+        glow.rgb(NEUTRAL.bone, 0.9, 0.6, 0.5).shape(SHAPE_BEAM, 0, 0.2);
+        glow.upright(b, a.x, Math.max(a.y, 0) + bob, a.z, 0.5 * sc, 1.6 * sc);
         glow
-          .rgb(NEUTRAL.bone, 2.4, 0.8 * Math.abs(Math.sin(time * 4 + a.id)), 2)
+          .rgb(NEUTRAL.bone, 1.8, 0.8 * Math.abs(Math.sin(time * 4 + a.id)), 1.5)
           .shape(SHAPE_STAR, 0, 1);
         glow.bill(b, a.x, 2.1 * sc + bob, a.z, 0.5, 0.5, time);
         break;
@@ -1120,10 +1253,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       default: {
         // An unknown part still shows: a glowing shape at the actor.
         const y = a.y > 0 ? a.y : 1;
-        glow.rgb(NEUTRAL.silver, 2, 0.8, 1.6).shape(SHAPE_DISC, 0.8);
-        glow.bill(b, a.x, y, a.z, 0.9 * sc, 0.9 * sc);
-        glow.rgb(NEUTRAL.silver, 2.5, 0.8, 2).shape(SHAPE_STAR, 0, 1);
-        glow.bill(b, a.x, y, a.z, 1.2 * sc, 1.2 * sc, time);
+        glow.rgb(NEUTRAL.silver, 1, 0.5, 0.6).shape(SHAPE_DISC, 0.8);
+        glow.bill(b, a.x, y, a.z, 0.6 * sc, 0.6 * sc);
+        glow.rgb(NEUTRAL.silver, 1.6, 0.8, 1.2).shape(SHAPE_STAR, 0, 1);
+        glow.bill(b, a.x, y, a.z, 0.9 * sc, 0.9 * sc, time);
       }
     }
   };
@@ -1137,17 +1270,16 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       const z = s.z[i]!;
       const ph = hash01(i * 7919 + Math.floor(x * 10));
       const y = 0.45 + Math.sin(time * 3 + ph * 20) * 0.08;
-      shards.rgb(NEUTRAL.shard, 1, 1, 0.6).put(x, y, z, time * 2 + ph * TAU, 0, 0, 1, 1, 1);
+      shards
+        .rgb(NEUTRAL.shard, 0.8, 1, 0.25)
+        .put(x, y, z, time * 2 + ph * TAU, 0, 0, 0.7, 0.7, 0.7);
       if (s.homing[i]) {
         // A streak behind it toward where it came from (away from the hero).
         const dx = x - hx;
         const dz = z - hz;
         const l = Math.hypot(dx, dz) || 1;
-        glow.rgb(NEUTRAL.shard, 1.6, 0.7, 1.2).shape(SHAPE_BEAM, 0.4, 0.5);
-        glow.beam(b, x, y, z, x + (dx / l) * 0.9, y, z + (dz / l) * 0.9, 0.12);
-      } else {
-        glow.rgb(NEUTRAL.shard, 0.8, 0.35, 0.5).shape(SHAPE_DISC, 0.9);
-        glow.ground(x, 0.03, z, 0.3, 0.3, 0);
+        glow.rgb(NEUTRAL.shard, 1.1, 0.5, 0.8).shape(SHAPE_BEAM, 0.4, 0.5);
+        glow.beam(b, x, y, z, x + (dx / l) * 0.9, y, z + (dz / l) * 0.9, 0.09);
       }
     }
   };
@@ -1175,7 +1307,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       const g = view.ground[best]!;
       const fade = g.life > 0 ? clamp01(g.ttl / Math.min(0.6, g.life)) : 1;
       const fl = 0.9 + 0.1 * Math.sin(time * 17 + best);
-      addLight(g.x, 1.1, g.z, STATE_RGB.candlelight, 3.2 * fade * fl, g.r * 1.25 + 1);
+      addLight(g.x, 1.1, g.z, STATE_RGB.candlelight, 1.4 * fade * fl, g.r * 1.1 + 0.5);
     }
   };
 
@@ -1195,6 +1327,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   };
 
   return {
+    stats,
     onEvents(events, count) {
       for (let i = 0; i < count; i++) onEvent(events[i]!);
     },
@@ -1222,6 +1355,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       dark.begin();
       for (let i = 0; i < solids.length; i++) solids[i]!.begin();
       lightsUsed = 0;
+      stats.chains = 0;
+      stats.flashes = 0;
 
       drawFlashes();
       drawGround(view, dtd);
@@ -1238,6 +1373,17 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       fireTrail.draw(frame);
       if (particles) frame.drawable(particles);
       top.draw(frame);
+      stats.instances = glow.n + top.n + dark.n;
+      stats.dropped = glow.dropped + top.dropped + dark.dropped;
+      for (let i = 0; i < solids.length; i++) {
+        stats.instances += solids[i]!.n;
+        stats.dropped += solids[i]!.dropped;
+      }
+      stats.lights = lightsUsed;
+      stats.emits = emits;
+      // The particle pool has taken this frame's emits; the next frame's budget starts here.
+      emits = 0;
+      lowEmits = 0;
     },
 
     dispose() {
@@ -1247,6 +1393,26 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       for (let i = 0; i < solids.length; i++) solids[i]!.dispose();
       spadeTrail.destroy();
       fireTrail.destroy();
+      // Meshes and materials are this fx's own: a new night builds new ones.
+      meshes.quad.destroy();
+      meshes.nail.destroy();
+      meshes.spade.destroy();
+      meshes.wheel.destroy();
+      meshes.candle.destroy();
+      meshes.bell.destroy();
+      meshes.coffin.destroy();
+      meshes.hand.destroy();
+      meshes.raven.destroy();
+      meshes.wing.destroy();
+      meshes.mound.destroy();
+      meshes.shard.destroy();
+      glowMat.add.destroy();
+      glowMat.top.destroy();
+      glowMat.dark.destroy();
+      solidMat.destroy();
+      for (let i = 0; i < FLASHES; i++) flashes[i]!.life = 0;
+      lastView = null;
+      lastCamera = null;
     },
   };
 }

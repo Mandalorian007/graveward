@@ -3,8 +3,11 @@
  * stand-in capsules for the dead, so every state mark, ground kind, skill actor and chain flash
  * can be seen and timed.
  *
- * URL: `mode=<all|states|ground|events|<skill id>>`, `n=<crowd size>` (all mode, default 300).
- * `at=<seconds>` pauses the fake run at that time (repeatable screenshots).
+ * URL: `mode=<all|states|ground|events|<skill id>>`, `n=<crowd size>` (default 300 in `all`, 80
+ * in the one-skill modes; given, it sizes both). `at=<seconds>` pauses the fake run at that time
+ * (repeatable screenshots). `fx=0` hides fx. `post=default` keeps the engine's default god rays
+ * and floor mist, which this scene otherwise turns off: the rays smear every additive mark into
+ * streaks and the mist hides the marks in the bottom third of the screen.
  * Keys: [ and ] cycle modes, C fires a chain flash, - and = shrink or grow the crowd, P pauses.
  * Dev only: the dev scene glob never ships.
  */
@@ -28,7 +31,9 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   const qm = q.get('mode') as FakeMode | null;
   let modeIndex = Math.max(0, qm ? FAKE_MODES.indexOf(qm) : 0);
   let crowd = Math.max(0, Math.min(500, Number(q.get('n') ?? 300) || 0));
-  const run = createFakeRun(FAKE_MODES[modeIndex], crowd);
+  // The one-skill modes keep their small crowd unless the URL (or the - and = keys) sizes it.
+  let skillCrowd = q.has('n') ? crowd : 80;
+  const run = createFakeRun(FAKE_MODES[modeIndex], crowd, skillCrowd);
   const fx = createFx(ctx);
   const r = ctx.renderer;
 
@@ -61,6 +66,11 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   const fxOff = q.get('fx') === '0';
   // `at=<s>`: pause the fake run at that time, for repeatable screenshots.
   let stopAt = Number(q.get('at') ?? 0) || 0;
+  // God rays and floor mist are the shell's settings; here they are only put aside while the
+  // gallery is open, and put back on exit.
+  const plainPost = q.get('post') !== 'default';
+  const hadRays = ctx.post.settings.godRays.enabled;
+  const hadMist = ctx.post.settings.mist.enabled;
 
   const overlay = document.createElement('div');
   overlay.style.cssText =
@@ -91,7 +101,7 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
 
   const setMode = (i: number) => {
     modeIndex = (i + FAKE_MODES.length) % FAKE_MODES.length;
-    run.setMode(FAKE_MODES[modeIndex]!, crowd);
+    run.setMode(FAKE_MODES[modeIndex]!, crowd, skillCrowd);
     label();
   };
 
@@ -102,9 +112,11 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     else if (e.code === 'KeyP') paused = !paused;
     else if (e.code === 'Equal') {
       crowd = Math.min(500, crowd + 50);
+      skillCrowd = crowd;
       setMode(modeIndex);
     } else if (e.code === 'Minus') {
       crowd = Math.max(0, crowd - 50);
+      skillCrowd = crowd;
       setMode(modeIndex);
     }
   };
@@ -119,6 +131,7 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     enter() {
       ctx.surface.onResize(resize);
       resize();
+      if (plainPost) ctx.post.set({ godRays: { enabled: false }, mist: { enabled: false } });
       document.body.appendChild(overlay);
       window.addEventListener('keydown', onKey);
       label();
@@ -126,6 +139,7 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     exit() {
       window.removeEventListener('keydown', onKey);
       overlay.remove();
+      if (plainPost) ctx.post.set({ godRays: { enabled: hadRays }, mist: { enabled: hadMist } });
       fx.dispose();
       dead.dispose();
       hero.dispose();
@@ -184,7 +198,8 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       }
       dead.draw(frame);
       hero.begin();
-      hero.color(0.6, 0.56, 0.5, 1, 0);
+      // A pale stand-in, so the screen centre can be judged under bells, rings and lights.
+      hero.color(1.6, 1.5, 1.3, 1, 0.12);
       hero.put(v.hero.x, 0.9, v.hero.z, 0, 0, 0, 0.9, 0.9, 0.9);
       hero.draw(frame);
       const t0 = performance.now();

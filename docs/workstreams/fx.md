@@ -120,3 +120,45 @@
   - on this branch's base (3e73e46), `rules/run.ts` imports `./build`, which the old `build/` ignore rule kept out of git. The gates ran with an untracked local copy (not committed). main e9ffd38 fixes the ignore.
   - `vite.config.ts` ignores `**/.claude/**` in watch, so HMR is dead in every agent worktree. Restart the dev server after each edit, or narrow the ignore.
 - rules-core: please put actors for vigil-candles (`candle`) and grasping-plot (`hand`), or tell me your names. Unknown names still draw the default.
+
+### 2026-12-14: Review pass (branch ws/fx)
+
+Read cold from screenshots of every gallery mode and every skill at 50 and 300 dead, full size and as 640x360 tiles. The first pass was too bright: big filled pools and thick rings flooded the screen, the hero disappeared under the bell, and two states shared a shape.
+
+**What a player sees now**
+- Each state is one colour and one silhouette, the same four the HUD draws (`stateMark` in `ui/glyphs.ts`):
+  - Fresh grave: a green wisp, a thread winding up from a bead. It circles the marked dead at chest height and rises from each mound. It was a flame shape, the same as Candlelight.
+  - Pinned: one blue nail driven down through the body with its head clear above, and a thin ring at the feet. It was two or three sideways nails and a thick ring.
+  - Candlelight: one small flame at the feet, inside a pool that is a thin rim and a faint wash. The pool was a solid orange disc.
+  - Named: a crimson lozenge with a carved cross over the head, drawn over the crowd. It was an arched tablet.
+- Skill effects are neutral and thin. Ring widths are now in metres, so a big ring stays a line; rings have no fill. The bell's toll, the level shaft, the union rings and the shrine columns no longer veil the hero.
+- A chain is the loudest thing on screen and the shortest: a comet in the state's colour leaves the source (small ring), crosses in 0.16 s, lets go of the source and lands in a ring and a burst of motes. 0.55 s in all, 0.85 s the first time. It is drawn over the crowd. A still frame shows which end is the target.
+- A kill has its own shape: a puff of grave dust, a thin bone ring on the ground and bone shards. A hit is only sparks (a star on a crit).
+- Bearers and choristers are pale upright shades, not flames. Soul shards are smaller and dimmer. Elite-rise uses bone; storm violet belongs to the storm shrine alone.
+- Bloom from fx is about a third lower overall, so state hues stay their own colour and do not go white.
+
+**Already good:** the pale corpse-fire, the one-list-per-mesh structure, the fake run and gallery, the draw path (no allocations found on reading).
+
+**Correctness and load**
+- The flash pool is two pools: 48 that must show (chains, shafts, shrines, boss) and 64 that may be dropped (kill puffs, crit stars). A flood of kills cannot push out a chain.
+- Particle emits are capped per drawn frame (`MAX_EMITS` 200, under the engine's 256), and hits, kills and state pops stop at 96 so chains and shrines keep theirs.
+- The over-the-crowd batch holds 1024 quads (was 64): every chain the pool can hold plus the sigils.
+- `dispose` now destroys fx's meshes and materials too. A trail slot reused by the same actor id after a gap starts a fresh ribbon.
+- `createFxOn` returns `stats` (instances, dropped, chains, flashes, lights, emits), written in place.
+- New tests on the fake GPU: 500 dead with all four states for 120 frames (draws 20 or fewer, lights 6 or fewer, nothing dropped); an empty night and events before the first view; 6000 events and then 500 chains in one frame; four create and dispose cycles leave no live GPU buffer behind; every bright, saturated neutral sits more than 25 degrees from each state hue.
+
+**Dev gallery**
+- `n=` now sizes the one-skill modes too. The hero stand-in is pale so the centre can be judged.
+- The gallery turns the engine's god rays and floor mist off while it is open and puts them back on exit. `post=default` keeps them, to compare.
+
+**Not verified**
+- Frame rate. Headless fps is throttled and is not a measure; fx CPU read 0.1 to 0.4 ms a frame at 300 dead in the gallery overlay. A real window on an integrated GPU is still to do.
+- Everything was judged on grey capsules over a black floor. The kill puff is quiet there and needs a look on the real ground and the real dead. Candle pools look strong on the black floor because the point light is the only light.
+- Motion: the chain was read from stills at three moments, not from video.
+- `dispose` followed by a new fx was run on the fake GPU only.
+
+**Requests**
+- Shell (`main.ts`, `post`): add `godRays: { enabled: false }`. The rays smear every additive mark toward the top of the screen. For mist, `mist: { enabled: false }` is what the gallery was tuned with. If the shell wants ground mist, keep it out of the play area: start from `mist: { density: 0.15, top: 0.85, bottom: 1, lightScatter: 0 }` and check it against `?scene=fx&post=default` (those numbers are a starting point, not tested). Bloom at intensity 0.8, threshold 1.0 is what fx is balanced for.
+- HUD: the chain name is yours; fx draws the arc only. The arc lasts 0.55 s (0.85 s first time), so the name should appear with it and may stay longer. No change is needed to the HUD glyphs: the world marks were moved to match them.
+- Art: marks sit at `KIND_HEIGHT` plus a margin (nail head about 0.9 m above the head, sigil above that). Please keep headgear and elite crowns under that, and keep the dead and the ground free of the four state hues.
+- rules-core: a chain's arc starts at the nearest actor of the `from` skill, then at matching ground, then at the hero. A source position on the `chain` event would make it exact (proposal for the PM, contract change).
