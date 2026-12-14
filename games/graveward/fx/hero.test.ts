@@ -148,10 +148,12 @@ describe('nothing hides the Warden', () => {
     }
   }
 
+  // Seed 4's late night: since pacing round 3 its crowd is the busiest of the seeds tried (1-5),
+  // so the guard has the most to cut there (guard off: 41 frames over a tenth, on: 35).
   it('would catch it: with the rule off, the same night covers him', () => {
-    const off = night(1, 545, 25, false);
-    const on = night(1, 545, 25, true);
-    log('seed 1 late night, guard off', off);
+    const off = night(4, 545, 25, false);
+    const on = night(4, 545, 25, true);
+    log('seed 4 late night, guard off', off);
     expect(off.light).toBeGreaterThan(LIGHT_MAX);
     // (The probe itself is shown to see a covering quad in 'the probe sees a disc over him'.)
     expect(off.over).toBeGreaterThan(on.over);
