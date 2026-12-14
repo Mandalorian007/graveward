@@ -53,3 +53,173 @@ The code reference is `~/repos/thunderclap-engine/demos/arpg/`:
 - The measured fps is in your log.
 
 ## Log
+
+### What landed (branch `ws/art`)
+- `art/` builds the world art:
+  - the yard: ground, stone, iron, fire and mist, 5 draws in all;
+  - the rig shader and the six bodies: five dead plus the Warden;
+  - the crowd and the Warden;
+  - the night lights and the `NIGHT_POST` patch;
+  - the palette;
+  - the `horde.ts` fake `RunView`;
+  - the tests `art.test.ts` and `palette.test.ts`.
+- `createWorldArt(ctx)` keeps the C9 shape (`draw`, `dispose`) and returns the parts too
+  (`yard`, `crowd`, `warden`, `night`, `showHero`).
+- Dev scene `/?scene=art`:
+  - `mode=horde|empty|kind`, `kind=0..4`, `count=N`, `cam=game|orbit`;
+  - `layers=<mask>` (ground 1, stone 2, iron 4, fire 8, mist 16), `mist=0`;
+  - keys 1/2/3 for the mode, k for the next kind, g for the camera, h for walking, p for
+    pause, [ ] for the count, the arrows and w/s to orbit;
+  - `window.__gwArt` for stats.
+  - It is not in the production bundle.
+- `docs/design/art-direction.md`.
+
+### Light budget
+16 point lights in all:
+
+| Count | Owner | What |
+|---|---|---|
+| 5 | art | braziers |
+| 1 | art | sword |
+| 2 | art | witchfire (the nearest Grave Knight and the Bell-Eater) |
+| 2 | spare | held back |
+| 6 | fx | skill flashes |
+
+`ART_POINT_LIGHTS` = 10 and `FX_POINT_LIGHTS` = 6 are exported from `art/`.
+
+### Performance (measured)
+- 300 dead in the dev scene draw in 11 draw calls (about 377k triangles). `art.draw` takes
+  **0.13–0.22 ms of CPU** a frame. The empty yard takes 5 draws and 0.03–0.08 ms.
+- **Headless Chromium on this machine, vsync on: 12–31 fps.** This number does not measure the
+  art:
+  - The empty yard (5 draws) scored the same or lower in the same runs.
+  - It changes with machine load (load average about 6, with other agents' browsers running).
+- **Headless with the frame cap off** (`--disable-frame-rate-limit --disable-gpu-vsync`):
+
+  | Scene | fps | Frame time |
+  |---|---|---|
+  | 300 dead | 374–434 | 2.3–2.7 ms |
+  | Empty yard | 841–869 | 1.2 ms |
+
+  The GPU in these runs is Apple silicon, not an integrated Intel part.
+- **Not yet measured:** 60 fps in a headed browser on an integrated GPU. That needs a human
+  run of `/?scene=art`, with the frame time read from the overlay.
+- **Allocation.** The fake-GPU test wraps `art.draw` over frames: 0 ArrayBuffers. The only
+  typed arrays are the fake device's own `writeBuffer` views, one per dirty list.
+
+### Screenshots (`docs/design/screens/local/art/`, git-ignored)
+- `art-empty-1280.png`, `art-empty-667.png`: the empty yard on the game camera.
+- `art-horde-1280.png`, `art-horde-667.png`: 300 dead with an elite and the boss.
+- `art-title-orbit-1280.png`: the empty yard from the orbit camera.
+- `game-seed1-1280.png`, `game-seed1-667.png`: `/?seed=1` through the shell's night scene.
+- `k1.png`, `k2.png`, `k3.png`, `k4.png`, `d-kind0.png`: one kind at a time.
+
+### Read cold
+- The yard reads:
+  - the dais under the Warden;
+  - the paths to the gate and the crypt;
+  - headstones on mounds;
+  - three red braziers that light only their stands;
+  - the crypt and the dead trees at the edges.
+- In the crowd, shamblers (white bone), wraiths (violet-grey hoods with no legs), brutes (dark
+  rusted bulk), knights (violet slit and blade) and the Bell-Eater (huge, violet glow in its
+  ribs) are told apart by shape first.
+- No state hue appears anywhere in the world.
+
+### Verified vs assumed
+- **Verified in screenshots:** body rigging, the rise, the dissolve, the hit flash, the hurt
+  flash, the lights, the post and the palette.
+- **Assumed:**
+  - Rising lasts 0.9 s (`RISE_TIME`) and dying 0.7 s (`DIE_TIME`). These need the rules to
+    keep enemies in the view for that long.
+  - The real night camera matches the constants in `night.ts` (22 m, 52°, yaw π/4).
+
+### Open issues
+- The brute's legs are thin next to its feet and plates, and at gameplay zoom its feet can
+  read as loose grey squares. It needs a pass.
+- The ground texture is a little blocky up close (1024² over 140 m).
+- The fence shows only at the frame edges on the game camera.
+- The hit and hurt flashes still bloom hard when many land at once. That is fine for
+  readability; turn them down if fx adds its own.
+
+### Requests
+1. **Shell (`night.ts`, `backdrop.ts`):**
+   - Let `art.draw` own `frame.lights`. Both scenes now build their own `Lights` and set them
+     before `art.draw`. Art replaces them, so drop them, or set them after only on purpose.
+   - The backdrop should hide the Warden: `(art as WorldArtParts).showHero = false`, or the PM
+     adds `showHero` to C9.
+2. **Shell / post:** `createWorldArt` applies `NIGHT_POST` (`art/lights.ts`) to
+   `ctx.renderer.post` when that is a `PostStack`. The engine's default cinematic preset turns
+   on god rays and a heavy floor mist, which look wrong here. If the shell owns post, apply
+   `NIGHT_POST` there instead and I will drop the call.
+3. **fx:** push at most `FX_POINT_LIGHTS` (6) points after `art.draw` each frame.
+4. **rules:** keep rising enemies in `phase 0` for at least 0.9 s and dying ones in `phase 2`
+   for at least 0.7 s, or tell me the real times.
+5. **PM:** the `ws/art` base (`3e73e46`) has no `rules/build` (it was git-ignored until main's
+   `e9ffd38`). `run.ts` fails typecheck on this branch without it. I gated with a local,
+   uncommitted stub. Merging onto main, which has `rules/build/`, resolves it.
+
+### Review pass (2026-12-14)
+
+A second look at the whole lane against the pitch scene, after the PM judged the horde shot
+"functional but not yet good". Nothing in the C9 signature changed.
+
+**What changed**
+- **The Warden can be found.** He is the only violet thing in the night: cloak, mantle, shield
+  and a standard on his back that rises above the crowd (about 3.6 m). He carries a steady
+  pale light on its own light layer (`HERO_LAYER` = 2) that reaches only him and the ground,
+  so he stands in a pale pool and the dead beside him do not wash out. His hurt flash is
+  halved so he keeps his colour while it shows.
+- **The crowd is five shapes, not noise.** All five bodies were rebuilt with fewer, bigger
+  parts and a narrower value range (see the table in `docs/design/art-direction.md`). The
+  brute's loose plates and feet are gone: boots are part of the leg.
+- **No state-hue collisions.** Witchfire violet, the blue-grey plate and the plum tints are
+  gone. Every surface, light and glow is near-grey; only the fires and the Warden's cloak have
+  colour. The sky, moon and fog were pulled almost neutral, because a slightly blue fill turned
+  shadows and dark iron navy. `palette.test.ts` now holds a chroma and saturation ceiling for
+  the world, a 45° gap for the cloak and an 18° gap for the fire.
+- **The yard is a place.** The ground is now shaded in WGSL (no texture, sharp up close):
+  moonlit earth and turf, cobbled paths to the gate, crypt, cross and south brazier, a ring
+  walk, and a flagstone dais. A low stone wall with pale coping carries the railings, so the
+  edge of the yard shows on the game camera. Headstones are bigger. Ambient and moon were
+  rebalanced so shadows are dark grey, not black.
+- **Hit flash no longer blooms.** The flash, the rim light and the dissolve edge go into the
+  lit colour, which is capped below the bloom threshold. Only eyes, blades, the bell, the
+  sword and the fires write emissive.
+- **For fx:** `KIND_HEIGHT`, `KIND_RADIUS`, `WARDEN_HEIGHT`, `WARDEN_RADIUS` exported from
+  `art/index.ts`.
+- **Dev scene:** `?at=x,z` stands the Warden at a spot. The fake horde now keeps bodies apart
+  (it used to stack 300 bodies on one point, which no real crowd does).
+- `art/noise.ts` is deleted (the painted ground texture was its only user).
+
+**Numbers** (headless Chromium, software-paced; the fps there is not a real measure)
+- Horde of 300: 11 draw calls, about 227k triangles (was 376k), `art.draw` 0.2 to 0.4 ms CPU.
+- Empty yard: 5 draw calls, 37k triangles. One kind alone: 7 draw calls.
+- Light budget unchanged: 5 braziers + 1 Warden + 2 grave-lights = 8 of art's 10; 6 for fx.
+- The fake-GPU tests still prove zero allocations in `art.draw` and the draw budget.
+
+**Still short of the pitch scene**
+- The Warden reads by colour and by his standard more than by a fine silhouette. From behind
+  he is a violet cone with a block above it.
+- In the very centre of a 300-strong press the kinds overlap into texture. Shape reads at the
+  edges and in thinner crowds; the centre relies on value (pale skulls, grey cones, black
+  knights).
+- Grave mounds are flat dark ovals. Trees are plain black silhouettes.
+- The pitch scene has more depth in its fog and light pools than this does. The braziers here
+  light little beyond their stands.
+- Not tested on a real integrated GPU. The ground shader does more per pixel than the old
+  texture (two fbm calls, three noise calls and one voronoi lookup).
+
+**Requests**
+1. **fx:** use `KIND_HEIGHT` / `KIND_RADIUS` for marks and rings. Keep impact flashes small
+   and short: the bodies no longer bloom on hit, so any white-out now comes from fx alone.
+   Leave point lights on the default layers. Do not use violet (about 250° to 300°): it is the
+   Warden's.
+2. **PM:** the cloak's violet (270°) sits between Pinned (220°) and Named (340°), 50° and 70°
+   away. It is the widest free gap that is not green or gold. If it still reads too close to
+   Named in play, the other free gap is a yellow-green near 95°; say so and I will swap it
+   (two hex values in `HERO_HEX`).
+3. **PM / UI:** if `UI_GOLD` or a state colour changes, `palette.test.ts` will say whether the
+   cloak and fire still clear it.
+4. **rules:** the real crowd should keep bodies at least `KIND_RADIUS` apart, or the kinds
+   cannot be told apart at the centre.
