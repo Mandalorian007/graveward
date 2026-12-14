@@ -10,7 +10,7 @@ import type { PanelOptions } from '@thunderclap-engine/engine/ui';
 import type { GwCtx } from '../game/ctx';
 import type { Choice, Pending, RunEvent, RunHud } from '../rules/types';
 import { endCopy } from './copy';
-import { buildHud, type HudCtx } from './hud';
+import { type BossHideView, buildHud, type HudCtx } from './hud';
 import {
   dawnPanel,
   type EndBest,
@@ -43,7 +43,7 @@ export { configureUi, resetUiNight } from './shared';
 
 export interface Hud {
   /** Called every rendered frame with the run's HUD model. Cache DOM writes. */
-  update(hud: RunHud, camera: Camera): void;
+  update(hud: RunHud, camera: Camera, boss?: BossHideView): void;
   /** Damage numbers, the first-chain line, level-up banner, elite name plate. */
   onEvents(events: readonly RunEvent[], count: number, camera: Camera): void;
   show(): void;
@@ -58,7 +58,7 @@ export function createHud(ctx: GwCtx): Hud {
   resetUiNight(ctx);
   const view = buildHud(ctx as unknown as HudCtx);
   return {
-    update: (hud, camera) => view.update(hud, camera),
+    update: (hud, camera, boss) => view.update(hud, camera, boss),
     onEvents: (events, count, camera) => view.onEvents(events, count, camera),
     show: () => view.show(),
     hide: () => view.hide(),
@@ -284,7 +284,6 @@ export function openChoice(
       view = endPanel(doc, {
         result: pending.result,
         chainNames: s.chains,
-        chainsFired: s.hud ? s.chainsFired : undefined,
         gaveUp: extras?.gaveUp,
         newBests: extras?.newBests,
         onAgain: onEnd ? () => end('again') : undefined,

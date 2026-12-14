@@ -62,6 +62,7 @@ const ENDED: Pending = {
     level: 20,
     kills: 3000,
     chainsSeen: [],
+    chainsFired: 0,
     build: {
       classId: 'warden',
       skills: [],

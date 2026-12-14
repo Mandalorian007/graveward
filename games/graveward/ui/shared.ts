@@ -33,8 +33,6 @@ export interface UiShared {
   hud: RunHud | null;
   /** chainId → name, in the order first seen tonight. */
   chains: Map<string, string>;
-  /** How many chains fired tonight (every one, not only the kinds). */
-  chainsFired: number;
   config: UiConfig;
   /** The level-up banner plays once per level, not again after a reroll or banish. */
   bannerShownAt: number;
@@ -57,7 +55,6 @@ export function shared(ctx: object): UiShared {
     s = {
       hud: null,
       chains: new Map(),
-      chainsFired: 0,
       config: {},
       bannerShownAt: -1,
       counts: null,
@@ -79,7 +76,6 @@ export function configureUi(ctx: object, config: UiConfig): void {
 export function resetUiNight(ctx: object): void {
   const s = shared(ctx);
   s.chains.clear();
-  s.chainsFired = 0;
   s.hud = null;
   s.bannerShownAt = -1;
   s.counts = null;

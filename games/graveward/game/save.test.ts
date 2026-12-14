@@ -17,6 +17,7 @@ const result = (over: Partial<RunResult> = {}): RunResult => ({
   kills: 120,
   build: {} as RunResult['build'],
   chainsSeen: ['grave>candle'],
+  chainsFired: 40,
   dawnAt: 600,
   ...over,
 });

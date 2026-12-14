@@ -14,6 +14,7 @@ The HUD owns these parts of the frame. Do not put text, banners or long-lived ma
 | Banner (the one line, the chain tag), middle only | 20% to 32% | 24% to 40% | `--gw-band-banner-bottom` |
 | Bottom (orbs, slots, xp), middle only | 79% to 100% | 73% to 100% | `--gw-band-bottom` |
 | Half-width of "middle" | 30% each side of centre | 36% | `--gw-band-centre` |
+| Toast (what you just gained), right edge | right 27%, 10% to 30% | right 34%, 25% to 52% | `--gw-band-toast-top`, `--gw-band-toast-bottom`, `--gw-band-toast-width` |
 
 - Constants: `HUD_BANDS`, `HUD_BANDS_COMPACT`, `bandsFor(viewHeight)`, `inBands(x01, y01, bands)` in `ui/bands.ts`, re-exported from `game/styles.ts` so fx can import them without touching `ui/`.
 - The CSS variables are set on `.tc-overlay` and `.gw-hud`.
@@ -37,28 +38,36 @@ The HUD owns these parts of the frame. Do not put text, banners or long-lived ma
 - Reliquary and dawn: no move key answers a panel. Salvage is the next number after the cards; Leave is 1, Stay is 2. A held key never picks (repeat is ignored and the panel is deaf for 350 ms).
 - End: "Chains fired" and "Kinds found (n of N)" are two named numbers.
 
+## Round 2 (after the merge of fx, the rebuilt dead and the new yard)
+- `main` merged into this branch (that direction only).
+- Boss hide: the Bell-Eater's plate has a thin pale bar under its life (`RunView.bossHide01`). When the hide turns a blow (`bossAbsorbT` under 1.2 s) the line over its name reads "Its hide is closed. Blows glance off." and the life bar dulls. `Hud.update(hud, camera, run.view)` takes the view as an optional third argument; `scenes/night.ts` passes it.
+- `RunResult.chainsFired` (contract, authorised): summed from `World.chainCount` in `rules/run.ts`, documented in `docs/architecture.md` (C5), read by the end screen. The UI no longer counts. A night given up builds its result in `scenes/night.ts`, where only chain events are visible: that count is the rate-limited events, lower than the rules' count (see Requests).
+- Toasts have their own band at the right edge under the kills; numbers are not born there while one is up.
+- Pad: X salvages (reliquary), A leaves (the lit button) and Y stays (dawn). The key caps show the button. X and Y arrive as R and B through `game/pad-keys.ts`, so R and B on a keyboard do the same; neither is a move key.
+- Pause and settings: the same full-screen veil as the dusk step, no box. Pause has the three numbers, the build and the four marks side by side. Settings has two groups and drawn sliders.
+- What the new yard, dead and fx exposed, and the fixes: the clock and the boss name washed out over pale stone, fire pools and the lit crowd, so the top band and the bottom-centre band now sit on a soft dark fade (stronger while a boss plate is up); chain payoffs landed in a pile ("184 92 92"), so one payoff number speaks for a burst (0.75 s apart); the rite chosen at dusk no longer repeats as a toast in the first second; life read "111 of 110" because the two figures rounded differently.
+
 ## Requests
 1. **Save flag for teaching** (shell): today the prompts show while `best.nights < 2`. A `taught` flag in the save would be exact.
-2. **RunResult.chainsFired** (PM, contract): the end screen counts chain events in the UI's shared state. It is right for a night played in one session, but the rules should own the number.
+2. **RunResult.chainsFired**: done in round 2.
 3. **Rite at dusk** (PM, rules): the run still opens with `pending = rite` at time 0; the scene shows it as dusk. If the rite should be an option of `createRun`, that is a contract change. Not needed for the player.
 4. **fx**: keep banners, rings' labels and any text out of the bands above.
-5. **Pad buttons for Salvage / Leave / Stay**: they are reached with the stick and A; there is no single pad button for them.
+5. **Chains fired on a night given up** (PM, contract): `Run` does not expose the count before the night ends, so `giveUpResult()` uses chain events. A `chainsFired` on `RunHud`, or a `run.result()` for a night in progress, would make it exact.
 
 ## Upstream asks (engine)
 - `ui.floats`: a clip rectangle or an "avoid" list, so a game does not have to project and cull by hand. Workaround: cull at spawn (above).
 
 ## Before / after
-All under `docs/design/screens/local/w3-ui/` (git-ignored): `before/` (HUD states and panels at 1280x720, 1920x1080, 667x375; first 30 s at hd), `after/` (the same, plus `first30-*` and `night-*` from a seeded night). The critic's frames are in `docs/design/screens/local/critic/`.
+All under `docs/design/screens/local/w3-ui/` (git-ignored): `before/` (HUD states and panels at 1280x720, 1920x1080, 667x375; first 30 s at hd), `after/` (the same, plus `first30-*` and `night-*` from a seeded night), `r4/` and `r5/` (round 2 on merged main: gallery, panels, first 30 s and the boss at 1280x720 and 667x375). The critic's frames are in `docs/design/screens/local/critic/`.
 
 ## Not verified
 - A real gamepad and a real phone: pad mode was driven by setting the input mode, touch by Chromium's mobile emulation.
 - "Before" frames of the boss in a real night were not captured before the changes; the gallery's `before/hud-boss-*` and the critic's `night1/t570.jpg` stand in.
-- `RunView.bossHide01` / `bossAbsorbT` are not shown on the boss bar: they are on main, and this branch was not rebased. Follow-up after merge.
-- The guard reveal at 5% was changed after the last seeded-night capture; it is covered by a unit test, not by a fresh frame.
-- Late in the night a payoff number can still land on the left edge near the gain toast (outside the bands). Low harm.
+- The hide line ("Its hide is closed") was seen in the gallery state `?scene=hud&boss=1&hide=1`, not caught in a frame of a real boss fight; the thin hide bar was.
+- Salvage, Leave and Stay on the pad are unit-tested through the mapped keys, not pressed on a pad.
 
 ## Answers to fx requests
 Done in `ui/hud.ts`: numbers merge per target, are rate-limited (11 a second, at most 14 live, 7 chips), chips are small and grey, chain payoffs are larger in the state colour, and nothing is born inside the bands or over the hero.
 
 ## Gate
-`NODE_ENV=development pnpm check`: 28 files, 518 tests pass. `pnpm build`: ok. `pnpm test:e2e`: 22 pass.
+Round 2: `NODE_ENV=development pnpm check`: 30 files, 535 tests pass. `pnpm build`: ok. `pnpm test:e2e`: 22 pass.

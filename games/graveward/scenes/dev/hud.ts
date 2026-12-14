@@ -135,6 +135,7 @@ function fakeResult(how: EndCase): RunResult {
         ? { death: { by: 'shambler', attack: 'touch', text: 'A Shambler' } }
         : {}),
     level: won ? 21 : 14,
+    chainsFired: won ? 1264 : how === 'gaveup' ? 0 : 808,
     kills: won ? 3870 : 1912,
     build: {
       classId: 'warden',
@@ -248,6 +249,11 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   let hurtClock = 2;
   let elite = false;
   let boss = false;
+  // `&hide=1`: the Bell-Eater's hide is spent and turning blows.
+  const hideView =
+    new URLSearchParams(location.search).get('hide') === '1'
+      ? { bossHide01: 0.04, bossAbsorbT: 0.1 }
+      : { bossHide01: 0.7, bossAbsorbT: 99 };
   let rage = false;
   let vow = false;
   let chainAt = 0;
@@ -511,7 +517,7 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     },
     render(frame, camera) {
       frame.clear(0.035, 0.04, 0.055);
-      hud.update(state, camera);
+      hud.update(state, camera, hideView);
       if (initialPanel) {
         const p = initialPanel;
         initialPanel = null;

@@ -388,6 +388,8 @@ export interface RunResult {
   kills: number;
   build: BuildState;
   chainsSeen: string[];
+  /** How many times any chain fired tonight (every one, not the kinds: those are `chainsSeen`). */
+  chainsFired: number;
   /** When dawn was (seconds): `time >= dawnAt` means you saw the Bell-Eater rise. */
   dawnAt: number;
   /** What killed you, when something did. `text` is a plain line, e.g. "A Grave Knight's cleave". */

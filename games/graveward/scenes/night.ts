@@ -96,6 +96,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   const input: RunInput = { moveX: 0, moveZ: 0 };
   const events: RunEvent[] = [];
   const chains = new Set<string>();
+  /** Chain events seen, for a night given up (a finished night has the rules' own count). */
+  let chainEvents = 0;
   const eye = new Float32Array(3);
   const at = new Float32Array(3);
   const clampSpeed = (n: number) => Math.max(1, Math.min(64, Math.floor(n) || 1));
@@ -153,7 +155,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     choosing = true;
     // The panel reads the HUD model (level, rerolls left, `canReroll`): make it this step's,
     // not the last frame's, before the panel is built.
-    hud.update(run.hud(), ctx.camera);
+    hud.update(run.hud(), ctx.camera, run.view);
     closeChoice = openChoice(ctx, p, (choice) => {
       run.choose(choice);
       choosing = false;
@@ -193,6 +195,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         if (probe) probe.elites++;
       } else if (e.type === 'chain') {
         chains.add(e.chainId);
+        chainEvents++;
         if (probe) probe.chains++;
       }
     }
@@ -267,6 +270,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         kills: hd.kills,
         build: run.build,
         chainsSeen: [...chains],
+        chainsFired: chainEvents,
         dawnAt: hd.dawnAt,
       };
     },
@@ -393,7 +397,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       art.draw(frame, camera, run.view, alpha, time);
       setDawnLook(ctx, art.dawn);
       fx.draw(frame, camera, run.view, alpha);
-      hud.update(run.hud(), camera);
+      hud.update(run.hud(), camera, run.view);
     },
   };
   return scene;

@@ -235,6 +235,11 @@ describe('reliquary panel', () => {
     expect(pick).toHaveBeenCalledTimes(2);
     view.key('Digit4');
     expect(pick).toHaveBeenLastCalledWith({ kind: 'salvage' });
+    // X on a pad arrives as R: one button for Salvage, shown on its key cap.
+    pick.mockClear();
+    view.key('KeyR');
+    expect(pick).toHaveBeenLastCalledWith({ kind: 'salvage' });
+    expect(view.element.querySelector<HTMLElement>('.gw-actions .gw-key')?.dataset.pad).toBe('X');
   });
 
   it('has no union card without a union', () => {
@@ -278,6 +283,13 @@ describe('dawn panel', () => {
     expect(pick).toHaveBeenLastCalledWith({ kind: 'stay' });
     view.key('Digit1');
     expect(pick).toHaveBeenLastCalledWith({ kind: 'leave' });
+    // On a pad: A leaves (the lit button), Y stays (it arrives as B).
+    view.key('KeyB');
+    expect(pick).toHaveBeenLastCalledWith({ kind: 'stay' });
+    const pads = [...view.element.querySelectorAll<HTMLElement>('.gw-key')].map(
+      (k) => k.dataset.pad,
+    );
+    expect(pads).toEqual(['A', 'Y']);
   });
 
   it('offers only leave at the last exit', () => {
@@ -366,6 +378,7 @@ describe('end panel', () => {
     death: { by: 'grave-knight', attack: 'cleave', text: "A Grave Knight's cleave" },
     level: 14,
     kills: 1912,
+    chainsFired: 808,
     build: {
       classId: 'warden',
       skills: [
@@ -405,7 +418,7 @@ describe('end panel', () => {
   });
 
   it('counts chains two ways and names each: how many fired, how many kinds were found', () => {
-    const view = endPanel(document, { result, chainsFired: 808 });
+    const view = endPanel(document, { result });
     const stats = [...view.element.querySelectorAll('.gw-stat')].map((s) => s.textContent);
     expect(stats).toContain('808Chains fired');
     expect(stats.some((s) => /^2 of \d+Kinds found$/.test(s ?? ''))).toBe(true);
