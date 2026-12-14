@@ -10,6 +10,7 @@ import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { Sound } from '../audio';
 import type { GwCtx } from '../game/ctx';
 import type { EndInfo } from '../game/flow';
+import { remembranceLine } from '../rules/ossuary';
 import { openChoice } from '../ui';
 import { createBackdrop } from './backdrop';
 
@@ -33,6 +34,7 @@ export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Fra
       close = openChoice(ctx, { kind: 'ended', result: info.result }, () => {}, {
         gaveUp: info.gaveUp,
         newBests: info.newBests,
+        note: remembranceLine(info.remembrance.earned, info.remembrance.total),
       });
     },
     exit() {

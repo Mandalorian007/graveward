@@ -31,7 +31,15 @@ import { applyNightLook, setDawnLook } from '../game/post';
 import { createSmooth } from '../game/smooth';
 import { botChoice, botInput } from '../rules/bot';
 import { createRun } from '../rules/run';
-import type { Choice, Pending, RunEvent, RunHud, RunInput, RunResult } from '../rules/types';
+import type {
+  Choice,
+  Pending,
+  RunEvent,
+  RunHud,
+  RunInput,
+  RunResult,
+  RunUnlocks,
+} from '../rules/types';
 import { createHud, openChoice, type UiConfig } from '../ui';
 import { bandsFor } from '../ui/bands';
 
@@ -75,6 +83,8 @@ const SHAKE_DECAY = 1.8;
 
 export interface NightOptions {
   seed: number;
+  /** What the Ossuary sends into the night (rules/ossuary.ts `unlocksFor`). */
+  unlocks?: RunUnlocks;
   /** The session's sound. */
   sound: Sound;
   onEnd(result: RunResult): void;
@@ -102,7 +112,7 @@ export interface NightScene extends Scene<unknown, Frame, Camera> {
 }
 
 export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
-  const run = createRun({ seed: opts.seed, classId: 'warden' });
+  const run = createRun({ seed: opts.seed, classId: 'warden', unlocks: opts.unlocks });
   const art = createWorldArt(ctx);
   applyNightLook(ctx);
   const fx = createFx(ctx);

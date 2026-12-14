@@ -212,6 +212,8 @@ export interface EndExtras {
   gaveUp?: boolean;
   /** The bests this night beat. */
   newBests?: readonly EndBest[];
+  /** One more plain line under the bests (the Ossuary's remembrance). */
+  note?: string;
 }
 
 /**
@@ -288,6 +290,7 @@ export function openChoice(
         chainNames: s.chains,
         gaveUp: extras?.gaveUp,
         newBests: extras?.newBests,
+        note: extras?.note,
         onAgain: onEnd ? () => end('again') : undefined,
         onTitle: onEnd ? () => end('title') : undefined,
       });

@@ -17,6 +17,8 @@ export interface TitleOptions {
   sound: Sound;
   onBegin(): void;
   onSettings(): void;
+  /** The Ossuary's door (omit to hide it: before the first night there is nothing to spend). */
+  ossuary?: { remembrance: number; onOpen(): void };
 }
 
 /** The save's bests as the title panel shows them, or null before the first night. */
@@ -43,6 +45,7 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
           onSettings: () => opts.onSettings(),
           version: `v${opts.version}`,
           best: bestForTitle(opts.best),
+          ossuary: opts.ossuary,
         }),
         // The page's first sound should be the player's own click, not the menu arriving.
         { label: 'Graveward', sound: false },

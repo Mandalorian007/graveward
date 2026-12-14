@@ -40,6 +40,8 @@ export interface TitleOptions {
   version?: string;
   /** The best night so far, from the save store; omit or null before the first night. */
   best?: { time: number; level: number; won: boolean } | null;
+  /** The Ossuary's door: shown when given, with the remembrance in hand beside it. */
+  ossuary?: { remembrance: number; onOpen: () => void } | null;
   doc?: Document;
 }
 
@@ -67,7 +69,16 @@ export function titlePanel(o: TitleOptions): PanelView {
   }
   const menu = el(doc, 'div', 'gw-menu');
   const begin = button(doc, 'Begin the night', o.onBegin, true);
-  menu.append(begin, button(doc, 'Settings', o.onSettings));
+  menu.append(begin);
+  if (o.ossuary) {
+    const door = button(doc, 'The Ossuary', o.ossuary.onOpen);
+    door.dataset.action = 'ossuary';
+    const count = el(doc, 'span', 'gw-count', `${o.ossuary.remembrance} remembrance`);
+    count.dataset.ossuaryCount = '';
+    door.append(count);
+    menu.append(door);
+  }
+  menu.append(button(doc, 'Settings', o.onSettings));
   body.append(menu);
   body.append(el(doc, 'p', 'gw-hint', 'Move with WASD, the arrow keys, a stick or a finger.'));
   if (o.version) body.append(el(doc, 'span', 'gw-version', o.version));
