@@ -12,8 +12,8 @@
  *
  * The moon stands over the camera's left shoulder and does the modelling: the faces the player
  * sees are lit, and long soft shadows fall to the right and a little up the screen. The sky
- * fill keeps those shadows readable, never black. The fires throw wide pale pools on the
- * ground and on the dead who cross them. Far ground, beyond the wall, goes into the haze. Nothing art lights is
+ * fill is low and a little teal, so the yard is dark and the shadows are deep but never
+ * black. The fires throw wide amber pools on the ground, the stone and the dead who cross them. Far ground, beyond the wall, goes into the haze. Nothing art lights is
  * saturated except the fires. At dawn (`setDawn`) the fill comes up cold and the fires pale.
  */
 import type { PostSettingsPatch } from '@thunderclap-engine/engine/post';
@@ -23,7 +23,7 @@ import { FIRE, GLOW, lin, mul, SURFACE } from './palette';
 export const ART_POINT_LIGHTS = 10;
 export const FX_POINT_LIGHTS = 6;
 /** Brazier light radius: a pool wide enough to stand a fight in. */
-export const BRAZIER_RADIUS = 8.5;
+export const BRAZIER_RADIUS = 10;
 
 export interface NightLights {
   readonly lights: Lights;
@@ -50,8 +50,8 @@ export const NIGHT_POST: PostSettingsPatch = {
     lightScatter: 0.15,
   },
   godRays: { enabled: false },
-  vignette: { intensity: 0.5 },
-  grade: { exposure: 1.1, saturation: 0.96, contrast: 1.04 },
+  vignette: { intensity: 0.8 },
+  grade: { exposure: 1.08, saturation: 0.9, contrast: 1.03 },
 };
 
 function point(color: ArrayLike<number>, radius: number): PointLight {
@@ -59,7 +59,7 @@ function point(color: ArrayLike<number>, radius: number): PointLight {
 }
 
 /** Strengths, shared with `index.ts` (which flickers and pulses them). */
-export const BRAZIER_POWER = 1.15;
+export const BRAZIER_POWER = 6;
 export const HERO_LIGHT_POWER = 2.2;
 /**
  * The Warden's light reaches only this layer: him and the ground. The dead around him stay in
@@ -68,8 +68,8 @@ export const HERO_LIGHT_POWER = 2.2;
 export const HERO_LAYER = 2;
 export const GRAVE_LIGHT_POWER = [0.45, 0.6] as const;
 
-const NIGHT_AMBIENT = mul(GLOW.sky, 0.85);
-const NIGHT_SUN = mul(GLOW.moon, 1.2);
+const NIGHT_AMBIENT = mul(GLOW.sky, 0.76);
+const NIGHT_SUN = mul(GLOW.moon, 1.25);
 /**
  * The moon, 38 degrees up over the camera's left shoulder: shadows a quarter longer than the
  * thing that casts them, falling to the right and a little up the screen. Every upright face

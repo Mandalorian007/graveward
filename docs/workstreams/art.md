@@ -357,3 +357,47 @@ world entries in `art/palette.ts`. `game/post.ts` and `scenes/backdrop.ts` were 
 4. Cobbles are still busy next to the actors.
 5. Bare wet earth in the east plot takes a bright sheen at dawn.
 6. The dawn was checked only in the dev scene, not at the end of a real night.
+
+## Wave 3: the yard, second round (2026-12-14)
+
+After the PM's review of the first round (flat grey mood, coarse cut-away, mounds, yew).
+
+### Changed
+- **Mood.** The sky fill is darker with a teal cast (`sky #4d5e62` at 0.76, was a neutral grey
+  at 0.85), the moon stays the cool key, the fog is a dark teal. The fires are a washed-out
+  amber (`brazierLight #ffdc9e`, hue 38, chroma 0.38 against Candlelight's 0.82 at hue 30) at
+  five times the old strength and radius 10 m, so each throws a pool that falls off across
+  ground, stone and bodies. `NIGHT_POST`: vignette 0.8, exposure 1.08, saturation 0.9,
+  contrast 1.03. Cobbles and flags are darker and warmer so the paths are no longer a pale
+  blue sheet; bare earth is lighter so the plots do not go black under the lower fill.
+  A first try with saturation and contrast above 1 turned the cobbles Pinned-blue and the
+  grass vivid green; it was backed out. Bloom was left to the shell's values (the flames
+  already bloom).
+- **Cut-away.** A tight circle (full inside 0.85 to 1.15 m of the sight line, gone by 1.2 to
+  1.6 m) with a narrow dithered edge, per-pixel noise and a fainter rim; it was up to 3.6 m
+  wide. The gates along the sight line and in height did not change, and every body point
+  lies within 0.6 m of the sight line, so the first round's occlusion figures should hold;
+  the model was not re-run. The crypt is a rules obstacle (r 4 at 0,-16): the Warden cannot
+  stand under its roof, only behind it.
+- **Mounds.** Only new graves keep a heap (about a quarter of the plots); it is half the
+  height, wider, varied in size and tone. The rest are a stain in the turf.
+- **Yew.** One smooth, folded, flame-shaped head with two lower masses leaning out of it, on
+  the same stems. No lumps.
+
+### Measured
+- Draw calls unchanged (5 empty, 12 in the seeded night). Triangles in the empty yard 73k to
+  70k. Frame time not re-measured this round; nothing was added per frame.
+
+### Requests
+- **bodies / fx:** the brazier light is now `BRAZIER_POWER` 6 at radius 10 and amber. The
+  dead inside a pool turn warm and bright; a Candlelight mark inside a pool is told from it
+  by saturation and shape, not by hue alone. Please check your marks against a pool.
+- **shell:** `NIGHT_LOOK` spreads `NIGHT_POST`, so the vignette (0.8) and grade arrive with it.
+
+### Open issues, by harm
+1. Away from a fire the centre of the yard is still mostly cool grey stone; the pitch scene
+   has a fire by the dais. The braziers' places belong to rules.
+2. The yew reads as a clipped evergreen, close to a haystack in outline from above.
+3. The bare oak stands between camera and Warden in some frames; it is cut away only where
+   it covers him, so its boughs still cross the foreground.
+4. The dawn was checked only in the dev scene.

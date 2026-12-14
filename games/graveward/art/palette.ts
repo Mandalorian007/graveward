@@ -41,14 +41,14 @@ export function mul(c: Rgb, k: number): [number, number, number] {
 /** Surfaces, sRGB hex. All near-grey: cold for stone and iron, a touch warm for earth and bone. */
 export const SURFACE = {
   /** Ground: bare earth, turf and moss. Mid values, so dark bodies stand off it. */
-  soil: '#5d564d',
-  turf: '#525a4a',
-  moss: '#465044',
+  soil: '#6a6157',
+  turf: '#4a5648',
+  moss: '#3f4c42',
   wild: '#3a3c3a',
   /** Paths and the dais: pale cold stone with dark joints. */
-  cobble: '#74777c',
-  cobbleDark: '#56595e',
-  flag: '#7d8085',
+  cobble: '#676560',
+  cobbleDark: '#504e4a',
+  flag: '#716f6a',
   grout: '#343536',
   /** Headstones, the crypt, the wall. */
   stone: '#8c9094',
@@ -99,11 +99,11 @@ export const SURFACE = {
 /** Light and glow colours as sRGB hex (`GLOW` holds them linear). All pale and near-grey. */
 export const GLOW_HEX = {
   /** Moonlight: a cold grey-blue (hue ~207, a sixth of Pinned's chroma), so it cannot read as Pinned. */
-  moon: '#a9b9c6',
+  moon: '#a6b7c7',
   /** Ambient sky fill. */
-  sky: '#5b6670',
+  sky: '#4d5e62',
   /** Fog colour: the night air. */
-  fog: '#262d34',
+  fog: '#1b2729',
   /** First light: the cold grey before the sun, for the sky fill, the low light and the haze. */
   dawnSky: '#8e959c',
   dawnSun: '#cfd6dc',
@@ -123,16 +123,16 @@ export const GLOW_HEX = {
 } as const;
 
 /**
- * Fire, sRGB hex: the braziers. A pale tallow flame, warm but washed out: about half the chroma
- * of the weakest state colour, so a fire and the pool it throws can never be read as Candlelight
+ * Fire, sRGB hex: the braziers. A washed-out amber (hue ~38, yellower than Candlelight's 30)
+ * at about half the chroma of the weakest state colour, so a fire and the pool it throws can never be read as Candlelight
  * (a saturated orange) or Named (a saturated crimson), and the dead who cross a pool turn pale
  * and warm, not red. The states own saturation; the fires own only warmth.
  */
 export const FIRE_HEX = {
-  brazier: '#ffd9b0',
-  brazierCore: '#fff0dc',
+  brazier: '#ffd89a',
+  brazierCore: '#fff0d6',
   /** The light the fires throw: paler than the flame, so what it lights keeps its own colour. */
-  brazierLight: '#ffe6cc',
+  brazierLight: '#ffdc9e',
 } as const;
 
 /** The Warden's cloak: a violet (hue ~270) that sits 45° or more from every state hue. */

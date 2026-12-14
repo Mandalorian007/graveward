@@ -216,7 +216,7 @@ export function bakeGround(
     else stain(dark, o.x, o.z, o.r + 1.1, o.r + 1.1, 0, 0.35, 0.5);
   }
   for (let g = 0; g < graves.length; g += 3)
-    stain(dark, graves[g], graves[g + 1], 1.1, 1.8, graves[g + 2], 0.3, 0.72);
+    stain(dark, graves[g], graves[g + 1], 1.1, 1.8, graves[g + 2], 0.3, 0.55);
   for (let s = 0; s < stains.length; s += 3)
     stain(dark, stains[s], stains[s + 1], stains[s + 2], stains[s + 2], 0, 0.3, 0.6);
   const half = GROUND_SIZE / 2;
@@ -580,14 +580,14 @@ ${WGSL_PBR}
   grassC = mix(grassC, ${v3(lin(SURFACE.moss))}, moss * 0.8);
   var earthC = mix(${v3(lin(SURFACE.soil))}, ${v3(lin(SURFACE.mound))}, smoothstep(0.3, 0.65, broad.a));
   earthC = mix(earthC, ${v3(lin(SURFACE.moss))}, moss * 0.35);
-  var c = mix(earthC * soil.b * 2.0, grassC * soil.r * 2.0, g);
+  var c = mix(earthC * soil.b * 2.5, grassC * soil.r * 2.0, g);
   var nxz = mix(soilN.zw, soilN.xy, g) * 2.0 - 1.0;
   var rough = mix(0.86, 0.97, g);
 
   // Standing water in the low spots of bare earth: dark, flat and bright where a light hits it.
   let wet = (1.0 - g) * bare * smoothstep(0.42, 0.3, soil.a + (broad.g - 0.5) * 0.5)
     * smoothstep(0.25, 0.6, bare);
-  c *= 1.0 - 0.45 * wet;
+  c *= 1.0 - 0.25 * wet;
   rough = mix(rough, 0.16, wet);
   nxz *= 1.0 - wet;
 

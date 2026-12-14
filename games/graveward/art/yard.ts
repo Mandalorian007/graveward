@@ -173,8 +173,8 @@ fn gw_ign(p: vec2f) -> f32 {
     bump = (sn.zw * 2.0 - 1.0) * 0.6;
     rough = 0.8 + 0.14 * s.a;
   } else if (is_earth) {
-    let g = saturate(((s.g - s.a) * 0.6 - 0.34) * 5.0 + 0.5);
-    c = mix(c * s.b * 2.4, ${v3(lin(SURFACE.turf))} * s.r * 2.0, g);
+    let g = saturate(((s.g - s.a) * 0.6 - 0.2) * 5.0 + 0.5);
+    c = mix(c * s.b * 1.7, ${v3(lin(SURFACE.turf))} * s.r * 2.0, g);
     bump = mix(sn.zw, sn.xy, g) * 2.0 - 1.0;
     rough = 0.93;
   } else if (is_bark) {
@@ -204,12 +204,12 @@ fn gw_ign(p: vec2f) -> f32 {
   // for what he brushes against and wide for what stands well in front of him.
   let tf = dot(rel.xz, normalize(to_cam.xz));
   let wide_hole = smoothstep(0.5, 3.0, tf);
-  let open = (1.0 - smoothstep(mix(0.8, 2.2, wide_hole), mix(1.3, 3.6, wide_hole), d))
+  let open = (1.0 - smoothstep(mix(0.85, 1.15, wide_hole), mix(1.2, 1.6, wide_hole), d))
     * smoothstep(-0.1, 0.12, tf) * smoothstep(0.3, 0.8, P.y) * in.params.w;
-  if (open * 1.3 > gw_ign(in.clip.xy) + 0.15) { discard; }
+  if (open * 1.2 > gw_ign(floor(in.clip.xy)) + 0.1) { discard; }
   // A pale rim round the hole, so it reads as an opening and not as a hole in the picture.
   let rim = smoothstep(0.25, 0.75, open) * (1.0 - smoothstep(0.75, 1.0, open));
-  c = mix(c, c * 1.5 + vec3f(0.02), rim * 0.6);
+  c = mix(c, c * 1.25 + vec3f(0.01), rim * 0.5);
 
   let v = normalize(camera.camera_pos.xyz - P);
   let sky = 0.58 + 0.42 * n.y;
@@ -407,18 +407,20 @@ function sideOf(x: number, z: number): number {
 
 /** A grave's heap of earth: a low, lumpy, long mound that fades into the ground at its skirt. */
 function mound(p: Parts, rng: Random, x: number, z: number, yaw: number, c: Rgb): void {
-  const h = rng.range(0.1, 0.16);
+  const h = rng.range(0.05, 0.1);
+  const wide = rng.range(0.85, 1.15);
+  const long = rng.range(0.8, 1.1);
   const seed = rng.range(0, 50);
   const g = sheet(
     6,
     9,
     (u, v, out) => {
-      const lx = (u - 0.5) * 1.3;
-      const lz = (v - 0.5) * 2.3;
-      const r = Math.hypot(lx / 0.65, lz / 1.15);
-      const lump = Math.sin(lx * 5 + seed) * Math.cos(lz * 3.3 + seed * 1.7) * 0.25;
+      const lx = (u - 0.5) * 1.5 * wide;
+      const lz = (v - 0.5) * 2.5 * long;
+      const r = Math.hypot(lx / (0.75 * wide), lz / (1.25 * long));
+      const lump = Math.sin(lx * 2.6 + seed) * Math.cos(lz * 1.9 + seed * 1.7) * 0.3;
       out[0] = lx;
-      out[1] = h * (1 - smooth(0.15, 1, r)) * (1 + lump) - 0.015;
+      out[1] = h * (1 - smooth(0.0, 1, r)) * (1 + lump) - 0.01;
       out[2] = lz;
     },
     () => 0,
@@ -521,7 +523,9 @@ function headstone(
   const gx = x + Math.sin(yaw) * 1.3;
   const gz = z + Math.cos(yaw) * 1.3;
   const fresh = side === SOUTH || rng.chance(0.3);
-  mound(p, rng, gx, gz, yaw, tone(lin(fresh ? SURFACE.soil : SURFACE.mound), 0.95));
+  // Only a new grave still has its heap; an old one has sunk back to a stain in the turf.
+  if (fresh && rng.chance(0.7))
+    mound(p, rng, gx, gz, yaw, tone(lin(SURFACE.mound), rng.range(0.8, 1.0)));
   graves.push(gx, gz, yaw);
 }
 
@@ -762,35 +766,42 @@ function yew(p: Parts, rng: Random, x: number, z: number, size: number): void {
       barkDark,
     );
   }
-  // The head: lumps in tiers, wide below and narrowing.
-  const tiers = 5;
-  for (let t = 0; t < tiers; t++) {
-    const f = t / (tiers - 1);
-    const ring = (2.5 - 1.9 * f) * size;
-    const n = t === tiers - 1 ? 1 : 8 - t;
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * PI * 2 + t * 0.7 + rng.range(-0.25, 0.25);
-      const d = n === 1 ? 0 : ring * rng.range(0.55, 0.8);
-      const s = (1.25 - 0.45 * f) * size * rng.range(0.8, 1.2);
-      const g = icosphere({ radius: 1, subdivisions: 1 });
-      p.add(
-        g,
-        tone(rng.chance(0.35) ? leafLight : leaf, rng.range(0.85, 1.1)),
-        trs(
-          x + Math.cos(a) * d,
-          (2.3 + f * 3.4) * size,
-          z + Math.sin(a) * d,
-          rng.range(-0.2, 0.2),
-          rng.range(0, PI),
-          0,
-          s,
-          s * 0.78,
-          s,
-        ),
-        K.leaf,
-        0,
-      );
-    }
+  // The head: a broad flame of foliage, pointed at the top and hanging low, cut into upswept
+  // folds; two lower masses lean out of it so the outline is never a cone.
+  const head = (cx: number, cz: number, base: number, h: number, w: number, c: Rgb): void => {
+    const seed = rng.range(0, 30);
+    const folds = 5 + rng.int(0, 2);
+    const g = sheet(
+      28,
+      12,
+      (u, v, out) => {
+        const a = u * PI * 2;
+        // Widest a third of the way up, drawn in underneath, a blunt point on top.
+        const prof = Math.sin(PI * v ** 0.62) ** 0.75 * (1 - 0.35 * v);
+        const fold =
+          1 + 0.09 * Math.sin(a * folds + v * 4 + seed) + 0.05 * Math.sin(a * 13 - v * 11 + seed);
+        const r = w * prof * fold;
+        const lean = v * v * 0.25 * w;
+        out[0] = Math.cos(a) * r + Math.cos(seed) * lean;
+        out[1] = v * h;
+        out[2] = Math.sin(a) * r + Math.sin(seed) * lean;
+      },
+      () => 0,
+    );
+    p.add(g, c, trs(cx, base, cz), K.leaf, 0);
+  };
+  head(x, z, 1.1 * size, 6.2 * size, 2.5 * size, tone(leaf, 0.8));
+  for (let k = 0; k < 2; k++) {
+    const a = rng.range(0, PI * 2);
+    const d = 1.5 * size;
+    head(
+      x + Math.cos(a) * d,
+      z + Math.sin(a) * d,
+      0.9 * size,
+      rng.range(3.2, 4.2) * size,
+      rng.range(1.4, 1.8) * size,
+      tone(k === 0 ? leafLight : leaf, rng.range(0.7, 0.85)),
+    );
   }
 }
 
