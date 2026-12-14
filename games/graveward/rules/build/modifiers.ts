@@ -78,6 +78,7 @@ export function computeModifiersInto(build: BuildState, out: Modifiers): Modifie
     const rite = RITES[build.rites[i]!];
     out.groundRadius *= rite.mods.groundRadius ?? 1;
     out.groundDuration *= rite.mods.groundDuration ?? 1;
+    out.cooldown *= rite.mods.cooldown ?? 1;
     if (flags[n] !== rite.flag) flags[n] = rite.flag;
     n++;
   }

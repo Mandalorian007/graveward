@@ -57,6 +57,25 @@ const SKILL_PATHS: Record<SkillId, string> = {
     '<path d="M5 11a7 7 0 0 1 14 0c0 2.2-1 3.4-2 4.2V19H7v-3.8C6 14.4 5 13.2 5 11z" fill="currentColor" fill-opacity=".2"/>' +
     '<circle cx="9.3" cy="11" r="1.6" fill="currentColor"/><circle cx="14.7" cy="11" r="1.6" fill="currentColor"/>' +
     '<path d="M10 19v2.5M14 19v2.5M12 14.5v1.5"/>',
+  // A raven perched on a headstone.
+  'carrion-verdict':
+    '<path d="M7 22V14a5 5 0 0 1 10 0v8z" fill="currentColor" fill-opacity=".2"/>' +
+    '<path d="M4.5 22h15M10 16h4M10 19h4"/>' +
+    '<path d="M8 8.5c1.5-2.5 4-3 6-2l3-1.5-1.5 2.5c.5 1.5 0 3-1.5 3.5H9.5z" fill="currentColor" fill-opacity=".35"/>',
+  // A wheel studded with nails.
+  'breaking-wheel':
+    '<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/>' +
+    '<path d="M12 5v14M5 12h14" stroke-width="1.3"/>' +
+    '<path d="M12 5V1.5M12 19v3.5M5 12H1.5M19 12h3.5M7 7 4.5 4.5M17 17l2.5 2.5M17 7l2.5-2.5M7 17l-2.5 2.5"/>',
+  // An open pit with no stone.
+  'unmarked-grave':
+    '<path d="M2.5 13h19"/><path d="M5 13c1 5 3 7.5 7 7.5s6-2.5 7-7.5" fill="currentColor" fill-opacity=".3"/>' +
+    '<path d="M8 10.5l1-2M12 10V7.5M16 10.5l-1-2" opacity=".7"/>',
+  // A beetle under a clock's tick marks.
+  deathwatch:
+    '<path d="M12 9c3 0 5 2.5 5 6s-2 6-5 6-5-2.5-5-6 2-6 5-6z" fill="currentColor" fill-opacity=".25"/>' +
+    '<path d="M12 9v12M9.5 7.5 12 9l2.5-1.5M7 13l-3-1M7 16H3.5M7.5 19l-2.5 1.5M17 13l3-1M17 16h3.5M16.5 19l2.5 1.5"/>' +
+    '<path d="M6 3.5 7 5M12 2v2M18 3.5 17 5" opacity=".7"/>',
 };
 
 const KEEPSAKE_PATHS: Record<KeepsakeId, string> = {
@@ -85,6 +104,14 @@ const RITE_PATHS: Record<RiteId, string> = {
     '<path d="M4 21V9a8 8 0 0 1 16 0v12"/><path d="M4 21h4V11M20 21h-4V11"/><path d="M8 11l3.5 1v8M16 11l-3.5 1v8" opacity=".7"/>',
   mourning:
     '<path d="M12 3c-4 4-6.5 8-6.5 11.5a6.5 6.5 0 0 0 13 0C18.5 11 16 7 12 3z" fill="currentColor" fill-opacity=".2"/><path d="M12 9v9M8.5 13h7"/>',
+  // An hourglass, nearly run.
+  'quiet-hour':
+    '<path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>' +
+    '<path d="M9 19.5c1-1.5 2-2 3-2s2 .5 3 2z" fill="currentColor" fill-opacity=".4"/>',
+  // A wrist bound in a chain.
+  'bound-dead':
+    '<path d="M8 21V10c0-2 1.5-3 4-3s4 1 4 3v11" fill="currentColor" fill-opacity=".2"/>' +
+    '<ellipse cx="8" cy="13" rx="2.2" ry="3"/><ellipse cx="12" cy="13" rx="2.2" ry="3"/><ellipse cx="16" cy="13" rx="2.2" ry="3"/>',
 };
 
 /** State marks: filled in the state's own colour. */

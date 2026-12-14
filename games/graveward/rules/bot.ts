@@ -4,7 +4,8 @@
  * steps out of every telegraph, walks to a font when hurt, seals open graves when it is safe,
  * and keeps off the fence and the stones. Cards are picked by a simple score.
  */
-import { skillSlotsUsed, towardUnion, towardVow, VOW_SKILL } from './build';
+import { isVowSkill } from '../content/skills';
+import { skillSlotsUsed, towardUnion, towardVow } from './build';
 import type { Card, Choice, Run, RunInput } from './types';
 import { YARD_OBSTACLES } from './yard';
 
@@ -232,7 +233,7 @@ export function scoreCard(run: Run, c: Card): number {
       return 6.5 + chains * 1.5 + (c.rank ?? 0) * 0.3 + aim;
     case 'skill':
       // The vow is earned, costs no slot, and waits in every hand: take it.
-      if (c.skill === VOW_SKILL) return 11;
+      if (c.skill !== undefined && isVowSkill(c.skill)) return 11;
       return (owned < 3 ? 9 : 4) + chains * 2.5 + aim;
     case 'keepsake':
       return 5 + chains;

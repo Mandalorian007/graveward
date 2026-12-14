@@ -2,8 +2,8 @@
  * Reliquaries (gear), the union, the vow and the rites.
  */
 import { GEAR, GEAR_IDS, type GearItemId, isGearId } from '../../content/gear';
-import { DEALT_RITES } from '../../content/rites';
-import { SKILLS } from '../../content/skills';
+import { DEALT_RITES, RITES_OFFERED } from '../../content/rites';
+import { isVowSkill, SKILLS, UNION_PARTS, VOWS } from '../../content/skills';
 import type { Random } from '../rng';
 import type { BuildState, GearId, RiteId, SkillId } from '../types';
 
@@ -79,43 +79,105 @@ export function applyGear(build: BuildState, gearId: GearId): GearId | null {
   return old;
 }
 
-/** C13: the union the next reliquary may offer: Funeral March when Bell and Bearers are rank 6. */
-export function availableUnion(build: BuildState): SkillId | null {
+/** The unions, in the order a reliquary offers them when more than one is ready. */
+const UNIONS = Object.keys(UNION_PARTS) as SkillId[];
+
+/** True when both halves of `union` are in the build at rank 6 and the union is not yet made. */
+export function unionReady(build: BuildState, union: SkillId): boolean {
+  const parts = UNION_PARTS[union];
+  if (!parts || build.skills.some((s) => s.id === union)) return false;
   const top = (id: SkillId) => build.skills.some((s) => s.id === id && s.rank >= 6);
-  if (build.skills.some((s) => s.id === 'funeral-march')) return null;
-  return top('passing-bell') && top('pallbearers') ? 'funeral-march' : null;
+  return top(parts[0]) && top(parts[1]);
 }
 
 /**
- * C13: merge the union's parts into one slot. Funeral March takes the slot of whichever part
- * came first, at rank 6, keeping the larger endless count; the other slot is freed.
+ * C13: the union the next reliquary may offer: the first union whose two halves both hold their
+ * rank 6 (Funeral March, Carrion Verdict, Breaking Wheel).
+ */
+export function availableUnion(build: BuildState): SkillId | null {
+  for (const u of UNIONS) if (unionReady(build, u)) return u;
+  return null;
+}
+
+/**
+ * C13: merge the union's parts into one slot. The union takes the slot of whichever part came
+ * first, at rank 6, keeping the larger endless count; the other slot is freed.
  */
 export function applyUnion(build: BuildState, union: SkillId): void {
-  if (union !== 'funeral-march' || availableUnion(build) !== union) return;
-  const a = build.skills.findIndex((s) => s.id === 'passing-bell');
-  const b = build.skills.findIndex((s) => s.id === 'pallbearers');
+  const parts = UNION_PARTS[union];
+  if (!parts || !unionReady(build, union)) return;
+  const a = build.skills.findIndex((s) => s.id === parts[0]);
+  const b = build.skills.findIndex((s) => s.id === parts[1]);
   const first = Math.min(a, b);
   const second = Math.max(a, b);
   const endless = Math.max(build.skills[a]!.endless, build.skills[b]!.endless);
-  build.skills[first] = { id: 'funeral-march', rank: 6, oath: null, endless };
+  build.skills[first] = { id: union, rank: 6, oath: null, endless };
   build.skills.splice(second, 1);
+}
+
+/** True when `id` is half of a union already made: it is never dealt or taken again. */
+export function mergedAway(build: BuildState, id: SkillId): boolean {
+  for (const [u, parts] of Object.entries(UNION_PARTS)) {
+    if (parts?.includes(id) && build.skills.some((s) => s.id === u)) return true;
+  }
+  return false;
 }
 
 /** Bone skills at rank 6 needed to earn Ossuary Choir. */
 export const VOW_BONE_SKILLS = 2;
 
-/** True once Ossuary Choir is earned: two Bone skills at rank 6 (Funeral March counts). */
+/** True once Ossuary Choir is earned: two Bone skills at rank 6 (a Bone union counts). */
 export function vowReady(build: BuildState): boolean {
   let n = 0;
   for (const s of build.skills) {
-    if (s.id !== 'ossuary-choir' && SKILLS[s.id].school === 'bone' && s.rank >= 6) n++;
+    if (!isVowSkill(s.id) && SKILLS[s.id].school === 'bone' && s.rank >= 6) n++;
   }
   return n >= VOW_BONE_SKILLS;
 }
 
-/** C13: the rites offered at dusk (all three, in a stable order). */
-export function dealRites(_rng: Random): RiteId[] {
-  return [...DEALT_RITES];
+/** Seals of open graves that earn Unmarked Grave. */
+export const UNMARKED_SEALS = 3;
+/** Seconds inside candlelight that earn Deathwatch. */
+export const DEATHWATCH_SECONDS = 60;
+
+/** True when `vow` is earned: Ossuary Choir from the build, the others by deed (`vowsEarned`). */
+export function vowEarned(build: BuildState, vow: SkillId): boolean {
+  if (vow === 'ossuary-choir') return vowReady(build);
+  return build.vowsEarned?.includes(vow) ?? false;
+}
+
+/** The vow you hold (one at most), or null. */
+export function heldVow(build: BuildState): SkillId | null {
+  for (const s of build.skills) if (isVowSkill(s.id)) return s.id;
+  return null;
+}
+
+/** Vows earned and still open to take, in `VOWS` order. Empty once a vow is held. */
+export function openVows(build: BuildState): SkillId[] {
+  if (heldVow(build) !== null) return [];
+  return VOWS.filter((v) => vowEarned(build, v) && !build.banished.includes(`skill:${v}`));
+}
+
+/** Records a vow earned by deed. Returns true the first time. */
+export function earnVow(build: BuildState, vow: SkillId): boolean {
+  if (!isVowSkill(vow) || vow === 'ossuary-choir') return false;
+  build.vowsEarned ??= [];
+  if (build.vowsEarned.includes(vow)) return false;
+  build.vowsEarned.push(vow);
+  return true;
+}
+
+/**
+ * C13: the rites offered at a pick: `RITES_OFFERED` of those not already taken, drawn without
+ * repeats and shown in content order. The dusk pick passes no `taken`.
+ */
+export function dealRites(rng: Random, taken: readonly RiteId[] = []): RiteId[] {
+  const pool = DEALT_RITES.filter((r) => !taken.includes(r));
+  const out: RiteId[] = [];
+  while (out.length < RITES_OFFERED && pool.length > 0) {
+    out.push(pool.splice(Math.floor(rng.next() * pool.length), 1)[0]!);
+  }
+  return DEALT_RITES.filter((r) => out.includes(r));
 }
 
 /** Take a rite (once each). */

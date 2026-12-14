@@ -8,6 +8,8 @@
  * Oath, Here Lies: when the Named dies it bursts, hitting everything near it for a quarter of
  * its full life (elites and the Bell-Eater take a heavy blow instead).
  * Gear, Epitaph Mask: an elite is named first whenever one is near.
+ * Awakened Oath, Roll Call (Whetstone): three enemies are Named at once, and each carve cuts every
+ * Named in reach.
  * If the carve itself kills, the name goes to the next strongest at once (any rank), so a cast
  * is never wasted on a weak one.
  */
@@ -35,17 +37,15 @@ export const LAST_WORDS = {
   carveTime: 0.5,
   /** With every name given, the carve cuts a Named again if one is this near. */
   recarveRange: 16,
+  /** Roll Call: how many are Named at once. */
+  rollCall: 3,
 } as const;
 
 const RANK_DAMAGE = [[2, 1.5]] as const;
 
 export function createLastWords(): SkillRuntime {
   const timer = new Timer(1.5);
-  const carves = [
-    { id: 0, t: 1, x: 0, z: 0, enemyId: 0 },
-    { id: 0, t: 1, x: 0, z: 0, enemyId: 0 },
-    { id: 0, t: 1, x: 0, z: 0, enemyId: 0 },
-  ];
+  const carves = Array.from({ length: 6 }, () => ({ id: 0, t: 1, x: 0, z: 0, enemyId: 0 }));
   let next = 0;
   let max = 1;
 
@@ -121,6 +121,23 @@ export function createLastWords(): SkillRuntime {
     return true;
   };
 
+  /** Roll Call: one carve on every Named in reach. True if any was cut. */
+  const cutAll = (w: World, s: OwnedSkill): boolean => {
+    const v = w.en.view;
+    const h = w.hero;
+    const dmg = LAST_WORDS.damage * harder(s, RANK_DAMAGE) * w.power(['mark'], endlessOf(s));
+    const r2 = LAST_WORDS.recarveRange * LAST_WORDS.recarveRange;
+    let any = false;
+    for (let i = 0; i < v.count; i++) {
+      if (!(v.states[i]! & STATE_BIT.named) || !w.en.alive(i)) continue;
+      if ((v.x[i]! - h.x) ** 2 + (v.z[i]! - h.z) ** 2 > r2) continue;
+      showCarve(w, v.id[i]!, v.x[i]!, v.z[i]!);
+      w.hit(i, dmg, 'last-words');
+      any = true;
+    }
+    return any;
+  };
+
   const rt: SkillRuntime = {
     id: 'last-words',
     cooldown01: 0,
@@ -128,7 +145,7 @@ export function createLastWords(): SkillRuntime {
       const rank = rankOf(s);
       const oath = oathOf(s);
       w.namedBonus = rank >= 4 ? LAST_WORDS.namedBonusHigh : LAST_WORDS.namedBonus;
-      max = rank >= 3 ? 2 : 1;
+      max = oath === 'awakened' ? LAST_WORDS.rollCall : rank >= 3 ? 2 : 1;
       const v = w.en.view;
       const h = w.hero;
 
@@ -140,7 +157,7 @@ export function createLastWords(): SkillRuntime {
         const nd = w.namedDeaths[d]!;
         const nx = nd.x;
         const nz = nd.z;
-        if (oath) {
+        if (oath === 'oath') {
           const burst = nd.hpMax * LAST_WORDS.burstShare;
           const n = w.grid.query(w.en, nx, nz, LAST_WORDS.burstRadius, w.q0);
           for (let k = 0; k < n; k++) {
@@ -159,8 +176,10 @@ export function createLastWords(): SkillRuntime {
       if (timer.tick(dt, cd)) {
         // A free name goes to the strongest; with every name given, the carve cuts a Named
         // again, so the skill never sits idle while its mark lives.
-        const done =
+        let done =
           named < max ? name(w, s, h.x, h.z, LAST_WORDS.range, 1, true) : recarve(w, s, 1);
+        // Roll Call: the carve cuts every Named in reach.
+        if (oath === 'awakened' && cutAll(w, s)) done = true;
         if (done) {
           w.cast('last-words', h.x, h.z, h.yaw);
           w.noteCandleCast('last-words', h.x, h.z, h.yaw);

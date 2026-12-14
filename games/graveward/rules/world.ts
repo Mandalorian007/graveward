@@ -90,6 +90,10 @@ export const SKILL_ORDER: readonly SkillId[] = [
   'murder-of-ravens',
   'funeral-march',
   'ossuary-choir',
+  'carrion-verdict',
+  'breaking-wheel',
+  'unmarked-grave',
+  'deathwatch',
 ];
 
 export function skillIndex(id: SkillId): number {
@@ -243,6 +247,8 @@ export interface Flags {
   rosaryOfTeeth: boolean;
   openGate: boolean;
   mourning: boolean;
+  quietHour: boolean;
+  boundDead: boolean;
 }
 
 export function emptyFlags(): Flags {
@@ -259,6 +265,8 @@ export function emptyFlags(): Flags {
     rosaryOfTeeth: false,
     openGate: false,
     mourning: false,
+    quietHour: false,
+    boundDead: false,
   };
 }
 
@@ -281,6 +289,8 @@ export function readFlags(mods: Modifiers, out: Flags): Flags {
   out.rosaryOfTeeth = f.includes(GEAR['rosary-of-teeth'].flag);
   out.openGate = f.includes(RITES['open-gate'].flag);
   out.mourning = f.includes(RITES.mourning.flag);
+  out.quietHour = f.includes(RITES['quiet-hour'].flag);
+  out.boundDead = f.includes(RITES['bound-dead'].flag);
   return out;
 }
 
@@ -294,6 +304,8 @@ const P = {
   maskShards: GEAR['epitaph-mask'].params.shards ?? 3,
   mourningDamage: RITES.mourning.params.damagePerElite ?? 0.1,
   mourningLife: RITES.mourning.params.lifePerElite ?? 0.1,
+  boundMarked: RITES['bound-dead'].params.marked ?? 1.4,
+  boundUnmarked: RITES['bound-dead'].params.unmarked ?? 0.85,
   boots: GEAR['restless-boots'].params,
 } as const;
 
@@ -378,6 +390,8 @@ export class World {
   /** Seconds the hero has stood in candlelight this night, and whether in it now. */
   candleTime = 0;
   heroLit = false;
+  /** Open graves the hero has sealed this night (Unmarked Grave is earned at three). */
+  gravesSealed = 0;
   /** Named deaths this step, for Last Words' Oath. */
   readonly namedDeaths: NamedDeath[] = [];
   namedDeathCount = 0;
@@ -608,6 +622,8 @@ export class World {
     if (v.phase[i] === PHASE_DYING) return false;
     let dmg = amount;
     if (v.states[i]! & STATE_BIT.named) dmg *= 1 + this.namedBonus;
+    // Rite of the Bound Dead: the marked (Pinned, Named, in candlelight) break easily.
+    if (this.flags.boundDead) dmg *= v.states[i]! ? P.boundMarked : P.boundUnmarked;
     if (!(dmg > 0)) return false;
     if (this.en.flags[i]! & F_BOSS) {
       // The Bell-Eater's hide: only so much gets through each second (`BOSS_HIDE`).

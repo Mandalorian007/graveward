@@ -5,6 +5,7 @@
  * pins hold a second longer · 5 nails pass through the first enemy and pin the one behind too.
  * Oath, Nailed Shut: a pinned enemy that dies bursts into three nails that pin its neighbours.
  * Gear, Nailer's Hammer: one tight line instead of a fan; every nail passes through everything.
+ * Awakened Oath, Crown of Nails (Spare Nails): the nails fly out in a full ring around you.
  */
 import { GEAR } from '../../content/gear';
 import type { OwnedSkill } from '../types';
@@ -34,6 +35,8 @@ export const NAILS = {
   burstSeek: 4.5,
   /** Nailer's Hammer: metres between the nails of the line. */
   lineSpacing: GEAR['nailers-hammer'].params.spacing ?? 0.35,
+  /** Crown of Nails: nails in the ring (Spare Nails adds to it). */
+  crown: 12,
 } as const;
 
 const CAP = 64;
@@ -131,11 +134,15 @@ export function createNails(): SkillRuntime {
       const h = w.hero;
       if (timer.tick(dt, cd)) {
         const yaw = aimFromHero(w, NAILS.range);
-        const count = (rank >= 3 ? NAILS.countWide : NAILS.count) + w.mods.extraProjectiles;
+        const crown = oath === 'awakened';
+        const count =
+          (crown ? NAILS.crown : rank >= 3 ? NAILS.countWide : NAILS.count) +
+          w.mods.extraProjectiles;
         const hammer = w.flags.nailersHammer;
         const max = hammer ? ALL : rank >= 5 ? NAILS.pierceDeep : NAILS.pierce;
         for (let c = 0; c < count; c++) {
-          if (hammer) add(w, h.x, h.z, yaw, c * NAILS.lineSpacing, NAILS.range, max, 0);
+          if (crown) add(w, h.x, h.z, yaw + (c * Math.PI * 2) / count, 0, NAILS.range, max, 0);
+          else if (hammer) add(w, h.x, h.z, yaw, c * NAILS.lineSpacing, NAILS.range, max, 0);
           else {
             const off = (c - (count - 1) / 2) * NAILS.spread;
             add(w, h.x, h.z, yaw + off, 0, NAILS.range, max, 0);
@@ -146,7 +153,7 @@ export function createNails(): SkillRuntime {
       rt.cooldown01 = timer.frac(cd);
 
       // The Pinned that died since the last step (whoever killed them).
-      if (oath) {
+      if (oath === 'oath') {
         for (let d = 0; d < w.pinnedDeathCount; d++) {
           const pd = w.pinnedDeaths[d]!;
           burst(w, pd.x, pd.z, pd.id);

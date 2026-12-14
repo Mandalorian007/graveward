@@ -1,6 +1,7 @@
 /**
- * Rites: rule cards that bend the whole night (pitch "Rites"). The first build offers Salt,
- * Open Gate and Mourning at dusk. Each raises one flag (`rite:<id>`) in `Modifiers.flags`.
+ * Rites: rule cards that bend the whole night (pitch "Rites"). Three of the five are offered at
+ * dusk, and three of the four you did not take after the first Grave Knight falls (the midnight
+ * rite, `MIDNIGHT_RITE`). Each raises one flag (`rite:<id>`) in `Modifiers.flags`.
  * Salt is pure numbers and `computeModifiers` applies it (once: nothing else may); Open Gate and
  * Mourning are read by the sim (the director and the elite kill) from the flag and `params`.
  */
@@ -14,7 +15,7 @@ export interface RiteData {
   /** Exactly what changes, in plain numbers. */
   detail: string;
   flag: string;
-  mods: { groundRadius?: number; groundDuration?: number };
+  mods: { groundRadius?: number; groundDuration?: number; cooldown?: number };
   params: Record<string, number>;
 }
 
@@ -47,6 +48,42 @@ export const RITES: Record<RiteId, RiteData> = {
     mods: {},
     params: { damagePerElite: 0.1, lifePerElite: 0.1 },
   },
+  'quiet-hour': {
+    id: 'quiet-hour',
+    name: 'Rite of the Quiet Hour',
+    rule: 'Skills come round much faster, but shards fade if you leave them.',
+    detail:
+      'Every skill waits 30% less between casts. A shard left lying for 8 seconds fades away.',
+    flag: 'rite:quiet-hour',
+    mods: { cooldown: 0.7 },
+    params: { fadeAfter: 8 },
+  },
+  'bound-dead': {
+    id: 'bound-dead',
+    name: 'Rite of the Bound Dead',
+    rule: 'The marked dead break easily. The unmarked are harder to kill.',
+    detail:
+      'The Pinned, the Named and the dead in candlelight take 40% more damage. Every other enemy takes 15% less.',
+    flag: 'rite:bound-dead',
+    mods: {},
+    params: { marked: 1.4, unmarked: 0.85 },
+  },
 };
 
-export const DEALT_RITES: readonly RiteId[] = ['salt', 'open-gate', 'mourning'];
+/** Every rite. Three are offered at dusk; three of those you did not take, at midnight. */
+export const DEALT_RITES: readonly RiteId[] = [
+  'salt',
+  'open-gate',
+  'mourning',
+  'quiet-hour',
+  'bound-dead',
+];
+
+/** Rites on the table at each pick. */
+export const RITES_OFFERED = 3;
+
+/**
+ * The midnight rite: the second pick opens at `at` seconds once an elite has fallen, or at
+ * `latest` whatever happened.
+ */
+export const MIDNIGHT_RITE = { at: 300, latest: 360 } as const;

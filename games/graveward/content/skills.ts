@@ -70,7 +70,11 @@ export const SKILLS: Record<SkillId, SkillData> = {
       name: 'Nailed Shut',
       text: 'A pinned enemy that dies bursts into three nails that pin its neighbours.',
     },
-    awakened: null,
+    awakened: {
+      name: 'Crown of Nails',
+      text: 'Nails fly out in a full ring around you, and every one pins.',
+      needs: 'spare-nails',
+    },
     special: null,
     useText: {},
   },
@@ -92,7 +96,11 @@ export const SKILLS: Record<SkillId, SkillData> = {
       name: 'Last Ride',
       text: 'On the way back, the wheel leaps from pinned enemy to pinned enemy, up to six times.',
     },
-    awakened: null,
+    awakened: {
+      name: 'Runaway',
+      text: 'The wheel never comes back: it rolls on through the yard, glancing off the fence, for four seconds.',
+      needs: 'spare-nails',
+    },
     special: null,
     useText: {
       pinned: 'The wheel hits the Pinned three times as hard and breaks the pin.',
@@ -141,7 +149,11 @@ export const SKILLS: Record<SkillId, SkillData> = {
       name: 'Death Knell',
       text: 'Any enemy under 15% life when the toll reaches it dies outright. Elites and the Bell-Eater take a heavy blow instead.',
     },
-    awakened: null,
+    awakened: {
+      name: 'Vespers',
+      text: 'Where the toll stops spreading, it lights three candles.',
+      needs: 'tallow',
+    },
     special: null,
     useText: {
       candlelight: 'The toll makes candlelight flare, scorching everything in it.',
@@ -167,7 +179,11 @@ export const SKILLS: Record<SkillId, SkillData> = {
       name: 'Here Lies',
       text: 'When the Named dies it bursts, hitting everything near it for a quarter of its full life. Elites and the Bell-Eater take a heavy blow instead.',
     },
-    awakened: null,
+    awakened: {
+      name: 'Roll Call',
+      text: 'Three enemies are Named at once, and each carve cuts all of them.',
+      needs: 'whetstone',
+    },
     special: null,
     useText: {},
   },
@@ -212,7 +228,11 @@ export const SKILLS: Record<SkillId, SkillData> = {
       'Plots are 50% wider',
     ],
     oath: { name: "Potter's Field", text: 'Anything that dies on a plot leaves a fresh grave.' },
-    awakened: null,
+    awakened: {
+      name: 'Hungry Earth',
+      text: 'Plots crawl after the thickest crowd until they close.',
+      needs: 'tallow',
+    },
     special: null,
     useText: {
       grave: 'Plots rise from fresh graves, twice as wide.',
@@ -236,7 +256,11 @@ export const SKILLS: Record<SkillId, SkillData> = {
       name: 'Unkindness',
       text: 'The flock leaves you and circles the Named, diving at it without pause until it dies.',
     },
-    awakened: null,
+    awakened: {
+      name: 'Feast',
+      text: 'Each kill by the flock calls another raven for eight seconds, up to twelve.',
+      needs: 'black-ribbon',
+    },
     special: null,
     useText: {
       named: 'The ravens dive at the Named first.',
@@ -281,6 +305,81 @@ export const SKILLS: Record<SkillId, SkillData> = {
     special: 'vow',
     useText: {},
   },
+  'carrion-verdict': {
+    id: 'carrion-verdict',
+    name: 'Carrion Verdict',
+    school: 'bone',
+    traits: ['summon', 'mark'],
+    blurb:
+      'The flock carries the name. All the ravens fall on the Named at once, then name the next.',
+    leaves: ['named'],
+    uses: ['named', 'pinned'],
+    ranks: [],
+    oath: null,
+    awakened: null,
+    special: 'union',
+    useText: {
+      named: 'The whole flock dives at the Named together. When it dies, the next is Named at once.',
+      pinned: 'The ravens hit the Pinned three times as hard.',
+    },
+  },
+  'breaking-wheel': {
+    id: 'breaking-wheel',
+    name: 'Breaking Wheel',
+    school: 'iron',
+    traits: ['thrown'],
+    blurb:
+      'A wheel studded with coffin nails. It flings nails as it rolls out, then rolls back over what it pinned.',
+    leaves: ['pinned'],
+    uses: ['pinned'],
+    ranks: [],
+    oath: null,
+    awakened: null,
+    special: 'union',
+    useText: {
+      pinned: 'On the way back the wheel hits the Pinned three times as hard and breaks the pin.',
+    },
+  },
+  'unmarked-grave': {
+    id: 'unmarked-grave',
+    name: 'Unmarked Grave',
+    school: 'bone',
+    traits: ['ground'],
+    blurb:
+      'A pit opens under the thickest part of the horde, drags the dead in and swallows the weak.',
+    leaves: [],
+    uses: [],
+    ranks: [
+      'The pit opens more often',
+      'The pit is 30% wider',
+      'The pit swallows anything under half its life, up from a third',
+      'Two pits open at once',
+    ],
+    oath: null,
+    awakened: null,
+    special: 'vow',
+    useText: {},
+  },
+  deathwatch: {
+    id: 'deathwatch',
+    name: 'Deathwatch',
+    school: 'candle',
+    traits: ['summon'],
+    blurb:
+      'A swarm of beetles hunts the nearest elite. They tick louder and bite faster as it weakens.',
+    leaves: [],
+    uses: [],
+    ranks: [
+      '40% more damage',
+      'A second swarm, for the next elite or the crowd',
+      '40% more damage',
+      'The swarm bites twice as fast when the elite is below half life',
+    ],
+    oath: null,
+    awakened: null,
+    special: 'vow',
+    useText: {},
+  },
 };
 
 /** The nine skills that can be dealt as cards in the first build. */
@@ -304,19 +403,51 @@ export const STATE_NAME: Record<StateId, string> = {
 };
 
 /** Skills dealt by a reliquary (union) or unlocked mid-night (vow), never by the normal pool. */
-export const SPECIAL_SKILLS: readonly SkillId[] = ['funeral-march', 'ossuary-choir'];
+export const SPECIAL_SKILLS: readonly SkillId[] = [
+  'funeral-march',
+  'ossuary-choir',
+  'carrion-verdict',
+  'breaking-wheel',
+  'unmarked-grave',
+  'deathwatch',
+];
+
+/** The vows, in the order they are offered when more than one is earned. */
+export const VOWS: readonly SkillId[] = ['ossuary-choir', 'unmarked-grave', 'deathwatch'];
+
+/** True for a vow: it sits in its own slot, never one of the six. */
+export function isVowSkill(id: SkillId): boolean {
+  return SKILLS[id].special === 'vow';
+}
+
+/** What earns each vow, in plain words (the card kicker and the HUD line). */
+export const VOW_DEED: Partial<Record<SkillId, string>> = {
+  'ossuary-choir': 'Two Bone skills at rank 6',
+  'unmarked-grave': 'Three open graves sealed',
+  deathwatch: 'A full minute in candlelight',
+};
 
 /** The two skills a union is made from (both at rank 6). The union takes the earlier slot. */
 export const UNION_PARTS: Partial<Record<SkillId, readonly [SkillId, SkillId]>> = {
   'funeral-march': ['passing-bell', 'pallbearers'],
+  'carrion-verdict': ['last-words', 'murder-of-ravens'],
+  'breaking-wheel': ['coffin-nails', 'hearse-wheel'],
 };
+
+/** The union a dealt skill is part of, or null. */
+export function unionOf(id: SkillId): SkillId | null {
+  for (const [u, parts] of Object.entries(UNION_PARTS)) {
+    if (parts?.includes(id)) return u as SkillId;
+  }
+  return null;
+}
 
 /**
  * The top rank a skill can reach through cards: 6 (the Oath) when it has one, otherwise 5.
- * Funeral March arrives at 6 already. Past the top rank only endless ranks remain.
+ * A union arrives at 6 already. Past the top rank only endless ranks remain.
  */
 export function maxRank(id: SkillId): number {
-  if (id === 'funeral-march') return 6;
+  if (SKILLS[id].special === 'union') return 6;
   return SKILLS[id].oath ? 6 : 5;
 }
 

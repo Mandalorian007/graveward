@@ -611,6 +611,7 @@ export class Director {
       g.ttl = Math.max(0, 1 - s / NIGHT.openSeal);
       if (s >= NIGHT.openSeal) {
         w.emit({ type: 'grave-sealed', x: g.x, z: g.z });
+        w.gravesSealed++;
         this.seal.delete(g.id);
         this.rise.delete(g.id);
         w.ground.removeAt(gi);

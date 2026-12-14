@@ -7,6 +7,8 @@
  * damage and the wheel rolls 50% farther · 5 wheels are 50% bigger.
  * Oath, Last Ride: on the way back, the wheel leaps from pinned enemy to pinned enemy, up to six
  * times.
+ * Awakened Oath, Runaway (Spare Nails): the wheel never comes back. It rolls on through the yard,
+ * glancing off the fence, for `runaway` seconds, and may strike the same enemy again each second.
  */
 import type { OwnedSkill } from '../types';
 import { STATE_BIT } from '../types';
@@ -43,6 +45,11 @@ export const WHEEL = {
   leaps: 6,
   leapReach: 8,
   leapSpeed: 22,
+  /** Runaway: seconds a wheel rolls, and how often it may strike the same enemy again. */
+  runaway: 4,
+  runawayRehit: 1,
+  /** Runaway wheels turn back from the fence this far from the middle of the yard. */
+  fence: 27,
 } as const;
 
 const RANK_DAMAGE = [
@@ -65,6 +72,9 @@ interface Wheel {
   /** Last Ride: leaps made on this way back, and the pinned enemy it is leaping at (0 none). */
   leaps: number;
   leapAt: number;
+  /** Runaway: seconds rolled, and seconds since its hit memory was cleared. */
+  age: number;
+  rehit: number;
 }
 
 export function createWheel(): SkillRuntime {
@@ -81,6 +91,8 @@ export function createWheel(): SkillRuntime {
     hits: new HitMemory(),
     leaps: 0,
     leapAt: 0,
+    age: 0,
+    rehit: 0,
   }));
 
   const launch = (w: World, yaw: number): void => {
@@ -97,6 +109,8 @@ export function createWheel(): SkillRuntime {
       wh.traveled = 0;
       wh.leaps = 0;
       wh.leapAt = 0;
+      wh.age = 0;
+      wh.rehit = 0;
       wh.hits.reset();
       return;
     }
@@ -125,7 +139,8 @@ export function createWheel(): SkillRuntime {
     cooldown01: 0,
     step(w: World, s: OwnedSkill, dt: number) {
       const rank = rankOf(s);
-      const lastRide = oathOf(s) !== null;
+      const lastRide = oathOf(s) === 'oath';
+      const runaway = oathOf(s) === 'awakened';
       const h = w.hero;
       const scale = rank >= 5 ? WHEEL.bigScale : 1;
       const r = WHEEL.radius * scale;
@@ -149,6 +164,46 @@ export function createWheel(): SkillRuntime {
         const wh = wheels[k]!;
         if (!wh.live) continue;
         let leaping = false;
+        if (runaway) {
+          // Runaway: it rolls on and on, turning back into the yard from the fence.
+          const step = WHEEL.speedOut * dt;
+          wh.x += wh.dx * step;
+          wh.z += wh.dz * step;
+          wh.age += dt;
+          wh.rehit += dt;
+          if (wh.rehit >= WHEEL.runawayRehit) {
+            wh.rehit = 0;
+            wh.hits.reset();
+          }
+          const d = Math.hypot(wh.x, wh.z);
+          if (d > WHEEL.fence) {
+            // Reflect the heading off the fence (its normal points out of the yard).
+            const nx = wh.x / d;
+            const nz = wh.z / d;
+            const dot = wh.dx * nx + wh.dz * nz;
+            if (dot > 0) {
+              wh.dx -= 2 * dot * nx;
+              wh.dz -= 2 * dot * nz;
+            }
+          }
+          if (wh.age >= WHEEL.runaway) {
+            wh.live = false;
+            continue;
+          }
+          roll(w, wh.x, wh.z, r, dmg, wh.hits);
+          w.actors.put(
+            wh.id,
+            'hearse-wheel',
+            'wheel',
+            wh.x,
+            r,
+            wh.z,
+            Math.atan2(wh.dx, wh.dz),
+            Math.min(wh.age / WHEEL.runaway, 0.999) * 0.5,
+            scale,
+          );
+          continue;
+        }
         if (wh.out) {
           const step = WHEEL.speedOut * dt;
           wh.x += wh.dx * step;
@@ -242,8 +297,11 @@ function roll(w: World, x: number, z: number, r: number, dmg: number, hits: HitM
     if (v.states[i]! & STATE_BIT.pinned) {
       const from = w.pinner(i);
       w.chain('nailed-and-broken', from, 'hearse-wheel', v.x[i]!, v.z[i]!, x, z);
-      w.unpin(i);
-      if (!w.hit(i, dmg * WHEEL.pinnedMul, 'hearse-wheel', true)) knock(w, i, x, z, WHEEL.knock);
+      // The blow lands while the pin still holds (the Rite of the Bound Dead sees the mark).
+      if (!w.hit(i, dmg * WHEEL.pinnedMul, 'hearse-wheel', true)) {
+        w.unpin(i);
+        knock(w, i, x, z, WHEEL.knock);
+      }
     } else if (!w.hit(i, dmg, 'hearse-wheel')) {
       knock(w, i, x, z, WHEEL.knock);
     }

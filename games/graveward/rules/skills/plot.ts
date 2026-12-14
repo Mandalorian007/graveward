@@ -6,6 +6,7 @@
  * Ranks (content/skills.ts): 2 +40% damage · 3 two plots at a time · 4 +40% damage and plots
  * stay open two seconds longer · 5 plots are 50% wider.
  * Oath, Potter's Field: anything that dies on a plot leaves a fresh grave.
+ * Awakened Oath, Hungry Earth (Tallow): plots crawl after the thickest crowd until they close.
  *
  * Holding and ticking live in ground.ts; this file picks the spot.
  */
@@ -29,7 +30,14 @@ export const PLOT = {
   graveRadius: 2,
   /** Potter's Field: at most this many new graves a step (the rest of the dead just die). */
   fieldPerStep: 4,
+  /** Hungry Earth: metres a second a plot crawls, how far it looks, and how often. */
+  crawl: 2.6,
+  crawlReach: 7,
+  crawlLook: 0.3,
 } as const;
+
+/** Hungry Earth: where each crawling plot is headed (by ground id), fixed size. */
+const CRAWL_CAP = 8;
 
 const RANK_DAMAGE = [
   [2, 1.4],
@@ -38,6 +46,10 @@ const RANK_DAMAGE = [
 
 export function createPlot(): SkillRuntime {
   const timer = new Timer(0.9);
+  const crawlId = new Uint32Array(CRAWL_CAP);
+  const crawlX = new Float32Array(CRAWL_CAP);
+  const crawlZ = new Float32Array(CRAWL_CAP);
+  let look = 0;
   const rt: SkillRuntime = {
     id: 'grasping-plot',
     cooldown01: 0,
@@ -68,8 +80,9 @@ export function createPlot(): SkillRuntime {
         w.cast('grasping-plot', h.x, h.z, h.yaw);
       }
       rt.cooldown01 = timer.frac(cd);
+      if (oathOf(s) === 'awakened') crawl(w, dt);
       // Potter's Field: anything that died on a plot since the last step leaves a fresh grave.
-      if (oathOf(s)) {
+      if (oathOf(s) === 'oath') {
         const live = w.ground.live;
         let made = 0;
         for (let d = 0; d < w.deathCount && made < PLOT.fieldPerStep; d++) {
@@ -86,6 +99,34 @@ export function createPlot(): SkillRuntime {
       }
       w.deathCount = 0;
     },
+  };
+
+  /** Hungry Earth: every plot crawls toward the thickest dead near it. */
+  const crawl = (w: World, dt: number) => {
+    const live = w.ground.live;
+    look -= dt;
+    const relook = look <= 0;
+    if (relook) look = PLOT.crawlLook;
+    let k = 0;
+    for (let gi = 0; gi < live.length && k < CRAWL_CAP; gi++) {
+      const g = live[gi]!;
+      if (g.kind !== 'plot' || g.skill !== 'grasping-plot') continue;
+      if (relook || crawlId[k] !== g.id) {
+        crawlId[k] = g.id;
+        const i = w.densest(g.x, g.z, PLOT.crawlReach);
+        crawlX[k] = i >= 0 ? w.en.view.x[i]! : g.x;
+        crawlZ[k] = i >= 0 ? w.en.view.z[i]! : g.z;
+      }
+      const dx = crawlX[k]! - g.x;
+      const dz = crawlZ[k]! - g.z;
+      const d = Math.hypot(dx, dz);
+      const st = PLOT.crawl * dt;
+      if (d > st) {
+        g.x += (dx / d) * st;
+        g.z += (dz / d) * st;
+      }
+      k++;
+    }
   };
   return rt;
 }
