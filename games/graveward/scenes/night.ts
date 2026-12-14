@@ -318,6 +318,9 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   const scene: NightScene = {
     name: 'night',
     giveUpResult() {
+      // The rules' own result carries the night's numbers for the report.
+      const full = run.result?.();
+      if (full) return full;
       const hd = run.hud();
       return {
         won: false,
@@ -397,7 +400,13 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
           notePending(p);
           if (p.kind === 'ended') {
             ended = true;
-            if (probe) probe.death = p.result.death?.text ?? null;
+            if (probe) {
+              // The last step's numbers: the per-frame mirror below is skipped on this return.
+              probe.death = p.result.death?.text ?? null;
+              probe.time = p.result.time;
+              probe.level = p.result.level;
+              probe.kills = p.result.kills;
+            }
             opts.onEnd(p.result);
             return;
           }
