@@ -166,3 +166,43 @@ Commits on `ws/rules-core`:
 4. **rules-build:** keep gear and rite flag ids as `readFlags` reads them (`long-spade`, `veiled-helm`, `mourning-plate`, `pallbearers-tread`, `bell-ringers-rope`, or with a `gear:` prefix). Do not apply Salt in `computeModifiers`.
 5. **rules-build:** make the rank and Oath copy in `content/skills.ts` match `game-design.md` for Nails, Wheel, Bell, Last Words, Plot and Ravens, or tell me what to change.
 6. **C13:** add `applyRite` and salvage helpers. Today `run.ts` writes `build.rites` and `rerolls++` itself.
+
+### 2026-12-14 · Join pass
+
+The sim now runs on the real build system, and the notes above this entry are history. Where they disagree with this entry or with `docs/design/game-design.md`, they are out of date. In particular: `rules/extra.ts` and `readExtra` are gone (the fields are on `RunView`), `rules/chains.ts` is gone (the nine chains are `CHAINS` in `content/skills.ts`), and the parts `nail-fall` and `knell` no longer exist.
+
+**Joined**
+- `run.ts` calls C13 for everything: `dealCards`, `applyCard`, `rerollCards`, `banishCard`, `canBanish`, `salvageReliquary`, `applyRite`, `rollReliquary`, `applyGear`, `applyUnion`, `vowReady`, `skillSlotsUsed`, `endlessMultiplier`. Its own copies are deleted.
+- `Modifiers` are folded with `computeModifiersInto` only when the build changes (and when Mourning counts an elite).
+- Rites reach the sim through `Modifiers` only. Salt is applied once.
+- Every gear flag and `params` value, keepsake effect and rite field is read from `content/` and does what its card says.
+- Ranks, Oaths and Awakened Oaths were rewritten to the copy in `content/skills.ts`. The old rules-core ideas that the copy never had (Iron Rain, Black Carriage and the rest) are gone.
+
+**Tests added**
+- `rules/promise.test.ts`: one measured check per card in content (skills, ranks, Oaths, use lines, keepsake ranks, gear, rites, the union, the vow). A card with no check fails.
+- `rules/review.test.ts`: telegraph fairness with a 0.5 s reaction at the slowest hero speed, the step (long and broken `dt`, a pending choice holds the night), the fence and obstacles, the bell striking once, the Bell-Eater (rises at 10:00 with and without the Veiled Helm, rages once and says so, takes instant kills as a heavy blow), the end of the night (death cause, `dawnAt`), and the reroll button.
+- `rules/sim.test.ts`: twenty nights with the real build; thresholds re-measured (13 wins of 20, level 19 to 26, first chain inside three minutes on 18 of 20, three different chains at the median).
+
+**Bugs fixed in this lane**
+- A rank-5 bell pushed the dead faster than its own ring moved, so one toll struck the same enemy up to three times. Each toll now strikes each enemy once.
+- Last Ride's six-leap cap never counted, so the wheel could leap for ever among the Pinned.
+- Fresh graves ignored the Rite of Salt's size.
+- The Veiled Helm's warning used to delay the elite; it now starts early, and the Bell-Eater still rises at 10:00.
+- Death Knell and Here Lies could one-shot an elite or the Bell-Eater.
+- Rage was silent; it is now a `boss: rage` event and `bossPhase` 2.
+
+**Retune (measured on forty bot nights; table in `game-design.md`)**
+- Arc 16→21, Nails 9→11, Wheel 20→11 with cooldown 3.2→3.6, Bell radius 7→5.5, Pallbearers 30→44, Ravens 13→24 with cooldown 2.0→1.7, Last Words 24→40 and it carves the Named again when nobody new is in reach.
+- The dead: life ramp ×5 linear → ×8 curved (`hpRamp` 7, `hpCurve` 1.3); damage ramp 0.4→0.6. XP square term 0.38→0.55 (level 22 at dawn, was 24).
+- The bot picks deep before wide.
+
+**Requests**
+- **fx:** part and ground strings are final in `game-design.md` ("What fx draws"). New: `wheel-leap`, telegraph kind `rise`. Gone: `nail-fall`, `knell`. Read `view.telegraphs`, `view.shrineFx`, `view.bossPhase`, `view.stormT`, `view.pyreT` and `view.tier` straight from the view.
+- **audio:** `boss: rage` has no cue of its own yet; `route.ts` borrows the rise cue at a higher rate.
+- **hud:** use `RunHud.canReroll`, `hp` and `hpMax`, the elite plate in `boss` (`boss: false` for elites), the `hurt` event's `by`, `attack`, `x`, `z`, and `RunResult.death.text` and `dawnAt` on the end screen.
+- **PM:** a `HeroView` field for the Grave Shroud's two seconds under the earth; today nothing in the view says the hero is untouchable.
+
+**Open worries**
+- The union did not appear in forty bot nights and the vow in five.
+- Six Feet Under does not swallow elites; Unkindness needs a Named enemy; Honor Guard blocks one blow every 6 s.
+- The win rate is the bot's, not a person's.
