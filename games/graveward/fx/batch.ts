@@ -12,6 +12,7 @@ import type {
   Mesh,
   Renderer,
 } from '@thunderclap-engine/engine/render';
+import type { HeroGuard, HeroProbe } from './hero';
 
 /** The camera's right, up and back vectors (world), refreshed once per frame. */
 export interface ViewBasis {
@@ -89,6 +90,14 @@ class BatchBase {
    */
   cover = 0;
   measure: ViewBasis | null = null;
+  /** Dims any glow quad that would sit over the Warden (hero.ts). Glow batches only. */
+  guard: HeroGuard | null = null;
+  /** Tests only: told every glow quad as drawn, to measure what covers the Warden. */
+  probe: HeroProbe | null = null;
+  /** This batch ignores depth (it draws over everything). */
+  onTop = false;
+  /** This batch is alpha-blended (it darkens), not additive. */
+  darkens = false;
 
   constructor(renderer: Renderer, mesh: Mesh, material: Material, cap: number, shadow: boolean) {
     this.cap = cap;
@@ -131,7 +140,25 @@ class BatchBase {
       this.dropped++;
       return;
     }
-    this.list.set(this.n, this.m, this.ip);
+    const g = this.guard;
+    const keep = g === null ? 1 : g.keep(this.m, this.prm, this.onTop);
+    if (keep < 1) {
+      const a = this.tint[3]!;
+      const e = this.ip.emissive ?? 0;
+      this.tint[3] = a * keep;
+      this.ip.emissive = e * keep;
+      this.list.set(this.n, this.m, this.ip);
+      if (this.probe !== null) {
+        this.probe.add(this.m, this.tint, this.prm, this.onTop, this.darkens);
+      }
+      this.tint[3] = a;
+      this.ip.emissive = e;
+    } else {
+      this.list.set(this.n, this.m, this.ip);
+      if (this.probe !== null) {
+        this.probe.add(this.m, this.tint, this.prm, this.onTop, this.darkens);
+      }
+    }
     this.n++;
     const b = this.measure;
     if (b !== null) {
