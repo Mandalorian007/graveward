@@ -32,6 +32,12 @@ import { KIND_HEIGHT } from './bodies';
 import {
   type DeadJoint,
   type DeadLook,
+  SURF_BONE,
+  SURF_BRONZE,
+  SURF_CLOTH,
+  SURF_HIDE,
+  SURF_PLATE,
+  SURF_STONE,
   TAG_A,
   TAG_B,
   TAG_BODY,
@@ -93,6 +99,19 @@ interface TubeOpt {
 
 let layout: Geometry['layout'] | undefined;
 
+/**
+ * What a colour is made of. The crowd shader paints each surface its own way (grain and stains
+ * on bone, weave and dirt on cloth, scars on hide, rust on plate, verdigris on bronze), and it
+ * learns the surface from the vertex tag: `tag + 16 * surface`.
+ */
+const SURFACE_OF = new Map<Rgb, number>();
+const surf = (hex: string, surface: number): Rgb => {
+  const c = lin(hex);
+  SURFACE_OF.set(c, surface);
+  return c;
+};
+const tagOf = (c: Rgb, tag: number): number => tag + 16 * (SURFACE_OF.get(c) ?? 0);
+
 /** A tube lofted through `path` with `sides` sides, smooth normals and shared vertices. */
 function tube(path: readonly Ring[], sides: number, c: Rgb, joint: number, o: TubeOpt = {}) {
   layout ??= box({ size: [1, 1, 1] }).layout;
@@ -114,7 +133,7 @@ function tube(path: readonly Ring[], sides: number, c: Rgb, joint: number, o: Tu
     v[b + 8] = c[0] * f;
     v[b + 9] = c[1] * f;
     v[b + 10] = c[2] * f;
-    v[b + 11] = o.tag ?? TAG_BODY;
+    v[b + 11] = tagOf(c, o.tag ?? TAG_BODY);
   };
   const glowAt = (r: number): number =>
     typeof o.glow === 'number' ? o.glow : o.glow ? o.glow[r] : 0;
@@ -289,7 +308,7 @@ class Kit {
       v[i + 8] = c[0];
       v[i + 9] = c[1];
       v[i + 10] = c[2];
-      v[i + 11] = tag;
+      v[i + 11] = tagOf(c, tag);
     }
     this.list.push(g);
     return this;
@@ -331,7 +350,7 @@ class Kit {
       v[i + 8] = col[0] * k;
       v[i + 9] = col[1] * k;
       v[i + 10] = col[2] * k;
-      v[i + 11] = o.tag ?? TAG_BODY;
+      v[i + 11] = tagOf(col, o.tag ?? TAG_BODY);
     }
     this.list.push(g);
     return this;
@@ -343,7 +362,7 @@ class Kit {
    * hanging lower jaw.
    */
   skull(c: Rgb, x: number, y: number, z: number, s: number, joint: number, eye = 1.6): this {
-    const dark = lin(SURFACE.boneDark);
+    const dark = surf(SURFACE.boneDark, SURF_BONE);
     const r = (dy: number, dz: number, rx: number, rz: number): Ring => [
       x,
       y + dy * s,
@@ -456,10 +475,10 @@ const strideOf = (len: number, swing: number): number => 4 * len * Math.sin(swin
 
 export function shamblerDead(): DeadBody {
   const k = new Kit();
-  const bone = lin(SURFACE.bone);
-  const boneD = lin(SURFACE.boneDark);
-  const flesh = lin(SURFACE.flesh);
-  const rag = lin(SURFACE.shroud);
+  const bone = surf(SURFACE.bone, SURF_BONE);
+  const boneD = surf(SURFACE.boneDark, SURF_BONE);
+  const flesh = surf(SURFACE.flesh, SURF_HIDE);
+  const rag = surf(SURFACE.shroud, SURF_CLOTH);
   const hipY = 0.86;
   const kneeY = 0.46;
   const hipX = 0.12;
@@ -717,6 +736,7 @@ export function shamblerDead(): DeadBody {
       roughness: 1,
       ground: 0.35,
       rim: 0.2,
+      armless: 0.14,
       cloth: [0.02, 0.22, 0.05, 0.1],
       bands: [0.86, 1.07, 1.45, 1.55],
       ribs: 15,
@@ -731,10 +751,10 @@ export function shamblerDead(): DeadBody {
 
 export function wraithDead(): DeadBody {
   const k = new Kit();
-  const bone = lin(SURFACE.bone);
-  const pale = lin(SURFACE.wraithPale);
-  const robe = lin(SURFACE.wraith);
-  const robeD = lin(SURFACE.wraithDark);
+  const bone = surf(SURFACE.bone, SURF_BONE);
+  const pale = surf(SURFACE.wraithPale, SURF_CLOTH);
+  const robe = surf(SURFACE.wraith, SURF_CLOTH);
+  const robeD = surf(SURFACE.wraithDark, SURF_CLOTH);
   const shY = 1.86;
   const shX = 0.21;
   // The robe: narrow, hollow, torn to nothing below the knee, its tail hanging behind.
@@ -943,13 +963,13 @@ export function wraithDead(): DeadBody {
 
 export function bruteDead(): DeadBody {
   const k = new Kit();
-  const bone = lin(SURFACE.bone);
-  const flesh = lin(SURFACE.flesh);
-  const meat = lin(SURFACE.fleshDark);
-  const pale = lin(SURFACE.boneOld);
-  const stone = lin(SURFACE.stone);
-  const stoneD = lin(SURFACE.stoneDark);
-  const ragD = lin(SURFACE.shroudDark);
+  const bone = surf(SURFACE.bone, SURF_BONE);
+  const flesh = surf(SURFACE.flesh, SURF_HIDE);
+  const meat = surf(SURFACE.fleshDark, SURF_HIDE);
+  const pale = surf(SURFACE.boneOld, SURF_HIDE);
+  const stone = surf(SURFACE.stone, SURF_STONE);
+  const stoneD = surf(SURFACE.stoneDark, SURF_STONE);
+  const ragD = surf(SURFACE.shroudDark, SURF_CLOTH);
   const hipY = 1.0;
   const kneeY = 0.52;
   const hipX = 0.27;
@@ -1231,11 +1251,11 @@ export function bruteDead(): DeadBody {
 
 export function graveKnightDead(): DeadBody {
   const k = new Kit();
-  const bone = lin(SURFACE.bone);
-  const plate = lin(SURFACE.plate);
-  const edge = lin(SURFACE.plateEdge);
-  const cloth = lin(SURFACE.cloth);
-  const tab = lin(SURFACE.boneOld);
+  const bone = surf(SURFACE.bone, SURF_BONE);
+  const plate = surf(SURFACE.plate, SURF_PLATE);
+  const edge = surf(SURFACE.plateEdge, SURF_PLATE);
+  const cloth = surf(SURFACE.cloth, SURF_CLOTH);
+  const tab = surf(SURFACE.boneOld, SURF_CLOTH);
   const hipY = 1.55;
   const kneeY = 0.82;
   const hipX = 0.2;
@@ -1511,12 +1531,12 @@ export function graveKnightDead(): DeadBody {
 
 export function bellEaterDead(): DeadBody {
   const k = new Kit();
-  const bone = lin(SURFACE.bone);
-  const boneO = lin(SURFACE.boneOld);
-  const boneD = lin(SURFACE.boneDark);
-  const hide = lin(SURFACE.cloth);
-  const ragD = lin(SURFACE.shroudDark);
-  const bronze = lin(SURFACE.bronze);
+  const bone = surf(SURFACE.bone, SURF_BONE);
+  const boneO = surf(SURFACE.boneOld, SURF_BONE);
+  const boneD = surf(SURFACE.boneDark, SURF_BONE);
+  const hide = surf(SURFACE.cloth, SURF_HIDE);
+  const ragD = surf(SURFACE.shroudDark, SURF_CLOTH);
+  const bronze = surf(SURFACE.bronze, SURF_BRONZE);
   const hipY = 1.75;
   const kneeY = 0.92;
   const hipX = 0.52;

@@ -234,23 +234,34 @@ export function createCrowd(renderer: Renderer): Crowd {
           } else {
             // The Bell-Eater: horns and claws break the ground and hold; it drags the hump up
             // bent double; then it rears to its full height and past it, and settles.
-            const a = smooth01(r / 0.18);
-            const b = smooth01((r - 0.15) / 0.3);
+            const a = smooth01(r / 0.1);
+            const b = smooth01((r - 0.12) / 0.33);
             const c = smooth01((r - 0.42) / 0.58);
             const rear = Math.sin(c * Math.PI);
-            y = -h * (0.96 - 0.34 * a - 0.56 * b - 0.06 * c);
+            y = -h * (0.96 - 0.5 * a - 0.4 * b - 0.06 * c);
             pitch = 0.5 * a * (1 - b) + 0.3 * b * (1 - c) - 0.34 * rear;
             reach = a * (1 - c * c);
             // It rears to well over its height, arms wide and the bell blazing, and it owns the
             // screen for that second; then it comes down to its knuckles.
             grow = 1 + 0.4 * rear * b;
-            bossRise = Math.max(bossRise, Math.max(rear, 0.4 * b * (1 - c)));
+            bossRise = Math.max(bossRise, Math.max(rear, 0.55 * a * (1 - c)));
             yaw += Math.sin(t * 23) * 0.05 * b * (1 - c);
             rising[1] = Math.max(rising[1], Math.sin(r * Math.PI));
           }
         } else if (ph === 2) {
           const d = Math.min(1, t / DIE_TIME[k]);
-          if (big) {
+          if (k === 3) {
+            // The Grave Knight: struck back on his heels, down on his knees, then pitched
+            // forward on his face, and he is ash as he lands.
+            const reel = Math.sin(Math.min(1, d / 0.18) * Math.PI);
+            const knees = smooth01(d / 0.3);
+            const topple = smooth01((d - 0.22) / 0.4);
+            y = -h * (0.24 * knees + 0.12 * topple);
+            pitch = -0.3 * reel + 0.35 * knees + 0.95 * topple;
+            roll += (h1 - 0.5) * 0.5 * topple;
+            flinch = Math.max(flinch, reel);
+            dissolve = Math.min(1, Math.max(0, (d - 0.3) / 0.7));
+          } else if (big) {
             // The great ones go to their knees before they go to ash.
             const fall = smooth01(d / 0.6);
             y = -fall * 0.3 * h;

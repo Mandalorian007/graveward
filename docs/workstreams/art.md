@@ -600,3 +600,50 @@ Merged `main` into the branch first (fx lane: no Pinned ground rings).
   moves the count by up to a fifth. Measured 0.79 before the inset, 0.84 after.
 - Not re-shot after the last edits: the rise with the taller headroom (7 m, was 6.2 in the
   shots), and the dense press after the outline inset.
+
+## The dead, round 3: surface texture (branch ws/w3-dead3)
+
+### Route
+Procedural detail in the fragment shader, in each body's rest (object) space. The dead already
+draw through a custom WGSL material made with the public `renderer.createMaterial`, and the
+vertex stage already passes the rest position, so this route costs no vertices, no draws and no
+CPU, sticks to the body as it bends, and can be faded by pixel footprint so it does not shimmer.
+Higher tessellation with baked per-vertex ambient occlusion was not done: it would spend the
+per-instance vertex budget for detail that is smaller than a pixel at 22 m.
+
+### What changed
+- Vertex colour alpha now carries `tag + 16 * surface` (`SURF_BONE 1, SURF_CLOTH 2, SURF_HIDE 3,
+  SURF_PLATE 4, SURF_BRONZE 5, SURF_STONE 6`, exported from `art/dead-rig.ts`). Anything reading
+  the tag must mask with `& 15`.
+- Bone: staining, lengthwise grain, hairline cracks, earth on the feet. Cloth: dirt climbing from
+  the hem, folds, threadbare patches, weave. Hide: mottling, pocks, scars with stitches. Plate:
+  rust rising from the ground, pits, scratches, rougher and less metallic where rusted. Bronze:
+  chalky verdigris runs and cast seams. Stone: weathering.
+- Three scales. Blotches are always on (they carry at 22 m); mid detail and the bump fade out as
+  a pixel grows past about 2 cm; fine grain and weave only show in close-ups.
+- Per-instance: every pattern is offset by the instance seed, and about one shambler in seven
+  has no left arm (`look.armless`).
+- Grave Knight death: reels, drops to its knees, then topples forward, about twice as long
+  upright as the others.
+- Bell-Eater rise: half the body and the lit bell are out of the ground within about 0.3 s.
+- No shared helper file was written; the noise lives inside the dead material's WGSL. The hero
+  lane can copy `dead_noise` and the footprint fade from `art/dead-rig.ts` if useful.
+
+### Budgets at 480 dead (dev horde, headless, 1920x1080 DPR 1)
+- Before: 13 draws, 451k triangles, art CPU 0.53 ms. After: 13 draws, 452k triangles, art CPU
+  0.26 ms (the two art figures are single samples; read them as "unchanged, under 1 ms").
+- Frame rate in headless software-shared Chromium was 14 before and 13 after. That is not a
+  clean GPU measure. The fragment cost at 1920x1080 DPR 2 on an integrated GPU was not measured
+  here and is the perf lane's to confirm.
+
+### Open issues
+- Darker joints and sockets, baked ambient occlusion, chipped plate edges, frayed cloth edges
+  beyond the existing hem tear, and a missing jaw are not done.
+- Close-ups read darker overall than round 2; fine grain and weave are faint even at 3 m.
+- Rust on the knight and verdigris on the bell are kept dull and desaturated to stay clear of
+  Candlelight orange and Grave green; the verdigris therefore reads grey-olive, not green.
+- Motion was checked on eight frames 100 ms apart, not on video.
+
+- Real night, seed 1 with the bot: reached 61, 301 and 562 s (468, 5663, 12536 slain) with no
+  death; mottled hide and stained bone read at game distance and the four state fills read over
+  them.
