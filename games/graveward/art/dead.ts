@@ -1,13 +1,12 @@
 /**
- * The dead and the Warden: one material and one keyed `InstanceList` per body, posed from the
- * run's view every frame with no allocation. The dead are built in `dead-bodies.ts` and drawn
- * with the crowd material (`dead-rig.ts`); the Warden keeps `bodies.ts` and `rig.ts`.
+ * The dead: one material and one keyed `InstanceList` per body, posed from the run's view every
+ * frame with no allocation. They are built in `dead-bodies.ts` and drawn with the crowd material
+ * (`dead-rig.ts`). The Warden is drawn in `warden.ts`.
  *
  * The view carries position, facing, phase and hit timers but not velocity, so a small
  * fixed-size table keyed by enemy id remembers last frame's position and the walk phase. Gait
  * comes from the distance moved, so a dead thing that stops also stops walking.
  */
-import { plane } from '@thunderclap-engine/engine/geom';
 import type {
   Frame,
   InstanceList,
@@ -16,14 +15,10 @@ import type {
   Renderer,
 } from '@thunderclap-engine/engine/render';
 import { KIND_STATS } from '../rules/enemies';
-import type { EnemyView, HeroView } from '../rules/types';
-import { type Body, wardenBody } from './bodies';
+import type { EnemyView } from '../rules/types';
 import { type DeadBody, deadKinds } from './dead-bodies';
 import { createDeadMaterial, packDead } from './dead-rig';
 import { trs } from './geo';
-import { HERO_LAYER } from './lights';
-import { HERO } from './palette';
-import { createGhostMaterial, createRigMaterial } from './rig';
 
 /**
  * Seconds each kind takes to climb out of the ground (phase 0) and to dissolve (phase 2), in
@@ -35,8 +30,6 @@ export const DIE_TIME: readonly number[] = KIND_STATS.map((k) => k.die);
 const HIT_FLASH = 0.15;
 /** Seconds a struck body takes to straighten again. */
 const FLINCH = 0.32;
-/** Seconds the Warden's hurt flash lasts. */
-const HURT_FLASH = 0.25;
 /** Instances per kind, in `ENEMY_KINDS` order. */
 export const KIND_CAPACITY = [1500, 600, 600, 64, 4] as const;
 
@@ -329,126 +322,6 @@ export function createCrowd(renderer: Renderer): Crowd {
       for (const l of lists) l.destroy();
       for (const x of meshes) x.destroy();
       for (const x of mats) x.destroy();
-    },
-  };
-}
-
-/** Alpha of the Warden's see-through outline at its edge. */
-const GHOST_ALPHA = 0.55;
-/** The violet pool under him: metres across, and how far above the ground it is drawn. */
-const HALO_SIZE = 3.4;
-const HALO_Y = 0.05;
-/** A soft disc with a firmer rim, in the instance tint. Light on the ground, never bloom. */
-const HALO_WGSL = /* wgsl */ `
-@fragment fn fs_main(in: VSOut) -> FragOut {
-  let r = length(in.local * 2.0 - 1.0);
-  let disc = (1.0 - smoothstep(0.0, 1.0, r)) * 0.5;
-  let rim = (1.0 - smoothstep(0.0, 0.07, abs(r - 0.78))) * 0.55;
-  let a = (disc + rim) * (1.0 - smoothstep(0.9, 1.0, r));
-  var o: FragOut;
-  o.color = vec4f(in.color.rgb * 1.6, a);
-  o.emissive = vec4f(0.0);
-  return o;
-}
-`;
-
-export interface Warden {
-  readonly body: Body;
-  /** World position of the sword's glow, refreshed by `draw` (x, y, z). */
-  readonly sword: Float32Array;
-  draw(frame: Frame, hero: HeroView, dt: number): void;
-  dispose(): void;
-}
-
-export function createWarden(renderer: Renderer): Warden {
-  const body = wardenBody();
-  const mesh = renderer.createMesh({ ...body.geometry, label: 'gw-warden' });
-  const mat = createRigMaterial(renderer, 'gw-warden', body.look, body.joints);
-  const list = renderer.createInstanceList(mesh, mat, 1);
-  list.castShadow = true;
-  // He alone (with the ground) is in the layer his own light reaches.
-  list.layerBits = 1 | HERO_LAYER;
-  // Where he stands, always: a soft violet pool on the ground under him, and his outline drawn
-  // through whatever is in front of him. Violet is his alone (palette.ts), so neither can be
-  // read as a state or as a skill.
-  const ghostMat = createGhostMaterial(
-    renderer,
-    'gw-warden-ghost',
-    { ...body.look, ghost: GHOST_ALPHA },
-    body.joints,
-  );
-  const ghost = renderer.createInstanceList(mesh, ghostMat, 1);
-  ghost.castShadow = false;
-  const haloMesh = renderer.createMesh({ ...plane({ size: 1 }), label: 'gw-warden-halo' });
-  const haloMat = renderer.createMaterial({
-    label: 'gw-warden-halo',
-    wgsl: HALO_WGSL,
-    blend: 'additive',
-  });
-  const halo = renderer.createInstanceList(haloMesh, haloMat, 1);
-  halo.castShadow = false;
-  const haloM = new Float32Array(12);
-  const haloInst = { tint: new Float32Array([...HERO.cloak, 1]) as ArrayLike<number> };
-  const m = new Float32Array(12);
-  const pose = new Float32Array(4);
-  const uv = new Float32Array([0.37, 0, 1, 1]);
-  const inst = { uv: uv as ArrayLike<number>, params: pose as ArrayLike<number>, emissive: 0 };
-  const sword = new Float32Array(3);
-  let lastX = Number.NaN;
-  let lastZ = 0;
-  let phase = 0;
-  let gait = 0;
-  let ward = 0;
-  const k = (2 * Math.PI) / body.stride;
-  return {
-    body,
-    sword,
-    draw(frame, hero, dt) {
-      if (Number.isNaN(lastX)) {
-        lastX = hero.x;
-        lastZ = hero.z;
-      }
-      const moved = Math.hypot(hero.x - lastX, hero.z - lastZ);
-      lastX = hero.x;
-      lastZ = hero.z;
-      if (moved < 2) phase = (phase + moved * k) % 6283.185;
-      const target = hero.moving ? 1 : 0;
-      gait += (target - gait) * Math.min(1, dt * 10);
-      trs(hero.x, 0, hero.z, 0, hero.yaw, 0, 1, 1, 1, m);
-      pose[0] = phase;
-      pose[1] = gait;
-      pose[2] = 0;
-      pose[3] = 0;
-      inst.emissive = hero.hurtT < HURT_FLASH ? 1 - hero.hurtT / HURT_FLASH : 0;
-      // The ward: full while he is untouchable, easing out over its last third of a second.
-      const w = hero.untouchableT > 0 ? Math.min(1, hero.untouchableT / 0.3) : 0;
-      ward += (w - ward) * Math.min(1, dt * 14);
-      uv[1] = ward;
-      list.set(0, m, inst);
-      frame.list(list);
-      ghost.set(0, m, inst);
-      frame.list(ghost);
-      trs(hero.x, HALO_Y, hero.z, 0, 0, 0, HALO_SIZE, 1, HALO_SIZE, haloM);
-      halo.set(0, haloM, haloInst);
-      frame.list(halo);
-      // The blade rides the right (-x) hand, forward of the body.
-      const sy = Math.sin(hero.yaw);
-      const cy = Math.cos(hero.yaw);
-      const lx = -0.45;
-      const lz = 0.55;
-      sword[0] = hero.x + lx * cy + lz * sy;
-      sword[1] = 1.2;
-      sword[2] = hero.z - lx * sy + lz * cy;
-    },
-    dispose() {
-      list.destroy();
-      ghost.destroy();
-      halo.destroy();
-      mesh.destroy();
-      haloMesh.destroy();
-      mat.destroy();
-      ghostMat.destroy();
-      haloMat.destroy();
     },
   };
 }

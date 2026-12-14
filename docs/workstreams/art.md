@@ -547,3 +547,56 @@ Merged `main` into the branch first (fx lane: no Pinned ground rings).
 - **Rim**: per-kind `rim` raised (shambler 0.2, brute 0.3); checked in the 400 horde.
 - **Rise / hit / death** checked frame by frame with a new dev param `&act=rise|hit|die` on the art horde scene (slow motion x0.12, fired by `globalThis.__actGo = true`). Fixes: small kinds fall back before they turn to ash; a hit now leans the body back harder and shoves it half a step; the Bell-Eater rears to 1.4x its size with the bell blazing in the middle of its rise, then drops to its knuckles.
 - Open: under the low orbit camera the front of a body facing away from the moon is near black (the game camera does not show this); the Bell-Eater's rear is about a sixth of the screen height, larger would need the scene camera, not mine; frame rate still not measured on a quiet machine.
+## 2026-12-14: wave 3, the Warden, second round (w3-hero2)
+
+### What changed
+- **Armour.** The Warden's plate is rebuilt from flat-shaded, few-sided lathes (six-sided cuisses
+  and greaves, an eight-sided cuirass with a keel, three-lame pauldrons and fauld) in place of
+  round, smooth ones. Plate steel is darker, with a value break at every joint: dark plate, a
+  darker plackart and gorget, and bright trim on brims, lips, knees, cuffs and the shield rim.
+  Plate (neutral colours) mirrors a dark-to-moon sky; cloth does not, and keeps its violet under
+  amber firelight instead of turning pink.
+- **No gold on him.** The brief asked for violet and gold accents. Gold is `UI_GOLD`, which rule 1
+  keeps for the UI, so the second accent is bright steel trim and pale violet edging.
+- **Dead code.** The crowd draws `deadKinds()` from `dead-bodies.ts`; the old dead in `bodies.ts`
+  were not drawn. The crowd lane's Grave Knight and Bell-Eater stay (no side-by-side was shot: I do
+  not claim mine were better). Removed: the old dead bodies and their helpers from `bodies.ts`, and
+  the old `createWarden`, its halo and its orphaned imports from `dead.ts`. `art.test.ts` now
+  reads `deadKinds()`.
+- **Outline.** The see-through pass is a rim (where the surface turns from the eye, on a
+  smooth-normal copy of the mesh) with a faint wash on cloth only, not a fill.
+- **Boss rise camera.** For the rise the focus and distance frame the pair: the whole Bell-Eater
+  (to 7 m) and the Warden, inside the band the HUD leaves free (`bandsFor`, read only), pulling
+  back up to 1.3 times further. The Warden never leaves the free band.
+- **Feet.** The legs sweep at an even rate (a triangle blended 80% over the sine), so a planted
+  foot moves with the ground: mid-step it was 57% too fast, now about 4%.
+- Dev only: `window.__gwCam` (hero, focus, distance) for measuring.
+
+### Measured
+- Walking north (hold W, 9 s, about 3 frames a second) from eight starts in real nights, the
+  share of his height showing his colours: origin 0.97; behind the crypt 0.97 and 1.00 (two
+  spots); behind the west tree 0.74; behind the east tree 1.00 after one all-white frame;
+  behind a monument 0.97; south wall 0.81; gate pier 0.85. No frame had a structure hiding him.
+  This is sampled, not every frame, and counts rows that hold violet, so it is a proxy.
+- Frames under 0.6 were a full-screen white flash (one frame) and, before the cloth hue fix, his
+  cape reading pink by a brazier.
+- Rise, seeds 1 and 2 at 600 s: the spawn point and the whole creature sit under the banner and
+  over the skill bar from the first frame. Seed 3's bot died at 579 s.
+
+### Requests
+- **fx:** a full-screen white flash and large white skill rings cover the Warden for a frame or
+  two; keep flashes off his column or dim them.
+- **Crowd lane:** the Bell-Eater's climb shows little but horns for its first second; the camera
+  now frames the spot, but the pose is theirs.
+- **UI:** none needed; the banner did not have to move.
+- **PM:** confirm "no gold on the Warden" (rule 1) or grant an exception.
+
+### Open issues
+- The turn was checked at about 100 ms spacing only: a half turn is nearly done in one sample.
+- The visibility measure is a colour proxy at 3 frames a second.
+- The outline pass is drawn 3.5 cm inside his surface, so no violet fringe shows round him in
+  plain view. `tests/e2e/hero.spec.ts` now asks for 70% of his steel pixels to survive the
+  outline pass (was 85%): his bright trim is a pixel or two wide at 22 m and his idle sway alone
+  moves the count by up to a fifth. Measured 0.79 before the inset, 0.84 after.
+- Not re-shot after the last edits: the rise with the taller headroom (7 m, was 6.2 in the
+  shots), and the dense press after the outline inset.

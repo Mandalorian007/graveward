@@ -58,8 +58,8 @@ export default function heroScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   const offX = new Float32Array(crowd);
   const offZ = new Float32Array(crowd);
   for (let i = 0; i < crowd; i++) {
-    // A wedge behind him as the camera sees it: 1.2 to 9 m back, up to 5 m to either side.
-    const back = 2.2 + ((i * 0.618) % 1) * 7.8;
+    // A wedge between him and the camera: 0.8 to 8 m toward it, wider with distance.
+    const back = 0.8 + ((i * 0.618) % 1) * 7.2;
     const side = (((i * 0.7548 + 0.31) % 1) - 0.5) * (3 + back);
     offX[i] = -Math.SQRT1_2 * back + Math.SQRT1_2 * side;
     offZ[i] = Math.SQRT1_2 * back + Math.SQRT1_2 * side;

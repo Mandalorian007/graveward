@@ -1,18 +1,7 @@
 /**
- * The bodies: the Warden and the five dead, each one merged mesh plus a joint table for the rig
- * material (`rig.ts`). Built once at start.
- *
- * Silhouettes are the point. On the game camera a shambler is about 40 px tall on a phone, so
- * every body is a few bold masses, and each kind is told apart by shape and value before any
- * detail:
- *
- * - Shambler: small and hunched. A big pale skull on a dark wrapped body, arms held out.
- * - Wraith: a tall pale cone. Pointed hood, bell robe with a torn hem, no legs, long sleeves.
- * - Brute: a wide dark wedge. Barrel chest, great round shoulders, a small sunk skull, a maul.
- * - Grave Knight: tall, upright and near black. Pale horns, a cape, a long pale blade.
- * - Bell-Eater: huge and hunched on long arms, a horned skull, a bronze bell in its ribs.
- * - The Warden: the brightest thing in the yard. Pale steel, a wide violet cloak and plume
- *   (the only violet in the night), a round shield, a moon-silver sword.
+ * The Warden's body: one merged mesh plus a joint table for the rig material (`rig.ts`), built
+ * once at start. The dead are built in `dead-bodies.ts`; this file keeps the sizes of each kind
+ * (`KIND_HEIGHT`, `KIND_RADIUS`) that the rules of drawing share.
  *
  * Joint layout shared by every humanoid (the rig reads it by index):
  * 0 still, 1 spine, 2 head, 3 left arm, 4 right arm, 5 left leg, 6 right leg, 7 extra (cape,
@@ -23,10 +12,10 @@ import {
   box,
   cylinder,
   extrude,
+  flatShade,
   type Geometry,
   icosphere,
   lathe,
-  torus,
   transformGeometry,
 } from '@thunderclap-engine/engine/geom';
 import { limb, Parts, sheet, trs } from './geo';
@@ -109,83 +98,6 @@ function scaled(g: Geometry, joints: Joint[], k: number): Geometry {
   return g;
 }
 
-/** A skull: a round cranium, a jaw block and two dark sockets. `r` is the cranium radius. */
-function skull(p: Parts, c: Rgb, x: number, y: number, z: number, r: number, joint: number): void {
-  const dark = lin(SURFACE.boneDark);
-  p.add(ball(r), c, trs(x, y, z, 0, 0, 0, 1, 1.02, 1.12), joint);
-  p.add(
-    box({ size: [r * 1.15, r * 0.6, r * 0.9] }),
-    dark,
-    trs(x, y - r * 0.8, z + r * 0.42),
-    joint,
-  );
-  for (const sx of [-1, 1]) {
-    p.add(
-      ball(r * 0.3, 0),
-      lin(SURFACE.socket),
-      trs(x + sx * r * 0.4, y - r * 0.02, z + r * 0.9, 0, 0, 0, 1, 1.1, 0.7),
-      joint,
-    );
-  }
-}
-
-/** A turned form: (radius, y) pairs from the bottom up, revolved about y. Smooth. */
-function turned(profile: number[], sides = 10): Geometry {
-  return lathe(profile, { segments: sides });
-}
-
-/**
- * One lame of plate: a shallow dome with a turned-out lip, `r` across and `h` high, its rim at
- * y 0. The lip throws a dark line under each plate, which is what makes a stack of them read as
- * armour and not as balls.
- */
-function lame(r: number, h: number, sides = 10): Geometry {
-  return turned(
-    [r * 1.07, -h * 0.16, r, 0, r * 0.93, h * 0.42, r * 0.68, h * 0.8, r * 0.34, h * 0.96, 0, h],
-    sides,
-  );
-}
-
-/**
- * A long bone from `a` to `b`: a waisted shaft that swells to a knuckle at each end (`ra` and
- * `rb` across). Two of them meeting make a joint with no ball between them.
- */
-function bone(p: Parts, c: Rgb, a: V3, b: V3, ra: number, rb: number, joint: number, sides = 9) {
-  const w = (ra + rb) * 0.27;
-  p.add(
-    turned(
-      [
-        0,
-        -0.5,
-        ra * 0.8,
-        -0.485,
-        ra * 1.1,
-        -0.43,
-        ra * 1.0,
-        -0.36,
-        ra * 0.62,
-        -0.24,
-        w,
-        0,
-        rb * 0.62,
-        0.24,
-        rb * 1.0,
-        0.36,
-        rb * 1.1,
-        0.43,
-        rb * 0.8,
-        0.485,
-        0,
-        0.5,
-      ],
-      sides,
-    ),
-    c,
-    limb(a[0], a[1], a[2], b[0], b[1], b[2]),
-    joint,
-  );
-}
-
 /** A flat plate cut to `outline` (x, y pairs), `depth` thick, with chamfered edges. */
 function cut(outline: number[], depth: number, bevel = 0): Geometry {
   return extrude(outline, { depth, bevel });
@@ -214,842 +126,6 @@ function bake(g: Geometry, height: number, sky = 0.2, feet = 0.12): Geometry {
   return g;
 }
 
-// ------------------------------------------------------------------ shambler --
-
-export function shamblerBody(): Body {
-  const p = new Parts(true);
-  const bone = lin(SURFACE.bone);
-  const boneD = lin(SURFACE.boneDark);
-  const rag = lin(SURFACE.shroud);
-  const ragD = lin(SURFACE.shroudDark);
-  const hipY = 0.82;
-  const kneeY = 0.44;
-  const shY = 1.32;
-  const shX = 0.25;
-  const elY = 1.03;
-  const wrY = 0.76;
-  const hipX = 0.12;
-  // Legs in grave wrappings, thick enough to hold as two dark strokes.
-  for (const side of [1, -1]) {
-    const leg = side > 0 ? J_LEG_L : J_LEG_R;
-    const shin = side > 0 ? J_SHIN_L : J_SHIN_R;
-    const x = side * hipX;
-    seg(p, ragD, [x, hipY, 0], [x, kneeY, 0], 0.1, 0.085, leg);
-    seg(p, ragD, [x, kneeY + 0.03, 0], [x, 0.05, 0], 0.085, 0.07, shin);
-    p.add(box({ size: [0.14, 0.09, 0.27] }), boneD, trs(x, 0.045, 0.06), shin);
-  }
-  // A ragged skirt of shroud over the hips, and the wrapped trunk widening to the shoulders.
-  p.add(cyl(0.19, 0.27, 7), ragD, trs(0, hipY - 0.1, 0, 0, 0, 0, 1, 0.4, 0.85), J_STILL);
-  p.add(cyl(0.26, 0.18, 7), rag, trs(0, 1.08, 0, 0, 0, 0, 1, 0.56, 0.78), J_SPINE);
-  p.add(ball(0.2), rag, trs(0, shY, -0.02, 0, 0, 0, 1.5, 0.62, 0.95), J_SPINE);
-  // The skull: big, pale, the brightest part, so the crowd reads as a field of heads.
-  skull(p, bone, 0, 1.56, 0.05, 0.165, J_HEAD);
-  // Arms of bare bone, thick, with clubbed hands.
-  for (const side of [1, -1]) {
-    const arm = side > 0 ? J_ARM_L : J_ARM_R;
-    const fore = side > 0 ? J_FORE_L : J_FORE_R;
-    const x = side * shX;
-    seg(p, boneD, [x, shY, 0], [x + side * 0.02, elY, 0], 0.07, 0.058, arm);
-    seg(p, bone, [x + side * 0.02, elY + 0.02, 0], [x + side * 0.02, wrY, 0], 0.058, 0.05, fore);
-    p.add(ball(0.078, 0), bone, trs(x + side * 0.02, wrY - 0.06, 0.01, 0, 0, 0, 1, 1.2, 1), fore);
-  }
-  const joints: Joint[] = [
-    { pivot: [0, 0, 0] },
-    { pivot: [0, hipY, 0], base: 0.38, swing: 0.05, freq: 2, roll: 0.08, idle: 0.04 },
-    { pivot: [0, shY + 0.08, 0], parent: J_SPINE, base: -0.3, idle: 0.15, roll: 0.1 },
-    {
-      pivot: [shX, shY, 0],
-      parent: J_SPINE,
-      base: -0.85,
-      swing: 0.25,
-      phase: PI,
-      reach: -0.8,
-      idle: 0.08,
-    },
-    {
-      pivot: [-shX, shY, 0],
-      parent: J_SPINE,
-      base: -0.6,
-      swing: 0.25,
-      phase: 0,
-      reach: -0.95,
-      idle: 0.08,
-    },
-    ...legJoints(hipY, hipX, 0.5),
-    { pivot: [0, 0, 0] },
-    { pivot: [shX + 0.02, elY, 0], parent: J_ARM_L, base: -0.4, reach: -0.3, idle: 0.1 },
-    { pivot: [-shX - 0.02, elY, 0], parent: J_ARM_R, base: -0.55, reach: -0.25, idle: 0.1 },
-    ...shinJoints(kneeY, hipX, 0.6),
-  ];
-  return {
-    name: 'shambler',
-    geometry: p.build(),
-    joints,
-    look: { glow: GLOW.deadEye, edge: GLOW.ash, height: KIND_HEIGHT[0], roughness: 1 },
-    height: KIND_HEIGHT[0],
-    stride: 1.1,
-  };
-}
-
-// -------------------------------------------------------------------- brute --
-
-export function bruteBody(): Body {
-  const p = new Parts(true);
-  const hide = lin(SURFACE.rust);
-  const iron = lin(SURFACE.plate);
-  const edge = lin(SURFACE.plateEdge);
-  const bone = lin(SURFACE.boneOld);
-  const hipY = 1.05;
-  const kneeY = 0.55;
-  const shY = 2.02;
-  const shX = 0.68;
-  const elY = 1.5;
-  const wrY = 1.02;
-  const hipX = 0.3;
-  // Legs like posts, ending in iron boots that are part of the leg, not loose plates.
-  for (const side of [1, -1]) {
-    const leg = side > 0 ? J_LEG_L : J_LEG_R;
-    const shin = side > 0 ? J_SHIN_L : J_SHIN_R;
-    const x = side * hipX;
-    seg(p, hide, [x, hipY + 0.05, 0], [x, kneeY, 0], 0.24, 0.2, leg, 7);
-    seg(p, iron, [x, kneeY + 0.05, 0], [x, 0.0, 0.02], 0.2, 0.23, shin, 7);
-    p.add(ball(0.24, 1), iron, trs(x, 0.1, 0.16, 0, 0, 0, 1, 0.55, 1.25), shin);
-  }
-  // Hips, then the barrel: one mass from belt to collar, wider at the top.
-  p.add(cyl(0.44, 0.4, 8), iron, trs(0, hipY + 0.08, 0, 0, 0, 0, 1, 0.34, 0.82), J_STILL);
-  p.add(ball(0.62, 2), hide, trs(0, 1.72, 0.02, 0, 0, 0, 1.12, 0.92, 0.86), J_SPINE);
-  p.add(cyl(0.5, 0.46, 8), edge, trs(0, 1.3, 0.02, 0, 0, 0, 1.05, 0.14, 0.88), J_SPINE);
-  // Great round shoulders.
-  for (const side of [1, -1]) {
-    p.add(
-      ball(0.38, 1),
-      iron,
-      trs(side * shX, shY + 0.1, -0.02, 0, 0, side * -0.3, 1.1, 0.8, 1.05),
-      J_SPINE,
-    );
-    p.add(
-      torus({ radius: 0.33, tube: 0.05, segments: [4, 10] }),
-      edge,
-      trs(side * (shX - 0.02), shY - 0.03, -0.02, 0, 0, side * -0.3, 1.1, 1, 1.05),
-      J_SPINE,
-    );
-  }
-  // A small bare skull sunk between them: the one pale spot on a dark mass.
-  skull(p, bone, 0, 2.22, 0.28, 0.21, J_HEAD);
-  // Arms: thick, hanging low, iron fists.
-  for (const side of [1, -1]) {
-    const arm = side > 0 ? J_ARM_L : J_ARM_R;
-    const fore = side > 0 ? J_FORE_L : J_FORE_R;
-    const x = side * (shX + 0.06);
-    seg(p, hide, [x, shY, 0], [x + side * 0.04, elY, 0], 0.2, 0.17, arm, 7);
-    seg(p, edge, [x + side * 0.04, elY + 0.04, 0], [x + side * 0.04, wrY, 0], 0.17, 0.2, fore, 7);
-    p.add(ball(0.22, 1), edge, trs(x + side * 0.04, wrY - 0.1, 0.02), fore);
-  }
-  // The maul in the right fist: a long haft and a block of stone, carried low and ahead.
-  const hx = -(shX + 0.1);
-  const hy = wrY - 0.1;
-  seg(p, lin(SURFACE.barkDark), [hx, hy + 0.25, -0.5], [hx, hy - 0.3, 1.0], 0.055, 0.055, J_FORE_R);
-  p.add(box({ size: [0.36, 0.36, 0.56] }), iron, trs(hx, hy - 0.36, 1.15, 0.36), J_FORE_R);
-  const joints: Joint[] = [
-    { pivot: [0, 0, 0] },
-    { pivot: [0, hipY, 0], base: 0.22, swing: 0.05, freq: 2, roll: 0.09, idle: 0.03 },
-    { pivot: [0, 2.1, 0.2], parent: J_SPINE, base: -0.1, idle: 0.1, roll: 0.06 },
-    {
-      pivot: [shX, shY, 0],
-      parent: J_SPINE,
-      base: -0.2,
-      swing: 0.3,
-      phase: PI,
-      reach: -0.7,
-      idle: 0.05,
-      rollBase: 0.12,
-    },
-    {
-      pivot: [-shX, shY, 0],
-      parent: J_SPINE,
-      base: -0.25,
-      swing: 0.2,
-      phase: 0,
-      reach: -1.5,
-      idle: 0.05,
-      rollBase: -0.12,
-    },
-    ...legJoints(hipY, hipX, 0.4),
-    { pivot: [0, 0, 0] },
-    { pivot: [shX + 0.1, elY, 0], parent: J_ARM_L, base: -0.3, reach: -0.3, idle: 0.06 },
-    { pivot: [-shX - 0.1, elY, 0], parent: J_ARM_R, base: -0.35, reach: 0.5, idle: 0.06 },
-    ...shinJoints(kneeY, hipX, 0.5),
-  ];
-  return {
-    name: 'brute',
-    geometry: p.build(),
-    joints,
-    look: { glow: GLOW.deadEye, edge: GLOW.ash, height: KIND_HEIGHT[2], roughness: 1 },
-    height: KIND_HEIGHT[2],
-    stride: 1.6,
-  };
-}
-
-// ------------------------------------------------------------------- wraith --
-
-export function wraithBody(): Body {
-  const p = new Parts(true);
-  const C = lin(SURFACE.wraith);
-  const D = lin(SURFACE.wraithDark);
-  // One bell of cloth from a wide torn hem to narrow shoulders.
-  const robe = lathe(
-    [0.62, 0.0, 0.58, 0.3, 0.46, 0.8, 0.36, 1.25, 0.33, 1.5, 0.3, 1.66, 0.18, 1.76, 0.0, 1.8],
-    { segments: 12 },
-  );
-  p.add(robe, C, undefined, J_SPINE);
-  // A tall pointed hood, swept back: the wraith's mark from any angle. A black face inside it.
-  p.add(ball(0.27), C, trs(0, 1.86, -0.02, 0, 0, 0, 1, 1.1, 1.1), J_HEAD);
-  p.add(cyl(0, 0.24, 7), C, trs(0, 2.2, -0.14, -0.4, 0, 0, 1, 0.62, 1), J_HEAD);
-  p.add(ball(0.2), lin(SURFACE.socket), trs(0, 1.82, 0.13, 0, 0, 0, 1, 1.15, 0.6), J_HEAD);
-  for (const sx of [-1, 1]) {
-    p.add(ball(0.032, 0), GLOW.deadEye, trs(sx * 0.07, 1.84, 0.25), J_HEAD, 0.45);
-  }
-  // Long sleeves that widen to the cuff, held out in front. No hands: the sleeves are empty.
-  for (const side of [1, -1]) {
-    const arm = side > 0 ? J_ARM_L : J_ARM_R;
-    seg(p, C, [side * 0.3, 1.6, 0], [side * 0.36, 1.0, 0], 0.13, 0.11, arm, 6);
-    seg(p, D, [side * 0.36, 1.02, 0], [side * 0.38, 0.72, 0.04], 0.11, 0, arm, 6);
-  }
-  const joints: Joint[] = [
-    { pivot: [0, 0, 0] },
-    { pivot: [0, 1.0, 0], base: 0.14, swing: 0.05, freq: 2, roll: 0.06, idle: 0.05 },
-    { pivot: [0, 1.7, 0], parent: J_SPINE, base: 0.18, idle: 0.12 },
-    {
-      pivot: [0.3, 1.58, 0],
-      parent: J_SPINE,
-      base: -0.55,
-      swing: 0.12,
-      phase: PI,
-      reach: -0.4,
-      idle: 0.12,
-    },
-    {
-      pivot: [-0.3, 1.58, 0],
-      parent: J_SPINE,
-      base: -0.65,
-      swing: 0.12,
-      phase: 0,
-      reach: -0.35,
-      idle: 0.12,
-    },
-  ];
-  return {
-    name: 'wraith',
-    geometry: p.build(),
-    joints,
-    look: {
-      glow: GLOW.wraithRim,
-      edge: GLOW.ash,
-      height: 2.2,
-      roughness: 1,
-      rim: 0.22,
-      flutter: 0.07,
-      hem: 0.6,
-    },
-    height: KIND_HEIGHT[1],
-    stride: 1.6,
-  };
-}
-
-// ------------------------------------------------------------- grave knight --
-
-export function graveKnightBody(): Body {
-  const p = new Parts(true);
-  const s = 1.5;
-  // Three values of iron: the plates, their pale worn edges, and the black between them.
-  const P = mul(lin(SURFACE.plate), 1.8);
-  const E = mul(lin(SURFACE.plateEdge), 2.1);
-  const D = lin(SURFACE.pitch);
-  const cloth = lin(SURFACE.cloth);
-  const horn = lin(SURFACE.bone);
-  const hipY = 0.95 * s;
-  const kneeY = 0.52 * s;
-  const shY = 1.5 * s;
-  const shX = 0.33 * s;
-  const elY = 1.2 * s;
-  const wrY = 0.93 * s;
-  const hipX = 0.15 * s;
-  // Legs: mail at the thigh, a heavy cuisse, a spiked knee, a turned greave, a broad sabaton.
-  for (const side of [1, -1]) {
-    const leg = side > 0 ? J_LEG_L : J_LEG_R;
-    const shin = side > 0 ? J_SHIN_L : J_SHIN_R;
-    const x = side * hipX;
-    seg(p, D, [x, hipY, 0], [x, kneeY, 0], 0.12 * s, 0.1 * s, leg, 8);
-    p.add(
-      ball(0.12 * s, 2),
-      P,
-      trs(x + side * 0.015 * s, 0.76 * s, 0.03 * s, 0, 0, 0, 1, 1.9, 1),
-      leg,
-    );
-    p.add(ball(0.105 * s, 2), E, trs(x, kneeY, 0.05 * s), shin);
-    seg(p, E, [x, kneeY, 0.1 * s], [x, kneeY + 0.06 * s, 0.26 * s], 0.05 * s, 0, shin, 5);
-    p.add(
-      turned(
-        [0.085, 0.07, 0.1, 0.2, 0.122, 0.36, 0.11, 0.46, 0.09, 0.51].map((n) => n * s),
-        9,
-      ),
-      P,
-      trs(0 + x, 0, 0, 0, 0, 0, 1, 1, 1.12),
-      shin,
-    );
-    p.add(
-      turned(
-        [0.118, 0.44, 0.125, 0.47, 0.115, 0.5].map((n) => n * s),
-        9,
-      ),
-      E,
-      trs(x, 0, 0),
-      shin,
-    );
-    p.add(ball(0.11 * s, 2), P, trs(x, 0.065 * s, 0.08 * s, 0, 0, 0, 1.05, 0.62, 1.7), shin);
-  }
-  // A skirt of long plates, flared, with a pale lower edge.
-  p.add(
-    turned(
-      [0.4, 0.7, 0.385, 0.78, 0.29, 1.0].map((n) => n * s),
-      10,
-    ),
-    P,
-    trs(0, 0, 0, 0, 0, 0, 1, 1, 0.84),
-    J_STILL,
-  );
-  p.add(
-    turned(
-      [0.415, 0.68, 0.405, 0.72].map((n) => n * s),
-      10,
-    ),
-    E,
-    trs(0, 0, 0, 0, 0, 0, 1, 1, 0.84),
-    J_STILL,
-  );
-  // Torso: a deep-chested cuirass, narrow at the waist, with a pale keel and a high gorget.
-  p.add(
-    turned(
-      [0.25, 1.0, 0.27, 1.1, 0.35, 1.3, 0.365, 1.42, 0.31, 1.52, 0.2, 1.58].map((n) => n * s),
-      12,
-    ),
-    P,
-    trs(0, 0, 0.01 * s, 0, 0, 0, 1, 1, 0.78),
-    J_SPINE,
-  );
-  p.add(
-    turned(
-      [0.275, 1.0, 0.29, 1.04, 0.275, 1.08].map((n) => n * s),
-      12,
-    ),
-    E,
-    trs(0, 0, 0, 0, 0, 0, 1, 1, 0.8),
-    J_SPINE,
-  );
-  p.add(box({ size: [0.05 * s, 0.42 * s, 0.05 * s] }), E, trs(0, 1.3 * s, 0.26 * s, -0.1), J_SPINE);
-  p.add(
-    turned(
-      [0.2, 1.54, 0.19, 1.62, 0.215, 1.67].map((n) => n * s),
-      10,
-    ),
-    E,
-    undefined,
-    J_SPINE,
-  );
-  // Pauldrons: two great lames a side under a tall curved spike, the widest thing about it.
-  for (const side of [1, -1]) {
-    const arm = side > 0 ? J_ARM_L : J_ARM_R;
-    p.add(
-      lame(0.2 * s, 0.1 * s, 12),
-      P,
-      trs(side * (shX + 0.04 * s), shY + 0.02 * s, 0, 0, 0, side * -0.4, 1.1, 1, 1.15),
-      J_SPINE,
-    );
-    p.add(
-      lame(0.165 * s, 0.085 * s, 10),
-      E,
-      trs(side * (shX + 0.14 * s), shY - 0.09 * s, 0, 0, 0, side * -0.9, 1, 1, 1.2),
-      arm,
-    );
-    const sx = side * (shX + 0.06 * s);
-    seg(
-      p,
-      E,
-      [sx, shY + 0.12 * s, 0],
-      [sx + side * 0.14 * s, shY + 0.36 * s, -0.02 * s],
-      0.075 * s,
-      0.05 * s,
-      J_SPINE,
-      6,
-    );
-    seg(
-      p,
-      E,
-      [sx + side * 0.14 * s, shY + 0.36 * s, -0.02 * s],
-      [sx + side * 0.17 * s, shY + 0.66 * s, -0.08 * s],
-      0.05 * s,
-      0,
-      J_SPINE,
-      6,
-    );
-  }
-  // A torn cape hung between the pauldrons, narrower than they are, in long tongues: the legs
-  // and the arms stay in view from behind, and the pale edge of every plate around it.
-  const capeTop = shY + 0.02 * s;
-  const capeAt = (u: number, v: number, o: number[]): void => {
-    const th = (u - 0.5) * (1.7 + 0.5 * v);
-    const pleat = Math.cos(u * PI * 8) * 0.05 * s * Math.min(1, v * 1.5);
-    const r = (0.3 + 0.2 * v) * s + pleat;
-    // A torn hem: long and short tongues of cloth.
-    const torn = (0.5 + 0.5 * Math.sin(u * 23.0 + 1.3)) * 0.34 * s * v * v;
-    o[0] = Math.sin(th) * r;
-    o[1] = capeTop - (capeTop - 0.2 * s) * v + torn;
-    o[2] = -Math.cos(th) * r * 0.72 - (0.04 + 0.12 * v) * s;
-  };
-  p.cloth(
-    sheet(10, 6, capeAt, (_u, v) => v),
-    cloth,
-    J_SPINE,
-    0.3,
-  );
-  // Helm: a tall great helm, flat-topped, with a breathing-plate, a slit of grave-light, a pale
-  // brow band and two great horns that sweep out and up. Its outline is the horns.
-  const hy = 1.76 * s;
-  p.add(
-    turned(
-      [0.15, -0.17, 0.175, -0.1, 0.18, 0.08, 0.165, 0.2, 0.12, 0.27, 0, 0.29].map((n) => n * s),
-      10,
-    ),
-    P,
-    trs(0, hy, 0, 0, 0, 0, 1, 1, 1.08),
-    J_HEAD,
-  );
-  p.add(
-    turned(
-      [0.185, 0.07, 0.19, 0.1, 0.18, 0.13].map((n) => n * s),
-      10,
-    ),
-    E,
-    trs(0, hy, 0, 0, 0, 0, 1, 1, 1.08),
-    J_HEAD,
-  );
-  p.add(box({ size: [0.04 * s, 0.3 * s, 0.05 * s] }), E, trs(0, hy - 0.02 * s, 0.185 * s), J_HEAD);
-  p.add(box({ size: [0.26 * s, 0.05 * s, 0.04 * s] }), D, trs(0, hy + 0.03 * s, 0.18 * s), J_HEAD);
-  p.add(
-    box({ size: [0.22 * s, 0.03 * s, 0.03 * s] }),
-    GLOW.graveLight,
-    trs(0, hy + 0.03 * s, 0.195 * s),
-    J_HEAD,
-    1.4,
-  );
-  for (const side of [1, -1]) {
-    const bx = side * 0.15 * s;
-    const by = hy + 0.14 * s;
-    const h1: V3 = [bx + side * 0.26 * s, by + 0.06 * s, -0.04 * s];
-    const h2: V3 = [bx + side * 0.43 * s, by + 0.3 * s, -0.1 * s];
-    const h3: V3 = [bx + side * 0.4 * s, by + 0.72 * s, -0.2 * s];
-    seg(p, horn, [bx, by, 0], h1, 0.095 * s, 0.08 * s, J_HEAD, 6);
-    seg(p, horn, h1, h2, 0.08 * s, 0.058 * s, J_HEAD, 6);
-    seg(p, horn, h2, h3, 0.058 * s, 0, J_HEAD, 6);
-    p.add(ball(0.082 * s, 1), horn, trs(h1[0], h1[1], h1[2]), J_HEAD);
-    p.add(ball(0.06 * s, 1), horn, trs(h2[0], h2[1], h2[2]), J_HEAD);
-  }
-  // Arms: mail, a spiked couter, a heavy vambrace, a pale gauntlet.
-  for (const side of [1, -1]) {
-    const arm = side > 0 ? J_ARM_L : J_ARM_R;
-    const fore = side > 0 ? J_FORE_L : J_FORE_R;
-    const x = side * shX;
-    const ex = x + side * 0.03 * s;
-    seg(p, D, [x, shY, 0], [ex, elY, 0], 0.1 * s, 0.085 * s, arm, 8);
-    p.add(ball(0.098 * s, 2), E, trs(ex, elY, -0.01 * s), fore);
-    seg(
-      p,
-      E,
-      [ex, elY, -0.06 * s],
-      [ex + side * 0.03 * s, elY + 0.03 * s, -0.24 * s],
-      0.05 * s,
-      0,
-      fore,
-      5,
-    );
-    seg(p, P, [ex, elY - 0.02 * s, 0], [ex, wrY + 0.05 * s, 0], 0.1 * s, 0.08 * s, fore, 8);
-    seg(p, E, [ex, wrY + 0.1 * s, 0], [ex, wrY - 0.01 * s, 0], 0.08 * s, 0.115 * s, fore, 8);
-    p.add(ball(0.095 * s, 1), P, trs(ex, wrY - 0.07 * s, 0, 0, 0, 0, 1, 1.15, 1.05), fore);
-  }
-  // The greatsword in the right hand, carried upright at the shoulder: a tall pale blade with a
-  // line of grave-light down it, the highest thing in the crowd. `reach` brings it down ahead.
-  const gx = -shX - 0.03 * s;
-  const gy = wrY - 0.06 * s;
-  // The rest pose points the blade forward and up; the bent arm then stands it upright.
-  const bdY = 0.41;
-  const bdZ = 0.91;
-  const along = (d: number): V3 => [gx, gy + bdY * d * s, 0.02 * s + bdZ * d * s];
-  const h0 = along(-0.2);
-  const h1 = along(0.16);
-  const tip = along(1.72);
-  p.add(
-    box({ size: [0.05 * s, 1, 0.05 * s] }),
-    lin(SURFACE.leather),
-    limb(h0[0], h0[1], h0[2], h1[0], h1[1], h1[2]),
-    J_FORE_R,
-  );
-  p.add(ball(0.06 * s, 0), E, trs(h0[0], h0[1], h0[2]), J_FORE_R);
-  p.add(box({ size: [0.5 * s, 0.07 * s, 0.08 * s] }), E, trs(h1[0], h1[1], h1[2], -1.15), J_FORE_R);
-  p.add(
-    box({ size: [0.23 * s, 1, 0.035 * s] }),
-    lin(SURFACE.steelDark),
-    limb(h1[0], h1[1], h1[2], tip[0], tip[1], tip[2]),
-    J_FORE_R,
-  );
-  const f0 = along(0.2);
-  const f1 = along(1.6);
-  p.add(
-    box({ size: [0.05 * s, 1, 0.05 * s] }),
-    GLOW.graveLight,
-    limb(f0[0], f0[1], f0[2], f1[0], f1[1], f1[2]),
-    J_FORE_R,
-    0.55,
-  );
-  const joints: Joint[] = [
-    { pivot: [0, 0, 0] },
-    { pivot: [0, hipY, 0], base: 0.06, swing: 0.03, freq: 2, roll: 0.05, idle: 0.03 },
-    { pivot: [0, 1.6 * s, 0], parent: J_SPINE, base: 0.1, idle: 0.08 },
-    {
-      pivot: [shX, shY, 0],
-      parent: J_SPINE,
-      base: -0.1,
-      swing: 0.25,
-      phase: PI,
-      reach: -0.5,
-      idle: 0.05,
-      rollBase: 0.12,
-    },
-    {
-      pivot: [-shX, shY, 0],
-      parent: J_SPINE,
-      base: -0.2,
-      swing: 0.06,
-      phase: 0,
-      reach: 0.15,
-      idle: 0.03,
-      rollBase: -0.12,
-    },
-    ...legJoints(hipY, hipX, 0.4),
-    { pivot: [0, 0, 0] },
-    { pivot: [shX + 0.03 * s, elY, 0], parent: J_ARM_L, base: -0.3, idle: 0.05 },
-    { pivot: [-shX - 0.03 * s, elY, 0], parent: J_ARM_R, base: -1.2, reach: 1.15, idle: 0.03 },
-    ...shinJoints(kneeY, hipX, 0.5),
-  ];
-  return {
-    name: 'grave-knight',
-    geometry: bake(p.build(), KIND_HEIGHT[3], 0.45, 0.15),
-    joints,
-    look: {
-      glow: GLOW.graveLight,
-      edge: GLOW.ash,
-      height: KIND_HEIGHT[3],
-      roughness: 0.7,
-      metallic: 0.1,
-      rim: 0.5,
-      cap: 0.75,
-      fill: 0.12,
-      cloth: [0.1, 0.5, 0.05, 0.12],
-      ground: 0.2,
-    },
-    height: KIND_HEIGHT[3],
-    // Two steps to a stride, each as long as the leg's swing carries the foot.
-    stride: 4 * hipY * Math.sin(0.4),
-  };
-}
-
-// --------------------------------------------------------------- bell-eater --
-
-export function bellEaterBody(): Body {
-  const p = new Parts(true);
-  const B = lin(SURFACE.boneOld);
-  const Bd = mul(lin(SURFACE.boneDark), 0.8);
-  const hide = lin(SURFACE.shroudDark);
-  const bronze = mul(lin(SURFACE.bronze), 1.25);
-  const hipY = 1.9;
-  const kneeY = 1.0;
-  const shY = 4.0;
-  const shX = 1.15;
-  // Legs: short and thick, bent forward at the knee.
-  for (const side of [1, -1]) {
-    const leg = side > 0 ? J_LEG_L : J_LEG_R;
-    const shin = side > 0 ? J_SHIN_L : J_SHIN_R;
-    const x = side * 0.6;
-    bone(p, B, [x, hipY + 0.1, -0.05], [x * 1.15, kneeY - 0.08, 0.38], 0.36, 0.3, leg);
-    bone(p, B, [x * 1.15, kneeY + 0.1, 0.36], [x * 1.15, 0.08, -0.05], 0.27, 0.24, shin);
-    // A kneecap spur, and a long splayed foot.
-    seg(p, Bd, [x * 1.15, kneeY, 0.55], [x * 1.2, kneeY + 0.2, 0.95], 0.15, 0, shin, 5);
-    p.add(ball(0.34, 2), Bd, trs(x * 1.15, 0.14, 0.22, 0, 0, 0, 1.0, 0.42, 1.7), shin);
-    for (let f = -1; f <= 1; f++) {
-      seg(p, B, [x * 1.15 + f * 0.2, 0.16, 0.6], [x * 1.15 + f * 0.3, 0.02, 1.0], 0.1, 0, shin, 5);
-    }
-  }
-  p.add(ball(0.75, 2), Bd, trs(0, hipY + 0.1, -0.05, 0, 0, 0, 1.15, 0.6, 0.85), J_STILL);
-  // The back: one dark hump from hips to shoulders. The ribs stand pale against it.
-  p.add(ball(1.0, 2), hide, trs(0, 3.15, -0.42, 0.2, 0, 0, 1.12, 1.35, 0.72), J_SPINE);
-  const ribs = [0.8, 0.96, 1.06, 1.08, 0.98];
-  for (let i = 0; i < ribs.length; i++) {
-    p.add(
-      torus({ radius: ribs[i], tube: 0.13, segments: [6, 18] }),
-      B,
-      trs(0, 2.4 + i * 0.36, 0.08, 0.15, 0, 0, 1, 1, 0.82),
-      J_SPINE,
-    );
-  }
-  seg(p, B, [-shX, shY, 0], [shX, shY, 0], 0.28, 0.28, J_SPINE, 9);
-  // The spine: a ridge of pale spikes over the dark hump, so its back is as plain as its face.
-  // Between them the hide is split, and the splits burn with grave-light when it is enraged.
-  for (let i = 0; i < 6; i++) {
-    const f = i / 5;
-    const y = 2.25 + f * 1.95;
-    const z = -1.02 - Math.sin(f * PI) * 0.3 + f * 0.25;
-    const len = 0.75 + Math.sin(f * PI) * 0.75;
-    seg(p, B, [0, y, z + 0.25], [0, y + len * 0.55, z - len * 0.8], 0.2, 0, J_SPINE, 6);
-    if (i < 5) {
-      p.add(
-        box({ size: [0.1, 0.34, 0.08] }),
-        lin(SURFACE.socket),
-        trs(0, y + 0.2, z - 0.02 + 0.03 * i, 0.25),
-        J_SPINE,
-        10.9,
-      );
-    }
-  }
-  // Its grave-cloth, still on its shoulders: a torn mantle down each side of the spine. It gives
-  // the back a mass, and it trails and lifts when the thing moves.
-  for (const side of [1, -1]) {
-    const mantle = sheet(
-      5,
-      5,
-      (u, v, o) => {
-        const torn = (0.5 + 0.5 * Math.sin(u * 19 + side * 2)) * 0.9 * v * v;
-        const out = 0.16 + u * 1.25;
-        o[0] = side * out;
-        o[1] = shY + 0.3 - 0.35 * u * u - v * (2.9 - torn);
-        o[2] =
-          -0.75 -
-          0.5 * Math.cos(u * 1.4) * (0.4 + 0.6 * Math.sin(v * 2.2)) -
-          0.2 * v +
-          Math.cos(u * PI * 5) * 0.09 * v;
-      },
-      (_u, v) => v * 0.8,
-    );
-    p.cloth(mantle, mul(hide, 2.4), J_SPINE, 0.3);
-  }
-  // Rags of its shroud hang from the arms and trail.
-  for (const side of [1, -1]) {
-    const rag = sheet(
-      3,
-      4,
-      (u, v, o) => {
-        const torn = (0.5 + 0.5 * Math.sin(u * 17 + side)) * 0.5 * v;
-        o[0] = side * (shX * (0.75 + 0.55 * u) + 0.1 * v);
-        o[1] = shY - 0.15 - u * 0.8 - v * (1.5 - torn);
-        o[2] = -0.3 - 0.25 * v;
-      },
-      (_u, v) => v,
-    );
-    p.cloth(rag, hide, J_SPINE, 0.3);
-  }
-  // The bell, swinging inside the ribs on its own joint, pale light inside its mouth.
-  const kb = 1.3;
-  const bellY = 2.85;
-  const bellZ = 0.5;
-  const bell = lathe(
-    [0.0, 0.7, 0.26, 0.68, 0.42, 0.5, 0.5, 0.15, 0.56, -0.2, 0.72, -0.52, 0.74, -0.6, 0.6, -0.58],
-    { segments: 14 },
-  );
-  p.add(bell, bronze, trs(0, bellY, bellZ, 0, 0, 0, kb, kb, kb), J_EXTRA);
-  p.add(
-    turned([0.745, -0.62, 0.77, -0.56, 0.745, -0.5], 14),
-    mul(bronze, 1.5),
-    trs(0, bellY, bellZ, 0, 0, 0, kb, kb, kb),
-    J_EXTRA,
-  );
-  p.add(
-    ball(0.5 * kb, 1),
-    GLOW.graveLight,
-    trs(0, bellY - 0.5 * kb, bellZ, 0, 0, 0, 1, 0.3, 1),
-    J_EXTRA,
-    0.9,
-  );
-  // Cracks down the bell: dark lines at rest, split open and burning when it is enraged.
-  for (let c = 0; c < 5; c++) {
-    const a = (c / 5) * PI * 2 + 0.4;
-    const top: V3 = [
-      Math.sin(a) * 0.45 * kb,
-      bellY + (0.4 - (c % 2) * 0.2) * kb,
-      bellZ + Math.cos(a) * 0.45 * kb,
-    ];
-    const mid: V3 = [
-      Math.sin(a + 0.25) * 0.6 * kb,
-      bellY - 0.05 * kb,
-      bellZ + Math.cos(a + 0.25) * 0.6 * kb,
-    ];
-    const low: V3 = [
-      Math.sin(a - 0.1) * 0.74 * kb,
-      bellY - 0.55 * kb,
-      bellZ + Math.cos(a - 0.1) * 0.74 * kb,
-    ];
-    for (const [q0, q1] of [
-      [top, mid],
-      [mid, low],
-    ] as const) {
-      p.add(
-        box({ size: [0.07, 1, 0.07] }),
-        lin(SURFACE.socket),
-        limb(q0[0], q0[1], q0[2], q1[0], q1[1], q1[2]),
-        J_EXTRA,
-        11.6,
-      );
-    }
-  }
-  p.add(ball(0.2, 1), lin(SURFACE.iron), trs(0, bellY - 0.72 * kb, bellZ), J_EXTRA);
-  seg(p, lin(SURFACE.iron), [0, 3.85, 0.25], [0, bellY + 0.68 * kb, bellZ], 0.07, 0.07, J_EXTRA, 5);
-  // Skull: long, horned, jaw hanging open, pale eyes.
-  const hy = 4.45;
-  p.add(ball(0.6, 2), B, trs(0, hy + 0.05, 0.35, 0, 0, 0, 1, 0.88, 1.1), J_HEAD);
-  // A long muzzle, a brow ridge over the sockets, and a jaw hanging open with its teeth.
-  seg(p, B, [0, hy - 0.08, 0.6], [0, hy - 0.25, 1.4], 0.42, 0.26, J_HEAD, 8);
-  p.add(ball(0.3, 2), B, trs(0, hy + 0.22, 0.86, 0.45, 0, 0, 1.7, 0.4, 0.8), J_HEAD);
-  seg(p, Bd, [0, hy - 0.5, 0.35], [0, hy - 0.85, 1.25], 0.3, 0.2, J_HEAD, 7);
-  for (let i = 0; i < 5; i++) {
-    for (const sx of [-1, 1]) {
-      const tz = 0.8 + i * 0.13;
-      seg(p, B, [sx * 0.2, hy - 0.42, tz], [sx * 0.2, hy - 0.62, tz + 0.02], 0.05, 0, J_HEAD, 4);
-      seg(
-        p,
-        B,
-        [sx * 0.17, hy - 0.72, tz + 0.1],
-        [sx * 0.17, hy - 0.5, tz + 0.1],
-        0.05,
-        0,
-        J_HEAD,
-        4,
-      );
-    }
-  }
-  for (const sx of [-1, 1]) {
-    p.add(ball(0.17, 1), lin(SURFACE.socket), trs(sx * 0.27, hy + 0.08, 0.86), J_HEAD);
-    p.add(ball(0.085, 1), GLOW.graveLight, trs(sx * 0.27, hy + 0.08, 0.98), J_HEAD, 2);
-    // Horns in three sweeps: out, up, and curling forward at the tip.
-    const h1: V3 = [sx * 1.0, hy + 0.5, 0.05];
-    const h2: V3 = [sx * 1.5, hy + 1.05, -0.3];
-    const h3: V3 = [sx * 1.45, hy + 1.75, -0.2];
-    seg(p, B, [sx * 0.35, hy + 0.25, 0.3], h1, 0.26, 0.2, J_HEAD, 7);
-    seg(p, B, h1, h2, 0.2, 0.14, J_HEAD, 7);
-    seg(p, B, h2, h3, 0.14, 0, J_HEAD, 7);
-    p.add(ball(0.2, 1), B, trs(h1[0], h1[1], h1[2]), J_HEAD);
-    p.add(ball(0.14, 1), B, trs(h2[0], h2[1], h2[2]), J_HEAD);
-  }
-  // Long arms that reach the ground, with great claws.
-  for (const side of [1, -1]) {
-    const arm = side > 0 ? J_ARM_L : J_ARM_R;
-    const fore = side > 0 ? J_FORE_L : J_FORE_R;
-    const x = side * shX;
-    // The shoulder blade: a ridged plate of bone over the joint, with two spurs standing off it.
-    p.add(
-      lame(0.5, 0.3, 10),
-      Bd,
-      trs(x * 1.04, shY + 0.06, -0.05, 0, 0, side * -0.55, 1, 1, 1.25),
-      J_SPINE,
-    );
-    seg(p, B, [x * 1.1, shY + 0.2, -0.1], [x * 1.55, shY + 0.95, -0.35], 0.17, 0, J_SPINE, 6);
-    seg(p, B, [x * 1.25, shY + 0.05, 0.1], [x * 1.85, shY + 0.45, 0.05], 0.13, 0, J_SPINE, 6);
-    bone(p, B, [x, shY + 0.05, 0], [x * 1.3, 2.38, 0.2], 0.3, 0.25, arm);
-    bone(p, B, [x * 1.3, 2.62, 0.2], [x * 1.3, 0.7, 0.3], 0.23, 0.27, fore);
-    // An elbow spur behind.
-    seg(p, Bd, [x * 1.3, 2.5, 0.05], [x * 1.36, 2.75, -0.5], 0.14, 0, fore, 5);
-    p.add(ball(0.3, 2), Bd, trs(x * 1.3, 0.72, 0.34, 0, 0, 0, 1.2, 0.55, 1.3), fore);
-    for (let f = -1; f <= 1; f++) {
-      seg(
-        p,
-        Bd,
-        [x * 1.3 + f * 0.16, 0.8, 0.3],
-        [x * 1.3 + f * 0.26, 0.05, 0.85],
-        0.13,
-        0,
-        fore,
-        5,
-      );
-    }
-  }
-  const joints: Joint[] = [
-    { pivot: [0, 0, 0] },
-    { pivot: [0, hipY, 0], base: 0.45, swing: 0.05, freq: 2, roll: 0.06, idle: 0.05 },
-    { pivot: [0, hy - 0.2, 0.2], parent: J_SPINE, base: -0.45, idle: 0.12, reach: -0.25 },
-    {
-      pivot: [shX, shY, 0],
-      parent: J_SPINE,
-      base: -0.55,
-      swing: 0.4,
-      phase: PI,
-      reach: -0.9,
-      idle: 0.06,
-    },
-    {
-      pivot: [-shX, shY, 0],
-      parent: J_SPINE,
-      base: -0.55,
-      swing: 0.4,
-      phase: 0,
-      reach: -0.9,
-      idle: 0.06,
-    },
-    ...legJoints(hipY, 0.6, 0.35),
-    {
-      pivot: [0, 3.8, 0.2],
-      parent: J_SPINE,
-      base: -0.4,
-      swing: 0.35,
-      freq: 1,
-      idle: 0.25,
-      roll: 0.15,
-    },
-    { pivot: [shX * 1.3, 2.5, 0.2], parent: J_ARM_L, base: 0.25, idle: 0.05, reach: -0.4 },
-    { pivot: [-shX * 1.3, 2.5, 0.2], parent: J_ARM_R, base: 0.25, idle: 0.05, reach: -0.4 },
-    ...shinJoints(kneeY, 0.69, 0.4),
-  ];
-  // Enraged it rears up off its knuckles, throws its head back and its arms wide, and the bell
-  // swings hard: a different outline, not a different colour.
-  const charged = joints.map((j) => ({ ...j }));
-  Object.assign(charged[J_SPINE], { base: 0.16, idle: 0.09, roll: 0.14, swing: 0.09 });
-  Object.assign(charged[J_HEAD], { base: -0.75, idle: 0.22 });
-  Object.assign(charged[J_ARM_L], { base: -0.95, rollBase: 0.5, idle: 0.16, swing: 0.55 });
-  Object.assign(charged[J_ARM_R], { base: -0.95, rollBase: -0.5, idle: 0.16, swing: 0.55 });
-  Object.assign(charged[J_FORE_L], { base: -0.55, idle: 0.2 });
-  Object.assign(charged[J_FORE_R], { base: -0.55, idle: 0.2 });
-  Object.assign(charged[J_EXTRA], { swing: 0.9, idle: 0.75, roll: 0.4 });
-  // Built at 5.6 m: two and a half Wardens. The Warden shows through it when it stands over him.
-  const k = KIND_HEIGHT[4] / 5.6;
-  const geometry = scaled(bake(p.build(), 5.6, 0.4, 0.15), joints, k);
-  for (const j of charged) j.pivot = [j.pivot[0] * k, j.pivot[1] * k, j.pivot[2] * k];
-  return {
-    name: 'bell-eater',
-    geometry,
-    joints,
-    chargedJoints: charged,
-    look: {
-      glow: GLOW.graveLight,
-      edge: GLOW.ash,
-      height: KIND_HEIGHT[4],
-      roughness: 1,
-      rim: 0.42,
-      cap: 0.8,
-      fill: 0.1,
-      cloth: [0.1, 0.6, 0.07, 0.1],
-      ground: 0.25,
-      chargeGlow: 3,
-    },
-    height: KIND_HEIGHT[4],
-    stride: 2.6 * k,
-  };
-}
-
 // ---------------------------------------------------------------- the warden --
 
 /**
@@ -1065,13 +141,27 @@ export function bellEaterBody(): Body {
  * - Above all of it: the plume on the helm and the pennon on his back-standard, both violet,
  *   both streaming when he runs.
  */
-export function wardenBody(): Body {
+export function wardenBody(smooth = false): Body {
   const p = new Parts(true);
-  // He carries a strong light of his own, so his steel is painted at two thirds of its value:
-  // under that light it comes up pale, with room left above it for the form to show.
-  const S = mul(lin(SURFACE.steel), 0.4);
-  const Sd = mul(lin(SURFACE.steelDark), 0.36);
-  const M = mul(lin(SURFACE.mail), 0.4);
+  // Plate is hammered to planes: every steel part is flat-shaded, so each facet takes the moon
+  // or a fire at its own angle and the edge between two of them is a hard line.
+  const F = (g: Geometry): Geometry => (smooth ? g : flatShade(g));
+  /** A turned plate with flat facets; `turn` (radians about y) puts an edge or a face forward. */
+  const plate = (profile: number[], sides = 8, turn = 0): Geometry => {
+    const g = F(lathe(profile, { segments: sides }));
+    return turn ? transformGeometry(g, trs(0, 0, 0, 0, turn, 0)) : g;
+  };
+  /** A tapered plate limb from `a` to `b`, flat-faced. */
+  const bar = (c: Rgb, a: V3, b: V3, ra: number, rb: number, joint: number, sides = 6): void => {
+    p.add(F(cyl(rb, ra, sides)), c, limb(a[0], a[1], a[2], b[0], b[1], b[2]), joint);
+  };
+  // Three values of steel and the dark between them. The plates are dark polished steel, which
+  // the rig lights like a mirror of the sky; the trims are bright, and it is the trims and the
+  // dark gaps that draw him at 22 m.
+  const T = mul(lin(SURFACE.steel), 0.62);
+  const S = mul(lin(SURFACE.steel), 0.27);
+  const Sd = mul(lin(SURFACE.steelDark), 0.34);
+  const M = mul(lin(SURFACE.mail), 0.3);
   const dark = lin(SURFACE.pitch);
   const leather = lin(SURFACE.leather);
   const cloak = HERO.cloak;
@@ -1086,89 +176,134 @@ export function wardenBody(): Body {
   const hipX = 0.14;
   const legSwing = 0.62;
 
-  // Legs: mail at the thigh under a long cuisse, a winged knee, a turned greave, a pointed foot.
+  // Legs: dark mail at the thigh under a ridged cuisse, a bright winged knee, a ridged greave
+  // with a bright band at the ankle, a pointed foot.
   for (const side of [1, -1]) {
     const leg = side > 0 ? J_LEG_L : J_LEG_R;
     const shin = side > 0 ? J_SHIN_L : J_SHIN_R;
     const x = side * hipX;
-    seg(p, M, [x, hipY, 0], [x, kneeY, 0], 0.105, 0.085, leg, 8);
-    p.add(ball(0.1, 2), S, trs(x + side * 0.012, 0.77, 0.03, 0, 0, 0, 1.04, 2.1, 0.95), leg);
-    p.add(ball(0.088, 2), S, trs(x, kneeY, 0.045, 0, 0, 0, 1, 1.05, 0.95), shin);
-    p.add(box({ size: [0.018, 0.1, 0.11] }), Sd, trs(x + side * 0.09, kneeY, 0.0), shin);
+    seg(p, M, [x, hipY, 0], [x, kneeY, 0], 0.1, 0.078, leg, 6);
     p.add(
-      turned([0.075, 0.08, 0.09, 0.2, 0.108, 0.35, 0.1, 0.44, 0.082, 0.5], 9),
+      plate([0.09, 0, 0.118, 0.08, 0.124, 0.25, 0.104, 0.34], 6, PI / 6),
+      S,
+      trs(x + side * 0.012, 0.585, 0.02, 0, 0, 0, 1, 1, 0.95),
+      leg,
+    );
+    p.add(
+      plate([0.127, 0.25, 0.13, 0.295, 0.108, 0.345], 6, PI / 6),
+      T,
+      trs(x + side * 0.012, 0.585, 0.02, 0, 0, 0, 1, 1, 0.95),
+      leg,
+    );
+    p.add(F(ball(0.094, 0)), T, trs(x, kneeY, 0.05, 0, 0, 0, 1, 1.05, 0.95), shin);
+    p.add(
+      F(cut([0, 0.085, -0.03, 0, 0, -0.085, 0.075, 0], 0.02)),
+      S,
+      trs(x + side * 0.095, kneeY, 0.0, 0, side * (PI / 2), 0),
+      shin,
+    );
+    p.add(
+      plate([0.07, 0.085, 0.086, 0.2, 0.112, 0.35, 0.102, 0.44, 0.08, 0.49], 6, PI / 6),
       S,
       trs(x, 0, -0.005, 0, 0, 0, 1, 1, 1.12),
       shin,
     );
-    p.add(ball(0.086, 2), Sd, trs(x, 0.06, 0.06, 0, 0, 0, 1, 0.68, 1.6), shin);
-    seg(p, S, [x, 0.062, 0.12], [x, 0.03, 0.3], 0.074, 0.014, shin, 7);
+    p.add(
+      plate([0.084, 0.06, 0.088, 0.115, 0.074, 0.125], 6, PI / 6),
+      T,
+      trs(x, 0, -0.005, 0, 0, 0, 1, 1, 1.15),
+      shin,
+    );
+    p.add(F(ball(0.086, 0)), Sd, trs(x, 0.055, 0.06, 0, 0, 0, 1, 0.66, 1.6), shin);
+    bar(Sd, [x, 0.06, 0.12], [x, 0.028, 0.31], 0.074, 0.012, shin, 4);
   }
-  // Hips: a flared skirt of plates with a dark band, a belt, and his tabard hanging in front.
-  p.add(
-    turned([0.3, 0.76, 0.292, 0.83, 0.225, 1.05], 12),
-    S,
-    trs(0, 0, 0, 0, 0, 0, 1, 1, 0.82),
-    J_STILL,
-  );
-  p.add(turned([0.31, 0.745, 0.303, 0.785], 12), M, trs(0, 0, 0, 0, 0, 0, 1, 1, 0.82), J_STILL);
-  p.add(
-    turned([0.232, 1.03, 0.243, 1.07, 0.232, 1.11], 12),
-    leather,
-    trs(0, 0, 0, 0, 0, 0, 1, 1, 0.82),
-    J_SPINE,
-  );
-  p.add(box({ size: [0.085, 0.075, 0.03] }), S, trs(0, 1.07, 0.2), J_SPINE);
+  // Hips: a fauld of three lames, each wider than the one above, dark and mid by turns, each
+  // with a bright lower edge. Dark mail shows under the last.
+  const hipM = trs(0, 0, 0, 0, 0, 0, 1, 1, 0.82);
+  p.add(plate([0.245, 0.955, 0.228, 1.06], 8), S, hipM, J_STILL);
+  p.add(plate([0.28, 0.86, 0.252, 0.965], 8), Sd, hipM, J_STILL);
+  p.add(plate([0.312, 0.765, 0.284, 0.87], 8), S, hipM, J_STILL);
+  p.add(plate([0.318, 0.75, 0.318, 0.79, 0.3, 0.8], 8), T, hipM, J_STILL);
+  p.add(plate([0.284, 0.85, 0.286, 0.882, 0.27, 0.89], 8), T, hipM, J_STILL);
+  p.add(plate([0.3, 0.715, 0.3, 0.76], 8), dark, hipM, J_STILL);
+  // The belt is a sash of his colour, knotted at the buckle; the tabard hangs from it.
+  p.add(plate([0.236, 1.03, 0.25, 1.075, 0.236, 1.12], 8), cloak, hipM, J_SPINE);
+  p.add(F(box({ size: [0.09, 0.08, 0.03] })), T, trs(0, 1.075, 0.205), J_SPINE);
   const tabard = sheet(
     2,
     4,
     (u, v, o) => {
       // Cut to a point at the bottom.
       const cutY = 0.12 * (1 - Math.abs(u * 2 - 1)) * v;
-      o[0] = (u - 0.5) * 0.23 * (1 - 0.1 * v);
-      o[1] = 1.04 - v * 0.47 - cutY;
-      o[2] = 0.215 + 0.055 * Math.sin(v * PI * 0.6);
+      o[0] = (u - 0.5) * 0.25 * (1 - 0.1 * v);
+      o[1] = 1.04 - v * 0.5 - cutY;
+      o[2] = 0.225 + 0.06 * Math.sin(v * PI * 0.6);
     },
     (_u, v) => v * 0.16,
   );
   p.cloth(tabard, cloak, J_STILL, 0.12);
-  // Breast and back: one turned shell, narrow at the waist, deep at the chest, closing to the
-  // collar. Under the collar a dark gorget: the gap that makes the helm a head and not a lump.
+  // Breast and back: an eight-sided shell with an edge down the front (the keel), narrow at the
+  // waist and deep at the chest. Over its lower half a darker plackart, cut off by a bright
+  // band across the ribs: the line that divides his trunk at any distance.
+  const chestM = trs(0, 0, 0.005, 0, 0, 0, 1, 1, 0.78);
   p.add(
-    turned([0.2, 1.08, 0.222, 1.17, 0.268, 1.33, 0.272, 1.41, 0.235, 1.49, 0.15, 1.535], 14),
+    plate([0.2, 1.08, 0.226, 1.17, 0.276, 1.33, 0.28, 1.41, 0.236, 1.49, 0.15, 1.535], 8),
     S,
-    trs(0, 0, 0.005, 0, 0, 0, 1, 1, 0.76),
+    chestM,
     J_SPINE,
   );
-  // A keel down the breastplate, and his colour on it.
-  p.add(box({ size: [0.03, 0.3, 0.05] }), Sd, trs(0, 1.3, 0.19, -0.08), J_SPINE);
-  p.add(turned([0.135, 1.5, 0.118, 1.6], 10), M, undefined, J_SPINE);
-  // Pauldrons: three lames a side, stepping down and out over the arm, wider than the hips.
+  p.add(plate([0.212, 1.085, 0.238, 1.17, 0.268, 1.265], 8), Sd, chestM, J_SPINE);
+  p.add(plate([0.27, 1.245, 0.283, 1.29, 0.272, 1.3], 8), T, chestM, J_SPINE);
+  // The gorget: a dark collar, the gap that makes the helm a head, and a bright ring on it.
+  p.add(plate([0.135, 1.5, 0.116, 1.6], 8), dark, undefined, J_SPINE);
+  p.add(plate([0.165, 1.515, 0.158, 1.555, 0.13, 1.565], 8), T, undefined, J_SPINE);
+  // Pauldrons: three angular lames a side, stepping down and out over the arm, wider than the
+  // hips. Steel, his violet in enamel, dark steel; each lip is a bright line.
+  const lameOf = (
+    c: Rgb,
+    r: number,
+    h: number,
+    m: Float32Array,
+    joint: number,
+    lip: Rgb = T,
+  ): void => {
+    p.add(plate([r, 0, r * 0.88, h * 0.5, r * 0.5, h * 0.94, 0, h], 6, PI / 6), c, m, joint);
+    p.add(
+      plate([r * 1.1, -h * 0.3, r * 1.12, h * 0.06, r * 0.98, h * 0.14], 6, PI / 6),
+      lip,
+      m,
+      joint,
+    );
+  };
   for (const side of [1, -1]) {
     const arm = side > 0 ? J_ARM_L : J_ARM_R;
-    p.add(
-      lame(0.17, 0.1, 12),
+    lameOf(
       S,
-      trs(side * (shX + 0.03), shY + 0.01, 0, 0, 0, side * -0.38, 1.1, 1, 1.2),
+      0.172,
+      0.11,
+      trs(side * (shX + 0.03), shY + 0.012, 0, 0, 0, side * -0.38, 1.1, 1, 1.22),
       J_SPINE,
     );
-    p.add(
-      lame(0.145, 0.085, 10),
-      S,
-      trs(side * (shX + 0.105), shY - 0.07, 0, 0, 0, side * -0.8, 1.05, 1, 1.2),
+    lameOf(
+      cloak,
+      0.148,
+      0.09,
+      trs(side * (shX + 0.108), shY - 0.07, 0, 0, 0, side * -0.8, 1.05, 1, 1.2),
       arm,
     );
-    p.add(
-      lame(0.125, 0.075, 10),
+    lameOf(
       Sd,
-      trs(side * (shX + 0.14), shY - 0.16, 0, 0, 0, side * -1.1, 1, 1, 1.15),
+      0.126,
+      0.08,
+      trs(side * (shX + 0.145), shY - 0.165, 0, 0, 0, side * -1.1, 1, 1, 1.15),
       arm,
+      S,
     );
     // A standing guard at the neck edge of each: it catches the light from behind.
     p.add(
-      box({ size: [0.022, 0.085, 0.24] }),
-      S,
-      trs(side * (shX - 0.085), shY + 0.115, 0, 0, 0, side * 0.35),
+      F(box({ size: [0.024, 0.1, 0.25] })),
+      T,
+      trs(side * (shX - 0.085), shY + 0.12, 0, 0, 0, side * 0.35),
       J_SPINE,
     );
   }
@@ -1217,8 +352,8 @@ export function wardenBody(): Body {
   const pz = -0.2;
   const poleTop = 2.6;
   seg(p, Sd, [px, 1.1, pz + 0.04], [px, poleTop, pz], 0.026, 0.02, J_SPINE, 6);
-  p.add(ball(0.04, 1), S, trs(px, 2.18, pz), J_SPINE);
-  p.add(cyl(0, 0.035, 6), S, trs(px, poleTop + 0.08, pz, 0, 0, 0, 1, 0.2, 1), J_SPINE);
+  p.add(F(ball(0.042, 0)), T, trs(px, 2.18, pz), J_SPINE);
+  p.add(F(cyl(0, 0.036, 4)), T, trs(px, poleTop + 0.08, pz, 0, 0, 0, 1, 0.2, 1), J_SPINE);
   const fly = 0.86;
   const hoist = 0.4;
   const pennonAt = (u: number, v: number, o: number[]): void => {
@@ -1234,25 +369,28 @@ export function wardenBody(): Body {
     J_SPINE,
     0.16,
   );
-  // Helm: a turned skull drawn out to a point behind, a beaked visor, a dark sight with a line
-  // of light in it, a steel comb, and a plume of his colour that runs back off the crown.
+  // Helm: an eight-sided sallet with an edge down the brow, drawn out to a tail behind; a dark
+  // pointed visor with a line of light in the sight; a bright band at the brim and a bright
+  // comb; and a plume of his colour that runs back off the crown.
   const hy = 1.75;
+  const helmM = trs(0, hy, -0.01, 0, 0, 0, 1, 1, 1.16);
   p.add(
-    turned(
-      [0.1, -0.165, 0.142, -0.11, 0.165, -0.02, 0.163, 0.06, 0.135, 0.135, 0.08, 0.18, 0, 0.195],
-      12,
+    plate(
+      [0.1, -0.165, 0.144, -0.11, 0.168, -0.02, 0.164, 0.06, 0.13, 0.14, 0.07, 0.185, 0, 0.195],
+      8,
     ),
     S,
-    trs(0, hy, -0.01, 0, 0, 0, 1, 1, 1.16),
+    helmM,
     J_HEAD,
   );
+  p.add(plate([0.15, -0.12, 0.176, -0.035, 0.168, -0.02], 8), T, helmM, J_HEAD);
   // The tail of the sallet, out over the back of the neck.
-  p.add(ball(0.15, 2), S, trs(0, hy - 0.085, -0.13, -0.45, 0, 0, 0.92, 0.3, 1.05), J_HEAD);
-  // The beak.
-  seg(p, S, [0, hy - 0.035, 0.07], [0, hy - 0.075, 0.275], 0.128, 0.018, J_HEAD, 6);
+  p.add(F(ball(0.15, 1)), S, trs(0, hy - 0.085, -0.13, -0.45, 0, 0, 0.92, 0.3, 1.05), J_HEAD);
+  // The visor: a four-sided beak, darker than the skull, so he has a face.
+  bar(Sd, [0, hy - 0.03, 0.07], [0, hy - 0.08, 0.29], 0.132, 0.016, J_HEAD, 4);
   p.add(box({ size: [0.25, 0.03, 0.09] }), dark, trs(0, hy + 0.035, 0.14), J_HEAD);
   p.add(box({ size: [0.17, 0.012, 0.03] }), GLOW.sword, trs(0, hy + 0.035, 0.18), J_HEAD, 0.45);
-  p.add(box({ size: [0.026, 0.06, 0.32] }), Sd, trs(0, hy + 0.185, -0.03, -0.1), J_HEAD);
+  p.add(F(box({ size: [0.03, 0.07, 0.34] })), T, trs(0, hy + 0.185, -0.03, -0.1), J_HEAD);
   const plume = sheet(
     2,
     6,
@@ -1280,21 +418,24 @@ export function wardenBody(): Body {
     (_u, v) => v * 0.55,
   );
   p.cloth(plumeEdge, cloak, J_HEAD, 0.1);
-  // Arms: mail above the elbow, a winged couter, a vambrace, a flared gauntlet.
+  // Arms: dark mail above the elbow, a bright faceted couter with a wing, a six-sided vambrace,
+  // a flared gauntlet with a bright cuff.
   for (const side of [1, -1]) {
     const arm = side > 0 ? J_ARM_L : J_ARM_R;
     const fore = side > 0 ? J_FORE_L : J_FORE_R;
     const x = side * shX;
     const ex = x + side * 0.03;
-    seg(p, M, [x, shY, 0], [ex, elY, 0], 0.078, 0.066, arm, 8);
-    p.add(ball(0.078, 2), S, trs(ex, elY, -0.01), fore);
-    p.add(box({ size: [0.02, 0.1, 0.12] }), Sd, trs(ex + side * 0.075, elY, -0.01), fore);
-    seg(p, S, [ex, elY - 0.02, 0], [ex, wrY + 0.05, 0], 0.08, 0.062, fore, 8);
-    seg(p, Sd, [ex, wrY + 0.09, 0], [ex, wrY - 0.01, 0], 0.064, 0.09, fore, 8);
-    p.add(ball(0.072, 1), M, trs(ex, wrY - 0.055, 0.005, 0, 0, 0, 1, 1.15, 1.05), fore);
+    seg(p, M, [x, shY, 0], [ex, elY, 0], 0.076, 0.064, arm, 6);
+    p.add(F(ball(0.082, 0)), T, trs(ex, elY, -0.01), fore);
+    p.add(F(box({ size: [0.022, 0.11, 0.13] })), S, trs(ex + side * 0.078, elY, -0.01), fore);
+    bar(S, [ex, elY - 0.02, 0], [ex, wrY + 0.05, 0], 0.082, 0.062, fore, 6);
+    bar(T, [ex, wrY + 0.095, 0], [ex, wrY + 0.04, 0], 0.066, 0.088, fore, 6);
+    bar(Sd, [ex, wrY + 0.04, 0], [ex, wrY - 0.01, 0], 0.088, 0.092, fore, 6);
+    p.add(F(ball(0.072, 0)), M, trs(ex, wrY - 0.055, 0.005, 0, 0, 0, 1, 1.15, 1.05), fore);
   }
-  // The shield on the left forearm: a heater, steel-faced with a dark rim, his device on it.
-  // At rest its top points forward; the bent arm stands it up, its face out and to the sky.
+  // The shield on the left forearm: a heater with a bright rim, a dark steel face, and his
+  // device on it, a broad pale-edged field of violet. At rest its top points forward; the bent
+  // arm stands it up, its face out and to the sky.
   const heater = (k: number): number[] => [
     -0.21 * k,
     0.27 * k,
@@ -1322,10 +463,11 @@ export function wardenBody(): Body {
     const oy = 1.09 + s * out;
     return new Float32Array([-s, 0, c, ox, c, 0, s, oy, 0, 1, 0, 0.03]);
   };
-  p.add(cut(heater(1), 0.035, 0.012), Sd, face(0), J_FORE_L);
-  p.add(cut(heater(0.86), 0.03, 0.01), S, face(0.02), J_FORE_L);
-  p.add(cut(heater(0.5), 0.03, 0.008), cloak, face(0.036), J_FORE_L);
-  p.add(ball(0.05, 1), S, face(0.06), J_FORE_L);
+  p.add(cut(heater(1.04), 0.035, 0.012), T, face(0), J_FORE_L);
+  p.add(cut(heater(0.86), 0.03, 0.01), Sd, face(0.02), J_FORE_L);
+  p.add(cut(heater(0.66), 0.03, 0.008), cloakL, face(0.034), J_FORE_L);
+  p.add(cut(heater(0.56), 0.03, 0.008), cloak, face(0.044), J_FORE_L);
+  p.add(F(ball(0.052, 0)), T, face(0.07), J_FORE_L);
   // The sword in the right hand: a wheel pommel, a long grip, a wide cross, and a broad blade
   // of moon-silver that glows. The blade lies flat to the sky, so the camera sees its width.
   const gx = -shX - 0.03;
@@ -1337,11 +479,8 @@ export function wardenBody(): Body {
   const pommel = on(-0.15);
   const cross = on(0.11);
   seg(p, leather, on(-0.13), on(0.1), 0.024, 0.024, J_FORE_R, 6);
-  p.add(ball(0.042, 1), S, trs(pommel[0], pommel[1], pommel[2], 0, 0, 0, 0.6, 1, 1), J_FORE_R);
-  p.add(box({ size: [0.34, 0.05, 0.045] }), S, trs(cross[0], cross[1], cross[2], lie), J_FORE_R);
-  for (const side of [1, -1]) {
-    p.add(ball(0.032, 0), S, trs(cross[0] + side * 0.17, cross[1], cross[2] + 0.015), J_FORE_R);
-  }
+  p.add(F(ball(0.044, 0)), T, trs(pommel[0], pommel[1], pommel[2], 0, 0, 0, 0.6, 1, 1), J_FORE_R);
+  p.add(F(box({ size: [0.36, 0.05, 0.045] })), T, trs(cross[0], cross[1], cross[2], lie), J_FORE_R);
   const bladeLen = 1.16;
   const b0 = on(0.12);
   p.add(
@@ -1401,15 +540,15 @@ export function wardenBody(): Body {
   const k = WARDEN_HEIGHT / 1.9;
   return {
     name: 'warden',
-    geometry: scaled(bake(p.build(), 1.9, 0.55, 0.22), joints, k),
+    geometry: scaled(bake(p.build(), 1.9, 0.3, 0.2), joints, k),
     joints,
     look: {
       glow: GLOW.sword,
       edge: GLOW.ash,
       height: WARDEN_HEIGHT,
-      roughness: 0.62,
-      metallic: 0.1,
-      rim: 0.42,
+      roughness: 0.4,
+      metallic: 0.6,
+      rim: 0.3,
       cap: 0.97,
       cloth: [0.05 * k, 0.34 * k, 0.035 * k, 0.12 * k],
       hero: true,
@@ -1420,9 +559,4 @@ export function wardenBody(): Body {
     // Two steps to a stride, each as long as the leg's swing carries the foot along the ground.
     stride: 4 * hipY * Math.sin(legSwing) * k,
   };
-}
-
-/** Bodies in `ENEMY_KINDS` order. */
-export function deadBodies(): Body[] {
-  return [shamblerBody(), wraithBody(), bruteBody(), graveKnightBody(), bellEaterBody()];
 }
