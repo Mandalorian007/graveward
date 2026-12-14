@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import { SKILLS } from '../content/skills';
+import type { RunEvent, SkillId } from '../rules/types';
+import { BANK } from './bank';
+import { chainState, newCues, routeEvent, SHRINE_SOUND, SKILL_SOUND, STATE_SOUND } from './route';
+
+const SKILL_IDS = Object.keys(SKILLS) as SkillId[];
+
+const ALL: RunEvent[] = [
+  { type: 'cast', skill: 'coffin-nails', x: 1, z: 2, yaw: 0 },
+  { type: 'hit', enemyId: 1, x: 0, z: 0, amount: 5, crit: false, skill: 'coffin-nails' },
+  { type: 'kill', enemyId: 1, kind: 'shambler', x: 0, z: 0 },
+  { type: 'state', state: 'pinned', enemyId: 1, x: 0, z: 0 },
+  {
+    type: 'chain',
+    chainId: 'c',
+    name: 'Nailed down',
+    from: 'coffin-nails',
+    to: 'hearse-wheel',
+    x: 0,
+    z: 0,
+    first: true,
+  },
+  { type: 'hurt', amount: 10 },
+  { type: 'shard', xp: 1 },
+  { type: 'level', level: 2 },
+  { type: 'elite-rise', enemyId: 9, kind: 'grave-knight', x: 0, z: 0 },
+  { type: 'shrine', kind: 'font', x: 0, z: 0 },
+  { type: 'grave-sealed', x: 0, z: 0 },
+  { type: 'union', skill: 'passing-bell' },
+  { type: 'vow', skill: 'passing-bell' },
+  { type: 'boss', phase: 'rise' },
+  { type: 'dawn' },
+  { type: 'death' },
+];
+
+describe('event routing', () => {
+  it('every event type makes a sound that exists', () => {
+    const cues = newCues();
+    const types = new Set<string>();
+    for (const e of ALL) {
+      const n = routeEvent(e, cues);
+      expect(n, e.type).toBeGreaterThan(0);
+      for (let i = 0; i < n; i++) expect(BANK[cues[i]!.name], e.type).toBeDefined();
+      types.add(e.type);
+    }
+    expect(types.size).toBe(16);
+  });
+
+  it('every skill has its own cast and a hit', () => {
+    const casts = new Set<string>();
+    for (const id of SKILL_IDS) {
+      expect(SKILL_SOUND[id], id).toBeDefined();
+      expect(BANK[SKILL_SOUND[id].cast]).toBeDefined();
+      expect(BANK[SKILL_SOUND[id].hit]).toBeDefined();
+      casts.add(SKILL_SOUND[id].cast);
+    }
+    // Funeral March is the coffin carrying the bell: it reuses the slam and adds the toll.
+    expect(casts.size).toBe(SKILL_IDS.length - 1);
+    const cues = newCues();
+    expect(routeEvent({ type: 'cast', skill: 'funeral-march', x: 0, z: 0, yaw: 0 }, cues)).toBe(2);
+    expect(cues[1]!.name).toBe('cast.bell');
+  });
+
+  it('a crit adds the crack', () => {
+    const cues = newCues();
+    const n = routeEvent(
+      { type: 'hit', enemyId: 1, x: 0, z: 0, amount: 5, crit: true, skill: null },
+      cues,
+    );
+    expect(n).toBe(2);
+    expect(cues[0]!.name).toBe('hit.generic');
+    expect(cues[1]!.name).toBe('hit.crit');
+  });
+
+  it('chain stingers follow the state between the two skills', () => {
+    expect(chainState('coffin-nails', 'hearse-wheel')).toBe('pinned');
+    expect(chainState('gravediggers-arc', 'vigil-candles')).toBe('grave');
+    expect(chainState('vigil-candles', 'passing-bell')).toBe('candlelight');
+    expect(chainState('last-words', 'murder-of-ravens')).toBe('named');
+    const cues = newCues();
+    const chain = (first: boolean): RunEvent => ({
+      type: 'chain',
+      chainId: 'x',
+      name: 'x',
+      from: 'vigil-candles',
+      to: 'passing-bell',
+      x: 0,
+      z: 0,
+      first,
+    });
+    routeEvent(chain(false), cues);
+    expect(cues[0]!.name).toBe('chain.candle');
+    routeEvent(chain(true), cues);
+    expect(cues[0]!.name).toBe('chain.candle.first');
+  });
+
+  it('a streak of shards climbs in pitch, an octave at most', () => {
+    const cues = newCues();
+    routeEvent({ type: 'shard', xp: 1 }, cues, 0);
+    const low = cues[0]!.rate;
+    routeEvent({ type: 'shard', xp: 1 }, cues, 9);
+    expect(cues[0]!.rate).toBeGreaterThan(low);
+    routeEvent({ type: 'shard', xp: 1 }, cues, 999);
+    expect(cues[0]!.rate).toBeCloseTo(2);
+  });
+
+  it('world events carry their position, hero events do not', () => {
+    const cues = newCues();
+    routeEvent({ type: 'kill', enemyId: 1, kind: 'brute', x: 3, z: -4 }, cues);
+    expect(cues[0]).toMatchObject({ spatial: true, x: 3, z: -4, name: 'kill.brute' });
+    routeEvent({ type: 'hurt', amount: 1 }, cues);
+    expect(cues[0]!.spatial).toBe(false);
+  });
+
+  it('a chain stinger is always a state the first skill leaves and the second uses', () => {
+    let pairs = 0;
+    for (const from of SKILL_IDS) {
+      for (const to of SKILL_IDS) {
+        const shared = SKILLS[from].leaves.filter((s) => SKILLS[to].uses.includes(s));
+        if (shared.length === 0) continue;
+        pairs++;
+        expect(shared, `${from} to ${to}`).toContain(chainState(from, to));
+      }
+    }
+    expect(pairs).toBeGreaterThan(0);
+  });
+
+  it('a state tick and a chain through that state share the state, and no two states share', () => {
+    const cues = newCues();
+    const ticks = new Set<string>();
+    for (const state of ['grave', 'pinned', 'candlelight', 'named'] as const) {
+      routeEvent({ type: 'state', state, enemyId: null, x: 0, z: 0 }, cues);
+      expect(cues[0]!.name).toBe(STATE_SOUND[state]);
+      ticks.add(cues[0]!.name);
+    }
+    expect(ticks.size).toBe(4);
+    // Nothing but a `state` or `chain` event may play a state's sounds.
+    for (const e of ALL) {
+      if (e.type === 'state' || e.type === 'chain') continue;
+      const n = routeEvent(e, cues);
+      for (let i = 0; i < n; i++) expect(cues[i]!.name, e.type).not.toMatch(/^(state|chain)\./);
+    }
+  });
+
+  it('every shrine kind has its own sound', () => {
+    const cues = newCues();
+    const seen = new Set<string>();
+    for (const kind of Object.keys(SHRINE_SOUND) as (keyof typeof SHRINE_SOUND)[]) {
+      routeEvent({ type: 'shrine', kind, x: 0, z: 0 }, cues);
+      expect(BANK[cues[0]!.name]).toBeDefined();
+      seen.add(cues[0]!.name);
+    }
+    expect(seen.size).toBe(3);
+  });
+
+  it('the boss rising and falling are different sounds', () => {
+    const cues = newCues();
+    routeEvent({ type: 'boss', phase: 'rise' }, cues);
+    expect(cues[0]!.name).toBe('boss.rise');
+    routeEvent({ type: 'boss', phase: 'dead' }, cues);
+    expect(cues[0]!.name).toBe('boss.dead');
+  });
+});

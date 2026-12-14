@@ -1,0 +1,222 @@
+/**
+ * The arithmetic that keeps a horde from clipping or machine-gunning: a per-sound rate gate,
+ * a per-frame batch that folds many requests for one sound into one louder play, and a fixed
+ * pool of voice slots with priorities. Pure TypeScript: no WebAudio, no allocation after
+ * construction, tested in Node (`limit.test.ts`).
+ */
+
+/** How often one sound may speak. */
+export interface GateRule {
+  /** Seconds between two plays of this sound, at least. */
+  minGap: number;
+  /** At most this many plays in any `window` seconds (default: no cap beyond `minGap`). */
+  burst?: number;
+  /** The window `burst` counts over, in seconds. Default 0.5. */
+  window?: number;
+}
+
+/**
+ * Per-key rate limiting. `allow(key, now)` says whether a play may happen now and, if so,
+ * records it. Keys are small integers (the sound's index in the bank).
+ */
+export class RateGate {
+  private readonly last: Float64Array;
+  /** Ring of recent play times per key, for the burst cap. */
+  private readonly ring: Float64Array;
+  private readonly head: Uint16Array;
+  private readonly rules: readonly GateRule[];
+  private readonly slots: number;
+
+  constructor(rules: readonly GateRule[], maxBurst = 16) {
+    this.rules = rules;
+    this.slots = maxBurst;
+    this.last = new Float64Array(rules.length).fill(-1e9);
+    this.ring = new Float64Array(rules.length * maxBurst).fill(-1e9);
+    this.head = new Uint16Array(rules.length);
+  }
+
+  allow(key: number, now: number): boolean {
+    const rule = this.rules[key];
+    if (!rule) return false;
+    // The clock restarted (a new audio context): what this key remembers is in the future, and
+    // would hold it shut until time caught up. Forget it.
+    if (now < (this.last[key] as number)) this.forget(key);
+    if (now - (this.last[key] as number) < rule.minGap) return false;
+    const burst = rule.burst === undefined ? 0 : Math.min(rule.burst, this.slots);
+    if (burst > 0) {
+      const window = rule.window ?? 0.5;
+      // The oldest of the last `burst` plays must have left the window.
+      const base = key * this.slots;
+      const h = this.head[key] as number;
+      const oldest = this.ring[base + ((h - burst + this.slots * 2) % this.slots)] as number;
+      if (now - oldest < window) return false;
+      this.ring[base + h] = now;
+      this.head[key] = (h + 1) % this.slots;
+    }
+    this.last[key] = now;
+    return true;
+  }
+
+  private forget(key: number): void {
+    this.last[key] = -1e9;
+    const base = key * this.slots;
+    for (let i = 0; i < this.slots; i++) this.ring[base + i] = -1e9;
+    this.head[key] = 0;
+  }
+
+  /** Forget every play (a new night). */
+  reset(): void {
+    this.last.fill(-1e9);
+    this.ring.fill(-1e9);
+    this.head.fill(0);
+  }
+}
+
+/**
+ * Folds the requests of one frame: many kills of one kind in a frame become one play, a little
+ * louder, panned to where most of them were. `add` per request, then `each` once, then
+ * `clear`. No allocation.
+ */
+export class FrameBatch {
+  readonly count: Uint16Array;
+  readonly gain: Float32Array;
+  readonly panSum: Float32Array;
+  readonly rate: Float32Array;
+  /** Keys touched this frame, in first-touch order. */
+  private readonly touched: Uint16Array;
+  private n = 0;
+
+  constructor(keys: number) {
+    this.count = new Uint16Array(keys);
+    this.gain = new Float32Array(keys);
+    this.panSum = new Float32Array(keys);
+    this.rate = new Float32Array(keys);
+    this.touched = new Uint16Array(keys);
+  }
+
+  add(key: number, gain: number, pan: number, rate = 1): void {
+    if (key < 0 || key >= this.count.length) return;
+    const c = this.count[key] as number;
+    if (c === 0) {
+      this.touched[this.n++] = key;
+      this.gain[key] = gain;
+      this.rate[key] = rate;
+    } else if (gain > (this.gain[key] as number)) {
+      this.gain[key] = gain;
+      this.rate[key] = rate;
+    }
+    this.count[key] = Math.min(65535, c + 1);
+    this.panSum[key] = (this.panSum[key] as number) + pan;
+  }
+
+  get size(): number {
+    return this.n;
+  }
+
+  /** Calls `fn(key, count, gain, pan, rate)` for each key touched, `gain` already boosted. */
+  each(fn: (key: number, count: number, gain: number, pan: number, rate: number) => void): void {
+    for (let i = 0; i < this.n; i++) {
+      const k = this.touched[i] as number;
+      const c = this.count[k] as number;
+      fn(
+        k,
+        c,
+        (this.gain[k] as number) * crowdBoost(c),
+        (this.panSum[k] as number) / c,
+        this.rate[k] as number,
+      );
+    }
+  }
+
+  clear(): void {
+    for (let i = 0; i < this.n; i++) {
+      const k = this.touched[i] as number;
+      this.count[k] = 0;
+      this.gain[k] = 0;
+      this.panSum[k] = 0;
+    }
+    this.n = 0;
+  }
+}
+
+/**
+ * Gain for `count` of one sound folded into one play: louder with more, but only by a log and
+ * only to half as loud again (about +3.5 dB), so 300 deaths in a frame never bury a stinger.
+ */
+export function crowdBoost(count: number): number {
+  if (count <= 1) return 1;
+  return Math.min(1.5, 1 + 0.125 * Math.log2(count));
+}
+
+/**
+ * A fixed number of voice slots shared by every one-shot. `acquire` returns the slot a new
+ * voice may take: a free one, else the lowest-priority (then oldest) one no more important than
+ * the newcomer, which the caller must stop. -1 means drop the new voice.
+ */
+export class VoicePool {
+  readonly priority: Int8Array;
+  readonly startedAt: Float64Array;
+  readonly endsAt: Float64Array;
+  /** True when the last `acquire` took a slot that was still playing. */
+  stole = false;
+
+  constructor(readonly size: number) {
+    this.priority = new Int8Array(size);
+    this.startedAt = new Float64Array(size);
+    this.endsAt = new Float64Array(size).fill(-1);
+  }
+
+  acquire(now: number, priority: number, duration: number): number {
+    let best = -1;
+    let bestPri = 1e9;
+    let bestStart = 1e18;
+    for (let i = 0; i < this.size; i++) {
+      // Free: its voice has ended, or it started in the future (the clock restarted).
+      if ((this.endsAt[i] as number) <= now || (this.startedAt[i] as number) > now) {
+        best = i;
+        this.stole = false;
+        this.take(i, now, priority, duration);
+        return best;
+      }
+      const p = this.priority[i] as number;
+      if (p > priority) continue;
+      const s = this.startedAt[i] as number;
+      if (p < bestPri || (p === bestPri && s < bestStart)) {
+        best = i;
+        bestPri = p;
+        bestStart = s;
+      }
+    }
+    if (best < 0) {
+      this.stole = false;
+      return -1;
+    }
+    this.stole = true;
+    this.take(best, now, priority, duration);
+    return best;
+  }
+
+  /** Slots playing at `now`. */
+  live(now: number): number {
+    let n = 0;
+    for (let i = 0; i < this.size; i++) {
+      if ((this.endsAt[i] as number) > now && (this.startedAt[i] as number) <= now) n++;
+    }
+    return n;
+  }
+
+  /** Free a slot early (its voice was stopped). */
+  release(slot: number): void {
+    if (slot >= 0 && slot < this.size) this.endsAt[slot] = -1;
+  }
+
+  reset(): void {
+    this.endsAt.fill(-1);
+  }
+
+  private take(i: number, now: number, priority: number, duration: number): void {
+    this.priority[i] = priority;
+    this.startedAt[i] = now;
+    this.endsAt[i] = now + Math.max(0.01, duration);
+  }
+}
