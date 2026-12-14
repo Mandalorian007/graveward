@@ -269,6 +269,8 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     telegraphs.length = 0;
     shrineFx.length = 0;
     view.bossPhase = 0;
+    view.bossHide01 = 1;
+    view.bossAbsorbT = 99;
     view.stormT = 0;
     view.pyreT = 0;
     view.tier = 0;
@@ -434,6 +436,10 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     const hx = view.hero.x;
     const hz = view.hero.z;
     view.bossPhase = T % 20 >= 10 ? 2 : 1;
+    // The hide: it drains over three seconds of blows, turns them away for two, then refills.
+    const hu = T % 6;
+    view.bossHide01 = hu < 3 ? 1 - hu / 3 : hu < 5 ? 0 : (hu - 5) / 1;
+    view.bossAbsorbT = hu >= 3 && hu < 5 ? (hu - 3) % 0.5 : 99;
     // The knight's cleave, every 2.4 s (numbers from rules/elites.ts).
     const cu = (T % 2.4) / 1.2;
     if (cu < 1) {
@@ -722,6 +728,15 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
       if (state.nextChain <= 0) {
         state.nextChain = state.mode === 'all' ? 0.9 : 1.6;
         chain(state.chainStep % 4 === 0);
+        // Something bites the Warden as well, from a side that turns.
+        push({
+          type: 'hurt',
+          amount: 6,
+          by: 'shambler',
+          attack: state.chainStep % 3 === 0 ? 'slam' : 'touch',
+          x: view.hero.x + Math.sin(T * 1.7) * 3,
+          z: view.hero.z + Math.cos(T * 1.7) * 3,
+        });
       }
     }
     if (state.mode === 'events') {

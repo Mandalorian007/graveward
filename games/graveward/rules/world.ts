@@ -336,6 +336,10 @@ export class World {
   bossId = 0;
   /** Damage the Bell-Eater's hide will still let through right now (`BOSS_HIDE`). */
   bossHide = 0;
+  /** Seconds since the hide last turned damage away (view `bossAbsorbT`). */
+  bossAbsorbT = 99;
+  /** The most the hide can have saved up (0 until the Bell-Eater has stood one step). */
+  bossHideMax = 0;
   bossBeaten = false;
   bossPhase = 0;
   /** 0 the night; +1 at each exit stayed past. */
@@ -576,7 +580,10 @@ export class World {
     if (!(dmg > 0)) return false;
     if (this.en.flags[i]! & F_BOSS) {
       // The Bell-Eater's hide: only so much gets through each second (`BOSS_HIDE`).
-      if (dmg > this.bossHide) dmg = this.bossHide;
+      if (dmg > this.bossHide) {
+        dmg = this.bossHide;
+        this.bossAbsorbT = 0;
+      }
       if (!(dmg > 0)) return false;
       this.bossHide -= dmg;
     }
@@ -786,9 +793,11 @@ export class World {
       const b = this.en.find(this.bossId);
       if (b >= 0) {
         const perSecond = this.en.hpMax[b]! * BOSS_HIDE.perSecond;
-        this.bossHide = Math.min(perSecond * BOSS_HIDE.burst, this.bossHide + perSecond * dt);
+        this.bossHideMax = perSecond * BOSS_HIDE.burst;
+        this.bossHide = Math.min(this.bossHideMax, this.bossHide + perSecond * dt);
       }
     }
+    if (this.bossAbsorbT < 99) this.bossAbsorbT += dt;
   }
 
   /**

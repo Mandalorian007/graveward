@@ -242,6 +242,17 @@ export interface RunView {
   shrineFx: readonly ShrineFx[];
   /** The Bell-Eater's phase: 0 not here, 1 risen, 2 enraged (below half life). */
   bossPhase: number;
+  /**
+   * The Bell-Eater's hide (it can lose only so much life a second): how much of what the hide
+   * lets through is left, 1 = all of it, 0 = spent, so hits are turned away until it recovers.
+   * Absent or 1 when the Bell-Eater is not here.
+   */
+  bossHide01?: number;
+  /**
+   * Seconds since the hide last turned damage away (all of a hit, or the part over what was
+   * left). Large when it never has. For the "your blow glanced off" flash; absent means never.
+   */
+  bossAbsorbT?: number;
   /** Seconds the hero has left of the storm shrine's arcs, and of the pyre's beam. */
   stormT: number;
   pyreT: number;

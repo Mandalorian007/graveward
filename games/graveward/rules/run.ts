@@ -135,6 +135,8 @@ export function createSim(opts: RunOptions): {
     telegraphs: w.telegraphs,
     shrineFx: w.shrineFx,
     bossPhase: 0,
+    bossHide01: 1,
+    bossAbsorbT: 99,
     stormT: 0,
     pyreT: 0,
     tier: 0,
@@ -315,6 +317,9 @@ export function createSim(opts: RunOptions): {
     hv.hurtT = h.hurtT;
     hv.untouchableT = h.shroudT;
     view.bossPhase = w.bossPhase;
+    view.bossHide01 =
+      w.bossId !== 0 && w.bossHideMax > 0 ? Math.min(1, w.bossHide / w.bossHideMax) : 1;
+    view.bossAbsorbT = w.bossAbsorbT;
     view.stormT = w.stormT;
     view.pyreT = w.pyreT;
     view.tier = w.tier;

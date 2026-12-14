@@ -433,7 +433,7 @@ describe('warnings, shrines and the boss', () => {
     s.fx.dispose();
   });
 
-  it('draws a warning as a soot back and a filled shape, and nothing once it is gone', () => {
+  it('draws a warning as a soot back, a filled shape and an outline on top, and nothing once gone', () => {
     const s = setup();
     const run = createFakeRun('ground', 0);
     const lights = new Lights();
@@ -457,7 +457,9 @@ describe('warnings, shrines and the boss', () => {
       tel.kind = kind;
       tel.len = kind === 'charge' ? 14 : 0;
       frameOf(s, { ...base, telegraphs: [tel] }, [], lights, 1);
-      expect(s.fx.stats.instances, kind).toBe(2);
+      // The soot back, the filled shape, and its outline once more over the crowd (a circle's
+      // outline is a line of 32 strips at this size).
+      expect(s.fx.stats.instances, kind).toBe(kind === 'slam' ? 34 : 3);
     }
     frameOf(s, base, [], lights, 2);
     expect(s.fx.stats.instances).toBe(0);
@@ -484,8 +486,8 @@ describe('warnings, shrines and the boss', () => {
     };
     frameOf(s, base, [chain], lights, 0);
     expect(s.fx.stats.chains).toBe(1);
-    // Twelve arc segments, the head, and the ring where the arc leaves its source.
-    expect(s.fx.stats.instances).toBe(14);
+    // Twelve arc segments, the head, the ring where the arc leaves, and the shaft where it lands.
+    expect(s.fx.stats.instances).toBe(15);
     s.fx.dispose();
   });
 });
