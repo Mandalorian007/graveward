@@ -25,7 +25,7 @@ test('the Warden in open ground is his lit body at every facing, never a wash', 
 }) => {
   // Seventeen stills of a software-rendered scene: slow when the other specs run beside it.
   test.setTimeout(120_000);
-  await boot(page, `${DEV_URL}?scene=hero&who=warden&dist=22&at=9,10`);
+  await boot(page, `${DEV_URL}?scene=hero&who=warden&dist=22&at=9,10&pause=1`);
   const settle = () =>
     page.evaluate(
       () =>
@@ -77,8 +77,11 @@ test('the Warden in open ground is his lit body at every facing, never a wash', 
     const without = await grab({ through: false });
     const r = await compare(withShape, without);
     expect(r.plain - ground.plain, `facing ${i * 45}: bright steel in view`).toBeGreaterThan(600);
-    // He breathes between the two shots and his bright trim is a pixel or two wide at this
-    // distance, so the counts differ by up to a fifth. Under a wash the steel all but vanishes.
-    expect(r.shown / r.plain, `facing ${i * 45}: his steel is not tinted`).toBeGreaterThan(0.7);
+    // The scene is paused, which holds his pose (no breathing, no cloth ripple), so the two
+    // shots differ only by the outline pass. In open ground that pass may touch a few edge
+    // pixels and no more: the count holds to within a twentieth, either way.
+    const ratio = r.shown / r.plain;
+    expect(ratio, `facing ${i * 45}: his steel is not tinted`).toBeGreaterThan(0.95);
+    expect(ratio, `facing ${i * 45}: the outline adds no pale fringe`).toBeLessThan(1.05);
   }
 });
