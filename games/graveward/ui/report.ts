@@ -248,7 +248,8 @@ function blowsOf(d: DeathDetail): ReportBlow[] {
     const name = `${s.elite && s.by !== 'bell-eater' ? 'elite ' : ''}${kindName(s.by)}`;
     const noun = ATTACK_NOUN[s.attack][s.hits === 1 ? 0 : 1];
     return {
-      what: `${count(s.hits)} ${name} ${noun}`,
+      // The earth is the buried dead's, not one Shambler's: "2 grasps of the earth".
+      what: s.attack === 'earth' ? `${count(s.hits)} ${noun}` : `${count(s.hits)} ${name} ${noun}`,
       amount: Math.max(1, Math.round(s.amount)),
       share01: total > 0 ? s.amount / total : 0,
     };

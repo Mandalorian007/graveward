@@ -555,3 +555,27 @@ Shared files this pass (additive only):
 - `audio/route.ts`: stone and earth use it.
 
 Gate (second pass, unmerged branch): `NODE_ENV=development pnpm check` 714/714, `pnpm build` ok, `pnpm test:e2e` 28 passed.
+
+# Pacing round 5 (w5-pace5): after the merge
+
+- Codex `hurts`:
+  - Brute: throws headstones from about five minutes in.
+  - Grave Knight: lunges down a marked lane.
+  - Shambler: the buried dead grasp from the earth from about six minutes in.
+- Report (`ui/report.ts`, a one-line edit): an earth blow reads "2 grasps of the earth", without "Shambler", because the earth is the yard's and not one of the dead's. The cause line reads "The grasping earth killed you." (from rules). `ui/report.test.ts` pins both wordings, and the headstone ones.
+- Browser keyboard loop, real time, no reloads, six seeds:
+  - deaths at 3:17, 4:23, 4:30, 4:32, 5:14 and 7:43;
+  - **median 4:31**;
+  - two of the six deaths were thrown headstones.
+
+Read cold:
+- `auto-s13-end` (a headstone death): the cause, the blow list ("1 Brute thrown headstone") and the tip all read naturally.
+- No earth death in the browser: the rules bot dies to the earth on 2 of 200 sim nights, and neither repeated in the browser.
+- `r3-stone-700`, `r3-stone-830` and `r3-earth-700`: the rim and black band read clearly round the Warden.
+- `r3-earth-830`: the earth circle is hard to find under the Knight's lane boxes and a dense crowd, now that the thick rim is depth-tested.
+
+Requests:
+- PM/copy: the player's "Grasping Plot" skill and "the grasping earth" share a word. Consider "the reaching earth" or "the hungry earth".
+- QA/HUD: `codex.spec.ts`, "a pad turns pages with the bumpers", failed once in a full e2e run (section still on "skills"). It then passed 15 of 15 on its own and in a full re-run, so it is a flake, not this lane's.
+
+Gate: `NODE_ENV=development pnpm check` 808/808, `pnpm build` ok, `pnpm test:e2e` 39 passed (on the second run; see the flake above).

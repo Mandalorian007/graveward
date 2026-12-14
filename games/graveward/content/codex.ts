@@ -23,7 +23,8 @@ export const DEAD_LORE: Partial<Record<EnemyKind, DeadLore>> = {
     rank: 'The common dead',
     lore: 'Whoever they were, the ground did not keep them. There are always more.',
     does: 'Climbs out of the earth and walks straight at you. One is nothing. They come in hundreds.',
-    hurts: 'By touch. Each one that reaches you bites a little, again and again.',
+    hurts:
+      'By touch. Each one that reaches you bites a little, again and again. From about six minutes in, the buried dead grasp from the earth, in a circle drawn on the ground first.',
     handle:
       'Keep moving so they bunch up behind you, then lead them through whatever your skills leave on the ground.',
   },
@@ -39,7 +40,8 @@ export const DEAD_LORE: Partial<Record<EnemyKind, DeadLore>> = {
     rank: 'The common dead',
     lore: 'Buried deep and in a hurry, under more stones than most. It took its time coming up.',
     does: 'Slow, broad and hard to put down. It shoves the smaller dead aside and shrugs off a nail sooner than they do.',
-    hurts: 'By touch, and each blow is heavy.',
+    hurts:
+      'By touch, and each blow is heavy. From about five minutes in, it throws headstones. Where one will land is drawn on the ground first.',
     handle:
       'You can out-walk it. Do not let it wall you in while the quick ones close. Wear it down as you circle.',
   },
@@ -47,7 +49,8 @@ export const DEAD_LORE: Partial<Record<EnemyKind, DeadLore>> = {
     rank: 'Elite',
     lore: 'He kept this yard once, as you do now. He was not let go either.',
     does: 'Walks you down, plants his feet and draws a wide arc on the ground. A moment later the blade comes through all of it.',
-    hurts: 'The cleave. It lands on everything still inside the arc, and throws you back.',
+    hurts:
+      'The cleave. It lands on everything still inside the arc, and throws you back. It also lunges down a lane marked on the ground.',
     handle:
       'He stands still while he winds up. When the arc is drawn, walk out of it or behind him. He leaves a reliquary when he falls.',
   },

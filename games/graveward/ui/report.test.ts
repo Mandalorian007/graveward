@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { botChoice, botInput } from '../rules/bot';
-import { createRun } from '../rules/run';
+import { createRun, deathText } from '../rules/run';
 import type { DeathDetail, RunInput, RunResult } from '../rules/types';
 import {
   buildReport,
@@ -155,6 +155,39 @@ describe('records', () => {
     expect(buildReport(r, { prev }).chains[0]!.fresh).toBe(true);
     const seen = buildReport(r, { prev: { ...prev, chainsSeen: ['nailed-and-broken'] } });
     expect(seen.chains[0]!.fresh).toBe(false);
+  });
+});
+
+describe('a death under a headstone or in the earth', () => {
+  function with_(attack: 'stone' | 'earth', by: 'brute' | 'shambler'): RunResult {
+    const d = died.death!;
+    return {
+      ...died,
+      death: {
+        ...d,
+        by,
+        attack,
+        text: deathText(by, attack),
+        detail: {
+          ...d.detail!,
+          elite: false,
+          sources: [
+            { by, attack, elite: false, hits: 2, amount: 40 },
+            { by: 'shambler', attack: 'touch', elite: false, hits: 9, amount: 30 },
+          ],
+        },
+      },
+    };
+  }
+
+  it('names the thrown headstone and the grasping earth in plain words', () => {
+    const stone = buildReport(with_('stone', 'brute'));
+    expect(stone.cause).toBe("A Brute's thrown headstone killed you.");
+    expect(stone.blows[0]!.what).toBe('2 Brute thrown headstones');
+    const earth = buildReport(with_('earth', 'shambler'));
+    expect(earth.cause).toBe('The grasping earth killed you.');
+    expect(earth.blows[0]!.what).toBe('2 grasps of the earth');
+    expect(earth.blows[1]!.what).toBe('9 Shambler touches');
   });
 });
 
