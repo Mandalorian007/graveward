@@ -29,7 +29,7 @@ Base values at dusk. Life and damage scale with the night (see the director).
 | Wraith | 7 | 3.3 | 0.4 | 6 | 1 | 0.6 / 0.5 | Fast and fragile; drifts through the crowd (ghost 0.85) |
 | Brute | 60 | 1.25 | 0.8 | 14 | 4 | 1.1 / 0.8 | Slow and heavy; knocks you back; pins hold it 70% as long |
 | Grave Knight | 700 | 2.0 | 1.0 | 24 | 30 | 2.0 / 1.4 | Elite; pins hold it 35% as long |
-| The Bell-Eater | 12000 | 1.6 | 1.8 | 30 | 0 | 3.0 / 3.0 | Boss; pins hold it 15% as long |
+| The Bell-Eater | 9000 | 1.6 | 1.8 | 30 | 0 | 3.0 / 3.0 | Boss; pins hold it 15% as long; its hide (below) caps how fast it can be hurt |
 
 The store holds 640 of the dead. Every enemy goes rising, then active, then dying (`phase`), so art can show the dead climbing out and falling.
 
@@ -42,6 +42,8 @@ The store holds 640 of the dead. Every enemy goes rising, then active, then dyin
 ### The Bell-Eater (`rules/elites.ts`, `BOSS`)
 
 It rises at 10:00 with `boss: rise`, waits 4 s, then attacks every 2.6 s (every 1.7 s once enraged). Each attack is telegraphed and stands still while it winds up.
+
+**Its hide** (`rules/world.ts`, `BOSS_HIDE`): however hard the build hits, the bell loses at most 3.5% of its full life a second, with 1.5 s of that saved up so one great blow still lands whole. A hit past what the hide allows lands for less, or for nothing (no `hit` event). The shortest fight there can be is about 27 s.
 
 | Attack | Windup | Shape | Damage |
 |---|---|---|---|
@@ -56,6 +58,8 @@ It rises at 10:00 with `boss: rise`, waits 4 s, then attacks every 2.6 s (every 
 - Telegraphs are in `RunView.telegraphs`. The Veiled Helm adds a `rise` telegraph where an elite will climb out, 3 s ahead; the elite still rises on time (the Bell-Eater at 10:00 exactly).
 
 ## The night (`rules/director.ts`, `NIGHT`)
+
+The first of the dead hit softly: contact damage starts at 25% (`softStart`) and climbs to full by 0:50 (`softUntil`), so a player who only stands and looks lives past 0:30. Not in practice mode.
 
 | What | Value |
 |---|---|
@@ -91,10 +95,11 @@ It rises at 10:00 with `boss: rise`, waits 4 s, then attacks every 2.6 s (every 
 ## Shards and levels (`rules/run.ts`, `XP`)
 
 - Each kill drops one shard worth the kind's XP (above).
+- Shards gather (`SHARD_GATHER`): past 90 on the ground a new shard joins the nearest one within a reach that grows with the count (1.2 m, plus 0.05 m for each shard past 90), and at 220 it joins the nearest anywhere. The XP is summed, never lost; `ShardView.xp` is each shard's worth, and fx draws a gathered shard bigger and brighter.
 - Shards fly home once inside `Modifiers.pickupRadius` (2.5 m), accelerating at 40 m/s². They are taken at 0.6 m.
-- XP to the next level is round(5 + 3l + 0.55l²), where l = level − 1. That is 5 to reach level 2, 9 for level 3, 77 for level 11 and 311 for level 23.
+- XP to the next level is round(5 + 3l + 0.58l²), where l = level − 1. That is 5 to reach level 2, 9 for level 3, 93 for level 11 and 352 for level 23 (the square term pays back what gathered shards give).
 - Each level opens `Pending: level-up` with three cards from `dealCards`. Reroll and banish are C13's `rerollCards` and `banishCard`. A reroll that could not change the hand spends nothing; `RunHud.canReroll` says so, so the HUD can grey the button.
-- Each elite kill opens `Pending: reliquary` with `rollReliquary` (and `availableUnion`). Salvaging is `salvageReliquary` (one reroll).
+- Each elite kill opens `Pending: reliquary` with `rollReliquary` (and `availableUnion`). A reliquary is also owed once, at once, when both halves of the union first hold rank 6; if the union is turned down it waits in the next elite's reliquary. Salvaging is `salvageReliquary` (one reroll).
 - The order when several are owed: dawn, then level-ups, then reliquaries.
 
 Measured over twenty bot nights (`rules/sim.test.ts`, the real build system), the median level at 10:00 is 22, with a range of 17 to 29.
@@ -190,7 +195,7 @@ Numbers come from `content/gear.ts` `params`, `content/keepsakes.ts` `effects` a
 
 | State | Who leaves it | How it lives |
 |---|---|---|
-| Fresh grave | Gravedigger's Arc: anything it kills. Also Potter's Field and the Grave Shroud | A `grave` ground effect, 0.9 m, for 9 s (15 at Arc rank 4), times Tallow and Salt; at most 36 |
+| Fresh grave | Gravedigger's Arc: anything it kills. Also Potter's Field and the Grave Shroud | A `grave` ground effect, 0.9 m, for 9 s (15 at Arc rank 4), times Tallow and Salt; at most 14 (`GRAVE_CAP`), the oldest closes first |
 | Pinned | Coffin Nails (1.3 s; 2.3 s at rank 4), Grasping Plot (while inside) | A per-enemy bit; the dead cannot move. Elites are held for less time (`pinMul`) |
 | Candlelight | Vigil Candles (and the Mourning Plate's candle) | A per-enemy bit, set each step for the dead inside a candle's light |
 | Named | Last Words | A per-enemy bit until death; the Named take +25% (+50% at rank 4) from everything. If the carve kills, the name passes to the next strongest |

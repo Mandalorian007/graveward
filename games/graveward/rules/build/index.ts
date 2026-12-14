@@ -28,6 +28,8 @@ export {
   START_REROLLS,
   skillChainsWith,
   skillSlotsUsed,
+  towardUnion,
+  towardVow,
   VOW_SKILL,
   vowSkill,
   WEIGHT,

@@ -55,7 +55,7 @@ import { ENEMY_KINDS } from './types';
 import { emptyFlags, HERO, readFlags, World } from './world';
 import { ARENA_RADIUS } from './yard';
 
-/** XP to go from `level` to `level + 1`. Tuned so a bot night reaches about 22 by dawn. */
+/** XP to go from `level` to `level + 1`. Tuned so a bot night reaches about 23 by dawn. */
 export function xpToNext(level: number): number {
   const l = level - 1;
   return Math.round(XP.base + XP.linear * l + XP.square * l * l);
@@ -90,7 +90,7 @@ export function deathText(by: EnemyKind, attack: HurtAttack): string {
 export const XP = {
   base: 5,
   linear: 3,
-  square: 0.55,
+  square: 0.58,
   /** Shards fly home at this acceleration once inside pickup range, and are taken this close. */
   homeAccel: 40,
   collect: 0.6,
@@ -208,6 +208,8 @@ export function createSim(opts: RunOptions): {
   if (!practice) pending = { kind: 'rite', rites: dealRites(rng.fork('rites')) };
 
   let canRerollNow = false;
+  /** The union has been carried to you once (see `openNext`). */
+  let unionBrought = false;
 
   const result = (didWin: boolean): RunResult => {
     const r: RunResult = {
@@ -253,6 +255,12 @@ export function createSim(opts: RunOptions): {
       levelsOwed--;
       offer(dealCards(build, level, cardRng));
       if (pending) return;
+    }
+    // The union does not wait for the next elite: the moment both halves hold their Oaths, a
+    // reliquary is carried to you with it inside (once; turn it down and it waits in the next).
+    if (!unionBrought && w.reliquariesOwed === 0 && availableUnion(build)) {
+      unionBrought = true;
+      w.reliquariesOwed++;
     }
     while (w.reliquariesOwed > 0) {
       w.reliquariesOwed--;
@@ -443,12 +451,13 @@ export function createSim(opts: RunOptions): {
           const k = at++;
           let slot = slots[k];
           if (!slot) {
-            slot = { id: s.id, rank: 1, oath: null, cooldown01: 0 };
+            slot = { id: s.id, rank: 1, oath: null, endless: 0, cooldown01: 0 };
             slots[k] = slot;
           }
           slot.id = s.id;
           slot.rank = s.rank;
           slot.oath = s.oath;
+          slot.endless = s.endless;
           slot.cooldown01 = runtimes.get(s.id)?.cooldown01 ?? 0;
         }
       }

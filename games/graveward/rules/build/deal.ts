@@ -3,7 +3,7 @@
  * Pure and deterministic: every draw comes from the `Random` the run passes in.
  */
 import { KEEPSAKE_MAX_RANK, KEEPSAKE_SLOTS, KEEPSAKES } from '../../content/keepsakes';
-import { chains, DEALT_SKILLS, maxRank, SKILLS } from '../../content/skills';
+import { chains, DEALT_SKILLS, maxRank, SKILLS, UNION_PARTS } from '../../content/skills';
 import type { Random } from '../rng';
 import type { BuildState, Card, KeepsakeId, OwnedSkill, SkillId } from '../types';
 import { vowReady } from './reliquary';
@@ -23,11 +23,21 @@ export const WEIGHT = {
   earlySkill: 1.5,
   earlyUntilLevel: 5,
   rank: 1,
-  oath: 1.3,
-  awakened: 1.6,
+  oath: 1.8,
+  awakened: 2.2,
   keepsake: 0.6,
   keepsakeRank: 0.7,
   chain: 1.5,
+  /**
+   * Toward the union: once you own one half of Funeral March, the other half's card and both
+   * halves' ranks and Oaths come up this much more often.
+   */
+  union: 2.5,
+  /**
+   * Toward the vow: while you own two Bone skills and the vow is not yet earned, their ranks and
+   * Oaths come up this much more often.
+   */
+  vow: 3,
   /** A card that was in the hand you just rerolled. */
   rerolled: 0.2,
 } as const;
@@ -130,6 +140,22 @@ interface Candidate {
   weight: number;
 }
 
+/** True when `id` is half of a union and you own the other half (or both). */
+export function towardUnion(id: SkillId, build: BuildState): boolean {
+  for (const parts of Object.values(UNION_PARTS)) {
+    if (!parts?.includes(id)) continue;
+    const other = parts[0] === id ? parts[1] : parts[0];
+    if (build.skills.some((s) => s.id === other)) return true;
+  }
+  return false;
+}
+
+/** True when ranking `id` works toward the vow: a Bone skill, while you own another Bone skill. */
+export function towardVow(id: SkillId, build: BuildState): boolean {
+  if (id === VOW_SKILL || SKILLS[id].school !== 'bone' || vowReady(build)) return false;
+  return build.skills.some((s) => s.id !== id && SKILLS[s.id].school === 'bone');
+}
+
 function hasKeepsake(build: BuildState, id: KeepsakeId): boolean {
   return build.keepsakes.some((k) => k.id === id);
 }
@@ -144,7 +170,10 @@ export function candidates(
 ): { pool: Candidate[]; vow: Card | null } {
   const banned = new Set(build.banished);
   const pool: Candidate[] = [];
-  const chainK = (c: Card) => (c.chainsWith.length > 0 ? WEIGHT.chain : 1);
+  const chainK = (c: Card) =>
+    (c.chainsWith.length > 0 ? WEIGHT.chain : 1) *
+    (c.skill && towardUnion(c.skill, build) ? WEIGHT.union : 1) *
+    (c.skill && c.kind !== 'skill' && towardVow(c.skill, build) ? WEIGHT.vow : 1);
   const owned = new Set(build.skills.map((s) => s.id));
   const slotFree = skillSlotsUsed(build) < SKILL_SLOTS;
 

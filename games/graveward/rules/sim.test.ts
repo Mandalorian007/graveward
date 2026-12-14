@@ -4,9 +4,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { botChoice, botInput } from './bot';
+import { availableUnion } from './build';
 import { PRACTICE } from './director';
 import { createRun } from './run';
 import type { Run, RunEvent, RunInput } from './types';
+import { GRAVE_CAP, SHARD_GATHER } from './world';
 
 const DT = 1 / 60;
 /** Long enough for the boss fight after 10:00 to end on most seeds. */
@@ -19,6 +21,15 @@ interface Night {
   won: boolean;
   firstElite: number;
   bossRise: number;
+  /** Seconds the Bell-Eater fight took (-1 if it never ended in its death). */
+  bossFight: number;
+  /** Both halves of the union stood at rank 6 / the union was offered / the vow was taken. */
+  unionReady: boolean;
+  unionOffered: boolean;
+  vow: boolean;
+  /** The most shards and open graves on the floor at once (sampled each second). */
+  maxShards: number;
+  maxGraves: number;
   levelAt600: number;
   /** Seconds to the first chain (-1 for none), and how many different chains fired. */
   firstChain: number;
@@ -50,6 +61,12 @@ function night(seed: string, cap = CAP): Night {
     won: false,
     firstElite: -1,
     bossRise: -1,
+    bossFight: -1,
+    unionReady: false,
+    unionOffered: false,
+    vow: false,
+    maxShards: 0,
+    maxGraves: 0,
     levelAt600: -1,
     firstChain: -1,
     chains: 0,
@@ -67,6 +84,7 @@ function night(seed: string, cap = CAP): Night {
         out.won = p.result.won;
         break;
       }
+      if (p.kind === 'reliquary' && p.union) out.unionOffered = true;
       const c = botChoice(run);
       // A pending choice the bot cannot answer, or one that never clears, is stuck.
       if (!c || ++choices > 40) {
@@ -74,6 +92,7 @@ function night(seed: string, cap = CAP): Night {
         break;
       }
       run.choose(c);
+      if (availableUnion(run.build)) out.unionReady = true;
       continue;
     }
     choices = 0;
@@ -85,6 +104,8 @@ function night(seed: string, cap = CAP): Night {
     for (const e of ev) {
       if (e.type === 'elite-rise' && out.firstElite < 0) out.firstElite = t;
       if (e.type === 'boss' && e.phase === 'rise' && out.bossRise < 0) out.bossRise = t;
+      if (e.type === 'boss' && e.phase === 'dead') out.bossFight = t - out.bossRise;
+      if (e.type === 'vow') out.vow = true;
       if (e.type === 'chain') {
         if (out.firstChain < 0) out.firstChain = t;
         chains.add(e.chainId);
@@ -93,6 +114,10 @@ function night(seed: string, cap = CAP): Night {
     if (out.levelAt600 < 0 && t >= 600) out.levelAt600 = run.hud().level;
     if (s % 60 === 0) {
       if (!finite(run)) out.nan = true;
+      out.maxShards = Math.max(out.maxShards, run.view.shards.count);
+      let graves = 0;
+      for (const g of run.view.ground) if (g.kind === 'grave') graves++;
+      out.maxGraves = Math.max(out.maxGraves, graves);
       const h = run.view.hero;
       out.trace = (out.trace * 31 + Math.round(h.x * 100) + Math.round(h.z * 100)) | 0;
     }
@@ -142,8 +167,39 @@ describe('twenty bot nights', () => {
 
   it('the bot sees dawn on most nights', () => {
     const won = all().filter((n) => n.won).length;
-    // Measured 16 of 20 with the bot's sensible build (and 15 of 40 picking cards blindly).
+    // Measured 15 of 20 (32 of 40) with the bot's sensible build, and 34 of 40 picking the first
+    // card blindly.
     expect(won).toBeGreaterThanOrEqual(13);
+  }, 600_000);
+
+  it('the Bell-Eater fight is never under 20 s, and about a minute on a typical night', () => {
+    const fights = all()
+      .map((n) => n.bossFight)
+      .filter((f) => f > 0)
+      .sort((a, b) => a - b);
+    expect(fights.length).toBeGreaterThanOrEqual(13);
+    // Measured 28 s at the least and 56 s in the middle (it was 11 s and 91 s before the hide).
+    expect(fights[0]!).toBeGreaterThanOrEqual(20);
+    const median = fights[Math.floor(fights.length / 2)]!;
+    expect(median).toBeGreaterThanOrEqual(40);
+    expect(median).toBeLessThanOrEqual(90);
+  }, 600_000);
+
+  it('offer the union on every night that holds both halves, and earn the vow more often', () => {
+    const ready = all().filter((n) => n.unionReady);
+    // Measured: both halves on 3 of 20 nights (8 of 40), the vow taken on 13 of 20.
+    expect(ready.length).toBeGreaterThanOrEqual(1);
+    for (const n of ready) expect(n.unionOffered, n.seed).toBe(true);
+    const vows = all().filter((n) => n.vow).length;
+    expect(vows).toBeGreaterThan(ready.length);
+    expect(vows).toBeGreaterThanOrEqual(8);
+  }, 600_000);
+
+  it('never litter the floor: shards gather and old graves close', () => {
+    for (const n of all()) {
+      expect(n.maxShards, n.seed).toBeLessThanOrEqual(SHARD_GATHER.most);
+      expect(n.maxGraves, n.seed).toBeLessThanOrEqual(GRAVE_CAP);
+    }
   }, 600_000);
 
   it('show a first chain inside three minutes, and several different chains a night', () => {

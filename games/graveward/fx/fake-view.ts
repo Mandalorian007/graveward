@@ -126,6 +126,7 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     x: new Float32Array(128),
     z: new Float32Array(128),
     homing: new Uint8Array(128),
+    xp: new Float32Array(128).fill(1),
   };
   const shrines: Shrine[] = [];
   const telegraphs: Telegraph[] = [];
@@ -384,6 +385,8 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
         shards.x[k] = Math.sin(a) * r;
         shards.z[k] = Math.cos(a) * r;
         shards.homing[k] = k % 8 === 0 ? 1 : 0;
+        // Every fifth one has gathered others into it.
+        shards.xp[k] = k % 5 === 0 ? 4 + (k % 3) * 12 : 1;
       }
       shards.count = ns;
     }

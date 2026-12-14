@@ -52,8 +52,22 @@ class EventPool<E> {
   }
 }
 
+/** Fresh graves open at once. Past this the oldest closes, so the floor stays readable. */
+export const GRAVE_CAP = 14;
+
 /** A hit meant to kill outright lands on an elite or the Bell-Eater as at most this much. */
 export const HEAVY_BLOW = 250;
+
+/**
+ * The Bell-Eater's hide. However hard the build hits, the bell can lose only this share of its
+ * full life each second, with a little saved up (`burst` seconds' worth) so one great blow still
+ * lands whole. It sets the shortest fight there can be: about (1 - burst × perSecond) / perSecond
+ * seconds.
+ */
+export const BOSS_HIDE = {
+  perSecond: 0.035,
+  burst: 1.5,
+} as const;
 
 /** Skill index order for compact per-enemy bookkeeping (`pinBy`, `lastBy`). */
 export const SKILL_ORDER: readonly SkillId[] = [
@@ -116,28 +130,59 @@ export interface HeroState {
 
 // ---------------------------------------------------------------- shards ----
 
+/** Room in the shard arrays (what fx sizes its batch to). The floor never holds this many. */
 export const SHARD_CAP = 1200;
 
+/**
+ * Shards gather so the floor stays readable. Up to `loose` lie where they fell. Past that a new
+ * shard joins the nearest one within a reach that grows by `reachPer` metres for every shard over
+ * `loose`, and at `most` it joins the nearest one wherever it lies. A gathered shard is worth the
+ * sum: no xp is ever lost.
+ */
+export const SHARD_GATHER = {
+  loose: 90,
+  most: 220,
+  reach: 1.2,
+  reachPer: 0.05,
+} as const;
+
 export class Shards {
+  readonly xp = new Float32Array(SHARD_CAP);
+  /** `xp` is each shard's worth (1 for a plain one; more once shards have gathered into it). */
   readonly view: ShardView = {
     count: 0,
     x: new Float32Array(SHARD_CAP),
     z: new Float32Array(SHARD_CAP),
     homing: new Uint8Array(SHARD_CAP),
+    xp: this.xp,
   };
-  readonly xp = new Float32Array(SHARD_CAP);
   readonly vel = new Float32Array(SHARD_CAP);
   /** Seconds this shard has lain on the ground. */
   readonly age = new Float32Array(SHARD_CAP);
-  private spill = 0;
 
   add(x: number, z: number, xp: number): void {
     const v = this.view;
-    if (v.count >= SHARD_CAP) {
-      // Full: fold the value into an old shard so no xp is ever lost.
-      const j = this.spill++ % SHARD_CAP;
-      this.xp[j]! += xp;
-      return;
+    const n = v.count;
+    if (n >= SHARD_GATHER.loose) {
+      // Crowded: fold the value into the nearest shard still lying on the ground.
+      const full = n >= SHARD_GATHER.most || n >= SHARD_CAP;
+      const reach = SHARD_GATHER.reach + (n - SHARD_GATHER.loose) * SHARD_GATHER.reachPer;
+      let best = -1;
+      let bd = full ? Number.POSITIVE_INFINITY : reach * reach;
+      for (let i = 0; i < n; i++) {
+        if (v.homing[i]) continue;
+        const d = (v.x[i]! - x) ** 2 + (v.z[i]! - z) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      }
+      // (Every shard flying home at once: join any of them; it is about to be taken anyway.)
+      if (best < 0 && full) best = n - 1;
+      if (best >= 0) {
+        this.xp[best]! += xp;
+        return;
+      }
     }
     const i = v.count++;
     v.x[i] = x;
@@ -289,6 +334,8 @@ export class World {
   reliquariesOwed = 0;
   /** The boss: alive id or 0, and whether it has been beaten. */
   bossId = 0;
+  /** Damage the Bell-Eater's hide will still let through right now (`BOSS_HIDE`). */
+  bossHide = 0;
   bossBeaten = false;
   bossPhase = 0;
   /** 0 the night; +1 at each exit stayed past. */
@@ -527,6 +574,12 @@ export class World {
     let dmg = amount;
     if (v.states[i]! & STATE_BIT.named) dmg *= 1 + this.namedBonus;
     if (!(dmg > 0)) return false;
+    if (this.en.flags[i]! & F_BOSS) {
+      // The Bell-Eater's hide: only so much gets through each second (`BOSS_HIDE`).
+      if (dmg > this.bossHide) dmg = this.bossHide;
+      if (!(dmg > 0)) return false;
+      this.bossHide -= dmg;
+    }
     const hp = this.en.hp[i]! - dmg;
     this.en.hp[i] = hp;
     v.hp01[i] = Math.max(0, hp / this.en.hpMax[i]!);
@@ -621,10 +674,12 @@ export class World {
     }
   }
 
-  /** Graves: where the Arc buries the dead. Capped; the oldest goes first. */
+  /** Graves: where the Arc buries the dead. Capped at `GRAVE_CAP`; the oldest goes first. */
   graveTtl = 9;
   addGrave(x: number, z: number): Ground {
-    if (this.ground.count('grave') >= 36) this.ground.removeOldest('grave', 'gravediggers-arc');
+    if (this.ground.count('grave') >= GRAVE_CAP) {
+      this.ground.removeOldest('grave', 'gravediggers-arc');
+    }
     const g = this.ground.add(
       'grave',
       x,
@@ -727,6 +782,13 @@ export class World {
     if (this.flags.restlessBoots)
       cd *= h.moving ? (P.boots.moving ?? 0.8) : (P.boots.still ?? 1.25);
     this.cdMul = cd;
+    if (this.bossId !== 0) {
+      const b = this.en.find(this.bossId);
+      if (b >= 0) {
+        const perSecond = this.en.hpMax[b]! * BOSS_HIDE.perSecond;
+        this.bossHide = Math.min(perSecond * BOSS_HIDE.burst, this.bossHide + perSecond * dt);
+      }
+    }
   }
 
   /**

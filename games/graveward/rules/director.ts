@@ -20,7 +20,7 @@ import {
 } from './enemies';
 import type { Random } from './rng';
 import type { Telegraph } from './types';
-import type { World } from './world';
+import { BOSS_HIDE, type World } from './world';
 import { ARENA_RADIUS, YARD_OBSTACLES } from './yard';
 
 /** Open Gate: this many times the dead. Veiled Helm: seconds of warning before an elite rises. */
@@ -57,6 +57,12 @@ export const NIGHT = {
   hpTier: 0.6,
   dmgRamp: 0.6,
   dmgTier: 0.25,
+  /**
+   * The first of the dead are frail: those that rise at dusk hit for this share, and the share
+   * climbs to full by `softUntil` seconds. A new player who only stands and looks lives past 0:30.
+   */
+  softStart: 0.25,
+  softUntil: 50,
   /** Rises happen this far from you. */
   ringMin: 14,
   ringMax: 18,
@@ -109,7 +115,10 @@ export class Director {
   dmgScale(): number {
     // The practice yard holds the dead at their 5:00 toughness, so states and chains show.
     const t = this.practice ? NIGHT.practiceAt : Math.min(1, this.w.time / NIGHT.dawn);
-    return (1 + NIGHT.dmgRamp * t) * (1 + NIGHT.dmgTier * this.w.tier);
+    const soft = this.practice
+      ? 1
+      : NIGHT.softStart + (1 - NIGHT.softStart) * Math.min(1, this.w.time / NIGHT.softUntil);
+    return (1 + NIGHT.dmgRamp * t) * (1 + NIGHT.dmgTier * this.w.tier) * soft;
   }
 
   /** How many of the dead the night wants on the field right now. */
@@ -270,6 +279,7 @@ export class Director {
       const hp = KIND_STATS[K_BELL_EATER]!.hp * (1 + NIGHT.hpTier * w.tier);
       w.en.hpMax[i] = hp;
       w.en.hp[i] = hp;
+      w.bossHide = hp * BOSS_HIDE.perSecond * BOSS_HIDE.burst;
     }
     const id = w.en.view.id[i]!;
     this.elites.track(id);
