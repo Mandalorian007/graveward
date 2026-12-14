@@ -451,7 +451,11 @@ describe('the end of the night', () => {
     expect(p.result.dawnAt).toBe(NIGHT.dawn);
     // Every chain that fired, not the kinds.
     expect(p.result.chainsFired).toBe(fired + 12);
-    expect(p.result.death).toEqual({ by: 'shambler', attack: 'touch', text: "A Shambler's touch" });
+    expect(p.result.death).toMatchObject({
+      by: 'shambler',
+      attack: 'touch',
+      text: "A Shambler's touch",
+    });
     // Ended is ended: the night no longer moves.
     const t = sim.w.time;
     sim.run.step(input, DT);

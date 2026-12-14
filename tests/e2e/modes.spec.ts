@@ -61,7 +61,16 @@ test('the practice yard starts at 8:00 with the build you set, and keeps nothing
   await expect(end).toHaveAttribute('data-mode', 'practice');
   await expect(end).toContainText('Practice: nothing was kept');
   await expect(button(page, /Practice again/)).toBeVisible();
-  await shot(page, 'w4-modes/e2e-yard-end');
+  // Nothing is kept, so no tile claims a record.
+  await expect(end.locator('.gw-rbest')).toHaveCount(0);
+  await expect(end.locator('[data-note="remembrance"]')).toHaveCount(0);
+  for (const [w, h] of [
+    [1366, 768],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await shot(page, `w4-modes/e2e-yard-end-${w}`);
+  }
 
   const after = await saveData(page);
   expect(after.ossuary.remembrance).toBe(before.ossuary.remembrance);
@@ -100,7 +109,13 @@ test('the daily night shows its date, skill and rule, pays, and keeps today’s 
   await expect(end).toHaveAttribute('data-mode', 'daily');
   await expect(end.locator('[data-daily]')).toContainText("Today's best");
   await expect(button(page, /Try again/)).toBeVisible();
-  await shot(page, 'w4-modes/e2e-daily-end');
+  for (const [w, h] of [
+    [1366, 768],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await shot(page, `w4-modes/e2e-daily-end-${w}`);
+  }
 
   const after = await saveData(page);
   expect(after.ossuary.remembrance).toBeGreaterThan(before.ossuary.remembrance);

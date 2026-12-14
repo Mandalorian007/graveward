@@ -1,9 +1,9 @@
 /**
- * The end of a night: the HUD lane's end panel (what happened, the night's numbers, the build,
- * the chains it found, "Another night" or the title) over the empty yard. The buttons come back
+ * The end of a night: the report (why it ended, the night as a chart, what the build did, the
+ * records it beat, "Another night" or the title) over the empty yard. The buttons go back
  * through `configureUi({ onEnd })`, which the shell wires to the flow.
- * The panel says what ended the night itself (`endCopy`); the shell passes what only it knows:
- * that the night was given up, and which bests it beat.
+ * The report reads the night's `RunResult`; the shell passes what only it knows: that the night
+ * was given up, which records it beat, and the records as they stood before.
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
@@ -11,7 +11,10 @@ import type { Sound } from '../audio';
 import type { GwCtx } from '../game/ctx';
 import type { EndInfo } from '../game/flow';
 import { remembranceLine } from '../rules/ossuary';
-import { openChoice } from '../ui';
+import { type PanelCtx, showPanel } from '../ui';
+import { endCopy } from '../ui/copy';
+import { type ReportNote, reportPanel } from '../ui/report-view';
+import { play, shared } from '../ui/shared';
 import { createBackdrop } from './backdrop';
 
 export interface EndOptions {
@@ -30,28 +33,38 @@ export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Fra
     enter() {
       backdrop.enter();
       opts.sound.setMood(info.result.won ? 'dawn' : 'silent');
-      // The end panel has no choice to make: its buttons go to `configureUi`'s `onEnd`.
-      close = openChoice(ctx, { kind: 'ended', result: info.result }, () => {}, {
+      const onEnd = shared(ctx).config.onEnd;
+      // One answer per report: a double tap must not start two nights.
+      let done = false;
+      const answer = (action: 'again' | 'title') => {
+        if (done || !onEnd) return;
+        done = true;
+        if (action === 'again') play(ctx, 'pick');
+        onEnd(action);
+      };
+      const pctx = ctx as unknown as PanelCtx;
+      const view = reportPanel(pctx.ui.layers.panels.ownerDocument, {
+        result: info.result,
         gaveUp: info.gaveUp,
         newBests: info.newBests,
-        note:
+        prev: info.prev,
+        // What the night carried out: remembrance for the Ossuary, then what the codex gained.
+        // What the night carried out (remembrance, the codex), or in a mode what it kept.
+        notes: endNotes(info),
+        againLabel:
           info.mode === 'practice'
-            ? 'Practice: nothing was kept. No remembrance, no codex, no records.'
-            : remembranceLine(info.remembrance.earned, info.remembrance.total),
+            ? 'Practice again'
+            : info.mode === 'daily'
+              ? 'Try again'
+              : undefined,
+        onAgain: onEnd ? () => answer('again') : undefined,
+        onTitle: onEnd ? () => answer('title') : undefined,
       });
-      if (info.mode === 'practice' || info.mode === 'daily') modeLines(ctx, info);
-      // One quiet line when the night wrote something new in the codex.
-      if (info.codexNew > 0) {
-        const sheet = ctx.ui.layers.panels.querySelector('.gw-panel[data-panel="end"] .gw-sheet');
-        const doc = ctx.ui.layers.panels.ownerDocument;
-        if (sheet) {
-          const line = doc.createElement('p');
-          line.className = 'gw-hint gw-codex-new';
-          line.dataset.codexNew = String(info.codexNew);
-          line.textContent = `${info.codexNew} new in the codex`;
-          sheet.insertBefore(line, sheet.querySelector('.gw-stats'));
-        }
-      }
+      if (info.mode) view.element.dataset.mode = info.mode;
+      close = showPanel(pctx, view, {
+        label: endCopy(info.result, info.gaveUp).banner,
+        armMs: 900,
+      });
     },
     exit() {
       close?.();
@@ -72,39 +85,53 @@ const mmss = (s: number) => {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
 
-/** The practice yard's and the daily night's lines on the end panel (modes lane, additive). */
-function modeLines(ctx: GwCtx, info: EndInfo): void {
-  const panel = ctx.ui.layers.panels.querySelector<HTMLElement>('.gw-panel[data-panel="end"]');
-  const sheet = panel?.querySelector('.gw-sheet');
-  if (!panel || !sheet) return;
-  const doc = panel.ownerDocument;
-  panel.dataset.mode = info.mode ?? 'night';
-  const line = (text: string, gold = false) => {
-    const p = doc.createElement('p');
-    p.className = 'gw-lede gw-end-mode';
-    p.textContent = text;
-    if (gold) p.style.color = 'var(--gw-gold)';
-    sheet.insertBefore(p, sheet.querySelector('.gw-stats'));
-    return p;
-  };
-  // The primary button repeats the same kind of night: say so.
-  const again = sheet.querySelector('.gw-actions .gw-btn[data-primary]');
-  const label = again?.firstChild;
+/**
+ * The quiet lines under the report's tiles. A plain night: remembrance, then the codex. The
+ * practice yard: that nothing was kept, and how often you would have fallen. The daily night:
+ * remembrance, today's best (gold when it is yours to claim), then the codex.
+ */
+export function endNotes(info: EndInfo): ReportNote[] {
+  const notes: ReportNote[] = [];
   if (info.mode === 'practice') {
+    notes.push({
+      text: 'Practice: nothing was kept. No remembrance, no codex, no records.',
+      key: 'practice',
+    });
     const falls = info.result.falls ?? 0;
-    if (falls > 0) line(`You would have fallen ${falls === 1 ? 'once' : `${falls} times`}.`);
-    if (label?.nodeType === 3) label.textContent = 'Practice again';
-    return;
+    if (falls > 0) {
+      notes.push({
+        text: `You would have fallen ${falls === 1 ? 'once' : `${falls} times`}.`,
+        key: 'falls',
+        value: String(falls),
+      });
+    }
+    return notes;
   }
-  const d = info.daily;
-  if (!d) return;
-  const best = d.best.won ? 'saw the dawn' : `fell at ${mmss(d.best.time)}`;
-  const streak = d.streak > 1 ? ` ${d.streak} days in a row.` : '';
-  const p = d.beaten
-    ? line(`Today's best: ${best}, level ${d.best.level}.${streak}`, true)
-    : d.first
-      ? line(`Your first daily night today. Today's best: ${best}.${streak}`, true)
-      : line(`Today's best still stands: ${best}, level ${d.best.level}.${streak}`);
-  p.dataset.daily = d.beaten ? 'beaten' : d.first ? 'first' : 'stands';
-  if (label?.nodeType === 3) label.textContent = 'Try again';
+  notes.push({
+    text: remembranceLine(info.remembrance.earned, info.remembrance.total),
+    key: 'remembrance',
+  });
+  const d = info.mode === 'daily' ? info.daily : undefined;
+  if (d) {
+    const best = d.best.won ? 'saw the dawn' : `fell at ${mmss(d.best.time)}`;
+    const streak = d.streak > 1 ? ` ${d.streak} days in a row.` : '';
+    const state = d.beaten ? 'beaten' : d.first ? 'first' : 'stands';
+    notes.push({
+      text:
+        state === 'stands'
+          ? `Today's best still stands: ${best}, level ${d.best.level}.${streak}`
+          : `Today's best: ${best}, level ${d.best.level}.${streak}`,
+      key: 'daily',
+      value: state,
+      gold: state !== 'stands',
+    });
+  }
+  if (info.codexNew > 0) {
+    notes.push({
+      text: `${info.codexNew} new in the codex`,
+      key: 'codex-new',
+      value: String(info.codexNew),
+    });
+  }
+  return notes;
 }

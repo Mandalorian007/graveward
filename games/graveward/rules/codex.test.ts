@@ -32,6 +32,13 @@ function play(seed: string, seconds: number, drain = true): Played {
     gear: new Set(),
     chains: {},
   };
+  const read = () => {
+    run.drainEvents(ev);
+    for (const e of ev) {
+      if (e.type === 'kill') out.kills[e.kind] = (out.kills[e.kind] ?? 0) + 1;
+      if (e.type === 'chain') out.chains[e.chainId] = 1;
+    }
+  };
   for (let f = 0; f < seconds * 60; f++) {
     const p = run.pending;
     if (p) {
@@ -47,14 +54,10 @@ function play(seed: string, seconds: number, drain = true): Played {
       continue;
     }
     run.step(botInput(run, input), DT);
-    if (drain || f % 7 === 0) {
-      run.drainEvents(ev);
-      for (const e of ev) {
-        if (e.type === 'kill') out.kills[e.kind] = (out.kills[e.kind] ?? 0) + 1;
-        if (e.type === 'chain') out.chains[e.chainId] = 1;
-      }
-    }
+    if (drain || f % 7 === 0) read();
   }
+  // What the last steps left undrained (a slow reader still reads it all in the end).
+  read();
   out.live = nightCodex(run)!;
   return out;
 }
@@ -121,7 +124,7 @@ describe('what a night tells the codex', () => {
     for (const n of Object.values(c.chains)) fired += n;
     expect(fired).toBe(a.result!.chainsFired);
     if (a.result!.death) expect(c.met).toContain(a.result!.death.by);
-  });
+  }, 120_000); // Two whole nights: allow for a busy machine.
 
   it('has no codex for the practice yard to break', () => {
     const run = createRun({ seed: 'codex-yard', classId: 'warden', practice: {} });

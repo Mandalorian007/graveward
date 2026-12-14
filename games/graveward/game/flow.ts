@@ -50,6 +50,8 @@ export interface EndInfo {
   result: RunResult;
   /** The bests after this night was recorded. */
   best: BestNight;
+  /** The bests as they stood before this night (absent from older callers). */
+  prev?: BestNight;
   /** Which bests this night beat (empty on a first night). */
   newBests: ('time' | 'level' | 'kills')[];
   seed: number;
@@ -192,6 +194,7 @@ export class Flow<S> {
         this.scenes.end({
           result,
           best: before.best,
+          prev: before.best,
           newBests: [],
           seed: this.seedNow ?? 0,
           gaveUp,
@@ -202,7 +205,8 @@ export class Flow<S> {
       );
       return;
     }
-    const r = recordNight(before.best, result);
+    const prev = before.best;
+    const r = recordNight(prev, result);
     const paid = afterNight(before.ossuary, result);
     const c = recordCodex(before.codex, result, r.best.nights);
     const day = p.mode === 'daily' ? recordDaily(before.daily, p.date, result) : null;
@@ -216,6 +220,7 @@ export class Flow<S> {
     const info: EndInfo = {
       result,
       best: r.best,
+      prev,
       newBests: r.newBests,
       seed: this.seedNow ?? 0,
       gaveUp,

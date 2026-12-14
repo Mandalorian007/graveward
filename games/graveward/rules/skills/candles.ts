@@ -174,7 +174,17 @@ function lightGraves(w: World, s: OwnedSkill): void {
     if (g?.kind !== 'grave' || g.used & USED_BY_CANDLE) continue;
     if ((g.x - h.x) ** 2 + (g.z - h.z) ** 2 > reach2) continue;
     g.used |= USED_BY_CANDLE;
-    w.chain('a-light-for-the-dead', 'gravediggers-arc', 'vigil-candles', g.x, g.z, h.x, h.z);
+    // Credited to whoever dug the grave (`g.skill`); the chain itself is the Arc's.
+    w.chain(
+      'a-light-for-the-dead',
+      'gravediggers-arc',
+      'vigil-candles',
+      g.x,
+      g.z,
+      h.x,
+      h.z,
+      g.skill,
+    );
     placeCandle(w, s, g.x, g.z, ON_GRAVE);
   }
 }

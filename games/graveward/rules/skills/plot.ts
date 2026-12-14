@@ -83,7 +83,7 @@ export function createPlot(): SkillRuntime {
           for (let gi = 0; gi < live.length; gi++) {
             const g = live[gi]!;
             if (g.kind !== 'plot' || (g.x - x) ** 2 + (g.z - z) ** 2 > g.r * g.r) continue;
-            w.addGrave(x, z);
+            w.addGrave(x, z, 'grasping-plot');
             fieldT = PLOT.fieldEvery;
             break;
           }
@@ -119,7 +119,16 @@ export function openPlot(w: World, s: OwnedSkill, x: number, z: number): Ground 
     px = g.x;
     pz = g.z;
     r *= PLOT.graveRadius;
-    w.chain('the-graves-hold', 'gravediggers-arc', 'grasping-plot', px, pz, w.hero.x, w.hero.z);
+    w.chain(
+      'the-graves-hold',
+      'gravediggers-arc',
+      'grasping-plot',
+      px,
+      pz,
+      w.hero.x,
+      w.hero.z,
+      g.skill,
+    );
     w.ground.removeAt(grave);
   }
   const g = w.ground.add(

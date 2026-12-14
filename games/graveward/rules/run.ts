@@ -36,6 +36,7 @@ import { createRandom } from './rng';
 import { Shrines } from './shrines';
 import { createSkill, type SkillRuntime } from './skills';
 import { placeCandle } from './skills/candles';
+import { TALLY } from './tally';
 import type {
   BuildState,
   Card,
@@ -58,6 +59,7 @@ import type {
   SlotView,
 } from './types';
 import { ENEMY_KINDS } from './types';
+import { onScreen, VIEW } from './view';
 import { emptyFlags, HERO, readFlags, World } from './world';
 import { ARENA_RADIUS } from './yard';
 
@@ -353,6 +355,26 @@ export function createSim(opts: RunOptions): {
   /** The union has been carried to you once (see `openNext`). */
   let unionBrought = false;
 
+  /** The dead still standing within `reach` metres of the warden, and those on screen. */
+  const crowd = { near: 0, onScreen: 0 };
+  const countCrowd = (reach: number) => {
+    const v = w.en.view;
+    const h = w.hero;
+    const dist = w.bossId !== 0 ? VIEW.distBoss : VIEW.dist;
+    let near = 0;
+    let seen = 0;
+    for (let i = 0; i < v.count; i++) {
+      if (v.phase[i] === PHASE_DYING) continue;
+      const dx = v.x[i]! - h.x;
+      const dz = v.z[i]! - h.z;
+      if (dx * dx + dz * dz <= reach * reach) near++;
+      if (onScreen(dx, dz, dist)) seen++;
+    }
+    crowd.near = near;
+    crowd.onScreen = seen;
+    return crowd;
+  };
+
   const result = (didWin: boolean): RunResult => {
     let chainsFired = 0;
     for (let k = 0; k < w.chainCount.length; k++) chainsFired += w.chainCount[k]!;
@@ -371,16 +393,30 @@ export function createSim(opts: RunOptions): {
     };
     if (yard?.cantDie) r.falls = falls;
     if (!didWin && w.hero.hp <= 0) {
+      const c = countCrowd(TALLY.nearReach);
       r.death = {
         by: w.lastHurtBy,
         attack: w.lastHurtAttack,
         text: deathText(w.lastHurtBy, w.lastHurtAttack),
+        detail: w.tally.deathDetail(
+          w.time,
+          {
+            x: w.hero.x,
+            z: w.hero.z,
+            fence01: Math.min(1, Math.hypot(w.hero.x, w.hero.z) / w.yardRadius),
+            near: c.near,
+            onScreen: c.onScreen,
+          },
+          w.hero.hpMax,
+        ),
       };
     }
+    r.stats = w.tally.stats(w.xp, w.chainCount);
     return r;
   };
 
   const end = (didWin: boolean) => {
+    if (!didWin && w.hero.hp <= 0) w.tally.mark(w.time, 'death');
     ended = true;
     pending = { kind: 'ended', result: result(didWin) };
   };
@@ -420,6 +456,7 @@ export function createSim(opts: RunOptions): {
       const items = rollReliquary(build, lootRng);
       const union = availableUnion(build);
       if (items.length > 0 || union) {
+        w.tally.mark(w.time, 'reliquary');
         for (const g of items) seenGear.add(g);
         if (union) seenUnions.add(union);
         pending = { kind: 'reliquary', items, union };
@@ -569,6 +606,9 @@ export function createSim(opts: RunOptions): {
       w.heal(HERO.mend * (1 - w.hero.hp / w.hero.hpMax) * dt);
     }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
+    if (w.tally.sampleDue(w.time)) {
+      w.tally.sample(w.time, w.hero.hp / w.hero.hpMax, countCrowd(TALLY.nearReach).onScreen);
+    }
     if (yard?.cantDie && w.hero.hp <= 0) {
       // The practice yard's "can't die": the blow is counted and you stand again, whole.
       falls++;
@@ -672,6 +712,9 @@ export function createSim(opts: RunOptions): {
       w.flipEvents();
       return out.length;
     },
+    result() {
+      return ended && pending?.kind === 'ended' ? pending.result : result(false);
+    },
     choose(choice: Choice) {
       const p = pending;
       if (!p || p.kind === 'ended') return;
@@ -720,6 +763,7 @@ export function createSim(opts: RunOptions): {
           }
           if (choice.kind !== 'stay') return;
           nextExit = p.nextExitAt;
+          w.tally.mark(w.time, 'stay');
           exitIdx++;
           w.tier++;
           pending = null;
