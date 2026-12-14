@@ -123,8 +123,8 @@ export const TELEGRAPH_SOUND: Readonly<Record<Telegraph['kind'], SoundName | nul
   charge: 'warn.heavy',
   toll: 'warn.toll',
   rise: null,
-  stone: 'warn.heavy',
-  earth: 'warn.heavy',
+  stone: 'warn.ground',
+  earth: 'warn.ground',
 };
 
 /**

@@ -21,7 +21,7 @@ import {
 } from '@thunderclap-engine/engine/geom';
 import type { Telegraph } from '../rules/types';
 import type { GlowBatch, SolidBatch } from './batch';
-import { SHAPE_BEAM, SHAPE_DISC, SHAPE_SECTOR } from './glow';
+import { SHAPE_BEAM, SHAPE_CUT, SHAPE_DISC, SHAPE_RING, SHAPE_SECTOR } from './glow';
 import { NEUTRAL } from './palette';
 
 const SLAB: [number, number, number, number] = [0.36, 0.35, 0.33, 1];
@@ -69,22 +69,38 @@ const RELEASE = 0.3;
 const LIE = 1.4;
 const HOLD_UP = 0.9;
 
+/**
+ * A ground warning that reads in a crowd at a glance: a black band just outside the rim (it
+ * cuts the circle out of the white bones around it), a thick ash rim drawn over everything, and
+ * a dark cut that closes in from the rim over the warning, with an ash line on its front. When
+ * the cut reaches the middle, it lands.
+ */
+function groundWarning(tg: Telegraph, h: HazardDraw, k: number, cut: number): void {
+  const { glow, top, dark } = h;
+  const d = NEUTRAL.danger;
+  const beat = 0.5 + 0.5 * Math.sin(h.time * (8 + 22 * k * k));
+  dark.color(0, 0, 0, 0.8, 0).shape(SHAPE_RING, 0.16);
+  dark.ground(tg.x, 0.02, tg.z, tg.r * 1.2, tg.r * 1.2, 0);
+  dark.rgb(NEUTRAL.soot, 1, 0.55, 0).shape(SHAPE_SECTOR, 1, -1, WHOLE);
+  dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
+  dark.color(0.035, 0.026, 0.02, cut, 0).shape(SHAPE_CUT, k);
+  dark.ground(tg.x, 0.03, tg.z, tg.r, tg.r, 0);
+  if (k < 0.97) {
+    glow.rgb(d, 1, 0.55 + 0.35 * k, 0.6).shape(SHAPE_BEAM, 0.5, 0.6, 1);
+    glow.ringLine(tg.x, 0.05, tg.z, tg.r * (1 - k), 0.05);
+  }
+  top.rgb(d, 1.3, (0.65 + 0.3 * k) * (0.75 + 0.25 * beat), 0.9).shape(SHAPE_BEAM, 0.5, 0.95, 1);
+  top.ringLine(tg.x, 0.05, tg.z, tg.r * 0.97, 0.2);
+}
+
 /** The headstone's circle, its flight, and the stone lying where it fell. */
 export function drawStone(tg: Telegraph, h: HazardDraw): void {
-  const { glow, top, dark } = h;
+  const { glow, dark } = h;
   const d = NEUTRAL.danger;
   const k = clamp01(tg.t);
   const landed = tg.t >= 1 && tg.grow > 0;
   if (!landed) {
-    const hot = 0.85 + 0.75 * k * k;
-    const beat = 0.5 + 0.5 * Math.sin(h.time * (8 + 22 * k * k));
-    const over = (0.3 + 0.5 * k) * (0.6 + 0.4 * beat);
-    dark.rgb(NEUTRAL.soot, 1, 0.78, 0).shape(SHAPE_SECTOR, 1, -1, WHOLE);
-    dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
-    glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_SECTOR, k, 0.9, WHOLE);
-    glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, 0);
-    top.rgb(d, 1.2, over, 0.8).shape(SHAPE_BEAM, 0.5, 0.9, 1);
-    top.ringLine(tg.x, 0.05, tg.z, tg.r * 0.955, 0.1);
+    groundWarning(tg, h, k, 0.9);
     // The stone: held overhead while the Brute heaves, then a high arc into the circle.
     const hx = tg.x - Math.sin(tg.yaw) * tg.len;
     const hz = tg.z - Math.cos(tg.yaw) * tg.len;
@@ -113,24 +129,15 @@ export function drawStone(tg: Telegraph, h: HazardDraw): void {
   h.stones.color(1, 1, 1, 1, 0).put(tg.x, 0.45 - sink, tg.z, tg.yaw + 0.4, 0.35, -0.25, 1, 1, 1);
 }
 
-/** The grasping earth: a cracked ring that fills, then hands of the buried come up and close. */
+/** The grasping earth: a ring the dark closes over, then hands of the buried come up and close. */
 export function drawEarth(tg: Telegraph, h: HazardDraw): void {
-  const { glow, top, dark } = h;
+  const { glow, dark } = h;
   const d = NEUTRAL.danger;
   const k = clamp01(tg.t);
   const up = tg.t >= 1 && tg.grow > 0;
   const n = 6;
   if (!up) {
-    const hot = 0.85 + 0.75 * k * k;
-    const beat = 0.5 + 0.5 * Math.sin(h.time * (8 + 22 * k * k));
-    const over = (0.3 + 0.5 * k) * (0.6 + 0.4 * beat);
-    dark.rgb(NEUTRAL.soot, 1, 0.8, 0).shape(SHAPE_SECTOR, 1, -1, WHOLE);
-    dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
-    glow.rgb(d, hot, 0.85, 0.8 * hot).shape(SHAPE_SECTOR, k, 0.9, WHOLE);
-    glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, 0);
-    // A ragged rim: short arcs of ash around the edge, not one clean line, and they beat.
-    top.rgb(d, 1.2, over, 0.8).shape(SHAPE_BEAM, 0.5, 0.9, 1);
-    top.ringLine(tg.x, 0.05, tg.z, tg.r * 0.955, 0.12);
+    groundWarning(tg, h, k, 0.94);
     // Fingertips scratch at the surface as it fills.
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + tg.id * 0.9;
