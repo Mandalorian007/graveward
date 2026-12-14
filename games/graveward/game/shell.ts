@@ -15,12 +15,15 @@ import { withParticles } from '@thunderclap-engine/engine/kit';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { focusableWithin } from '@thunderclap-engine/engine/ui';
 import { createSound, defineSounds, type Sound } from '../audio';
+import { createCodexScene } from '../scenes/codex';
 import { createEndScene } from '../scenes/end';
 import { createNightScene, type NightScene } from '../scenes/night';
 import { createPauseScene, type PauseScene } from '../scenes/pause';
 import { createTitleScene } from '../scenes/title';
 import { configureUi } from '../ui';
 import { openOssuary } from '../ui/ossuary';
+import { recordCodex } from './codex-save';
+import { seededSave } from './codex-seed';
 import type { Action, GwCtx } from './ctx';
 import { createProbe, type DevHandle, exposeDev, exposeOverflows } from './dev';
 import { Flow, type SceneName } from './flow';
@@ -160,6 +163,16 @@ export function startShell(
             save.get().best.nights > 0 || save.get().ossuary.earned > 0
               ? { remembrance: save.get().ossuary.remembrance, onOpen: showOssuary }
               : undefined,
+          onCodex: () => flow.toCodex(),
+        });
+      },
+      codex: () => {
+        night = null;
+        const data = save.get();
+        return createCodexScene(ctx, {
+          best: data.best,
+          codex: data.codex,
+          onBack: () => flow.toTitle(),
         });
       },
       night: ({ seed, unlocks }) => {
@@ -189,11 +202,30 @@ export function startShell(
   };
   flow.onChange(setScene);
 
+  /** The codex over the pause menu: read-only, and back lands on the menu again. */
+  const openCodexOverNight = () => {
+    if (!pauseScene || stack.top !== pauseScene) return;
+    const data = save.get();
+    // Tonight so far, folded into a copy for the page only: the save is written at the night's end.
+    const live = night?.giveUpResult();
+    const codex = live ? recordCodex(data.codex, live, data.best.nights + 1).codex : data.codex;
+    const scene: GwScene = createCodexScene(ctx, {
+      best: data.best,
+      codex,
+      fromNight: true,
+      onBack: () => {
+        if (stack.top === scene) stack.pop();
+      },
+    });
+    void stack.push(scene);
+  };
+
   const pause = () => {
     if (pauseScene || flow.state !== 'night' || !night) return;
     const scene = createPauseScene(ctx, {
       hud: night.hud(),
       onSettings: showSettings,
+      onCodex: openCodexOverNight,
       onGiveUp: () => {
         const n = night;
         if (n) flow.end(n.giveUpResult(), true);
@@ -291,6 +323,8 @@ export function startShell(
       begin: (seed) => flow.begin(seed),
       pause,
       toTitle: () => flow.toTitle(),
+      toCodex: () => flow.toCodex(),
+      seedSave: (kind) => save.set(seededSave(kind)),
       choose: (choice) => night?.choose(choice) ?? false,
       botPick: () => night?.botPick() ?? null,
       speed: (n) => night?.setSpeed(n),

@@ -101,6 +101,7 @@ function setup(start: SaveData = defaultSave()) {
       title: () => ({ name: 'title' }),
       night: ({ unlocks }) => ({ name: 'night', unlocks }),
       end: (info) => ({ name: 'end', info }),
+      codex: () => ({ name: 'codex' }),
     },
     { latch: () => {}, newSeed: () => 1 },
   );

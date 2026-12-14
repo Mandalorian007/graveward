@@ -36,6 +36,18 @@ export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Fra
         newBests: info.newBests,
         note: remembranceLine(info.remembrance.earned, info.remembrance.total),
       });
+      // One quiet line when the night wrote something new in the codex.
+      if (info.codexNew > 0) {
+        const sheet = ctx.ui.layers.panels.querySelector('.gw-panel[data-panel="end"] .gw-sheet');
+        const doc = ctx.ui.layers.panels.ownerDocument;
+        if (sheet) {
+          const line = doc.createElement('p');
+          line.className = 'gw-hint gw-codex-new';
+          line.dataset.codexNew = String(info.codexNew);
+          line.textContent = `${info.codexNew} new in the codex`;
+          sheet.insertBefore(line, sheet.querySelector('.gw-stats'));
+        }
+      }
     },
     exit() {
       close?.();

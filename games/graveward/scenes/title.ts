@@ -19,6 +19,8 @@ export interface TitleOptions {
   onSettings(): void;
   /** The Ossuary's door (omit to hide it: before the first night there is nothing to spend). */
   ossuary?: { remembrance: number; onOpen(): void };
+  /** Opens the codex (the button is only there when this is given). */
+  onCodex?(): void;
 }
 
 /** The save's bests as the title panel shows them, or null before the first night. */
@@ -43,6 +45,7 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
         titlePanel({
           onBegin: () => opts.onBegin(),
           onSettings: () => opts.onSettings(),
+          onCodex: opts.onCodex ? () => opts.onCodex?.() : undefined,
           version: `v${opts.version}`,
           best: bestForTitle(opts.best),
           ossuary: opts.ossuary,

@@ -3,6 +3,7 @@
  *
  *   title → night(seed) → end(result) → night(new seed) | title
  *   night → pause (a transparent scene on top) → night | title
+ *   title → codex → title
  *
  * Scenes never touch the scene stack or the save: they call a flow method. Every change clears
  * the stack, pushes the next scene, and latches every held input, so the key that ended one
@@ -11,9 +12,10 @@
  */
 import { afterNight, type RemembranceLine, unlocksFor } from '../rules/ossuary';
 import type { RunResult, RunUnlocks } from '../rules/types';
+import { recordCodex } from './codex-save';
 import { type BestNight, recordNight, type SaveData } from './save';
 
-export type SceneName = 'title' | 'night' | 'end';
+export type SceneName = 'title' | 'night' | 'end' | 'codex';
 
 /** What the end scene shows. */
 export interface EndInfo {
@@ -27,12 +29,16 @@ export interface EndInfo {
   gaveUp: boolean;
   /** What the night paid into the Ossuary, and what is now in hand. */
   remembrance: { earned: number; total: number; lines: RemembranceLine[] };
+  /** How many codex entries this night added (the end screen's quiet line). */
+  codexNew: number;
 }
 
 export interface FlowScenes<S> {
   title(): S;
   night(opts: { seed: number; unlocks: RunUnlocks }): S;
   end(info: EndInfo): S;
+  /** The codex, opened from the title. */
+  codex(): S;
 }
 
 /** The slice of the engine's `SceneStack` the flow drives. */
@@ -87,6 +93,11 @@ export class Flow<S> {
     this.go('title', this.scenes.title());
   }
 
+  /** The codex, from the title (from pause it is a scene on top of the night: the shell's). */
+  toCodex(): void {
+    this.go('codex', this.scenes.codex());
+  }
+
   /** A new night. `seed` defaults to a fresh one. */
   begin(seed?: number): void {
     const s = seed ?? this.opts.newSeed?.() ?? freshSeed();
@@ -103,11 +114,14 @@ export class Flow<S> {
 
   /** The night is over (death, or leaving at dawn): record it, then show the end. */
   end(result: RunResult, gaveUp = false): void {
-    const r = recordNight(this.save.get().best, result);
-    const paid = afterNight(this.save.get().ossuary, result);
+    const before = this.save.get();
+    const r = recordNight(before.best, result);
+    const paid = afterNight(before.ossuary, result);
+    const c = recordCodex(before.codex, result, r.best.nights);
     this.save.update((d) => {
       d.best = r.best;
       d.ossuary = paid.state;
+      d.codex = c.codex;
       return d;
     });
     const info: EndInfo = {
@@ -121,6 +135,7 @@ export class Flow<S> {
         total: paid.state.remembrance,
         lines: paid.lines,
       },
+      codexNew: c.fresh.length,
     };
     this.go('end', this.scenes.end(info));
   }
