@@ -65,8 +65,9 @@ describe('createWorldArt', () => {
     renderer.endFrame();
     expect(fake.errors).toEqual([]);
     expect(art.crowd.drawn).toBe(300);
-    // Ground, stone, iron, flames, mist, the Warden and five kinds of dead.
-    expect(renderer.stats.drawCalls).toBeLessThanOrEqual(12);
+    // Ground, stone, iron, flames, mist, the Warden (body, see-through outline, ground pool)
+    // and five kinds of dead.
+    expect(renderer.stats.drawCalls).toBeLessThanOrEqual(14);
     art.dispose();
   });
 
@@ -98,8 +99,8 @@ describe('createWorldArt', () => {
     const counts = countAllocs(() => art.draw(frame, renderer.camera, horde.view, 1, t));
     renderer.endFrame();
     // The fake device makes one byte view per `writeBuffer` (each changed instance list uploads
-    // once: flames, mist, the Warden and five kinds). Art itself allocates nothing.
-    expect(counts.typedArrays).toBeLessThanOrEqual(8);
+    // once: flames, mist, the Warden's three lists and five kinds). Art itself allocates nothing.
+    expect(counts.typedArrays).toBeLessThanOrEqual(10);
     expect(counts.arrayBuffers).toBe(0);
     art.dispose();
   });
@@ -124,13 +125,13 @@ describe('createWorldArt', () => {
       expect(counts.arrayBuffers).toBe(0);
       worst = Math.max(worst, counts.typedArrays);
     }
-    expect(worst).toBeLessThanOrEqual(9);
+    expect(worst).toBeLessThanOrEqual(11);
     expect(fake.errors).toEqual([]);
     expect(art.crowd.rage).toBeGreaterThan(0.5);
     expect(art.dawn).toBeGreaterThan(0.3);
     expect(art.night.lights.ambient[0]).toBeGreaterThan(night0);
     expect(art.night.lights.points.length).toBeLessThanOrEqual(ART_POINT_LIGHTS);
-    expect(renderer.stats.drawCalls).toBeLessThanOrEqual(12);
+    expect(renderer.stats.drawCalls).toBeLessThanOrEqual(14);
     art.dispose();
   });
 });

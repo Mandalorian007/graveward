@@ -20,7 +20,7 @@ function hud(over: Partial<RunHud> = {}): RunHud {
     hpMax: 100,
     hp01: 1,
     guard01: 1,
-    slots: [{ id: 'coffin-nails', rank: 2, oath: null, cooldown01: 0 }],
+    slots: [{ id: 'coffin-nails', rank: 2, oath: null, endless: 0, cooldown01: 0 }],
     keepsakes: [],
     gear: { helm: 'veiled-helm' },
     rites: [],
@@ -144,7 +144,7 @@ describe('level-up panel', () => {
     const pick = vi.fn();
     const view = levelUpPanel(document, {
       cards: [{ id: 'skill:coffin-nails', kind: 'skill', skill: 'coffin-nails', chainsWith: [] }],
-      hud: hud({ slots: [{ id: 'hearse-wheel', rank: 1, oath: null, cooldown01: 0 }] }),
+      hud: hud({ slots: [{ id: 'hearse-wheel', rank: 1, oath: null, endless: 0, cooldown01: 0 }] }),
       intro: false,
       pick,
     });
@@ -422,6 +422,20 @@ describe('end panel', () => {
     expect(endPanel(document, { result, gaveUp: true }).element.textContent).toContain(
       'You gave up the night.',
     );
+    const given = endPanel(document, { result, gaveUp: true });
+    expect(given.element.textContent).not.toContain('killed you');
+    expect(given.element.dataset.gaveUp).toBe('true');
+  });
+
+  it('says which bests the night beat, in one line, and nothing when it beat none', () => {
+    const view = endPanel(document, { result, newBests: ['time', 'kills'] });
+    expect(view.element.querySelector('.gw-best')!.textContent).toBe(
+      'New best: longest night, most slain.',
+    );
+    expect(
+      endPanel(document, { result, newBests: [] }).element.querySelector('.gw-best'),
+    ).toBeNull();
+    expect(endPanel(document, { result }).element.querySelector('.gw-best')).toBeNull();
   });
 
   it('lists the vow as a vow, a union as a union, and endless ranks', () => {

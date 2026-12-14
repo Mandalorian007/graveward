@@ -21,7 +21,7 @@
  * the engine's PBR and fog like the standard material. Only the glow reaches the bloom target.
  */
 import { type Material, type Renderer, WGSL_PBR } from '@thunderclap-engine/engine/render';
-import { GLOW, type Rgb } from './palette';
+import { GLOW, HERO, type Rgb } from './palette';
 
 /** Most joints one body may have. */
 export const MAX_JOINTS = 12;
@@ -87,6 +87,8 @@ export interface RigLook {
   ground?: number;
   /** How much the instance's charge multiplies the glow (the Bell-Eater's rage). */
   chargeGlow?: number;
+  /** Alpha of the see-through outline (`createGhostMaterial`); 0 for every body but the Warden. */
+  ghost?: number;
 }
 
 const RIG_WGSL = /* wgsl */ `
@@ -103,12 +105,13 @@ struct Rig {
   surf: vec4f,  // roughness, metallic, rim, flutter
   shape: vec4f, // height, hem, joint count, lit colour ceiling
   cloth: vec4f, // hang back at rest, trail at a walk, ripple, lift at a walk
-  mode: vec4f,  // hero, darkness at the ground, charge glow, unused
+  mode: vec4f,  // hero, darkness at the ground, charge glow, see-through outline alpha
   joints: array<RigJoint, ${MAX_JOINTS}>,
 };
 @group(1) @binding(0) var<uniform> rig: Rig;
 const RIG_FLASH = vec3f(${GLOW.flash.map((c) => c.toFixed(4)).join(', ')});
 const RIG_WARD = vec3f(${GLOW.sword.map((c) => c.toFixed(4)).join(', ')});
+const RIG_GHOST = vec3f(${HERO.cloak.map((c) => c.toFixed(4)).join(', ')});
 
 fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   let cx = cos(ax);
@@ -196,6 +199,21 @@ fn rig_cut(in: VSOut) -> bool {
   if (rig_cut(in)) { discard; }
 }
 
+// The Warden seen through whatever stands in front of him: his outline in his own violet, drawn
+// with no depth test. Brightest at the silhouette's edge, faint inside, so where he is in plain
+// view it only firms his edge and where he is hidden it shows where he stands.
+@fragment fn fs_rig_ghost(in: VSOut, @builtin(front_facing) front: bool) -> FragOut {
+  var n = normalize(in.normal);
+  if (!front) { n = -n; }
+  let v = normalize(camera.camera_pos.xyz - in.worldPos);
+  let fres = pow(1.0 - saturate(dot(n, v)), 1.6);
+  let a = rig.mode.w * (0.22 + 0.78 * fres);
+  var o: FragOut;
+  o.color = vec4f(RIG_GHOST * 1.9, a);
+  o.emissive = vec4f(0.0);
+  return o;
+}
+
 @fragment fn fs_rig(in: VSOut, @builtin(front_facing) front: bool) -> FragOut {
   if (rig_cut(in)) { discard; }
   var n = normalize(in.normal);
@@ -272,6 +290,7 @@ export function packRig(look: RigLook, joints: readonly Joint[]): Float32Array<A
   u[20] = look.hero ? 1 : 0;
   u[21] = look.ground ?? 0.5;
   u[22] = look.chargeGlow ?? 0;
+  u[23] = look.ghost ?? 0;
   for (let i = 0; i < joints.length; i++) {
     const j = joints[i];
     const o = (HEADER_ROWS + i * JOINT_ROWS) * 4;
@@ -310,6 +329,30 @@ export function createRigMaterial(
     // over by whatever is drawn after it (the ground, the body behind it).
     blend: 'opaque',
     aux: true,
+  });
+  m.setUniforms(packRig(look, joints));
+  return m;
+}
+
+/**
+ * The same body, posed the same way, drawn over everything as a faint violet outline: the
+ * Warden's second pass, so a headstone, a tree or a press of the dead never hides where he is.
+ * Blended, no depth test, no shadow, no bloom.
+ */
+export function createGhostMaterial(
+  renderer: Renderer,
+  label: string,
+  look: RigLook,
+  joints: readonly Joint[],
+): Material {
+  const m = renderer.createMaterial({
+    label,
+    wgsl: RIG_WGSL,
+    vertexEntry: 'vs_rig',
+    fragmentEntry: 'fs_rig_ghost',
+    uniformBytes: UNIFORM_FLOATS * 4,
+    blend: 'alpha',
+    depthTest: false,
   });
   m.setUniforms(packRig(look, joints));
   return m;

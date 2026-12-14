@@ -90,7 +90,7 @@ export default function audioScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   });
   const chainOf = (i: number, first: boolean): RunEvent => {
     const [from, to, name] = CHAINS[i] as [SkillId, SkillId, string];
-    return { type: 'chain', chainId: name, name, from, to, x: x(), z: 0, first };
+    return { type: 'chain', chainId: name, name, from, to, x: x(), z: 0, sx: 0, sz: 0, first };
   };
   const horde = (n: number) => {
     const es: RunEvent[] = [];

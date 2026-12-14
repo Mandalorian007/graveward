@@ -17,6 +17,16 @@ export interface PadLike {
   readonly buttons: readonly { readonly pressed: boolean }[];
 }
 
+/** Whether any button of any pad is down (the pad is what the player is holding). */
+export function padPressed(pads: ArrayLike<PadLike | null>): boolean {
+  for (let i = 0; i < pads.length; i++) {
+    const buttons = pads[i]?.buttons;
+    if (!buttons) continue;
+    for (let b = 0; b < buttons.length; b++) if (buttons[b]?.pressed) return true;
+  }
+  return false;
+}
+
 /** Turns held buttons into one `send(code)` per fresh press. Allocates nothing per poll. */
 export class PadKeys {
   private readonly was: boolean[] = PAD_PANEL_KEYS.map(() => false);

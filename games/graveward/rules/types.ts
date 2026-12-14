@@ -176,6 +176,8 @@ export interface ShardView {
   z: Float32Array;
   /** 1 while flying to the hero. */
   homing: Uint8Array;
+  /** What each shard is worth. Late in the night shards gather, so one can hold many kills. */
+  xp: Float32Array;
 }
 
 export interface Shrine {
@@ -304,6 +306,8 @@ export interface SlotView {
   id: SkillId;
   rank: number;
   oath: OwnedSkill['oath'];
+  /** Endless ranks taken past the top rank (0 when none). */
+  endless: number;
   /** 0 ready .. 1 just cast. */
   cooldown01: number;
 }

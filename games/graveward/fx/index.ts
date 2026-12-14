@@ -216,8 +216,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   const ravens = new SolidBatch(renderer, meshes.raven, solidMat, 64);
   const wings = new SolidBatch(renderer, meshes.wing, solidMat, 128);
   const mounds = new SolidBatch(renderer, meshes.mound, solidMat, 160);
-  // The rules keep at most 1200 shards on the ground.
-  const shards = new SolidBatch(renderer, meshes.shard, solidMat, 1280, false);
+  // The rules gather shards past a crowd: at most `SHARD_GATHER.most` (220) lie on the ground.
+  const shards = new SolidBatch(renderer, meshes.shard, solidMat, 256, false);
   const solids = [
     nails,
     spades,
@@ -1493,7 +1493,12 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       const z = s.z[i]!;
       const ph = hash01(i * 7919 + Math.floor(x * 10));
       const y = 0.45 + Math.sin(time * 3 + ph * 20) * 0.08;
-      shards.rgb(NEUTRAL.shard, 0.5, 1, 0.1).put(x, y, z, time * 2 + ph * TAU, 0, 0, 0.5, 0.5, 0.5);
+      // A shard that has gathered others is bigger and brighter: worth walking to.
+      const worth = Math.min(1, Math.log2(Math.max(1, s.xp[i]!)) / 6);
+      const size = 0.5 + 0.55 * worth;
+      shards
+        .rgb(NEUTRAL.shard, 0.5 + 0.9 * worth, 1, 0.1)
+        .put(x, y + 0.2 * worth, z, time * 2 + ph * TAU, 0, 0, size, size, size);
       if (s.homing[i]) {
         // A streak behind it toward where it came from (away from the hero).
         const dx = x - hx;

@@ -25,7 +25,7 @@ import { createFx } from '../fx';
 import type { GwCtx } from '../game/ctx';
 import type { NightProbe } from '../game/dev';
 import { CAM_YAW, screenToWorld } from '../game/input';
-import { applyNightLook } from '../game/post';
+import { applyNightLook, setDawnLook } from '../game/post';
 import { botChoice, botInput } from '../rules/bot';
 import { createRun } from '../rules/run';
 import type { Choice, Pending, RunEvent, RunHud, RunInput, RunResult } from '../rules/types';
@@ -130,6 +130,9 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     const p = run.pending;
     if (!p || choosing) return;
     choosing = true;
+    // The panel reads the HUD model (level, rerolls left, `canReroll`): make it this step's,
+    // not the last frame's, before the panel is built.
+    hud.update(run.hud(), ctx.camera);
     closeChoice = openChoice(ctx, p, (choice) => {
       run.choose(choice);
       choosing = false;
@@ -328,6 +331,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       eye[2] = at[2] + flat * Math.cos(CAM_YAW);
       camera.lookAt(eye, at);
       art.draw(frame, camera, run.view, alpha, time);
+      setDawnLook(ctx, art.dawn);
       fx.draw(frame, camera, run.view, alpha);
       hud.update(run.hud(), camera);
     },

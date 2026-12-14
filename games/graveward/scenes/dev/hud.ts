@@ -100,11 +100,11 @@ function fakeHud(t: number): RunHud {
     hp01: 0.72,
     guard01: 0.4,
     slots: [
-      { id: 'gravediggers-arc', rank: 4, oath: null, cooldown01: 0 },
-      { id: 'coffin-nails', rank: 3, oath: null, cooldown01: 0 },
-      { id: 'passing-bell', rank: 2, oath: null, cooldown01: 0 },
-      { id: 'pallbearers', rank: 6, oath: 'oath', cooldown01: 0 },
-      { id: 'murder-of-ravens', rank: 1, oath: null, cooldown01: 0 },
+      { id: 'gravediggers-arc', rank: 4, oath: null, endless: 0, cooldown01: 0 },
+      { id: 'coffin-nails', rank: 3, oath: null, endless: 0, cooldown01: 0 },
+      { id: 'passing-bell', rank: 2, oath: null, endless: 0, cooldown01: 0 },
+      { id: 'pallbearers', rank: 6, oath: 'oath', endless: 0, cooldown01: 0 },
+      { id: 'murder-of-ravens', rank: 1, oath: null, endless: 0, cooldown01: 0 },
     ],
     keepsakes: [
       { id: 'whetstone', rank: 2 },
@@ -332,6 +332,8 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       to: c.to,
       x: 0,
       z: 0,
+      sx: 0,
+      sz: 0,
       first,
     });
   };
@@ -340,7 +342,8 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   const setVow = (on: boolean) => {
     if (vow === on) return;
     vow = on;
-    if (on) state.slots.push({ id: 'ossuary-choir', rank: 1, oath: null, cooldown01: 0 });
+    if (on)
+      state.slots.push({ id: 'ossuary-choir', rank: 1, oath: null, endless: 0, cooldown01: 0 });
     else state.slots.pop();
   };
 

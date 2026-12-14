@@ -13,6 +13,7 @@ import { endCopy } from './copy';
 import { buildHud, type HudCtx } from './hud';
 import {
   dawnPanel,
+  type EndBest,
   endPanel,
   levelUpPanel,
   type PanelView,
@@ -35,8 +36,8 @@ export {
 } from './copy';
 export type { PauseOptions, SettingsOptions, SettingsValues, TitleOptions } from './menus';
 export { pausePanel, settingsPanel, titlePanel } from './menus';
-export type { EndPanelOptions, PanelView } from './panels';
-export { buildList, cardFace, digitIndex, endPanel, stateChip } from './panels';
+export type { EndBest, EndPanelOptions, PanelView } from './panels';
+export { bestLine, buildList, cardFace, digitIndex, endPanel, stateChip } from './panels';
 export type { UiConfig, UiSound } from './shared';
 export { configureUi, resetUiNight } from './shared';
 
@@ -203,6 +204,14 @@ function soundFor(choice: Choice): 'reroll' | 'banish' | 'pick' {
   return choice.kind === 'reroll' ? 'reroll' : choice.kind === 'banish' ? 'banish' : 'pick';
 }
 
+/** What only the shell knows about an ended night (`openChoice` with `kind: 'ended'`). */
+export interface EndExtras {
+  /** The player gave the night up from the pause menu. */
+  gaveUp?: boolean;
+  /** The bests this night beat. */
+  newBests?: readonly EndBest[];
+}
+
 /**
  * Opens the panel for a pending choice (level-up cards, reliquary, rite, dawn, end) and calls
  * `choose` with the player's pick. A reroll or banish calls `choose` and expects the panel to be
@@ -212,6 +221,7 @@ export function openChoice(
   ctx: GwCtx,
   pending: Pending,
   choose: (choice: Choice) => void,
+  extras?: EndExtras,
 ): () => void {
   const pctx = ctx as unknown as PanelCtx;
   const doc = pctx.ui.layers.panels.ownerDocument;
@@ -274,10 +284,12 @@ export function openChoice(
       view = endPanel(doc, {
         result: pending.result,
         chainNames: s.chains,
+        gaveUp: extras?.gaveUp,
+        newBests: extras?.newBests,
         onAgain: onEnd ? () => end('again') : undefined,
         onTitle: onEnd ? () => end('title') : undefined,
       });
-      label = endCopy(pending.result).banner;
+      label = endCopy(pending.result, extras?.gaveUp).banner;
       break;
     }
   }

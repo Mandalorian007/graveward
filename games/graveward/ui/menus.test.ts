@@ -53,7 +53,7 @@ describe('pause legend', () => {
         hpMax: 100,
         hp01: 1,
         guard01: 1,
-        slots: [{ id: 'coffin-nails', rank: 2, oath: null, cooldown01: 0 }],
+        slots: [{ id: 'coffin-nails', rank: 2, oath: null, endless: 0, cooldown01: 0 }],
         keepsakes: [],
         gear: {},
         rites: [],

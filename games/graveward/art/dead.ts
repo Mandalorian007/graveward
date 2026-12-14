@@ -6,6 +6,7 @@
  * fixed-size table keyed by enemy id remembers last frame's position and the walk phase. Gait
  * comes from the distance moved, so a dead thing that stops also stops walking.
  */
+import { plane } from '@thunderclap-engine/engine/geom';
 import type {
   Frame,
   InstanceList,
@@ -18,7 +19,8 @@ import type { EnemyView, HeroView } from '../rules/types';
 import { type Body, deadBodies, wardenBody } from './bodies';
 import { trs } from './geo';
 import { HERO_LAYER } from './lights';
-import { createRigMaterial, packRig } from './rig';
+import { HERO } from './palette';
+import { createGhostMaterial, createRigMaterial, packRig } from './rig';
 
 /**
  * Seconds each kind takes to climb out of the ground (phase 0) and to dissolve (phase 2), in
@@ -288,6 +290,25 @@ export function createCrowd(renderer: Renderer): Crowd {
   };
 }
 
+/** Alpha of the Warden's see-through outline at its edge. */
+const GHOST_ALPHA = 0.55;
+/** The violet pool under him: metres across, and how far above the ground it is drawn. */
+const HALO_SIZE = 3.4;
+const HALO_Y = 0.05;
+/** A soft disc with a firmer rim, in the instance tint. Light on the ground, never bloom. */
+const HALO_WGSL = /* wgsl */ `
+@fragment fn fs_main(in: VSOut) -> FragOut {
+  let r = length(in.local * 2.0 - 1.0);
+  let disc = (1.0 - smoothstep(0.0, 1.0, r)) * 0.5;
+  let rim = (1.0 - smoothstep(0.0, 0.07, abs(r - 0.78))) * 0.55;
+  let a = (disc + rim) * (1.0 - smoothstep(0.9, 1.0, r));
+  var o: FragOut;
+  o.color = vec4f(in.color.rgb * 1.6, a);
+  o.emissive = vec4f(0.0);
+  return o;
+}
+`;
+
 export interface Warden {
   readonly body: Body;
   /** World position of the sword's glow, refreshed by `draw` (x, y, z). */
@@ -304,6 +325,27 @@ export function createWarden(renderer: Renderer): Warden {
   list.castShadow = true;
   // He alone (with the ground) is in the layer his own light reaches.
   list.layerBits = 1 | HERO_LAYER;
+  // Where he stands, always: a soft violet pool on the ground under him, and his outline drawn
+  // through whatever is in front of him. Violet is his alone (palette.ts), so neither can be
+  // read as a state or as a skill.
+  const ghostMat = createGhostMaterial(
+    renderer,
+    'gw-warden-ghost',
+    { ...body.look, ghost: GHOST_ALPHA },
+    body.joints,
+  );
+  const ghost = renderer.createInstanceList(mesh, ghostMat, 1);
+  ghost.castShadow = false;
+  const haloMesh = renderer.createMesh({ ...plane({ size: 1 }), label: 'gw-warden-halo' });
+  const haloMat = renderer.createMaterial({
+    label: 'gw-warden-halo',
+    wgsl: HALO_WGSL,
+    blend: 'additive',
+  });
+  const halo = renderer.createInstanceList(haloMesh, haloMat, 1);
+  halo.castShadow = false;
+  const haloM = new Float32Array(12);
+  const haloInst = { tint: new Float32Array([...HERO.cloak, 1]) as ArrayLike<number> };
   const m = new Float32Array(12);
   const pose = new Float32Array(4);
   const uv = new Float32Array([0.37, 0, 1, 1]);
@@ -341,6 +383,11 @@ export function createWarden(renderer: Renderer): Warden {
       uv[1] = ward;
       list.set(0, m, inst);
       frame.list(list);
+      ghost.set(0, m, inst);
+      frame.list(ghost);
+      trs(hero.x, HALO_Y, hero.z, 0, 0, 0, HALO_SIZE, 1, HALO_SIZE, haloM);
+      halo.set(0, haloM, haloInst);
+      frame.list(halo);
       // The blade rides the right (-x) hand, forward of the body.
       const sy = Math.sin(hero.yaw);
       const cy = Math.cos(hero.yaw);
@@ -352,8 +399,13 @@ export function createWarden(renderer: Renderer): Warden {
     },
     dispose() {
       list.destroy();
+      ghost.destroy();
+      halo.destroy();
       mesh.destroy();
+      haloMesh.destroy();
       mat.destroy();
+      ghostMat.destroy();
+      haloMat.destroy();
     },
   };
 }

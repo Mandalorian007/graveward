@@ -68,6 +68,8 @@ const CSS = `
   font: 600 var(--gw-t-s) var(--gw-display); letter-spacing: .08em; padding: 0 12px; cursor: pointer; }
 .gw-pause:focus-visible { outline: 2px solid var(--gw-ring); outline-offset: 2px; }
 .gw-pause[hidden] { display: none; }
+/* The pause button is for fingers: with a keyboard or a pad, Esc, P or Start pause. */
+@media not all and (any-pointer: coarse) { .gw-pause { display: none; } }
 
 .gw-carried { display: flex; flex-direction: column; gap: calc(6 * var(--gw-u)); align-items: flex-start; }
 .gw-row { display: flex; gap: calc(5 * var(--gw-u)); align-items: center; }
@@ -308,6 +310,11 @@ const CSS = `
 .gw-btn[data-primary] { background: linear-gradient(#3a3122, #211c14); border-color: #a68e5e; }
 .gw-btn[aria-pressed="true"] { border-color: #d0c8bb; background: #2b2b2b; }
 .gw-btn .gw-key { position: static; }
+/* A pad was the last thing pressed: the caps show its buttons, and the number caps go (A picks). */
+:root[data-gw-input="pad"] .gw-key[data-pad] { font-size: 0; }
+:root[data-gw-input="pad"] .gw-key[data-pad]::after { content: attr(data-pad); font-size: var(--gw-t-xs); }
+:root[data-gw-input="pad"] .gw-key[data-pad] { border-radius: 50%; }
+:root[data-gw-input="pad"] .gw-card .gw-key { visibility: hidden; }
 .gw-count { font: 600 var(--gw-t-s) var(--gw-body); color: var(--gw-parch); letter-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
 .gw-btn:disabled .gw-count { color: var(--gw-muted); }
 .gw-hint { font-size: var(--gw-t-s); color: var(--gw-muted); text-align: center; margin: 0; text-shadow: 0 2px 4px #000; }
@@ -344,6 +351,7 @@ const CSS = `
 .gw-panel[data-panel="end"] .gw-build { grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
 .gw-cause b { display: block; font-size: var(--gw-t-l); font-family: var(--gw-display); letter-spacing: .03em; }
 .gw-tip { max-width: calc(560 * var(--gw-u)); color: var(--gw-parch); }
+.gw-best { margin: 0; text-align: center; font-size: var(--gw-t-s); letter-spacing: .06em; color: var(--gw-gold); }
 .gw-entry[data-vow] > i { border: 3px double var(--gw-bronze); border-radius: 50%; padding: 2px; }
 
 .gw-menu { display: flex; flex-direction: column; gap: calc(8 * var(--gw-u)); min-width: max(220px, calc(320 * var(--gw-u))); }
@@ -351,6 +359,28 @@ const CSS = `
 .gw-title-word { font: 800 max(34px, calc(78 * var(--gw-u))) var(--gw-display); letter-spacing: .12em; color: var(--gw-bone); text-transform: uppercase;
   text-shadow: 0 0 30px #0008, 0 4px 10px #000; line-height: 1; margin: 0; text-align: center; }
 .gw-version { font-size: var(--gw-t-xs); color: var(--gw-faint); }
+/* A night that was won ends in daylight: the veil thins so the dawn behind the panel shows. */
+.tc-panel-host:has(.gw-panel[data-panel="end"][data-won="true"]) .tc-backdrop { background: #04050847; }
+.gw-panel[data-panel="end"][data-won="true"] .gw-sheet { background: linear-gradient(180deg, #161a21e0, #0c0e12e6); }
+/* The title is lettering over the yard, not a dialog: no box, a light veil, the name high and the
+   menu low so the Warden shows between them. */
+.tc-panel-host:has(.gw-panel[data-panel="title"]) .tc-backdrop {
+  background: radial-gradient(ellipse 75% 60% at 50% 52%, #04050800 0 45%, #0405088c 100%),
+    linear-gradient(180deg, #04050899 0, #04050800 34%, #04050800 58%, #040508b3 100%); }
+.tc-panel.gw-stack-panel:has(.gw-panel[data-panel="title"]) { width: 100%; height: 100%; max-width: 100%; max-height: 100%; }
+.gw-panel[data-panel="title"] { width: 100%; height: 100%; max-width: none; padding: 0; }
+.gw-panel[data-panel="title"] .gw-sheet { background: none; border: 0; box-shadow: none; border-radius: 0;
+  width: 100%; height: 100%; max-height: none; overflow: visible; justify-content: flex-start;
+  padding: calc(64 * var(--gw-u)) calc(26 * var(--gw-u)) calc(26 * var(--gw-u)); gap: calc(10 * var(--gw-u));
+  text-shadow: 0 2px 6px #000, 0 0 3px #000; }
+.gw-panel[data-panel="title"] .gw-title-word { font-size: max(40px, calc(104 * var(--gw-u))); letter-spacing: .2em; text-indent: .2em;
+  text-shadow: 0 0 44px #cdb9ee40, 0 5px 14px #000, 0 0 3px #000; }
+.gw-panel[data-panel="title"] .gw-lede { color: var(--gw-bone); }
+.gw-panel[data-panel="title"] .gw-menu { margin-top: auto; }
+.gw-panel[data-panel="title"] .gw-btn { background: linear-gradient(#1b1f27e6, #0d0f14e6); }
+.gw-panel[data-panel="title"] .gw-btn[data-primary] { background: linear-gradient(#3a3122f2, #211c14f2); }
+.gw-panel[data-panel="title"] .gw-hint { color: var(--gw-parch); }
+.gw-panel[data-panel="title"] .gw-version { position: absolute; right: calc(14 * var(--gw-u)); bottom: calc(10 * var(--gw-u)); }
 .gw-field { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 14px; font-size: var(--gw-t-m); color: var(--gw-parch);
   min-height: 44px; }
 .gw-field input[type="range"] { width: max(140px, calc(220 * var(--gw-u))); accent-color: #b39a68; min-height: 32px; pointer-events: auto; }
@@ -422,6 +452,11 @@ const CSS = `
   .gw-build { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 8px; width: 100%; }
   .gw-entry { font-size: 11px; gap: 6px; }
   .gw-title-word { font-size: 34px; }
+  .gw-panel[data-panel="title"] .gw-sheet { padding: 18px 14px 10px; gap: 4px; max-height: none; overflow: visible; }
+  .gw-panel[data-panel="title"] .gw-title-word { font-size: 40px; }
+  .gw-panel[data-panel="title"] .gw-hint { display: block; font-size: 11px; }
+  .gw-panel[data-panel="title"] .gw-menu { flex-direction: row; min-width: 0; }
+  .gw-panel[data-panel="title"] .gw-menu .gw-btn { min-width: 170px; }
   .gw-field { min-height: 36px; font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {

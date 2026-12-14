@@ -12,7 +12,7 @@ import { BOSS, KNIGHT, REACTION } from './elites';
 import { K_BELL_EATER, K_SHAMBLER, KIND_STATS, PHASE_ACTIVE } from './enemies';
 import { createSim, MAX_FRAME } from './run';
 import type { OwnedSkill, RunEvent, RunInput, SkillId } from './types';
-import { HERO } from './world';
+import { BOSS_HIDE, GRAVE_CAP, HERO, SHARD_GATHER } from './world';
 import { ARENA_RADIUS, YARD_OBSTACLES } from './yard';
 
 let crowd = 0;
@@ -256,12 +256,14 @@ describe('the Bell-Eater', () => {
     const w = d.sim.w;
     const boss = () => w.en.find(w.bossId);
     expect(boss()).toBeGreaterThanOrEqual(0);
-    // Down to just over half: no rage yet.
+    // Down to just over half: no rage yet. (The test reaches past the hide to do it at once.)
+    w.bossHide = Number.POSITIVE_INFINITY;
     w.hit(boss(), w.en.hp[boss()]! - w.en.hpMax[boss()]! * 0.55, null, false);
     d.go(1);
     expect(d.seen.map((s) => s.phase)).toEqual(['rise']);
     expect(d.sim.run.view.bossPhase).toBe(1);
     // Under half: it rages, once, however long it then lives.
+    w.bossHide = Number.POSITIVE_INFINITY;
     w.hit(boss(), w.en.hpMax[boss()]! * 0.1, null, false);
     d.go(6);
     expect(d.seen.map((s) => s.phase)).toEqual(['rise', 'rage']);
@@ -278,6 +280,144 @@ describe('the Bell-Eater', () => {
     expect(w.en.alive(i)).toBe(true);
     expect(before - w.en.hp[i]!).toBeLessThanOrEqual(250 * 2);
     expect(before - w.en.hp[i]!).toBeGreaterThan(0);
+  });
+
+  it('no build fells it in under 20 s, however hard it hits', () => {
+    const d = dawn(false);
+    d.go(9);
+    const w = d.sim.w;
+    const boss = () => w.en.find(w.bossId);
+    const full = w.en.hpMax[boss()]!;
+    w.en.hp[boss()] = full;
+    // The floor the hide sets, and the first blow still lands for more than a scratch.
+    const floor = (1 - BOSS_HIDE.burst * BOSS_HIDE.perSecond) / BOSS_HIDE.perSecond;
+    expect(floor).toBeGreaterThanOrEqual(25);
+    expect(floor).toBeLessThanOrEqual(35);
+    const from = w.time;
+    const input: RunInput = { moveX: 0, moveZ: 0 };
+    let first = -1;
+    let felled = -1;
+    for (let k = 0; k < 60 * (floor + 4) && felled < 0; k++) {
+      const i = boss();
+      const before = w.en.hp[i]!;
+      w.hit(i, 1e9, null, false);
+      if (boss() < 0) felled = w.time - from;
+      else if (first < 0) first = before - w.en.hp[i]!;
+      w.hero.hp = w.hero.hpMax;
+      while (felled < 0 && d.sim.run.pending) {
+        const c = botChoice(d.sim.run);
+        if (!c) throw new Error('the bot has no answer');
+        d.sim.run.choose(c);
+      }
+      if (felled < 0) d.sim.run.step(input, DT);
+    }
+    expect(first).toBeGreaterThan(full * 0.03);
+    expect(felled).toBeGreaterThanOrEqual(20);
+    expect(felled).toBeLessThanOrEqual(floor + 2);
+  });
+});
+
+describe('the first minute', () => {
+  /** Stand still from dusk (the bot picks the cards). Returns the time of death, or -1. */
+  function stand(seed: string | number, until: number): number {
+    const sim = createSim({ seed, classId: 'warden' });
+    const input: RunInput = { moveX: 0, moveZ: 0 };
+    while (sim.w.time < until) {
+      const p = sim.run.pending;
+      if (p?.kind === 'ended') return sim.w.time;
+      if (p) {
+        const c = botChoice(sim.run);
+        if (!c) throw new Error('the bot has no answer');
+        sim.run.choose(c);
+        continue;
+      }
+      sim.run.step(input, DT);
+    }
+    return -1;
+  }
+
+  it('standing still cannot kill you in the first 30 s', () => {
+    for (let n = 1; n <= 24; n++) expect(stand(`night-${n}`, 30), `night-${n}`).toBe(-1);
+    for (let n = 1; n <= 12; n++) expect(stand(n, 30), `seed ${n}`).toBe(-1);
+  });
+
+  it('standing still does kill you, on most nights inside a minute and a half', () => {
+    let dead = 0;
+    for (let n = 1; n <= 10; n++) if (stand(n, 90) >= 30) dead++;
+    expect(dead).toBeGreaterThanOrEqual(6);
+  });
+
+  it('the first of the dead hit softly, and by 0:50 they hit in full', () => {
+    expect(NIGHT.softStart).toBeLessThan(0.5);
+    expect(NIGHT.softUntil).toBeGreaterThanOrEqual(30);
+    expect(NIGHT.softUntil).toBeLessThanOrEqual(60);
+  });
+});
+
+describe('the floor stays readable', () => {
+  it('shards gather past a crowd, and gathering loses no xp', () => {
+    const sim = night('shards');
+    const sh = sim.w.shards;
+    let x = 1;
+    let total = 0;
+    for (let k = 0; k < 5000; k++) {
+      x = (x * 48271) % 2147483647;
+      const a = (x % 6283) / 1000;
+      const r = 2 + ((x >> 8) % 1500) / 100;
+      const xp = 1 + (k % 3);
+      total += xp;
+      sh.add(Math.cos(a) * r, Math.sin(a) * r, xp);
+    }
+    expect(sh.view.count).toBeLessThanOrEqual(SHARD_GATHER.most);
+    expect(sh.view.count).toBeGreaterThanOrEqual(SHARD_GATHER.loose);
+    let sum = 0;
+    for (let i = 0; i < sh.view.count; i++) sum += sh.view.xp[i]!;
+    expect(sum).toBe(total);
+  });
+
+  it('a gathered shard gives all it holds when taken', () => {
+    const sim = night('shards-taken');
+    const sh = sim.w.shards;
+    for (let k = 0; k < SHARD_GATHER.most; k++)
+      sh.add(60 + (k % 20) * 9, 60 + Math.floor(k / 20) * 9, 1);
+    // The floor is full: these three join the nearest shard, far from the hero.
+    const n = sh.view.count;
+    for (let k = 0; k < 3; k++) sh.add(sim.w.hero.x, sim.w.hero.z, 1);
+    expect(sh.view.count).toBe(n);
+    let big = 0;
+    for (let i = 0; i < n; i++) big = Math.max(big, sh.view.xp[i]!);
+    expect(big).toBe(4);
+  });
+
+  it('only so many graves lie open, and the oldest closes first', () => {
+    const sim = night('graves');
+    const w = sim.w;
+    const first = w.addGrave(3, 0);
+    for (let k = 1; k < GRAVE_CAP + 5; k++) w.addGrave(3 + k, 0);
+    expect(w.ground.count('grave')).toBe(GRAVE_CAP);
+    expect(first.x).not.toBe(3);
+    expect(w.ground.live.some((g) => g.kind === 'grave' && g.x === 3)).toBe(false);
+  });
+});
+
+describe('the union', () => {
+  it('is carried to you as soon as both halves hold rank 6, without waiting for an elite', () => {
+    const sim = night('union');
+    const input: RunInput = { moveX: 0, moveZ: 0 };
+    for (let k = 0; k < 30; k++) sim.run.step(input, DT);
+    expect(sim.run.pending).toBeNull();
+    sim.run.build.skills.length = 0;
+    sim.run.build.skills.push(own('passing-bell', 6), own('pallbearers', 6));
+    sim.rebuild();
+    for (let k = 0; k < 5 && !sim.run.pending; k++) sim.run.step(input, DT);
+    const p = sim.run.pending;
+    expect(p?.kind).toBe('reliquary');
+    if (p?.kind !== 'reliquary') return;
+    expect(p.union).toBe('funeral-march');
+    // Turn it down, and it is not carried again (it waits in the next elite's reliquary).
+    sim.run.choose({ kind: 'salvage' });
+    for (let k = 0; k < 30; k++) sim.run.step(input, DT);
+    expect(sim.run.pending?.kind).not.toBe('reliquary');
   });
 });
 

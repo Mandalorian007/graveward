@@ -4,7 +4,7 @@
  *
  * | lights | owner | what                                                          |
  * |--------|-------|---------------------------------------------------------------|
- * | 5      | art   | brazier fires, deep red-orange, short radius, flicker         |
+ * | 5      | art   | brazier fires, pale tallow, short radius, flicker             |
  * | 1      | art   | the Warden's light, moon-silver, steady, follows him          |
  * | 2      | art   | grave-light on the nearest Grave Knight / the Bell-Eater, pale |
  * | 2      | spare | unused, held back                                             |
@@ -58,7 +58,7 @@ function point(color: ArrayLike<number>, radius: number): PointLight {
 }
 
 /** Strengths, shared with `index.ts` (which flickers and pulses them). */
-export const BRAZIER_POWER = 1.7;
+export const BRAZIER_POWER = 1.15;
 export const HERO_LIGHT_POWER = 2.2;
 /**
  * The Warden's light reaches only this layer: him and the ground. The dead around him stay in
