@@ -82,6 +82,9 @@ export interface DevHandle {
   perf: Perf;
   /** The picture's detail governor (game/quality.ts). */
   quality: Quality;
+  /** The save as it stands, and the kind of night in play (modes lane). */
+  saveData?(): unknown;
+  mode?(): string;
 }
 
 /** The layout check the e2e guard reads, in every build. */

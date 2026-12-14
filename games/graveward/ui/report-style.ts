@@ -54,6 +54,7 @@ ${R} .gw-rnotes { display: flex; flex-wrap: wrap; justify-content: center; gap: 
   margin-top: calc(-4 * var(--gw-u)); }
 ${R} .gw-rnote-line { margin: 0; font: 400 var(--gw-t-s) var(--gw-body); letter-spacing: .02em; color: var(--gw-parch);
   font-variant-numeric: tabular-nums lining-nums; }
+${R} .gw-rnote-line[data-gold] { color: var(--gw-gold); }
 
 ${R} .gw-rhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; text-align: left; }
 ${R} .gw-rhead small { font: 400 var(--gw-t-xs) var(--gw-body); letter-spacing: .02em; text-transform: none; color: var(--gw-muted);

@@ -6,6 +6,8 @@
  * the finished dead are cleared away, and levels are counted. Choices (rite, level-up,
  * reliquary, dawn) pause the night until `choose` answers them.
  */
+
+import { NIGHT_RULES } from '../content/daily';
 import { GEAR } from '../content/gear';
 import { CHAIN_IDS } from '../content/skills';
 import {
@@ -150,10 +152,18 @@ export function createSim(opts: RunOptions): {
 } {
   const rng = createRandom(opts.seed);
   const practice = opts.practice !== undefined;
+  // The practice yard the player set up: a real night from `startAt` with a build of their own.
+  const yard = practice ? undefined : opts.yard;
   const build: BuildState = createBuild(opts.classId, rng.fork('build'));
   if (opts.practice) Object.assign(build, opts.practice);
-  // What the Ossuary sends along (nothing in the practice yard). With none, nothing here acts.
-  const boon = practice ? NO_UNLOCKS : cleanUnlocks(opts.unlocks);
+  if (yard) {
+    build.skills = yard.build.skills.map((s) => ({ ...s }));
+    build.keepsakes = yard.build.keepsakes.map((k) => ({ ...k }));
+    build.gear = { ...yard.build.gear };
+    build.rites = yard.build.rites.slice();
+  }
+  // What the Ossuary sends along (nothing in either practice yard). With none, nothing here acts.
+  const boon = practice || yard ? NO_UNLOCKS : cleanUnlocks(opts.unlocks);
   carryUnlocks(build, boon);
   const cardRng = rng.fork('cards');
   const lootRng = rng.fork('loot');
@@ -162,6 +172,22 @@ export function createSim(opts: RunOptions): {
   const flags = emptyFlags();
   const w = new World(build, mods, rng.fork('world'));
   const director = new Director(w, rng.fork('director'), practice);
+  // The daily night's rule, as numbers the world, director and shrines read.
+  const rule = opts.rule ? NIGHT_RULES[opts.rule]?.params : undefined;
+  if (rule) {
+    w.rule.fontHeal = rule.fontHeal ?? 1;
+    w.rule.deadSpeed = rule.deadSpeed ?? 1;
+    w.rule.reliquaries = rule.reliquaries ?? 1;
+    w.rule.crowd = rule.crowd ?? 1;
+  }
+  if (!practice && (yard || rule?.firstKnight !== undefined)) {
+    // Whole seconds before dawn; the night opens there with that minute's table.
+    const at = yard ? Math.max(0, Math.min(NIGHT.dawn - 60, Math.floor(yard.startAt))) : 0;
+    w.time = at;
+    director.startAt(at, rule?.firstKnight);
+  }
+  /** "Can't die" in the practice yard: the blows that would have ended you. */
+  let falls = 0;
   const shrines = new Shrines(w);
 
   const view: { -readonly [K in keyof RunView]: RunView[K] } = {
@@ -313,7 +339,7 @@ export function createSim(opts: RunOptions): {
   let dawnOwed = false;
   let plateT = 0;
   let won = false;
-  if (!practice) {
+  if (!practice && !yard) {
     const dealt = dealRites(rng.fork('rites'));
     for (const r of dealt) seenRites.add(r);
     // The rite may be sworn before the night (the dusk step); then no choice opens at 0:00.
@@ -365,6 +391,7 @@ export function createSim(opts: RunOptions): {
       bossSlain: w.bossBeaten,
       codex: codex(),
     };
+    if (yard?.cantDie) r.falls = falls;
     if (!didWin && w.hero.hp <= 0) {
       const c = countCrowd(TALLY.nearReach);
       r.death = {
@@ -526,7 +553,7 @@ export function createSim(opts: RunOptions): {
   const gainXp = (xp: number) => {
     w.xp += xp;
     w.shard(xp);
-    if (practice) return;
+    if (practice || (yard && !yard.cards)) return;
     xpInto += xp;
     let need = xpToNext(level);
     while (xpInto >= need) {
@@ -584,6 +611,11 @@ export function createSim(opts: RunOptions): {
     if (w.tally.sampleDue(w.time)) {
       w.tally.sample(w.time, w.hero.hp / w.hero.hpMax, countCrowd(TALLY.nearReach).onScreen);
     }
+    if (yard?.cantDie && w.hero.hp <= 0) {
+      // The practice yard's "can't die": the blow is counted and you stand again, whole.
+      falls++;
+      w.hero.hp = w.hero.hpMax;
+    }
     if (w.hero.hp <= 0) {
       w.emit({ type: 'death' });
       end(false);
@@ -618,6 +650,7 @@ export function createSim(opts: RunOptions): {
       let fired = 0;
       for (let k = 0; k < w.chainCount.length; k++) fired += w.chainCount[k]!;
       hud.chainsFired = fired;
+      if (yard?.cantDie) hud.falls = falls;
       hud.hp01 = h.hpMax > 0 ? h.hp / h.hpMax : 0;
       hud.hp = h.hp;
       hud.hpMax = h.hpMax;

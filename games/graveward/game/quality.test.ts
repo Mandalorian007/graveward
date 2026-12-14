@@ -56,6 +56,9 @@ describe('createQuality', () => {
     play(q, r, clock, 600, 33.3, 28);
     expect(q.scale).toBe(MIN_SCALE);
     expect(Math.min(...r.scales)).toBe(MIN_SCALE);
+    // Two steps of 15% and no more: thin limbs stair-step under 70%.
+    expect(MIN_SCALE).toBe(0.7);
+    for (const s of r.scales) expect([0.85, 0.7, 1]).toContain(s);
     play(q, r, clock, 900, 1000 / 60, 5);
     expect(q.scale).toBe(1);
   });

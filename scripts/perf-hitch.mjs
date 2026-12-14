@@ -58,6 +58,8 @@ await page.addInitScript((over) => {
     tasks: [],
     counts: {},
     audio: [],
+    // Every frame interval of the night (ms), for the percentiles at the end.
+    iv: new Float32Array(90000),
   };
   window.__hitch = t;
   const note = (kind, detail) => {
@@ -110,8 +112,9 @@ await page.addInitScript((over) => {
   let last = 0;
   const tick = (ts) => {
     if (last > 0) {
-      t.frames++;
       const d = ts - last;
+      if (t.frames < t.iv.length) t.iv[t.frames] = d;
+      t.frames++;
       if (d > over) {
         const gw = window.__gw;
         const s = gw?.state?.();
@@ -148,6 +151,8 @@ const worstWork = [];
 // The machine's one-minute load average, by page time: a hitch under load is not the game's.
 const loads = [];
 let panels = 0;
+// [night time, dead on the field, render scale] every 5 s.
+const crowd = [];
 while (state.scene === 'night' && state.time < until) {
   // With --hold, panels open as they do for a player and are answered after `hold` seconds.
   for (let waited = 0; waited < 5000; waited += 250) {
@@ -164,14 +169,31 @@ while (state.scene === 'night' && state.time < until) {
   const rep = await page.evaluate(() => {
     const r = window.__gw.perf.report();
     window.__gw.perf.reset();
-    return { worst: r.worst, scale: r.renderScale, gpu: r.gpu };
+    return { worst: r.worst, scale: r.renderScale, gpu: r.gpu, dead: r.dead, deadMax: r.deadMax };
   });
   for (const wf of rep.worst) if (wf.interval > limit) worstWork.push(wf);
   state = await page.evaluate(() => window.__gw.state());
   loads.push([await page.evaluate(() => performance.now()), loadavg()[0]]);
+  crowd.push([state.time, rep.deadMax, rep.scale]);
 }
-const t = await page.evaluate(() => window.__hitch);
+const t = await page.evaluate(() => {
+  const h = window.__hitch;
+  return { ...h, iv: Array.from(h.iv.subarray(0, Math.min(h.frames, h.iv.length))) };
+});
 await browser.close();
+{
+  const iv = Float64Array.from(t.iv).sort();
+  const pick = (q) => iv[Math.min(iv.length - 1, Math.floor(q * iv.length))];
+  const over = (ms) => iv.filter((x) => x > ms).length;
+  const dead = crowd.map((c) => c[1]).filter((n) => n >= 0);
+  const scales = crowd.map((c) => c[2]).filter((n) => typeof n === 'number');
+  console.log(
+    `frames ${iv.length}: p50 ${pick(0.5).toFixed(1)} p95 ${pick(0.95).toFixed(1)} p99 ${pick(0.99).toFixed(1)} worst ${iv[iv.length - 1].toFixed(0)} ms; over 20 ms ${over(20)}, over 33 ms ${over(33.4)}, over 50 ms ${over(50)}`,
+  );
+  console.log(
+    `dead on the field: mean ${(dead.reduce((a, b) => a + b, 0) / Math.max(1, dead.length)).toFixed(0)}, max ${Math.max(...dead)}; render scale min ${Math.min(...scales)}; night reached ${state.time.toFixed(0)} s; load mean ${(loads.reduce((a, l) => a + l[1], 0) / Math.max(1, loads.length)).toFixed(1)}`,
+  );
+}
 
 const near = (list, at, before, after) =>
   list.filter((e) => e[0] >= at - before && e[0] <= at + after);

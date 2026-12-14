@@ -6,8 +6,8 @@
  * retina pixel ratio the window is up to 2560×1440, which a laptop's integrated GPU cannot
  * always fill 60 times a second. So while "Lower detail when slow" is on (the default), the
  * engine's frame governor watches the frames: when more than a tenth of them run late and the
- * GPU is what is late, the scene drops 15% in each direction (three steps, down to 55%, which
- * is under a third of the pixels); after 20 clean
+ * GPU is what is late, the scene drops 15% in each direction (two steps, down to 70%, about
+ * half the pixels; lower than that, thin limbs and blades stair-step); after 20 clean
  * seconds with GPU time to spare it comes back a step. A machine with headroom never leaves
  * full detail. With the setting off the scene is always drawn at full size.
  *
@@ -16,8 +16,8 @@
  */
 import { createGovernor, type Governor, stepKnob } from '@thunderclap-engine/engine/quality';
 
-/** The least the scene is drawn at, per direction (30% of the pixels). */
-export const MIN_SCALE = 0.55;
+/** The least the scene is drawn at, per direction (49% of the pixels). */
+export const MIN_SCALE = 0.7;
 const STEP = 0.15;
 /** Take a GPU time sample every this many frames while adapting. */
 const SAMPLE_EVERY = 6;
