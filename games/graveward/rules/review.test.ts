@@ -423,8 +423,11 @@ describe('the union', () => {
     expect(p?.kind).toBe('reliquary');
     if (p?.kind !== 'reliquary') return;
     expect(p.union).toBe('funeral-march');
-    // Turn it down, and it is not carried again (it waits in the next elite's reliquary).
-    sim.run.choose({ kind: 'salvage' });
+    // Take a piece of gear instead, and it is not carried again (it waits in the next elite's
+    // reliquary). A reliquary cannot be left empty-handed.
+    expect(p.items.length).toBeGreaterThan(0);
+    sim.run.choose({ kind: 'gear', gearId: p.items[0]! });
+    expect(sim.run.pending?.kind).not.toBe('reliquary');
     for (let k = 0; k < 30; k++) sim.run.step(input, DT);
     expect(sim.run.pending?.kind).not.toBe('reliquary');
   });
@@ -442,6 +445,8 @@ describe('the end of the night', () => {
     sim.w.chainCount[0]! += 7;
     sim.w.chainCount[1]! += 5;
     sim.w.hero.hp = 1;
+    // The HUD carries the same count while the night is still on (a night given up reads it).
+    expect(sim.run.hud().chainsFired).toBe(fired + 12);
     sim.w.hurt(50, 1, 0, 0, i, 'touch');
     sim.run.step(input, DT);
     const p = sim.run.pending;

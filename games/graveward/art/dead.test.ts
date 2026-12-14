@@ -65,7 +65,7 @@ describe('the dead', () => {
         expect(Number.isInteger(v[i + 6]) && v[i + 6] >= 0 && v[i + 6] < b.joints.length).toBe(
           true,
         );
-        expect(tags.has(v[i + 11])).toBe(true);
+        expect(tags.has(v[i + 11] & 15)).toBe(true);
       }
     }
   });
@@ -76,8 +76,8 @@ describe('the dead', () => {
       let nail = 0;
       let flame = 0;
       for (let i = 0; i < v.length; i += F) {
-        if (v[i + 11] === TAG_PINNED) nail++;
-        if (v[i + 11] === TAG_CANDLE) flame++;
+        if ((v[i + 11] & 15) === TAG_PINNED) nail++;
+        if ((v[i + 11] & 15) === TAG_CANDLE) flame++;
       }
       expect(nail, b.name).toBeGreaterThan(0);
       expect(flame, b.name).toBeGreaterThan(0);
@@ -89,7 +89,7 @@ describe('the dead', () => {
       const v = b.geometry.vertices;
       let lo = Infinity;
       for (let i = 0; i < v.length; i += F) {
-        if (v[i + 11] === TAG_PINNED || v[i + 11] === TAG_CANDLE) continue;
+        if ((v[i + 11] & 15) === TAG_PINNED || (v[i + 11] & 15) === TAG_CANDLE) continue;
         lo = Math.min(lo, v[i + 1]);
       }
       expect(lo, b.name).toBeGreaterThan(-0.05);

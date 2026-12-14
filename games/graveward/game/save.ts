@@ -12,6 +12,7 @@ import {
   type SaveStore,
   type SaveStoreOptions,
 } from '@thunderclap-engine/engine/save';
+import { emptyOssuary, type OssuaryState, repairOssuary } from '../rules/ossuary';
 import type { RunResult } from '../rules/types';
 
 export const SAVE_GAME_ID = 'graveward';
@@ -25,6 +26,8 @@ export interface Settings {
   damageNumbers: boolean;
   /** Softer, fewer full-screen flashes (level up, chains, the dawn bell). */
   reducedFlashes: boolean;
+  /** Draw the scene with fewer pixels while frames run late (game/quality.ts). */
+  adaptive: boolean;
 }
 
 /** The best night so far, field by field (each is its own best, not one night's). */
@@ -43,12 +46,15 @@ export interface BestNight {
 export interface SaveData {
   settings: Settings;
   best: BestNight;
+  /** The Ossuary: remembrance and what it has bought (rules/ossuary.ts owns the shape). */
+  ossuary: OssuaryState;
 }
 
 export const defaultSettings = (): Settings => ({
   shake: 1,
   damageNumbers: true,
   reducedFlashes: false,
+  adaptive: true,
 });
 
 export const defaultBest = (): BestNight => ({
@@ -60,7 +66,11 @@ export const defaultBest = (): BestNight => ({
   chainsSeen: [],
 });
 
-export const defaultSave = (): SaveData => ({ settings: defaultSettings(), best: defaultBest() });
+export const defaultSave = (): SaveData => ({
+  settings: defaultSettings(),
+  best: defaultBest(),
+  ossuary: emptyOssuary(),
+});
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -83,6 +93,7 @@ export function repairSettings(raw: unknown): Settings {
     shake,
     damageNumbers: bool(raw.damageNumbers, d.damageNumbers),
     reducedFlashes: bool(raw.reducedFlashes, d.reducedFlashes),
+    adaptive: bool(raw.adaptive, d.adaptive),
   };
 }
 
@@ -104,7 +115,12 @@ export function repairBest(raw: unknown): BestNight {
 /** Make any loaded value a valid SaveData. */
 export function repairSave(raw: unknown): SaveData {
   const r = isObject(raw) ? raw : {};
-  return { settings: repairSettings(r.settings), best: repairBest(r.best) };
+  return {
+    settings: repairSettings(r.settings),
+    best: repairBest(r.best),
+    // A save from before the Ossuary has none: it starts empty and the bests are kept.
+    ossuary: repairOssuary(r.ossuary),
+  };
 }
 
 /** Fold one finished night into the bests. Returns what it beat, for the end panel. */

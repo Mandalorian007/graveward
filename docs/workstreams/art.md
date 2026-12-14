@@ -601,6 +601,116 @@ Merged `main` into the branch first (fx lane: no Pinned ground rings).
 - Not re-shot after the last edits: the rise with the taller headroom (7 m, was 6.2 in the
   shots), and the dense press after the outline inset.
 
+## The dead, round 3: surface texture (branch ws/w3-dead3)
+
+### Route
+Procedural detail in the fragment shader, in each body's rest (object) space. The dead already
+draw through a custom WGSL material made with the public `renderer.createMaterial`, and the
+vertex stage already passes the rest position, so this route costs no vertices, no draws and no
+CPU, sticks to the body as it bends, and can be faded by pixel footprint so it does not shimmer.
+Higher tessellation with baked per-vertex ambient occlusion was not done: it would spend the
+per-instance vertex budget for detail that is smaller than a pixel at 22 m.
+
+### What changed
+- Vertex colour alpha now carries `tag + 16 * surface` (`SURF_BONE 1, SURF_CLOTH 2, SURF_HIDE 3,
+  SURF_PLATE 4, SURF_BRONZE 5, SURF_STONE 6`, exported from `art/dead-rig.ts`). Anything reading
+  the tag must mask with `& 15`.
+- Bone: staining, lengthwise grain, hairline cracks, earth on the feet. Cloth: dirt climbing from
+  the hem, folds, threadbare patches, weave. Hide: mottling, pocks, scars with stitches. Plate:
+  rust rising from the ground, pits, scratches, rougher and less metallic where rusted. Bronze:
+  chalky verdigris runs and cast seams. Stone: weathering.
+- Three scales. Blotches are always on (they carry at 22 m); mid detail and the bump fade out as
+  a pixel grows past about 2 cm; fine grain and weave only show in close-ups.
+- Per-instance: every pattern is offset by the instance seed, and about one shambler in seven
+  has no left arm (`look.armless`).
+- Grave Knight death: reels, drops to its knees, then topples forward, about twice as long
+  upright as the others.
+- Bell-Eater rise: half the body and the lit bell are out of the ground within about 0.3 s.
+- No shared helper file was written; the noise lives inside the dead material's WGSL. The hero
+  lane can copy `dead_noise` and the footprint fade from `art/dead-rig.ts` if useful.
+
+### Budgets at 480 dead (dev horde, headless, 1920x1080 DPR 1)
+- Before: 13 draws, 451k triangles, art CPU 0.53 ms. After: 13 draws, 452k triangles, art CPU
+  0.26 ms (the two art figures are single samples; read them as "unchanged, under 1 ms").
+- Frame rate in headless software-shared Chromium was 14 before and 13 after. That is not a
+  clean GPU measure. The fragment cost at 1920x1080 DPR 2 on an integrated GPU was not measured
+  here and is the perf lane's to confirm.
+
+### Open issues
+- Darker joints and sockets, baked ambient occlusion, chipped plate edges, frayed cloth edges
+  beyond the existing hem tear, and a missing jaw are not done.
+- Close-ups read darker overall than round 2; fine grain and weave are faint even at 3 m.
+- Rust on the knight and verdigris on the bell are kept dull and desaturated to stay clear of
+  Candlelight orange and Grave green; the verdigris therefore reads grey-olive, not green.
+- Motion was checked on eight frames 100 ms apart, not on video.
+
+- Real night, seed 1 with the bot: reached 61, 301 and 562 s (468, 5663, 12536 slain) with no
+  death; mottled hide and stained bone read at game distance and the four state fills read over
+  them.
+## 2026-12-14: Warden round 3 (he does not glow; surface; the flaky steel test)
+
+From the owner's play: "the purple glowing main character is weird".
+
+### Removed or cut (before `b0-close.png`, after `r3-close.png`, in `screens/local/w3-hero3/`)
+- **Ground ring:** was a 3 m violet additive ring with a violet pool. Now one thin pale-ash ring,
+  1.9 m, a tenth as strong, no pool. It is a footing mark and not his colour.
+- **Sword:** was a moon-silver blade with vertex glow 0.9 (a white bloom tube). Now three pieces
+  of steel: a bright ground edge, a polished flat, a dark fuller. No glow.
+- **Visor sight:** the lit slit (glow 0.45) is gone; the sight is black.
+- **Nothing on his body writes to the bloom target any more.** `art/hero.test.ts` asserts it.
+  The ward (untouchable) still adds a pale rim glow while it lasts: that is a state, not his look.
+- **Outline through cover:** was violet x1.7 with a 0.45 cloth wash. Now a thin pale line with a
+  little violet in it (rim only where the surface turns hard away), cloth wash 0.14. It still
+  draws under the lit body, so it shows only where something hides him.
+- **Violet:** pauldron enamel is now steel, the sash is a leather belt. Violet is the cape, plume,
+  pennon, tabard and the shield's field. The cloth's hue hold is down from 0.8 to 0.6.
+
+### Surface
+- In `fs_rig` (hero branch), from the rest position so it sticks to him: brushed streaks, broad
+  worn patches that dull and darken the plate, small bright nicks; on cloth and leather a weave
+  and slubs, darker toward the back hem. Every grain fades before it is finer than a pixel
+  (`fwidth` of the rest position), so nothing shimmers at 22 m.
+- Geometry: rivets on the pauldrons, the rib band, the helm brim and the shield rim; leather
+  straps with buckles on the greaves, vambraces and pauldrons; a baldric across the chest; a
+  grave cross in steel on the shield; a ragged cape hem (twice the columns).
+- The dead lane (w3-dead3) took the same route on its own: procedural WGSL from the rest
+  position with a footprint fade. No shared helper exists; the two shaders each carry their own.
+
+### The flaky test
+- `tests/e2e/hero.spec.ts` now runs with `pause=1`. The dev scene's pause sets `warden.still`,
+  which stops shader time for him (the instance's fourth uv value) and snaps his facing, so the
+  outline-on and outline-off shots are the same pose. Two runs gave identical counts.
+- Thresholds: at least 600 bright steel pixels at every facing (kept; measured 612 to 727), and
+  the outline may change the count by under 5% either way (was "more than 70%"; measured
+  1.00 to 1.016). The outline inset is now 2.2 cm and cloth is not inset (a sheet moved along
+  its normal slid out sideways and showed as a pale fringe).
+
+### Measured and seen
+- Bot night, seed 1, at 60, 300 and 560 s and through the Bell-Eater's rise
+  (`r3-crowd*-s1.png`, `r3-rise-s1-*.png`). Seed 2's bot died at 456 s. The Bell-Eater rises
+  whole in frame under the banner with the 7 m headroom.
+- 300-body press, outline on and off (`r3-press.png`).
+
+### Requests
+- **fx lane:** at 560 s the hammer frames, candles and coffins cover him more than the dead do.
+  With no glow of his own he is found by the violet cape and by being where the rings centre.
+- **lights lane:** none. The hero light is unchanged.
+
+### Upstream asks
+- A 1000 px wide viewport gives "Scissor rect (width: 1001) is not contained in the render area
+  (width: 1000)" every frame and nothing draws. Workaround: none needed in the game; seen only
+  in a screenshot script.
+- `MaterialDesc` has no depth compare. "Draw only where hidden" would be `greater`; today the
+  outline is drawn without a depth test and painted over by the body.
+
+### Open issues
+- In a press of pale dead the pale outline is weak: it reads as a faint figure, less clearly
+  than the violet one did.
+- The dead are pale grey too, so his steel alone does not separate him by value in a crowd.
+- The turn was not captured finer than about 110 ms: frame capture was too slow on this
+  machine. By the code it eases with a 62 ms time constant and cannot snap.
+- Fine brushing and weave show only in close-ups; at the night's distance the worn patches, the
+  straps, the belt and the shield cross are what carry.
 
 ### Map (2026-12-14)
 

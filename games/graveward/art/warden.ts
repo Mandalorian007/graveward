@@ -24,15 +24,15 @@ import type { HeroView } from '../rules/types';
 import { type Body, wardenBody } from './bodies';
 import { trs } from './geo';
 import { HERO_LAYER } from './lights';
-import { HERO } from './palette';
+import { GLOW } from './palette';
 import { createGhostMaterial, createRigMaterial } from './rig';
 
 /** Seconds the Warden's hurt flash and flinch last. */
 const HURT_FLASH = 0.25;
 /** Strength of the outline of his hidden shape (a solid part shows as two layers). */
-const GHOST_ALPHA = 0.5;
+const GHOST_ALPHA = 0.42;
 /** The ring under him: metres across, and how far above the ground it is drawn. */
-const HALO_SIZE = 3.0;
+const HALO_SIZE = 1.9;
 const HALO_Y = 0.05;
 /** Draw order of the hidden shape and of the lit body: after the world, shape first. */
 /** How fast he turns to a new facing (1/s): a half turn takes about a fifth of a second. */
@@ -40,15 +40,17 @@ const TURN_RATE = 16;
 const TAU = Math.PI * 2;
 export const WARDEN_GHOST_ORDER = 1;
 export const WARDEN_BODY_ORDER = 2;
-/** A thin firm ring with a faint pool inside it, in the instance tint. Light, never bloom. */
+/**
+ * A footing mark: one thin faint ring on the ground where he stands, in pale ash. It says where
+ * his feet are when the dead press round his legs. It is not a light and not his colour.
+ */
 const HALO_WGSL = /* wgsl */ `
 @fragment fn fs_main(in: VSOut) -> FragOut {
   let r = length(in.local * 2.0 - 1.0);
-  let pool = (1.0 - smoothstep(0.0, 0.8, r)) * 0.1;
-  let ring = (1.0 - smoothstep(0.0, 0.05, abs(r - 0.82))) * 0.75;
-  let a = (pool + ring) * (1.0 - smoothstep(0.92, 1.0, r));
+  let ring = (1.0 - smoothstep(0.0, 0.035, abs(r - 0.86))) * 0.1;
+  let a = ring * (1.0 - smoothstep(0.92, 1.0, r));
   var o: FragOut;
-  o.color = vec4f(in.color.rgb * 1.6, a);
+  o.color = vec4f(in.color.rgb, a);
   o.emissive = vec4f(0.0);
   return o;
 }
@@ -60,6 +62,8 @@ export interface Warden {
   readonly sword: Float32Array;
   /** Dev and tests: draw his shape through what hides him (on by default). */
   showThrough: boolean;
+  /** Dev and tests: hold his idle sway and his cloth still, so two frames can be compared. */
+  still: boolean;
   draw(frame: Frame, hero: HeroView, dt: number): void;
   dispose(): void;
 }
@@ -97,7 +101,7 @@ export function createWarden(renderer: Renderer): Warden {
   const halo = renderer.createInstanceList(haloMesh, haloMat, 1);
   halo.castShadow = false;
   const haloM = new Float32Array(12);
-  const haloInst = { tint: new Float32Array([...HERO.cloak, 1]) as ArrayLike<number> };
+  const haloInst = { tint: new Float32Array([...GLOW.ash, 1]) as ArrayLike<number> };
   const m = new Float32Array(12);
   const pose = new Float32Array(4);
   const uv = new Float32Array([0.37, 0, 1, 1]);
@@ -114,6 +118,7 @@ export function createWarden(renderer: Renderer): Warden {
     body,
     sword,
     showThrough: true,
+    still: false,
     draw(frame, hero, dt) {
       if (Number.isNaN(lastX)) {
         lastX = hero.x;
@@ -129,7 +134,8 @@ export function createWarden(renderer: Renderer): Warden {
       const target = hero.moving && speed > 0.6 ? 1 : 0;
       gait += (target - gait) * Math.min(1, dt * 10);
       // He turns through the angle, quickly, and never snaps to a new facing.
-      if (Number.isNaN(yaw)) yaw = hero.yaw;
+      // Held still (dev and tests), he takes a new facing at once: a fixed pose.
+      if (Number.isNaN(yaw) || warden.still) yaw = hero.yaw;
       let turn = (hero.yaw - yaw) % TAU;
       if (turn > Math.PI) turn -= TAU;
       else if (turn < -Math.PI) turn += TAU;
@@ -147,6 +153,7 @@ export function createWarden(renderer: Renderer): Warden {
       const w = hero.untouchableT > 0 ? Math.min(1, hero.untouchableT / 0.3) : 0;
       ward += (w - ward) * Math.min(1, dt * 14);
       uv[1] = ward;
+      uv[3] = warden.still ? 0 : 1;
       trs(hero.x, HALO_Y, hero.z, 0, 0, 0, HALO_SIZE, 1, HALO_SIZE, haloM);
       halo.set(0, haloM, haloInst);
       frame.list(halo);

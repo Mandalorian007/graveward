@@ -17,6 +17,7 @@ import {
   endPanel,
   levelUpPanel,
   type PanelView,
+  padCode,
   reliquaryPanel,
   ritePanel,
 } from './panels';
@@ -152,7 +153,8 @@ export function showPanel(ctx: PanelCtx, view: PanelView, opts: ShowPanelOptions
       }
       return;
     }
-    if (view.key(e.code)) {
+    // A key the shell sent for a pad button is not the player's key (`isTrusted` is false).
+    if (view.key(padCode(e.code, e.isTrusted))) {
       e.preventDefault();
       e.stopPropagation();
     }
@@ -210,6 +212,8 @@ export interface EndExtras {
   gaveUp?: boolean;
   /** The bests this night beat. */
   newBests?: readonly EndBest[];
+  /** One more plain line under the bests (the Ossuary's remembrance). */
+  note?: string;
 }
 
 /**
@@ -286,6 +290,7 @@ export function openChoice(
         chainNames: s.chains,
         gaveUp: extras?.gaveUp,
         newBests: extras?.newBests,
+        note: extras?.note,
         onAgain: onEnd ? () => end('again') : undefined,
         onTitle: onEnd ? () => end('title') : undefined,
       });

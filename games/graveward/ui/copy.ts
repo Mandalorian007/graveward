@@ -46,6 +46,8 @@ export interface GearCopy {
   slot: GearSlot;
   name: string;
   text: string;
+  /** The item does nothing unless you own one of these. */
+  requires?: readonly SkillId[];
 }
 
 /** Gear ids are plain strings in the contract, so an unknown one reads as null, not a crash. */

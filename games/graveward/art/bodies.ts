@@ -155,6 +155,16 @@ export function wardenBody(smooth = false): Body {
   const bar = (c: Rgb, a: V3, b: V3, ra: number, rb: number, joint: number, sides = 6): void => {
     p.add(F(cyl(rb, ra, sides)), c, limb(a[0], a[1], a[2], b[0], b[1], b[2]), joint);
   };
+  /** A rivet head: a small bright stud. */
+  const rivet = (x: number, y: number, z: number, joint: number, r = 0.013): void => {
+    p.add(F(ball(r, 0)), T, trs(x, y, z), joint);
+  };
+  /** A leather strap round a limb at `at`, `r` wide, with a small buckle on its outer face. */
+  const strap = (at: V3, r: number, h: number, joint: number): void => {
+    p.add(F(cyl(r, r, 8)), leather, trs(at[0], at[1], at[2], 0, 0, 0, 1, h, 1), joint);
+    const out = at[0] >= 0 ? 1 : -1;
+    p.add(F(box({ size: [0.016, h * 1.3, 0.04] })), T, trs(at[0] + out * r, at[1], at[2]), joint);
+  };
   // Three values of steel and the dark between them. The plates are dark polished steel, which
   // the rig lights like a mirror of the sky; the trims are bright, and it is the trims and the
   // dark gaps that draw him at 22 m.
@@ -214,6 +224,7 @@ export function wardenBody(smooth = false): Body {
       trs(x, 0, -0.005, 0, 0, 0, 1, 1, 1.15),
       shin,
     );
+    strap([x, 0.27, -0.005], 0.112, 0.028, shin);
     p.add(F(ball(0.086, 0)), Sd, trs(x, 0.055, 0.06, 0, 0, 0, 1, 0.66, 1.6), shin);
     bar(Sd, [x, 0.06, 0.12], [x, 0.028, 0.31], 0.074, 0.012, shin, 4);
   }
@@ -226,8 +237,8 @@ export function wardenBody(smooth = false): Body {
   p.add(plate([0.318, 0.75, 0.318, 0.79, 0.3, 0.8], 8), T, hipM, J_STILL);
   p.add(plate([0.284, 0.85, 0.286, 0.882, 0.27, 0.89], 8), T, hipM, J_STILL);
   p.add(plate([0.3, 0.715, 0.3, 0.76], 8), dark, hipM, J_STILL);
-  // The belt is a sash of his colour, knotted at the buckle; the tabard hangs from it.
-  p.add(plate([0.236, 1.03, 0.25, 1.075, 0.236, 1.12], 8), cloak, hipM, J_SPINE);
+  // The belt is leather, with a steel buckle; the tabard hangs from it.
+  p.add(plate([0.236, 1.03, 0.25, 1.075, 0.236, 1.12], 8), leather, hipM, J_SPINE);
   p.add(F(box({ size: [0.09, 0.08, 0.03] })), T, trs(0, 1.075, 0.205), J_SPINE);
   const tabard = sheet(
     2,
@@ -257,8 +268,35 @@ export function wardenBody(smooth = false): Body {
   // The gorget: a dark collar, the gap that makes the helm a head, and a bright ring on it.
   p.add(plate([0.135, 1.5, 0.116, 1.6], 8), dark, undefined, J_SPINE);
   p.add(plate([0.165, 1.515, 0.158, 1.555, 0.13, 1.565], 8), T, undefined, J_SPINE);
+  // Rivets along the band across the ribs, and a leather baldric from the right shoulder to
+  // the left hip, buckled on the chest.
+  for (let i = -2; i <= 2; i++) {
+    const a = i * 0.36;
+    rivet(Math.sin(a) * 0.283, 1.275, 0.005 + Math.cos(a) * 0.283 * 0.78, J_SPINE, 0.012);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a0 = -0.95 + i * 0.5;
+    const a1 = a0 + 0.5;
+    const y0 = 1.46 - i * 0.09;
+    const y1 = y0 - 0.09;
+    const r0 = 0.262 - Math.abs(i - 1.5) * 0.012;
+    p.add(
+      F(box({ size: [0.045, 1, 0.014] })),
+      leather,
+      limb(
+        Math.sin(a0) * r0,
+        y0,
+        0.005 + Math.cos(a0) * r0 * 0.8,
+        Math.sin(a1) * r0,
+        y1,
+        0.005 + Math.cos(a1) * r0 * 0.8,
+      ),
+      J_SPINE,
+    );
+  }
+  p.add(F(box({ size: [0.05, 0.05, 0.02] })), T, trs(-0.06, 1.345, 0.225, 0, 0, 0.5), J_SPINE);
   // Pauldrons: three angular lames a side, stepping down and out over the arm, wider than the
-  // hips. Steel, his violet in enamel, dark steel; each lip is a bright line.
+  // hips. Steel, dark steel, steel; each lip is a bright line.
   const lameOf = (
     c: Rgb,
     r: number,
@@ -285,20 +323,24 @@ export function wardenBody(smooth = false): Body {
       J_SPINE,
     );
     lameOf(
-      cloak,
+      Sd,
       0.148,
       0.09,
       trs(side * (shX + 0.108), shY - 0.07, 0, 0, 0, side * -0.8, 1.05, 1, 1.2),
       arm,
     );
     lameOf(
-      Sd,
+      S,
       0.126,
       0.08,
       trs(side * (shX + 0.145), shY - 0.165, 0, 0, 0, side * -1.1, 1, 1, 1.15),
       arm,
-      S,
     );
+    // Three rivets down the top lame, and the strap that holds the pauldron to the arm.
+    for (let i = -1; i <= 1; i++) {
+      rivet(side * (shX + 0.045), shY + 0.1, i * 0.1, J_SPINE);
+    }
+    strap([side * (shX + 0.04), shY - 0.2, 0], 0.088, 0.03, arm);
     // A standing guard at the neck edge of each: it catches the light from behind.
     p.add(
       F(box({ size: [0.024, 0.1, 0.25] })),
@@ -320,12 +362,17 @@ export function wardenBody(smooth = false): Body {
     o[0] = Math.sin(th) * r;
     // Swallow-tailed: two points, cut up the middle, so his legs show between them.
     const tail = Math.abs(Math.abs(u - 0.5) * 4 - 1);
-    o[1] = capeTop + (capeHem - capeTop) * v * (1 - 0.3 * tail * tail);
+    // The hem is worn: it hangs unevenly, torn shorter in places.
+    const worn =
+      v > 0.8
+        ? (v - 0.8) * 5 * 0.07 * (0.5 + 0.5 * Math.sin(u * 61.0) * Math.sin(u * 23.0 + 1.3))
+        : 0;
+    o[1] = capeTop + (capeHem - capeTop) * v * (1 - 0.3 * tail * tail) + worn;
     o[2] = -Math.cos(th) * r * 0.8 - 0.03 - 0.1 * v;
   };
   p.cloth(
     sheet(
-      10,
+      20,
       6,
       (u, v, o) => capeAt(u, v * braid, o),
       (_u, v) => v * braid,
@@ -336,7 +383,7 @@ export function wardenBody(smooth = false): Body {
   );
   p.cloth(
     sheet(
-      10,
+      20,
       1,
       (u, v, o) => capeAt(u, braid + v * (1 - braid), o),
       (_u, v) => braid + v * (1 - braid),
@@ -370,7 +417,7 @@ export function wardenBody(smooth = false): Body {
     0.16,
   );
   // Helm: an eight-sided sallet with an edge down the brow, drawn out to a tail behind; a dark
-  // pointed visor with a line of light in the sight; a bright band at the brim and a bright
+  // pointed visor with a black sight; a bright band at the brim and a bright
   // comb; and a plume of his colour that runs back off the crown.
   const hy = 1.75;
   const helmM = trs(0, hy, -0.01, 0, 0, 0, 1, 1, 1.16);
@@ -384,12 +431,15 @@ export function wardenBody(smooth = false): Body {
     J_HEAD,
   );
   p.add(plate([0.15, -0.12, 0.176, -0.035, 0.168, -0.02], 8), T, helmM, J_HEAD);
+  for (let i = 0; i < 8; i++) {
+    const a = (i + 0.5) * (PI / 4);
+    rivet(Math.sin(a) * 0.172, hy - 0.06, -0.01 + Math.cos(a) * 0.172 * 1.16, J_HEAD, 0.011);
+  }
   // The tail of the sallet, out over the back of the neck.
   p.add(F(ball(0.15, 1)), S, trs(0, hy - 0.085, -0.13, -0.45, 0, 0, 0.92, 0.3, 1.05), J_HEAD);
   // The visor: a four-sided beak, darker than the skull, so he has a face.
   bar(Sd, [0, hy - 0.03, 0.07], [0, hy - 0.08, 0.29], 0.132, 0.016, J_HEAD, 4);
   p.add(box({ size: [0.25, 0.03, 0.09] }), dark, trs(0, hy + 0.035, 0.14), J_HEAD);
-  p.add(box({ size: [0.17, 0.012, 0.03] }), GLOW.sword, trs(0, hy + 0.035, 0.18), J_HEAD, 0.45);
   p.add(F(box({ size: [0.03, 0.07, 0.34] })), T, trs(0, hy + 0.185, -0.03, -0.1), J_HEAD);
   const plume = sheet(
     2,
@@ -429,12 +479,13 @@ export function wardenBody(smooth = false): Body {
     p.add(F(ball(0.082, 0)), T, trs(ex, elY, -0.01), fore);
     p.add(F(box({ size: [0.022, 0.11, 0.13] })), S, trs(ex + side * 0.078, elY, -0.01), fore);
     bar(S, [ex, elY - 0.02, 0], [ex, wrY + 0.05, 0], 0.082, 0.062, fore, 6);
+    strap([ex, elY - 0.11, 0], 0.083, 0.026, fore);
     bar(T, [ex, wrY + 0.095, 0], [ex, wrY + 0.04, 0], 0.066, 0.088, fore, 6);
     bar(Sd, [ex, wrY + 0.04, 0], [ex, wrY - 0.01, 0], 0.088, 0.092, fore, 6);
     p.add(F(ball(0.072, 0)), M, trs(ex, wrY - 0.055, 0.005, 0, 0, 0, 1, 1.15, 1.05), fore);
   }
   // The shield on the left forearm: a heater with a bright rim, a dark steel face, and his
-  // device on it, a broad pale-edged field of violet. At rest its top points forward; the bent
+  // device on it: a grave cross on a pale-edged field of violet. At rest its top points forward; the bent
   // arm stands it up, its face out and to the sky.
   const heater = (k: number): number[] => [
     -0.21 * k,
@@ -465,11 +516,35 @@ export function wardenBody(smooth = false): Body {
   };
   p.add(cut(heater(1.04), 0.035, 0.012), T, face(0), J_FORE_L);
   p.add(cut(heater(0.86), 0.03, 0.01), Sd, face(0.02), J_FORE_L);
-  p.add(cut(heater(0.66), 0.03, 0.008), cloakL, face(0.034), J_FORE_L);
-  p.add(cut(heater(0.56), 0.03, 0.008), cloak, face(0.044), J_FORE_L);
-  p.add(F(ball(0.052, 0)), T, face(0.07), J_FORE_L);
-  // The sword in the right hand: a wheel pommel, a long grip, a wide cross, and a broad blade
-  // of moon-silver that glows. The blade lies flat to the sky, so the camera sees its width.
+  p.add(cut(heater(0.6), 0.03, 0.008), cloakL, face(0.034), J_FORE_L);
+  p.add(cut(heater(0.52), 0.03, 0.008), cloak, face(0.044), J_FORE_L);
+  // The device: a grave cross in bright steel on the violet field.
+  const dev = face(0.075);
+  const onFace = (ax: number, ay: number, w: number, h: number): void => {
+    // Outline x runs up the body and outline y forward: a box laid in the plane of the face.
+    const g = F(box({ size: [w, h, 0.014] }));
+    transformGeometry(g, trs(ax, ay, 0));
+    p.add(g, T, dev, J_FORE_L);
+  };
+  onFace(0, -0.02, 0.04, 0.3);
+  onFace(0, 0.045, 0.17, 0.04);
+  // Rivets round the rim.
+  for (const [rx, ry] of [
+    [-0.185, 0.25],
+    [0.185, 0.25],
+    [-0.19, 0.08],
+    [0.19, 0.08],
+    [-0.15, -0.16],
+    [0.15, -0.16],
+    [0, -0.31],
+    [0, 0.275],
+  ] as const) {
+    const g = F(ball(0.014, 0));
+    transformGeometry(g, trs(rx, ry, 0));
+    p.add(g, Sd, face(0.04), J_FORE_L);
+  }
+  // The sword in the right hand: a wheel pommel, a long grip, a wide cross, and a broad
+  // blade.
   const gx = -shX - 0.03;
   const gy = wrY - 0.055;
   const lie = 1.66; // the blade points forward and a little down at rest; the arm raises it
@@ -481,14 +556,37 @@ export function wardenBody(smooth = false): Body {
   seg(p, leather, on(-0.13), on(0.1), 0.024, 0.024, J_FORE_R, 6);
   p.add(F(ball(0.044, 0)), T, trs(pommel[0], pommel[1], pommel[2], 0, 0, 0, 0.6, 1, 1), J_FORE_R);
   p.add(F(box({ size: [0.36, 0.05, 0.045] })), T, trs(cross[0], cross[1], cross[2], lie), J_FORE_R);
+  // The blade is steel, not light: a bright polished flat with a dark fuller down it, ground to
+  // a brighter edge on both sides. It lies flat to the sky, so it takes the moon along its
+  // whole length and the camera sees its width.
   const bladeLen = 1.16;
   const b0 = on(0.12);
+  const bladeM = trs(b0[0], b0[1], b0[2], lie);
+  const edgeC = mul(lin(SURFACE.steel), 1.0);
   p.add(
-    cut([-0.058, 0, 0.058, 0, 0.046, bladeLen * 0.8, 0, bladeLen, -0.046, bladeLen * 0.8], 0.02),
-    GLOW.sword,
-    trs(b0[0], b0[1], b0[2], lie),
+    F(
+      cut([-0.058, 0, 0.058, 0, 0.046, bladeLen * 0.8, 0, bladeLen, -0.046, bladeLen * 0.8], 0.016),
+    ),
+    edgeC,
+    bladeM,
     J_FORE_R,
-    0.9,
+  );
+  p.add(
+    F(
+      cut(
+        [-0.036, 0, 0.036, 0, 0.027, bladeLen * 0.78, 0, bladeLen * 0.93, -0.027, bladeLen * 0.78],
+        0.024,
+      ),
+    ),
+    T,
+    bladeM,
+    J_FORE_R,
+  );
+  p.add(
+    F(cut([-0.011, 0.02, 0.011, 0.02, 0.008, bladeLen * 0.62, -0.008, bladeLen * 0.62], 0.03)),
+    Sd,
+    bladeM,
+    J_FORE_R,
   );
   const joints: Joint[] = [
     { pivot: [0, 0, 0] },

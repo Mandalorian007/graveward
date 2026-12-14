@@ -40,6 +40,16 @@ const HELM_WARN = GEAR['veiled-helm'].params.warn ?? 3;
 /** The practice yard. Mutable so the step-cost test can fill it to a crowd. */
 export const PRACTICE = { crowd: 60 };
 
+/** How tough the dead that rise `t` seconds into the night are, as a multiple of dusk. */
+export function lifeAt(t: number): number {
+  const last = NIGHT_STAGES.length - 1;
+  const f = Math.max(0, Math.min(NIGHT_STAGES.length, t / 60));
+  const i = Math.min(last, Math.floor(f));
+  const from = NIGHT_STAGES[i]!.life;
+  const to = i < last ? NIGHT_STAGES[i + 1]!.life : NIGHT.dawnLife;
+  return from + (to - from) * (f - i);
+}
+
 export const NIGHT = {
   /** Dawn: the Bell-Eater rises. */
   dawn: 600,
@@ -70,10 +80,17 @@ export const NIGHT = {
   /** A walking hero meets this share of the rises ahead, within this angle of the way they go. */
   aheadShare: 0.6,
   aheadArc: 1.5,
-  /** Life and damage ramp over the night, and per tier past dawn. */
-  hpRamp: 13,
-  /** Life ramps on this curve: gently to the middle of the night, steeply to dawn. */
-  hpCurve: 3.6,
+  /** Life climbs by the table in `content/night.ts` (`life`) to this at dawn, and per tier past it. */
+  dawnLife: 17,
+  /**
+   * A pack (and a ring) is this much tougher again than the table by dawn, on a cube curve:
+   * the harm of the late night comes in pieces you saw rise, with room to mend between.
+   */
+  heavy: 10,
+  heavyRing: 3,
+  /** Knights and the Bell-Eater: life ramps on this curve, gently to the middle, steeply to dawn. */
+  eliteRamp: 13,
+  eliteCurve: 3.6,
   hpTier: 0.6,
   /** Damage climbs on a curve too: little by the middle of the night, most of it after 6:00. */
   dmgRamp: 1.3,
@@ -83,8 +100,8 @@ export const NIGHT = {
    * The first of the dead are frail: those that rise at dusk hit for this share, and the share
    * climbs to full by `softUntil` seconds. A new player who only stands and looks lives past 0:30.
    */
-  softStart: 0.2,
-  softUntil: 360,
+  softStart: 0.3,
+  softUntil: 240,
   /** The common dead walk faster as the night goes: this much more by dawn. */
   speedRamp: 0.3,
   /** The dead rise this far past the edge of the screen (metres): out of sight, a step away. */
@@ -140,6 +157,8 @@ export class Director {
   private lastZ = 0;
   private strayAt = 0;
   private nextElite: number = NIGHT.firstElite;
+  /** Life of what a set piece raises, against the trickle: set while one rises. */
+  private pieceLife = 1;
   /** A knight was due while the last still stood. */
   private held = false;
   private nextOpen: number = NIGHT.openFirst;
@@ -162,10 +181,16 @@ export class Director {
     return this.bossRisen;
   }
 
-  hpScale(): number {
+  /**
+   * How tough one of the dead that rises now is. The crowd follows the table; knights and the
+   * Bell-Eater keep their own curve.
+   */
+  hpScale(kind = K_SHAMBLER): number {
     // The practice yard holds the dead at their 6:00 toughness, so states and chains show.
-    const t = this.practice ? NIGHT.practiceAt : Math.min(1, this.w.time / NIGHT.dawn);
-    return (1 + NIGHT.hpRamp * t ** NIGHT.hpCurve) * (1 + NIGHT.hpTier * this.w.tier);
+    const t = this.practice ? NIGHT.practiceAt * NIGHT.dawn : Math.min(NIGHT.dawn, this.w.time);
+    const tier = 1 + NIGHT.hpTier * this.w.tier;
+    if (kind > K_BRUTE) return (1 + NIGHT.eliteRamp * (t / NIGHT.dawn) ** NIGHT.eliteCurve) * tier;
+    return lifeAt(t) * tier;
   }
 
   /** The night's damage ramp without the soft start: what a lunge hits with. */
@@ -322,8 +347,12 @@ export class Director {
     let n = w.flags.openGate ? count * OPEN_GATE_SPAWN : count;
     n = Math.min(n, NIGHT.aliveCap - this.aliveNow());
     if (n <= 0) return;
+    // A set piece is tougher than the trickle between: it is the thing you saw coming.
+    const u = Math.min(1, w.time / NIGHT.dawn);
+    this.pieceLife = 1 + (kind === 'ring' ? NIGHT.heavyRing : NIGHT.heavy) * u * u * u;
     if (kind === 'ring') this.raiseRing(who, n);
     else this.raisePack(who, n);
+    this.pieceLife = 1;
   }
 
   /** A closed ring around the hero, in sight: they climb out together and walk in. */
@@ -523,7 +552,14 @@ export class Director {
   spawnAt(kind: number, x: number, z: number): number {
     const w = this.w;
     const h = w.hero;
-    const i = w.en.spawn(kind, x, z, this.hpScale(), this.dmgScale(), Math.atan2(h.x - x, h.z - z));
+    const i = w.en.spawn(
+      kind,
+      x,
+      z,
+      this.hpScale(kind) * this.pieceLife,
+      this.dmgScale(),
+      Math.atan2(h.x - x, h.z - z),
+    );
     if (i >= 0 && kind <= K_BRUTE) w.en.speed[i]! *= this.speedScale();
     return i;
   }

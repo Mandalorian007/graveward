@@ -50,7 +50,7 @@ export {
   dealRites,
   RELIC_WEIGHT,
   rollReliquary,
-  salvageReliquary,
+  SALVAGE_REROLLS,
   VOW_BONE_SKILLS,
   vowReady,
 } from './reliquary';

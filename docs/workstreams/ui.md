@@ -47,12 +47,38 @@ The HUD owns these parts of the frame. Do not put text, banners or long-lived ma
 - Pause and settings: the same full-screen veil as the dusk step, no box. Pause has the three numbers, the build and the four marks side by side. Settings has two groups and drawn sliders.
 - What the new yard, dead and fx exposed, and the fixes: the clock and the boss name washed out over pale stone, fire pools and the lit crowd, so the top band and the bottom-centre band now sit on a soft dark fade (stronger while a boss plate is up); chain payoffs landed in a pile ("184 92 92"), so one payoff number speaks for a burst (0.75 s apart); the rite chosen at dusk no longer repeats as a toast in the first second; life read "111 of 110" because the two figures rounded differently.
 
+## Round 3 (gear cannot be skipped, the off-screen pointer)
+**Gear offers.** The only way out of a reliquary without a piece was Salvage: its button, its number key, and pad X (which arrived as keyboard R). Esc, a click outside, pause (the shell refuses while a modal is up), tabbing away and time never closed it. Salvage is gone. A reliquary ends only by choosing.
+- Rules (authorised): `Choice` has no `salvage`; `salvageReliquary` is removed; `applyGear` returns the piece it replaced and pays `SALVAGE_REROLLS` (1) when it replaced a different one. `rules/build/reliquary.ts`, `rules/build/index.ts`, `rules/run.ts`, `rules/types.ts`, `rules/bot.ts`; tests in `rules/build/build.test.ts`, `rules/review.test.ts`, `rules/promise.test.ts`. `docs/architecture.md` C13 and C5; the salvage lines in `docs/design/build-design.md` and `docs/design/game-design.md`.
+- Panel: every piece says "You gain" (what it does, and "Does nothing until you own ..." when it needs a skill you lack) and "You give up" (the worn piece by name, what it did, "Salvaged: +1 reroll", or "Nothing: your <slot> slot is empty"). No state hue, no gold.
+- Level-up cards cannot be skipped either (the rules take a card, a reroll or a banish; Esc only leaves banish mode). Left as they are.
+- Gallery: `?scene=hud&panel=gear` (one replaces, one empty), `gearswap` (both replace), `gearnew` (both empty, one idle), `reliquary` (with a union).
+
+**Pad and keyboard.** Pad X and Y still arrive as R and B from `game/pad-keys.ts`, but untrusted; `padCode` (ui/panels.ts) turns those into `PadX` / `PadY`, so R and B on a keyboard no longer stay at dawn. Reroll and Banish still answer R and B (and X / Y).
+
+**Chains on a night given up.** `RunHud.chainsFired` (contract, authorised), summed from `World.chainCount`; `scenes/night.ts` reads it and no longer counts events.
+
+**Chip numbers** at the boss: lighter bone (`#c2bba8`), a little larger and longer lived.
+
+**Off-screen pointer** (`ui/pointer.ts`). One bone-on-iron mark at the edge of the play area, toward the nearest ready objective that is out of view: an arrow, its name, metres (whole near, fives beyond 30 m). Hidden when the thing is in view, within 6 m, or a panel is up. It keeps out of the top, bottom and toast bands, steps aside from the chain name, and fades while the one-off line is up. Placed 15 times a second; DOM writes only on change; no allocations.
+
+### Proposed field (map lane, PM)
+`RunView.objectives?: readonly { kind: string; x: number; z: number; ready01?: number; label?: string }[]`
+- one entry per thing worth walking to (shrines, world reliquaries if they become objects, a gate); `ready01 < 1` means spent and not pointed at; `label` overrides the name (`OBJECTIVE_NAME` in `ui/pointer.ts` names `font`, `pyre`, `storm`, `reliquary`, `bell`, `gate`).
+- Until it exists the pointer reads `RunView.shrines` (same shape), so it is already live in a night. `?scene=hud&pointer=<bearing>` fakes one 60 m away.
+- District names on entering one are not built: they need `districtAt` from the map lane.
+
 ## Requests
 1. **Save flag for teaching** (shell): today the prompts show while `best.nights < 2`. A `taught` flag in the save would be exact.
 2. **RunResult.chainsFired**: done in round 2.
 3. **Rite at dusk** (PM, rules): the run still opens with `pending = rite` at time 0; the scene shows it as dusk. If the rite should be an option of `createRun`, that is a contract change. Not needed for the player.
 4. **fx**: keep banners, rings' labels and any text out of the bands above.
 5. **Chains fired on a night given up** (PM, contract): `Run` does not expose the count before the night ends, so `giveUpResult()` uses chain events. A `chainsFired` on `RunHud`, or a `run.result()` for a night in progress, would make it exact.
+
+6. **Chains fired on a night given up**: done in round 3 (`RunHud.chainsFired`).
+7. **Pitch** (PM): `docs/design/pitch.md` line 145 still says "choose one of two items, or salvage both for a reroll". Proposed: "choose one of two items; a piece it replaces is salvaged for a reroll". A DECISIONS entry for "gear cannot be declined" is yours to write.
+8. **Pacing** (rules): a replaced piece now pays a reroll every time, so late reliquaries give more rerolls than salvage did. The sim tests pass unchanged; worth a look.
+9. **Shell**: `game/pad-keys.ts` could dispatch `PadX` / `PadY` itself; the UI then drops the `isTrusted` test.
 
 ## Upstream asks (engine)
 - `ui.floats`: a clip rectangle or an "avoid" list, so a game does not have to project and cull by hand. Workaround: cull at spawn (above).
@@ -64,10 +90,13 @@ All under `docs/design/screens/local/w3-ui/` (git-ignored): `before/` (HUD state
 - A real gamepad and a real phone: pad mode was driven by setting the input mode, touch by Chromium's mobile emulation.
 - "Before" frames of the boss in a real night were not captured before the changes; the gallery's `before/hud-boss-*` and the critic's `night1/t570.jpg` stand in.
 - The hide line ("Its hide is closed") was seen in the gallery state `?scene=hud&boss=1&hide=1`, not caught in a frame of a real boss fight; the thin hide bar was.
-- Salvage, Leave and Stay on the pad are unit-tested through the mapped keys, not pressed on a pad.
+- Leave and Stay on the pad are unit-tested through the mapped keys, not pressed on a pad.
+- Round 3: the pointer was seen in the gallery only, against a fake view, not walked in a real night on the larger map. Chip numbers were seen in the gallery boss state, not in a real boss fight.
 
 ## Answers to fx requests
 Done in `ui/hud.ts`: numbers merge per target, are rate-limited (11 a second, at most 14 live, 7 chips), chips are small and grey, chain payoffs are larger in the state colour, and nothing is born inside the bands or over the hero.
 
 ## Gate
 Round 2: `NODE_ENV=development pnpm check`: 30 files, 535 tests pass. `pnpm build`: ok. `pnpm test:e2e`: 22 pass.
+
+Round 3: `NODE_ENV=development pnpm check`: 34 files, 581 tests pass. `pnpm build`: ok. `pnpm test:e2e`: 25 pass.

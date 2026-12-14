@@ -7,6 +7,7 @@
  * forwards keys while it is the top panel.
  */
 import { SKILLS } from '../content/skills';
+import { SALVAGE_REROLLS } from '../rules/build';
 import type {
   BuildState,
   Card,
@@ -65,6 +66,15 @@ export function digitIndex(code: string): number {
   return m ? Number(m[1]) - 1 : -1;
 }
 
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+function orList(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
 function panel(doc: Document, kind: string): HTMLElement {
   const p = el(doc, 'div', 'gw-root gw-panel');
   p.dataset.panel = kind;
@@ -73,9 +83,21 @@ function panel(doc: Document, kind: string): HTMLElement {
 
 /** The pad button that does what a key does in a panel (the shell maps X to R and Y to B). */
 const PAD_FOR_KEY: Readonly<Record<string, string>> = { R: 'X', B: 'Y' };
-/** The keys the shell sends for pad X and Y (`game/pad-keys.ts`). */
-const PAD_X = 'KeyR';
-const PAD_Y = 'KeyB';
+/**
+ * Pad X and Y as a panel hears them. The shell sends them as the keys R and B
+ * (`game/pad-keys.ts`); `padCode` tells those from a real key press, so a letter on a keyboard
+ * only does what its key cap says.
+ */
+export const PAD_X = 'PadX';
+export const PAD_Y = 'PadY';
+
+/** The code a panel gets for a key event: a key the shell sent for a pad button becomes that button. */
+export function padCode(code: string, fromPlayer: boolean): string {
+  if (fromPlayer) return code;
+  if (code === 'KeyR') return PAD_X;
+  if (code === 'KeyB') return PAD_Y;
+  return code;
+}
 
 /**
  * A hint in three voices: keys, a pad, a finger. The stylesheet shows the one that fits what
@@ -455,11 +477,11 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
       }
       // R, B and Esc belong to this panel even when they do nothing, so they never fall through
       // to the night underneath.
-      if (code === 'KeyR') {
+      if (code === 'KeyR' || code === PAD_X) {
         doReroll();
         return true;
       }
-      if (code === 'KeyB') {
+      if (code === 'KeyB' || code === PAD_Y) {
         setBanish(!banishing);
         return true;
       }
@@ -499,8 +521,8 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
       'p',
       'gw-lede',
       o.union
-        ? 'Take one thing. Or salvage it all for one more reroll.'
-        : 'Take one. Or salvage both for one more reroll.',
+        ? 'Choose one. The old piece it replaces is salvaged for a reroll.'
+        : 'Choose one to wear. The old piece it replaces is salvaged for a reroll.',
     ),
   );
   const row = el(doc, 'div', 'gw-cards');
@@ -522,19 +544,57 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
     }
     b.append(sl);
     b.append(el(doc, 'span', 'gw-title', gearName(id)));
-    b.append(el(doc, 'span', 'gw-body', copy?.text ?? 'Its use is not yet known.'));
-    const current = slot ? (o.hud?.gear[slot] ?? null) : null;
-    const cmp = el(doc, 'span', 'gw-compare');
-    if (slot && current) {
-      cmp.append(doc.createTextNode('Replaces your '), el(doc, 'b', '', gearName(current)));
-      const cur = gearCopy(current);
-      if (cur) cmp.append(doc.createTextNode(`: ${cur.text}`));
-    } else if (slot) {
-      cmp.dataset.empty = '';
-      cmp.append(el(doc, 'b', '', `Fills your empty ${SLOT_NAME[slot].toLowerCase()} slot`));
+    // A reliquary cannot be turned down, so every piece says the whole trade: what you gain,
+    // what you give up for it, and what the old piece pays.
+    const gain = el(doc, 'span', 'gw-trade');
+    gain.dataset.trade = 'gain';
+    gain.append(
+      el(doc, 'i', 'gw-trade-k', 'You gain'),
+      el(doc, 'span', 'gw-body', copy?.text ?? 'Its use is not yet known.'),
+    );
+    const needs = copy?.requires ?? [];
+    const idle = needs.length > 0 && !build.skills.some((s) => needs.includes(s.id));
+    if (idle) {
+      gain.append(
+        el(
+          doc,
+          'span',
+          'gw-trade-warn',
+          `Does nothing until you own ${orList(needs.map(skillName))}.`,
+        ),
+      );
     }
-    b.append(cmp);
-    b.setAttribute('aria-label', `${i + 1}: ${gearName(id)}. ${copy?.text ?? ''}`);
+    b.append(gain);
+    const current = slot ? (o.hud?.gear[slot] ?? null) : null;
+    const lose = el(doc, 'span', 'gw-trade');
+    let said = '';
+    if (slot && current && current !== id) {
+      lose.dataset.trade = 'lose';
+      const cur = gearCopy(current);
+      lose.append(
+        el(doc, 'i', 'gw-trade-k', 'You give up'),
+        el(doc, 'b', 'gw-trade-name', gearName(current)),
+      );
+      if (cur) lose.append(el(doc, 'span', 'gw-body', cur.text));
+      lose.append(
+        el(doc, 'span', 'gw-trade-pay', `Salvaged: +${plural(SALVAGE_REROLLS, 'reroll')}`),
+      );
+      said = ` You give up ${gearName(current)}: ${cur?.text ?? ''} Salvaged for ${plural(SALVAGE_REROLLS, 'reroll')}.`;
+    } else if (slot) {
+      lose.dataset.trade = 'free';
+      lose.append(
+        el(doc, 'i', 'gw-trade-k', 'You give up'),
+        el(
+          doc,
+          'b',
+          'gw-trade-name',
+          `Nothing: your ${SLOT_NAME[slot].toLowerCase()} slot is empty`,
+        ),
+      );
+      said = ' You give up nothing.';
+    }
+    b.append(lose);
+    b.setAttribute('aria-label', `${i + 1}: ${gearName(id)}. ${copy?.text ?? ''}${said}`);
     b.addEventListener('click', () => o.pick({ kind: 'gear', gearId: id }));
     faces.push(b);
     row.append(b);
@@ -565,16 +625,7 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
     row.append(b);
   }
   p.append(row);
-  const actions = el(doc, 'div', 'gw-actions');
-  // Numbers only: S is a move key, and a held move key must never answer a panel.
-  const salvageIndex = unionIndex + (o.union ? 1 : 0);
-  actions.append(
-    btn(doc, 'Salvage: +1 reroll', () => o.pick({ kind: 'salvage' }), {
-      key: String(salvageIndex + 1),
-      pad: 'X',
-    }),
-  );
-  p.append(actions);
+  // No way out but a pick: no Salvage, no skip, no close. The panel is modal and Esc is not read.
 
   return {
     element: p,
@@ -587,11 +638,6 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
       }
       if (o.union && i === unionIndex) {
         o.pick({ kind: 'union' });
-        return true;
-      }
-      // X on a pad (the shell sends it as R, which is not a move key).
-      if (i === salvageIndex || code === PAD_X) {
-        o.pick({ kind: 'salvage' });
         return true;
       }
       return false;
@@ -743,6 +789,8 @@ export interface EndPanelOptions {
   gaveUp?: boolean;
   /** Which of the player's bests this night beat (from the save), said in one gold line. */
   newBests?: readonly EndBest[];
+  /** One more plain line under the bests (the Ossuary's remembrance). */
+  note?: string;
   onAgain?: () => void;
   onTitle?: () => void;
 }
@@ -805,6 +853,7 @@ export function endPanel(doc: Document, o: EndPanelOptions): PanelView {
   if (words.tip) sheet.append(el(doc, 'p', 'gw-hint gw-tip', words.tip));
   const best = bestLine(o.newBests);
   if (best) sheet.append(el(doc, 'p', 'gw-best', best));
+  if (o.note) sheet.append(el(doc, 'p', 'gw-lede gw-end-note', o.note));
   const stats = el(doc, 'div', 'gw-stats');
   const stat = (v: string, label: string) => {
     const s = el(doc, 'div', 'gw-stat');

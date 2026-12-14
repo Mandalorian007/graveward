@@ -9,6 +9,8 @@
 import type { Choice } from '../rules/types';
 import type { GwCtx } from './ctx';
 import type { SceneName } from './flow';
+import type { Perf } from './perf';
+import type { Quality } from './quality';
 
 export interface NightProbe {
   seed: number;
@@ -66,6 +68,10 @@ export interface DevHandle {
   botPick(): Choice | null;
   /** Fixed steps per tick for the night in play (1..64). */
   speed(n: number): void;
+  /** The frame meter: `perf.reset()`, `perf.report()`, `perf.overlay(on)`. */
+  perf: Perf;
+  /** The picture's detail governor (game/quality.ts). */
+  quality: Quality;
 }
 
 /** The layout check the e2e guard reads, in every build. */

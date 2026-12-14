@@ -51,6 +51,21 @@ const CSS = `
 .gw-hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 2px 6px #000, 0 0 2px #000; }
 .gw-hud[hidden] { display: none; }
 .gw-hud { transition: opacity .2s ease; }
+/* The off-screen pointer: bone on iron, quiet. Never a state hue, never gold. */
+.gw-pointer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: .78; transition: left .09s linear, top .09s linear, opacity .2s ease; }
+.gw-pointer[hidden] { display: none; }
+.gw-pointer-arrow { position: absolute; left: 0; top: 0; width: max(22px, calc(30 * var(--gw-u))); height: max(22px, calc(30 * var(--gw-u)));
+  margin: calc(max(22px, calc(30 * var(--gw-u))) / -2) 0 0 calc(max(22px, calc(30 * var(--gw-u))) / -2); border-radius: 50%;
+  background: #0b0d12d9; border: 1px solid #6f6a5e; box-shadow: 0 2px 8px #000a; transition: transform .09s linear; }
+.gw-pointer-arrow::after { content: ""; position: absolute; left: 50%; top: 50%; width: 46%; height: 46%;
+  transform: translate(-36%, -50%); background: var(--gw-bone); clip-path: polygon(0 0, 100% 50%, 0 100%, 22% 50%); }
+.gw-pointer-text { position: absolute; top: 0; transform: translateY(-50%); display: flex; flex-direction: column; gap: 1px; white-space: nowrap; line-height: 1.05; }
+.gw-pointer[data-side="left"] .gw-pointer-text { left: calc(max(22px, calc(30 * var(--gw-u))) / 2 + 7px); text-align: left; }
+.gw-pointer[data-side="right"] .gw-pointer-text { right: calc(max(22px, calc(30 * var(--gw-u))) / 2 + 7px); text-align: right; }
+.gw-pointer-name { font: 700 var(--gw-t-xs) var(--gw-display); letter-spacing: .12em; text-transform: uppercase; color: var(--gw-parch); }
+.gw-pointer-dist { font: 700 var(--gw-t-s) var(--gw-body); color: var(--gw-bone); font-variant-numeric: tabular-nums lining-nums; }
+:root[data-gw-modal] .gw-pointer { display: none; }
+.gw-line[data-show] ~ .gw-pointer[data-zone="banner"] { opacity: 0; }
 /* The bands the HUD owns are dimmed a little, so its lettering holds over fire pools and pale stone. */
 .gw-hud::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: var(--gw-band-top, 20%);
   background: linear-gradient(180deg, #040508c7 0, #0405088a 50%, #04050800 100%); }
@@ -483,9 +498,20 @@ const CSS = `
 
 .gw-item .gw-slotline { display: flex; align-items: center; gap: 6px; font: 700 var(--gw-t-xs) var(--gw-display); letter-spacing: .14em;
   text-transform: uppercase; color: var(--gw-muted); }
-.gw-compare { border-top: 1px solid var(--gw-line); padding-top: calc(8 * var(--gw-u)); font-size: var(--gw-t-s); color: var(--gw-muted); line-height: 1.3; }
-.gw-compare b { color: var(--gw-bone); font-weight: 700; }
-.gw-compare[data-empty] b { color: var(--gw-gold); }
+/* The trade a piece of gear is: what you gain (bright), what you give up for it (dim, behind a rule). */
+.gw-trade { display: flex; flex-direction: column; gap: calc(3 * var(--gw-u)); }
+.gw-trade[data-trade="gain"] { flex: 1 1 auto; }
+.gw-trade .gw-body { flex: 0 0 auto; }
+.gw-trade-k { font: 700 var(--gw-t-xs) var(--gw-display); font-style: normal; letter-spacing: .14em; text-transform: uppercase; color: var(--gw-bone); }
+.gw-trade-k::before { content: '+'; display: inline-block; width: 1.1em; font-family: var(--gw-body); font-size: 1.2em; line-height: 0; }
+.gw-trade[data-trade="lose"], .gw-trade[data-trade="free"] { border-top: 1px solid var(--gw-line); padding-top: calc(8 * var(--gw-u)); }
+.gw-trade[data-trade="lose"] .gw-trade-k, .gw-trade[data-trade="free"] .gw-trade-k { color: var(--gw-muted); }
+.gw-trade[data-trade="lose"] .gw-trade-k::before, .gw-trade[data-trade="free"] .gw-trade-k::before { content: '\\2212'; }
+.gw-trade-name { font: 700 var(--gw-t-m) var(--gw-body); color: var(--gw-bone); }
+.gw-trade[data-trade="free"] .gw-trade-name { font-weight: 600; font-size: var(--gw-t-s); color: var(--gw-muted); }
+.gw-trade[data-trade="lose"] .gw-body { font-size: var(--gw-t-s); color: var(--gw-muted); }
+.gw-trade-pay { font: 600 var(--gw-t-s) var(--gw-body); color: var(--gw-parch); }
+.gw-trade-warn { font: 600 var(--gw-t-s) var(--gw-body); color: var(--gw-bone); border-left: 2px solid var(--gw-bronze); padding-left: 6px; }
 .gw-card.gw-union { border-color: color-mix(in srgb, var(--gw-gold) 75%, var(--gw-bronze)); background: linear-gradient(180deg, #2a2517, #12110d); }
 
 .gw-stats { display: flex; gap: calc(28 * var(--gw-u)); justify-content: center; }

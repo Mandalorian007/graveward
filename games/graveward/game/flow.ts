@@ -9,7 +9,8 @@
  * scene (Enter on "Begin the night", a move key on the end panel) does nothing in the next.
  * Generic over the scene type so tests drive it against a fake stack with plain objects.
  */
-import type { RunResult } from '../rules/types';
+import { afterNight, type RemembranceLine, unlocksFor } from '../rules/ossuary';
+import type { RunResult, RunUnlocks } from '../rules/types';
 import { type BestNight, recordNight, type SaveData } from './save';
 
 export type SceneName = 'title' | 'night' | 'end';
@@ -24,11 +25,13 @@ export interface EndInfo {
   seed: number;
   /** The player gave the night up from the pause menu. */
   gaveUp: boolean;
+  /** What the night paid into the Ossuary, and what is now in hand. */
+  remembrance: { earned: number; total: number; lines: RemembranceLine[] };
 }
 
 export interface FlowScenes<S> {
   title(): S;
-  night(opts: { seed: number }): S;
+  night(opts: { seed: number; unlocks: RunUnlocks }): S;
   end(info: EndInfo): S;
 }
 
@@ -88,7 +91,9 @@ export class Flow<S> {
   begin(seed?: number): void {
     const s = seed ?? this.opts.newSeed?.() ?? freshSeed();
     this.seedNow = s;
-    this.go('night', this.scenes.night({ seed: s }));
+    // What the Ossuary holds goes with every night (an empty object when it holds nothing).
+    const unlocks = unlocksFor(this.save.get().ossuary);
+    this.go('night', this.scenes.night({ seed: s, unlocks }));
   }
 
   /** Another night straight away, on a fresh seed. */
@@ -99,8 +104,10 @@ export class Flow<S> {
   /** The night is over (death, or leaving at dawn): record it, then show the end. */
   end(result: RunResult, gaveUp = false): void {
     const r = recordNight(this.save.get().best, result);
+    const paid = afterNight(this.save.get().ossuary, result);
     this.save.update((d) => {
       d.best = r.best;
+      d.ossuary = paid.state;
       return d;
     });
     const info: EndInfo = {
@@ -109,6 +116,11 @@ export class Flow<S> {
       newBests: r.newBests,
       seed: this.seedNow ?? 0,
       gaveUp,
+      remembrance: {
+        earned: paid.earned,
+        total: paid.state.remembrance,
+        lines: paid.lines,
+      },
     };
     this.go('end', this.scenes.end(info));
   }

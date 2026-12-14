@@ -173,6 +173,7 @@ const GATE = {
   kill: { minGap: 0.045, burst: 7, window: 0.5 },
   state: { minGap: 0.12, burst: 4, window: 0.6 },
   stinger: { minGap: 0.25, burst: 3, window: 1.5 },
+  small: { minGap: 0.3, burst: 3, window: 1.5 },
   event: { minGap: 0.3 },
   ui: { minGap: 0.03 },
 } satisfies Record<string, GateRule>;
@@ -713,6 +714,61 @@ export const BANK = {
     0,
     3,
   ),
+  // A routine chain, fired again within seconds: the same voice, one short note.
+  'chain.grave.small': sfx(
+    spec(0.4, [
+      { source: sine(D3), env: pluck(0.22), gain: 0.6 },
+      { source: sine(D3 / 2), env: pluck(0.28), gain: 0.5 },
+      { source: noise('brown', 263), env: pluck(0.06), filter: lp(420), gain: 0.4 },
+    ]),
+    GATE.small,
+    2,
+    0.36,
+    0,
+    2,
+  ),
+  'chain.pinned.small': sfx(
+    spec(0.35, [
+      {
+        source: sine(1318.5, { fm: { ratio: IRON, index: 2, indexEnd: 0.2 } }),
+        env: pluck(0.2),
+        gain: 0.6,
+      },
+      { source: noise('white', 272), env: pluck(0.01), filter: hp(3500), gain: 0.25 },
+    ]),
+    GATE.small,
+    2,
+    0.27,
+    0,
+    2,
+  ),
+  'chain.candle.small': sfx(
+    spec(0.45, [
+      { source: osc('triangle', 293.7), env: env(0.015, 0.3), filter: lp(2400), gain: 0.5 },
+      { source: osc('triangle', 440), env: env(0.03, 0.3), filter: lp(2400), gain: 0.4 },
+      { source: noise('pink', 282), env: env(0.02, 0.15), filter: lp(300, 1300), gain: 0.2 },
+    ]),
+    GATE.small,
+    2,
+    0.3,
+    0,
+    2,
+  ),
+  'chain.named.small': sfx(
+    spec(0.35, [
+      {
+        source: sine(1661, { fm: { ratio: GLINT, index: 3, indexEnd: 0 } }),
+        env: pluck(0.2),
+        gain: 0.5,
+      },
+      { source: noise('white', 292), env: pluck(0.03), filter: bp(6000, 2), gain: 0.3 },
+    ]),
+    GATE.small,
+    2,
+    0.25,
+    0,
+    2,
+  ),
   /** First time a grave chain fires: three falling notes, a buried bell, a long earth tail. */
   'chain.grave.first': sfx(
     spec(2.2, [
@@ -947,18 +1003,118 @@ export const BANK = {
     3,
     0.55,
   ),
-  /** The Bell-Eater rises: a huge cracked bell, a sub drop, a roar. */
+  /**
+   * The Bell-Eater rises: the peak of the night, in three beats over the camera's swing. The
+   * ground breaks (a crack and a boom); something huge drags itself up (a roar that climbs for
+   * two seconds); then its cracked bell strikes, a tritone in it, and the yard shakes under it.
+   */
   'boss.rise': sfx(
-    spec(4.5, [
-      ...bell(73.4, 0, 1, 1, 0.8),
-      ...bell(73.4 * 1.06, 0.02, 0.5, 0.9, 0.5),
-      { source: sine(62, { freqEnd: 28 }), env: env(0.05, 2.5), gain: 0.8 },
-      { source: noise('brown', 401), env: env(0.6, 2.5), filter: lp(180, 500), gain: 0.8 },
+    spec(5.6, [
+      // 0.0 s: the ground breaks.
+      { source: crackle(320, 401, 0.012), env: pluck(0.5), filter: bp(800, 0.8), gain: 0.7 },
+      { source: sine(72, { freqEnd: 38 }), env: env(0.005, 1.5), gain: 1 },
+      { source: osc('triangle', 144, { freqEnd: 76 }), env: env(0.005, 0.9), gain: 0.4 },
+      { source: noise('brown', 402), env: env(0.01, 1.8), filter: lp(320), gain: 0.8 },
+      // 0.4 s: it climbs out.
+      {
+        source: osc('sawtooth', 49, { freqEnd: 98, vibrato: { rate: 19, depth: 90 } }),
+        env: env(1.8, 0.5),
+        start: 0.4,
+        filter: [lp(320, 1500), peak(620, 2, 8)],
+        gain: 0.5,
+        pan: -0.2,
+      },
+      {
+        source: osc('sawtooth', 73.4, { freqEnd: 138.6, vibrato: { rate: 23, depth: 110 } }),
+        env: env(1.8, 0.5),
+        start: 0.4,
+        filter: [lp(380, 1900), peak(980, 3, 8)],
+        gain: 0.35,
+        pan: 0.2,
+      },
+      {
+        source: noise('pink', 403),
+        env: env(1.9, 0.4),
+        start: 0.4,
+        filter: bp(300, 1.2, 1700),
+        gain: 0.45,
+      },
+      {
+        source: crackle(70, 404, 0.01),
+        env: env(1.6, 0.6),
+        start: 0.4,
+        filter: bp(600, 0.8),
+        gain: 0.4,
+      },
+      // 2.4 s: the cracked bell.
+      ...bell(73.4, 2.4, 1, 0.75, 0.9),
+      ...bell(73.4 * 1.06, 2.42, 0.55, 0.7, 0.6),
+      ...bell(103.8, 2.4, 0.3, 0.5, 0.5),
+      { source: sine(64, { freqEnd: 34 }), env: env(0.01, 2.2), start: 2.4, gain: 0.8 },
+      { source: noise('white', 405), env: pluck(0.25), start: 2.4, filter: hp(1500), gain: 0.3 },
+      {
+        source: noise('brown', 406),
+        env: env(0.5, 2.3),
+        start: 2.4,
+        filter: lp(200, 520),
+        gain: 0.7,
+      },
     ]),
     { minGap: 2 },
     3,
-    0.85,
+    0.9,
+    0,
+    2,
   ),
+  /** The Bell-Eater enrages: a roar, and the bell struck out of tune. */
+  'boss.rage': sfx(
+    spec(2.8, [
+      {
+        source: osc('sawtooth', 110, { freqEnd: 69, vibrato: { rate: 27, depth: 120 } }),
+        env: env(0.08, 1.6, 0, 0.3),
+        filter: [bp(520, 2), lp(2200)],
+        gain: 0.7,
+        pan: -0.25,
+      },
+      {
+        source: osc('sawtooth', 164, { freqEnd: 98, vibrato: { rate: 31, depth: 150 } }),
+        env: env(0.1, 1.4, 0, 0.3),
+        filter: [bp(900, 2.5), lp(2600)],
+        gain: 0.5,
+        pan: 0.25,
+      },
+      { source: noise('pink', 407), env: env(0.05, 1.2), filter: bp(1200, 1.2), gain: 0.4 },
+      ...bell(103.8, 0.05, 0.6, 0.6, 0.7),
+      { source: sine(84, { freqEnd: 46 }), env: pluck(0.8), gain: 0.6 },
+    ]),
+    { minGap: 2 },
+    3,
+    0.8,
+    0,
+    2,
+  ),
+  /**
+   * The Bell-Eater's hide turns a blow: a dull, dead clang that goes nowhere. Short, choked and
+   * falling in pitch, so it reads as "that did nothing" next to the hits that ring.
+   */
+  'boss.glance': sfx(
+    spec(0.3, [
+      {
+        source: sine(330, { freqEnd: 290, fm: { ratio: 2.41, index: 3.5, indexEnd: 0.5 } }),
+        env: pluck(0.075),
+        filter: lp(1900),
+        gain: 0.8,
+      },
+      { source: osc('triangle', 196, { freqEnd: 150 }), env: pluck(0.06), gain: 0.6 },
+      { source: noise('pink', 408), env: pluck(0.02), filter: bp(900, 1.2), gain: 0.5 },
+    ]),
+    { minGap: 0.4, burst: 3, window: 3 },
+    2,
+    0.5,
+    1,
+    2,
+  ),
+
   /** The Bell-Eater falls: a bell shattering, a long low tail. */
   'boss.dead': sfx(
     spec(3.8, [
@@ -1009,6 +1165,217 @@ export const BANK = {
     3,
     0.8,
   ),
+
+  // ---- warnings (the dead about to strike) ----------------------------------
+  /**
+   * A wraith draws back to lunge: a rising, breathy shriek through the 0.9 s windup. High and
+   * thin, where little else in the fight sits, so it is heard under a full yard.
+   */
+  'warn.lunge': sfx(
+    spec(0.95, [
+      {
+        source: noise('white', 471),
+        env: env(0.7, 0.18),
+        filter: bp(700, 5, 3400),
+        gain: 0.8,
+      },
+      {
+        source: sine(620, { freqEnd: 1560, vibrato: { rate: 11, depth: 40 } }),
+        env: env(0.72, 0.15),
+        gain: 0.3,
+      },
+      {
+        source: osc('triangle', 930, { freqEnd: 2340 }),
+        env: env(0.74, 0.12),
+        gain: 0.12,
+      },
+      { source: noise('white', 472), env: pluck(0.03), start: 0.86, filter: hp(2500), gain: 0.5 },
+    ]),
+    { minGap: 0.4, burst: 2, window: 1.6 },
+    3,
+    0.5,
+    1,
+    3,
+  ),
+  /** A Grave Knight or the Bell-Eater winds up a heavy blow: iron dragged back, groaning up. */
+  'warn.heavy': sfx(
+    spec(1.15, [
+      {
+        source: osc('sawtooth', 61, { freqEnd: 92, vibrato: { rate: 15, depth: 60 } }),
+        env: env(0.85, 0.2),
+        filter: [lp(420, 1500), peak(700, 3, 9)],
+        gain: 0.7,
+      },
+      {
+        source: noise('pink', 473),
+        env: env(0.8, 0.2),
+        filter: bp(1100, 4, 2000),
+        tremolo: { rate: 21, depth: 0.7 },
+        gain: 0.4,
+      },
+      { source: osc('triangle', 122, { freqEnd: 184 }), env: env(0.85, 0.2), gain: 0.3 },
+    ]),
+    { minGap: 0.5 },
+    3,
+    0.55,
+    0.5,
+    2,
+  ),
+  /** The Bell-Eater swings its bell back: the toll heard backwards, swelling to the strike. */
+  'warn.toll': sfx(
+    spec(1.1, [
+      ...[110, 132, 165, 220, 330].map(
+        (f, i): Layer => ({
+          source: sine(f),
+          env: env(0.9, 0.12),
+          gain: [0.5, 0.3, 0.25, 0.4, 0.2][i] as number,
+        }),
+      ),
+      { source: noise('pink', 474), env: env(0.9, 0.1), filter: bp(1800, 2), gain: 0.2 },
+    ]),
+    { minGap: 0.5 },
+    3,
+    0.55,
+    0,
+    2,
+  ),
+  /**
+   * A set piece: a ring closing or a pack rushing in. Many graves breaking at once and a low
+   * groan from every side.
+   */
+  horde: sfx(
+    spec(2.4, [
+      { source: crackle(120, 481, 0.012), env: env(0.3, 1.3), filter: bp(520, 0.8), gain: 0.7 },
+      { source: noise('brown', 482), env: env(0.4, 1.4), filter: lp(240), gain: 0.6 },
+      {
+        source: osc('sawtooth', 73.4, { vibrato: { rate: 4.5, depth: 30 } }),
+        env: env(0.5, 1, 0.3, 0.5),
+        gate: 1.4,
+        filter: [lp(380, 760), peak(480, 3, 8)],
+        gain: 0.5,
+        pan: -0.5,
+      },
+      {
+        source: osc('sawtooth', 87.3, { vibrato: { rate: 5.2, depth: 35 } }),
+        env: env(0.6, 1, 0.3, 0.5),
+        gate: 1.4,
+        filter: [lp(380, 760), peak(560, 3, 8)],
+        gain: 0.4,
+        pan: 0.5,
+      },
+    ]),
+    { minGap: 3 },
+    3,
+    0.5,
+    0.5,
+    2,
+  ),
+  /** Life is low: two muffled knells, the second a semitone down. */
+  'low.life': sfx(
+    spec(1.3, [
+      ...bell(196, 0, 0.8, 0.22, 0.3),
+      ...bell(185, 0.26, 0.8, 0.3, 0.3),
+      { source: noise('pink', 491), env: env(0.05, 0.5), filter: bp(420, 2), gain: 0.2 },
+    ]),
+    { minGap: 4 },
+    3,
+    0.6,
+    0,
+    1,
+  ),
+  /** Dusk: the night begins. One far bell and the wind coming up. */
+  dusk: sfx(
+    spec(3.6, [
+      ...bell(110, 0, 0.8, 0.85, 0.5),
+      { source: noise('pink', 492), env: env(0.8, 1.8), filter: bp(520, 1.5), gain: 0.3 },
+      { source: osc('triangle', 110), env: env(0.3, 2.6), gain: 0.2 },
+    ]),
+    { minGap: 5 },
+    3,
+    0.5,
+    0,
+    1,
+  ),
+
+  // ---- the crowd (loops whose level follows how many blows land) --------------
+  /** Blows landing on a crowd: a bed of thuds and cuts. Loops. */
+  'crowd.fray': {
+    spec: {
+      duration: LOOP,
+      loop: { crossfade: 0.5 },
+      normalize: 0.7,
+      layers: [
+        {
+          source: crackle(26, 601, 0.03),
+          env: env(0.01, 0, 1, 0.01),
+          filter: bp(330, 0.9),
+          pan: -0.35,
+        },
+        {
+          source: crackle(20, 602, 0.03),
+          env: env(0.01, 0, 1, 0.01),
+          filter: bp(520, 1),
+          pan: 0.35,
+          gain: 0.9,
+        },
+        {
+          source: crackle(34, 603, 0.007),
+          env: env(0.01, 0, 1, 0.01),
+          filter: bp(1900, 1.2),
+          gain: 0.35,
+        },
+        {
+          source: noise('pink', 604),
+          env: env(0.01, 0, 1, 0.01),
+          filter: bp(700, 0.8),
+          tremolo: { rate: 3.125, depth: 0.5 },
+          gain: 0.1,
+        },
+      ],
+    },
+    bus: 'sfx',
+    gate: { minGap: 0 },
+    priority: 3,
+    maxVoices: 1,
+    vary: 0,
+    gain: 0.36,
+  },
+  /** The dead falling apart by the dozen: dry bone clatter. Loops. */
+  'crowd.bones': {
+    spec: {
+      duration: LOOP,
+      loop: { crossfade: 0.5 },
+      normalize: 0.7,
+      layers: [
+        {
+          source: crackle(30, 611, 0.006),
+          env: env(0.01, 0, 1, 0.01),
+          filter: bp(1700, 1.6),
+          pan: -0.4,
+          gain: 0.9,
+        },
+        {
+          source: crackle(22, 612, 0.006),
+          env: env(0.01, 0, 1, 0.01),
+          filter: bp(2600, 2),
+          pan: 0.4,
+          gain: 0.7,
+        },
+        {
+          source: crackle(10, 613, 0.02),
+          env: env(0.01, 0, 1, 0.01),
+          filter: bp(950, 3),
+          gain: 0.5,
+        },
+      ],
+    },
+    bus: 'sfx',
+    gate: { minGap: 0 },
+    priority: 3,
+    maxVoices: 1,
+    vary: 0,
+    gain: 0.3,
+  },
 
   // ---- ambience one-shots (the music director scatters them) -----------------
   /** The creak of the dead rising: old wood under strain. */
@@ -1210,7 +1577,7 @@ export const BANK = {
         {
           source: sine(lf(73.42)),
           env: env(0.01, 0, 1, 0.01),
-          gain: 0.6,
+          gain: 0.4,
           tremolo: { rate: 0.125, depth: 0.25 },
         },
         {
@@ -1223,15 +1590,15 @@ export const BANK = {
         {
           source: osc('sawtooth', lf(73.42)),
           env: env(0.01, 0, 1, 0.01),
-          filter: lp(230),
-          gain: 0.3,
+          filter: lp(420),
+          gain: 0.42,
           pan: -0.3,
         },
         {
           source: osc('triangle', lf(146.83)),
           env: env(0.01, 0, 1, 0.01),
           filter: lp(600),
-          gain: 0.12,
+          gain: 0.22,
           tremolo: { rate: 0.375, depth: 0.5 },
         },
       ],
@@ -1379,6 +1746,74 @@ function music(s: SoundSpec, gain: number): BankEntry {
   return { spec: s, bus: 'music', gate: { minGap: 0 }, priority: 3, maxVoices: 8, vary: 0, gain };
 }
 
+// ---------------------------------------------------------------- mastering ----
+// What the offline renders showed (docs/workstreams/audio.md, wave 3) and what was done about
+// it, kept in one table so the sounds above stay readable:
+// - `hp`: a high-pass on every layer. Sounds that glide below 40 Hz, or that open a low-pass
+//   from near zero, carried DC and sub-bass no speaker plays: it only ate headroom.
+// - `lp`: a low-pass on every layer. The sizzles put half their energy above 10 kHz.
+// - `add`: a body an octave up. Sounds that lived only in 40 to 100 Hz vanish on laptop
+//   speakers and pile into mud on anything bigger; the body is what a small speaker plays.
+
+const body = (f: number, fEnd: number, decay: number, gain: number, start = 0): Layer => ({
+  source: osc('triangle', f, { freqEnd: fEnd }),
+  env: pluck(decay),
+  filter: lp(900),
+  gain,
+  start,
+});
+
+const MASTER: Readonly<Record<string, { hp?: number; lp?: number; add?: Layer[] }>> = {
+  'cast.arc': { hp: 40 },
+  'cast.wheel': { hp: 40, add: [body(104, 88, 0.6, 0.25)] },
+  'cast.candle': { hp: 60 },
+  'cast.coffin': { hp: 36, add: [body(150, 96, 0.2, 0.6)] },
+  'cast.plot': { hp: 45, add: [body(116, 116, 0.5, 0.35)] },
+  'hit.arc': { hp: 36 },
+  'hit.wheel': { hp: 40, add: [body(190, 120, 0.08, 0.45)] },
+  'hit.coffin': {
+    hp: 36,
+    add: [
+      body(164, 104, 0.12, 0.55),
+      { source: noise('pink', 142), env: pluck(0.03), filter: bp(650, 1), gain: 0.35 },
+    ],
+  },
+  'hit.candle': { lp: 7500 },
+  'hit.words': { lp: 7500 },
+  'hit.ravens': { lp: 7500 },
+  'kill.brute': { hp: 36, add: [body(184, 96, 0.18, 0.5)] },
+  'kill.knight': { hp: 34 },
+  'state.grave': { hp: 40, add: [{ source: osc('triangle', D3), env: pluck(0.2), gain: 0.3 }] },
+  'state.candle': { hp: 70 },
+  'chain.grave': { hp: 36, add: [{ source: osc('triangle', D3), env: pluck(0.5), gain: 0.25 }] },
+  'grave.sealed': { hp: 36, add: [body(132, 98, 0.4, 0.5)] },
+  'shrine.pyre': { hp: 60 },
+  'shrine.storm': { hp: 36 },
+  'elite.rise': { hp: 36 },
+  'boss.rise': { hp: 32 },
+  'boss.rage': { hp: 36 },
+  'boss.dead': { hp: 34, add: [body(110, 73.4, 1.5, 0.4)] },
+  death: { hp: 36 },
+  'ui.close': { hp: 60 },
+  'mn.drum': { hp: 36, add: [body(176, 104, 0.22, 0.5)] },
+  'mn.heart': { hp: 38, add: [body(124, 80, 0.1, 0.4), body(112, 76, 0.1, 0.3, 0.17)] },
+};
+
+for (const [name, m] of Object.entries(MASTER)) {
+  const entry = (BANK as Record<string, BankEntry>)[name];
+  if (!entry) continue;
+  const extra: FilterSpec[] = [];
+  if (m.hp !== undefined) extra.push(hp(m.hp));
+  if (m.lp !== undefined) extra.push(lp(m.lp));
+  const layers = [...entry.spec.layers, ...(m.add ?? [])].map(
+    (l): Layer => ({
+      ...l,
+      filter: [...(Array.isArray(l.filter) ? l.filter : l.filter ? [l.filter] : []), ...extra],
+    }),
+  );
+  entry.spec = { ...entry.spec, layers };
+}
+
 export type SoundName = keyof typeof BANK;
 export const SOUND_NAMES = Object.keys(BANK) as SoundName[];
 /** Index of each sound: the key the rate gate and the batch use. */
@@ -1387,17 +1822,69 @@ export const SOUND_INDEX: Readonly<Record<SoundName, number>> = Object.fromEntri
 ) as Record<SoundName, number>;
 /** Every sound's playing length at rate 1, in seconds. */
 export const SOUND_SECONDS: readonly number[] = SOUND_NAMES.map((n) => BANK[n].spec.duration);
+/**
+ * How much a sound matters to the player, least first. The class is the sound's rank in the
+ * voice pool, its place in the queue each frame, and which budget of starts it spends
+ * (`BUDGET_PER_SECOND` in `index.ts`). Who wins when the yard is full is decided here.
+ */
+export const TIER = {
+  /** Shards and the yard's own noises: first to go. */
+  shard: 0,
+  /** States taking hold in the crowd. */
+  state: 1,
+  /** Blows landing in the crowd. */
+  hit: 2,
+  /** The dead falling. */
+  kill: 3,
+  /** The warden's own casts. */
+  cast: 4,
+  /** What a build pays out: chains, shrines, a sealed grave, the toll. */
+  payoff: 5,
+  /** What the player must never miss: hurt, warnings, low life, level up, the boss, the ends. */
+  must: 6,
+} as const;
+export const TIER_COUNT = 7;
+
+function tierOf(name: string): number {
+  if (
+    /^(hurt|warn\.|low\.life|level|boss\.|elite\.rise|death|dawn|dusk|horde|union|vow)/.test(name)
+  )
+    return TIER.must;
+  if (/^chain\..*\.first$/.test(name) || name === 'kill.knight') return TIER.must;
+  if (/^(chain\.|shrine\.|grave\.sealed|cast\.bell)/.test(name)) return TIER.payoff;
+  if (name.startsWith('cast.')) return TIER.cast;
+  if (name.startsWith('kill.')) return TIER.kill;
+  if (name.startsWith('hit.')) return TIER.hit;
+  if (name.startsWith('state.')) return TIER.state;
+  // Loops, music and UI never go through the pool; they are ranked so nothing can outrank them.
+  if (/^(crowd\.|mx\.|mn\.|ui\.)/.test(name) || name === 'amb.wind') return TIER.must;
+  return TIER.shard;
+}
+/** Every sound's tier, by index. */
+export const SOUND_TIER: readonly number[] = SOUND_NAMES.map(tierOf);
 /** Loops (started with `loop`, never `play`). */
 export const LOOP_NAMES = SOUND_NAMES.filter((n) => BANK[n].spec.loop !== undefined);
 /**
- * The four states in sound. Each state's tick and its two chain stingers are one family, and
+ * The four states in sound. Each state's tick and its three chain stingers are one family, and
  * `fm` is the FM ratio that family alone may use (null: the family is not FM).
  */
 export const STATE_VOICE = {
-  grave: { sounds: ['state.grave', 'chain.grave', 'chain.grave.first'], fm: null },
-  pinned: { sounds: ['state.pinned', 'chain.pinned', 'chain.pinned.first'], fm: IRON },
-  candlelight: { sounds: ['state.candle', 'chain.candle', 'chain.candle.first'], fm: null },
-  named: { sounds: ['state.named', 'chain.named', 'chain.named.first'], fm: GLINT },
+  grave: {
+    sounds: ['state.grave', 'chain.grave', 'chain.grave.first', 'chain.grave.small'],
+    fm: null,
+  },
+  pinned: {
+    sounds: ['state.pinned', 'chain.pinned', 'chain.pinned.first', 'chain.pinned.small'],
+    fm: IRON,
+  },
+  candlelight: {
+    sounds: ['state.candle', 'chain.candle', 'chain.candle.first', 'chain.candle.small'],
+    fm: null,
+  },
+  named: {
+    sounds: ['state.named', 'chain.named', 'chain.named.first', 'chain.named.small'],
+    fm: GLINT,
+  },
 } as const satisfies Record<StateId, { sounds: readonly SoundName[]; fm: number | null }>;
 /** Music notes: base MIDI note each is rendered at. */
 export const NOTE_BASE = {

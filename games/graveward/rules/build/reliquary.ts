@@ -61,15 +61,22 @@ export function rollReliquary(build: BuildState, rng: Random): GearId[] {
   return out;
 }
 
-/** C13: wear an item (it replaces whatever was in its slot). Unknown ids are ignored. */
-export function applyGear(build: BuildState, gearId: GearId): void {
-  if (!isGearId(gearId)) return;
-  build.gear[GEAR[gearId].slot] = gearId;
-}
+/** Rerolls the piece you take off pays when a new one replaces it. */
+export const SALVAGE_REROLLS = 1;
 
-/** Salvage a reliquary (take neither item): refunds one reroll. */
-export function salvageReliquary(build: BuildState): void {
-  build.rerolls++;
+/**
+ * C13: wear an item. A reliquary cannot be turned down, so the piece it replaces is salvaged
+ * for you: it pays `SALVAGE_REROLLS`. Returns the replaced piece, or null when the slot was
+ * empty. Unknown ids are ignored.
+ */
+export function applyGear(build: BuildState, gearId: GearId): GearId | null {
+  if (!isGearId(gearId)) return null;
+  const slot = GEAR[gearId].slot;
+  const old = build.gear[slot] ?? null;
+  build.gear[slot] = gearId;
+  if (old === null || old === gearId) return null;
+  build.rerolls += SALVAGE_REROLLS;
+  return old;
 }
 
 /** C13: the union the next reliquary may offer: Funeral March when Bell and Bearers are rank 6. */

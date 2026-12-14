@@ -40,6 +40,8 @@ export interface TitleOptions {
   version?: string;
   /** The best night so far, from the save store; omit or null before the first night. */
   best?: { time: number; level: number; won: boolean } | null;
+  /** The Ossuary's door: shown when given, with the remembrance in hand beside it. */
+  ossuary?: { remembrance: number; onOpen: () => void } | null;
   doc?: Document;
 }
 
@@ -67,7 +69,16 @@ export function titlePanel(o: TitleOptions): PanelView {
   }
   const menu = el(doc, 'div', 'gw-menu');
   const begin = button(doc, 'Begin the night', o.onBegin, true);
-  menu.append(begin, button(doc, 'Settings', o.onSettings));
+  menu.append(begin);
+  if (o.ossuary) {
+    const door = button(doc, 'The Ossuary', o.ossuary.onOpen);
+    door.dataset.action = 'ossuary';
+    const count = el(doc, 'span', 'gw-count', `${o.ossuary.remembrance} remembrance`);
+    count.dataset.ossuaryCount = '';
+    door.append(count);
+    menu.append(door);
+  }
+  menu.append(button(doc, 'Settings', o.onSettings));
   body.append(menu);
   body.append(el(doc, 'p', 'gw-hint', 'Move with WASD, the arrow keys, a stick or a finger.'));
   if (o.version) body.append(el(doc, 'span', 'gw-version', o.version));
@@ -173,6 +184,8 @@ export interface SettingsValues {
   shake: number;
   damageNumbers: boolean;
   reducedFlashes: boolean;
+  /** Lower the picture's detail while frames run late. */
+  adaptive: boolean;
 }
 
 export interface SettingsOptions {
@@ -185,7 +198,7 @@ export interface SettingsOptions {
 }
 
 type Num = 'master' | 'music' | 'sfx' | 'shake';
-type Bool = 'damageNumbers' | 'reducedFlashes';
+type Bool = 'damageNumbers' | 'reducedFlashes' | 'adaptive';
 
 export function settingsPanel(o: SettingsOptions): PanelView {
   const doc = o.doc ?? document;
@@ -249,6 +262,7 @@ export function settingsPanel(o: SettingsOptions): PanelView {
   range('shake', 'Screen shake');
   check('damageNumbers', 'Damage numbers');
   check('reducedFlashes', 'Fewer flashes');
+  check('adaptive', 'Lower detail when slow');
   body.append(groups);
   if (!o.persistent) {
     body.append(el(doc, 'p', 'gw-hint', 'This browser will not keep these after you close it.'));

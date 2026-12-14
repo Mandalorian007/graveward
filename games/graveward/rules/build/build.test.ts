@@ -30,7 +30,6 @@ import {
   rerollCards,
   rollReliquary,
   SKILL_SLOTS,
-  salvageReliquary,
   skillSlotsUsed,
   vowReady,
   vowSkill,
@@ -220,8 +219,7 @@ function randomNight(seed: number, levels: number): { b: BuildState; hands: stri
       else {
         const items = rollReliquary(b, relic);
         expect(items).toHaveLength(2);
-        if (player.chance(0.2)) salvageReliquary(b);
-        else applyGear(b, player.pick(items));
+        applyGear(b, player.pick(items));
       }
       checkBuild(b);
     }
@@ -395,7 +393,7 @@ describe('dealCards: property-style over seeds', () => {
 });
 
 describe('reroll, banish, salvage', () => {
-  it('spends two rerolls, then refuses; salvage refunds one', () => {
+  it('spends two rerolls, then refuses; a replaced piece pays one back', () => {
     const b = createBuild('warden', createRandom(1));
     const rng = createRandom(2);
     let hand = dealCards(b, 2, rng);
@@ -403,7 +401,14 @@ describe('reroll, banish, salvage', () => {
     hand = rerollCards(b, hand, 2, rng)!;
     expect(b.rerolls).toBe(0);
     expect(rerollCards(b, hand, 2, rng)).toBeNull();
-    salvageReliquary(b);
+    // An empty slot pays nothing; the piece a new one replaces is salvaged for one reroll.
+    const [first, second] = GEAR_IDS.filter((id) => GEAR[id].slot === 'boots');
+    expect(applyGear(b, first!)).toBeNull();
+    expect(b.rerolls).toBe(0);
+    expect(applyGear(b, first!)).toBeNull();
+    expect(b.rerolls).toBe(0);
+    expect(applyGear(b, second!)).toBe(first);
+    expect(b.gear.boots).toBe(second);
     expect(b.rerolls).toBe(1);
     expect(rerollCards(b, hand, 2, rng)).not.toBeNull();
   });

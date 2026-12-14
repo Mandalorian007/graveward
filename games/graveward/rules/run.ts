@@ -22,13 +22,13 @@ import {
   emptyModifiers,
   rerollCards,
   rollReliquary,
-  salvageReliquary,
   VOW_SKILL,
 } from './build';
 import { Director, NIGHT } from './director';
 import { F_BOSS, F_ELITE, KIND_STATS, PHASE_DYING } from './enemies';
 import { stepGround } from './ground';
 import { compactDead, moveEnemies, moveHero, updateGuard } from './motion';
+import { carryUnlocks, cleanUnlocks, NO_UNLOCKS } from './ossuary';
 import { createRandom } from './rng';
 import { Shrines } from './shrines';
 import { createSkill, type SkillRuntime } from './skills';
@@ -132,6 +132,9 @@ export function createSim(opts: RunOptions): {
   const practice = opts.practice !== undefined;
   const build: BuildState = createBuild(opts.classId, rng.fork('build'));
   if (opts.practice) Object.assign(build, opts.practice);
+  // What the Ossuary sends along (nothing in the practice yard). With none, nothing here acts.
+  const boon = practice ? NO_UNLOCKS : cleanUnlocks(opts.unlocks);
+  carryUnlocks(build, boon);
   const cardRng = rng.fork('cards');
   const lootRng = rng.fork('loot');
   // The build's numbers, folded once here and again only when the build changes (`rebuild`).
@@ -207,6 +210,8 @@ export function createSim(opts: RunOptions): {
   };
   const rebuild = () => {
     computeModifiersInto(build, mods);
+    if (boon.life > 0) mods.maxLife *= 1 + boon.life / HERO.life;
+    if (boon.reach > 0) mods.pickupRadius += boon.reach;
     w.flags = readFlags(mods, flags);
     syncLife();
     syncSkills();
@@ -214,9 +219,10 @@ export function createSim(opts: RunOptions): {
   rebuild();
 
   // -------------------------------------------------------------- choices ----
-  let level = 1;
+  // A head start is levels already in hand: the cards for them are dealt as the night opens.
+  let level = 1 + boon.headStart;
   let xpInto = 0;
-  let levelsOwed = 0;
+  let levelsOwed = boon.headStart;
   let pending: Pending | null = null;
   let ended = false;
   let nextExit = 0;
@@ -234,6 +240,7 @@ export function createSim(opts: RunOptions): {
   }
 
   let nextReliquary = 0;
+  if (boon.casket) w.reliquariesOwed++;
   let canRerollNow = false;
   /** The union has been carried to you once (see `openNext`). */
   let unionBrought = false;
@@ -250,6 +257,8 @@ export function createSim(opts: RunOptions): {
       build,
       chainsSeen: w.chainsSeen.slice(),
       chainsFired,
+      elitesSlain: w.elitesSlain,
+      bossSlain: w.bossBeaten,
     };
     if (!didWin && w.hero.hp <= 0) {
       r.death = {
@@ -314,6 +323,7 @@ export function createSim(opts: RunOptions): {
     level: 1,
     xp01: 0,
     kills: 0,
+    chainsFired: 0,
     hp01: 1,
     hp: HERO.life,
     hpMax: HERO.life,
@@ -443,8 +453,7 @@ export function createSim(opts: RunOptions): {
     if (w.lifeDirty) syncLife();
 
     if (w.hero.hp > 0) {
-      const low = w.hero.hp < w.hero.hpMax * HERO.windBelow;
-      w.heal(HERO.regen * (low ? HERO.windTimes : 1) * dt);
+      w.heal(HERO.mend * (1 - w.hero.hp / w.hero.hpMax) * dt);
     }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
     if (w.hero.hp <= 0) {
@@ -478,6 +487,9 @@ export function createSim(opts: RunOptions): {
       hud.level = level;
       hud.xp01 = Math.min(1, xpInto / xpToNext(level));
       hud.kills = w.kills;
+      let fired = 0;
+      for (let k = 0; k < w.chainCount.length; k++) fired += w.chainCount[k]!;
+      hud.chainsFired = fired;
       hud.hp01 = h.hpMax > 0 ? h.hp / h.hpMax : 0;
       hud.hp = h.hp;
       hud.hpMax = h.hpMax;
@@ -571,8 +583,6 @@ export function createSim(opts: RunOptions): {
         case 'reliquary': {
           if (choice.kind === 'gear' && p.items.includes(choice.gearId)) {
             applyGear(build, choice.gearId);
-          } else if (choice.kind === 'salvage') {
-            salvageReliquary(build);
           } else if (choice.kind === 'union' && p.union) {
             applyUnion(build, p.union);
             w.emit({ type: 'union', skill: p.union });

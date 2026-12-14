@@ -246,7 +246,8 @@ export function scoreCard(run: Run, c: Card): number {
     case 'skill':
       // The vow is earned, costs no slot, and waits in every hand: take it.
       if (c.skill === VOW_SKILL) return 11;
-      return (owned < 3 ? 9 : 4) + chains * 2.5 + aim;
+      // Wide first: a fourth and fifth skill before any one of them goes deep.
+      return (owned < 3 ? 9 : owned < 5 ? 8 : 4) + chains * 2.5 + aim;
     case 'keepsake':
       return 5 + chains;
     case 'keepsake-rank':
@@ -277,7 +278,7 @@ export function botChoice(run: Run): Choice | null {
     }
     case 'reliquary':
       if (p.union) return { kind: 'union' };
-      return p.items[0] ? { kind: 'gear', gearId: p.items[0] } : { kind: 'salvage' };
+      return p.items[0] ? { kind: 'gear', gearId: p.items[0] } : null;
     case 'rite':
       return { kind: 'rite', rite: p.rites.includes('mourning') ? 'mourning' : p.rites[0]! };
     case 'dawn':

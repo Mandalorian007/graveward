@@ -9,7 +9,7 @@
  *   C a chain (first time big, then small)   S a storm of chains (rate limit)
  *   E elite plate on/off   K the Bell-Eater rises (boss plate)   R it enrages   D it dies
  *   H hurt by a touch   J hurt by a cleave   W the vow slot on/off   N damage numbers on/off
- * `&panel=<levelup|levelup2|vow|late|one|two|reliquary|gear|rite|dawn|won|fell|felltouch|gaveup|
+ * `&panel=<levelup|levelup2|vow|late|one|two|reliquary|gear|gearswap|gearnew|rite|dawn|won|fell|felltouch|gaveup|
  * title|pause|settings>` opens one at load. `&t=<seconds>` sets the clock, `&low=1` shows low
  * life, `&chain=1|2` a first or a repeat chain, `&elite=1`, `&boss=1|2` (2 = enraged, with the
  * line), `&vow=1`, `&hurt=cleave`, `&early=1` (the first seconds of a first night: one skill,
@@ -97,6 +97,7 @@ function fakeHud(t: number): RunHud {
     level: 7,
     xp01: 0.35,
     kills: 412,
+    chainsFired: 0,
     hp: 86,
     hpMax: 120,
     hp01: 0.72,
@@ -174,7 +175,19 @@ const PENDING: Record<string, Pending> = {
   two: { kind: 'level-up', cards: TWO_CARDS },
   gear: {
     kind: 'reliquary',
-    items: ['long-spade', 'grave-shroud', 'rosary-of-teeth'],
+    items: ['nailers-hammer', 'grave-shroud'],
+    union: null,
+  },
+  // Both pieces replace one you wear.
+  gearswap: {
+    kind: 'reliquary',
+    items: ['restless-boots', 'nailers-hammer'],
+    union: null,
+  },
+  // Both slots empty; one piece does nothing for this build.
+  gearnew: {
+    kind: 'reliquary',
+    items: ['epitaph-mask', 'rosary-of-teeth'],
     union: null,
   },
   reliquary: {
@@ -250,10 +263,23 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   let elite = false;
   let boss = false;
   // `&hide=1`: the Bell-Eater's hide is spent and turning blows.
-  const hideView =
-    new URLSearchParams(location.search).get('hide') === '1'
-      ? { bossHide01: 0.04, bossAbsorbT: 0.1 }
-      : { bossHide01: 0.7, bossAbsorbT: 99 };
+  const query = new URLSearchParams(location.search);
+  // `&pointer=<degrees>`: a fake view with one thing 60 m off at that bearing, one spent thing
+  // nearer, so the off-screen pointer can be seen before the map carries objectives.
+  const bearing = query.get('pointer');
+  const rad = (Number(bearing ?? 0) * Math.PI) / 180;
+  const fakeView = {
+    bossHide01: query.get('hide') === '1' ? 0.04 : 0.7,
+    bossAbsorbT: query.get('hide') === '1' ? 0.1 : 99,
+    hero: { x: 0, z: 0 },
+    objectives:
+      bearing === null
+        ? []
+        : [
+            { kind: 'pyre', x: Math.sin(rad) * 20, z: -Math.cos(rad) * 20, ready01: 0.4 },
+            { kind: 'font', x: Math.sin(rad) * 60, z: -Math.cos(rad) * 60, ready01: 1 },
+          ],
+  };
   let rage = false;
   let vow = false;
   let chainAt = 0;
@@ -266,6 +292,7 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     shake: 0.5,
     damageNumbers: true,
     reducedFlashes: false,
+    adaptive: true,
   };
   const pctx = ctx as unknown as PanelCtx;
   const log = (c: Choice | string) => console.info('[hud gallery]', c);
@@ -517,7 +544,7 @@ export default function hudGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     },
     render(frame, camera) {
       frame.clear(0.035, 0.04, 0.055);
-      hud.update(state, camera, hideView);
+      hud.update(state, camera, fakeView);
       if (initialPanel) {
         const p = initialPanel;
         initialPanel = null;
