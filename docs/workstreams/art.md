@@ -365,3 +365,13 @@ bot), `r7-g400.png` (400 in the dev horde), `00-*.png` (before).
 - **fx:** quieten the Pinned ring and its bloom; at 560 s the screen is a field of blue.
 - **hero/shell:** the Warden reads as a flat pink shape next to the new dead.
 - **pacing/bot:** the bot stood on the crypt roof at 60 s on seed 1.
+
+### Round 2 (2026-12-14)
+
+Merged `main` into the branch first (fx lane: no Pinned ground rings).
+
+- **Brute** rebuilt: flesh trunk, dark hump, pale belly, shoulders and fists, and a big tusked skull with a brow in place of the sack. It now has a head and a face from the game camera.
+- **Named** is a crimson stain that keeps the skull's planes (sockets, jaw, crown) with a thin rim and burning eyes, not a flat fill. **Grave** on the chest is veins with a faint under-glow on every kind. **Candlelight** lights only up-facing planes of head and shoulders.
+- **Rim**: per-kind `rim` raised (shambler 0.2, brute 0.3); checked in the 400 horde.
+- **Rise / hit / death** checked frame by frame with a new dev param `&act=rise|hit|die` on the art horde scene (slow motion x0.12, fired by `globalThis.__actGo = true`). Fixes: small kinds fall back before they turn to ash; a hit now leans the body back harder and shoves it half a step; the Bell-Eater rears to 1.4x its size with the bell blazing in the middle of its rise, then drops to its knuckles.
+- Open: under the low orbit camera the front of a body facing away from the moon is near black (the game camera does not show this); the Bell-Eater's rear is about a sixth of the screen height, larger would need the scene camera, not mine; frame rate still not measured on a quiet machine.

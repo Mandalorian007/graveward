@@ -715,8 +715,8 @@ export function shamblerDead(): DeadBody {
       edge: GLOW.ash,
       height: KIND_HEIGHT[0],
       roughness: 1,
-      ground: 0.4,
-      rim: 0.1,
+      ground: 0.35,
+      rim: 0.2,
       cloth: [0.02, 0.22, 0.05, 0.1],
       bands: [0.86, 1.07, 1.45, 1.55],
       ribs: 15,
@@ -946,6 +946,7 @@ export function bruteDead(): DeadBody {
   const bone = lin(SURFACE.bone);
   const flesh = lin(SURFACE.flesh);
   const meat = lin(SURFACE.fleshDark);
+  const pale = lin(SURFACE.boneOld);
   const stone = lin(SURFACE.stone);
   const stoneD = lin(SURFACE.stoneDark);
   const ragD = lin(SURFACE.shroudDark);
@@ -969,7 +970,7 @@ export function bruteDead(): DeadBody {
       shin,
     );
   }
-  // The trunk: a sack of dead meat, widest at the shoulders, humped behind the head.
+  // The trunk: a sack of dead flesh, widest at the shoulders, humped behind the head.
   k.tube(
     [
       [0, 0.92, 0, 0.36, 0.27],
@@ -984,6 +985,18 @@ export function bruteDead(): DeadBody {
     J_SPINE,
     { fade: [0.7, 1.15] },
   );
+  // The hump behind the head stays dark, so the pale chest and head stand off it.
+  k.tube(
+    [
+      [0, 1.55, -0.3, 0.42, 0.2],
+      [0, 1.95, -0.36, 0.5, 0.26],
+      [0, 2.24, -0.3, 0.28, 0.17],
+    ],
+    7,
+    meat,
+    J_SPINE,
+    { fade: [0.8, 1.1] },
+  );
   // The belly, paler, split and stitched.
   k.tube(
     [
@@ -992,7 +1005,7 @@ export function bruteDead(): DeadBody {
       [0, 1.58, 0.24, 0.3, 0.2],
     ],
     8,
-    flesh,
+    pale,
     J_SPINE,
     { fade: [0.8, 1.1] },
   );
@@ -1009,12 +1022,12 @@ export function bruteDead(): DeadBody {
   for (const s of [1, -1]) {
     k.tube(
       [
-        [s * 0.64, 1.74, -0.06, 0.17, 0.2],
-        [s * 0.68, 1.95, -0.08, 0.27, 0.29],
-        [s * 0.64, 2.14, -0.1, 0.15, 0.18],
+        [s * 0.66, 1.7, -0.04, 0.18, 0.22],
+        [s * 0.72, 1.95, -0.06, 0.31, 0.32],
+        [s * 0.68, 2.2, -0.08, 0.16, 0.19],
       ],
       7,
-      meat,
+      pale,
       J_SPINE,
       { fade: [0.85, 1.25] },
     );
@@ -1046,23 +1059,23 @@ export function bruteDead(): DeadBody {
     J_SPINE,
     { caps: 0 },
   );
-  // A small skull sunk between the shoulders; half of them wear a sack over it.
-  k.skull(bone, 0, 1.97, 0.4, 1.15, J_HEAD);
+  // A heavy skull thrust forward between the shoulders, with an underbite and two tusks.
+  k.skull(bone, 0, 2.12, 0.4, 1.9, J_HEAD, 2.2);
+  for (const s of [1, -1]) {
+    k.spike(bone, [s * 0.1, 1.8, 0.56], [s * 0.15, 2.04, 0.66], 0.04, J_HEAD, 4);
+  }
   k.tube(
     [
-      [0, 1.76, 0.38, 0.16, 0.17],
-      [0, 1.96, 0.37, 0.17, 0.2],
-      [0, 2.13, 0.34, 0.12, 0.15],
-      [0, 2.2, 0.28, 0.03],
+      [0, 2.2, 0.5, 0.2, 0.05],
+      [0, 2.24, 0.58, 0.17, 0.04],
     ],
-    6,
-    lin(SURFACE.shroud),
+    4,
+    bone,
     J_HEAD,
-    { tag: TAG_A, fade: [0.7, 1.1] },
   );
   // Left arm: hangs to the knee, the forearm thicker than the thigh.
-  k.bone(meat, [0.7, 1.92, -0.06], [0.84, 1.4, 0], 0.17, 0.14, J_ARM_L, 6, 1.1);
-  k.bone(meat, [0.84, 1.4, 0], [0.86, 0.86, 0.06], 0.14, 0.17, J_FORE_L, 6, 1.25);
+  k.bone(flesh, [0.7, 1.92, -0.06], [0.84, 1.4, 0], 0.17, 0.14, J_ARM_L, 6, 1.1);
+  k.bone(flesh, [0.84, 1.4, 0], [0.86, 0.86, 0.06], 0.14, 0.17, J_FORE_L, 6, 1.25);
   k.tube(
     [
       [0.86, 0.9, 0.06, 0.13],
@@ -1070,12 +1083,12 @@ export function bruteDead(): DeadBody {
       [0.86, 0.55, 0.1, 0.13, 0.11],
     ],
     6,
-    flesh,
+    pale,
     J_FORE_L,
   );
   // Right arm: bent up, its fist on the foot of a stone grave cross that rides the shoulder.
-  k.bone(meat, [-0.7, 1.92, -0.06], [-0.82, 1.5, 0.22], 0.17, 0.14, J_ARM_R, 6, 1.1);
-  k.bone(meat, [-0.82, 1.5, 0.22], [-0.68, 1.9, 0.5], 0.14, 0.16, J_FORE_R, 6, 1.2);
+  k.bone(flesh, [-0.7, 1.92, -0.06], [-0.82, 1.5, 0.22], 0.17, 0.14, J_ARM_R, 6, 1.1);
+  k.bone(flesh, [-0.82, 1.5, 0.22], [-0.68, 1.9, 0.5], 0.14, 0.16, J_FORE_R, 6, 1.2);
   k.tube(
     [
       [-0.68, 1.82, 0.44, 0.12],
@@ -1083,7 +1096,7 @@ export function bruteDead(): DeadBody {
       [-0.68, 2.06, 0.6, 0.12],
     ],
     6,
-    flesh,
+    pale,
     J_FORE_R,
   );
   {
@@ -1134,7 +1147,7 @@ export function bruteDead(): DeadBody {
     w: 0.6,
   });
   k.nail(0.05, 0.3, 2.66, 0.6, 0.036);
-  k.flame(0, 2.14, 0.38, 0.42, J_HEAD);
+  k.flame(0, 2.38, 0.36, 0.42, J_HEAD);
   const swing = 0.4;
   const l = legs(hipX, hipY, kneeY, swing, 0.3, 0.3);
   const joints: DeadJoint[] = [
@@ -1151,7 +1164,7 @@ export function bruteDead(): DeadBody {
       flinch: -0.2,
     },
     {
-      pivot: [0, 1.85, 0.3],
+      pivot: [0, 1.95, 0.28],
       parent: J_SPINE,
       base: -0.1,
       vary: 0.3,
@@ -1203,10 +1216,10 @@ export function bruteDead(): DeadBody {
       edge: GLOW.ash,
       height: KIND_HEIGHT[2],
       roughness: 0.95,
-      ground: 0.45,
-      rim: 0.14,
+      ground: 0.32,
+      rim: 0.3,
       cloth: [0.02, 0.15, 0.04, 0.05],
-      bands: [1.0, 1.4, 2.05, 2.2],
+      bands: [1.0, 1.4, 2.05, 2.3],
     },
     height: KIND_HEIGHT[2],
     stride: strideOf(0.95, swing),
