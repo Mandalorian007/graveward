@@ -44,7 +44,6 @@ const CODE = /\.(m?[jt]s|tsx?)$/;
 const SKIP_DIRS = new Set([
   'node_modules',
   'dist',
-  'build',
   '.git',
   '.claude',
   'test-results',

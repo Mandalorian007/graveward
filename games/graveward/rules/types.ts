@@ -262,7 +262,7 @@ export interface RunHud {
 
 /** One level-up card. Copy (title, body, leaves/uses lines) comes from content by id. */
 export interface Card {
-  /** Stable id: `skill:<id>`, `rank:<id>:<n>`, `oath:<id>:<oath|awakened>`, `keep:<id>`, `keep-rank:<id>:<n>`, `endless:<stat>`. */
+  /** Stable id: `skill:<id>`, `rank:<id>:<n>`, `oath:<id>:<oath|awakened>`, `keep:<id>`, `keep-rank:<id>:<n>`, `endless:<skill>`. */
   id: string;
   kind: 'skill' | 'rank' | 'oath' | 'keepsake' | 'keepsake-rank' | 'endless';
   skill?: SkillId;
