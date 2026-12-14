@@ -79,10 +79,17 @@ const ATTACK_WORD: Record<HurtAttack, string> = {
   slam: 'slam',
   charge: 'charge',
   toll: 'toll',
+  stone: 'thrown headstone',
+  earth: 'grasping earth',
 };
 
-/** "A Grave Knight's cleave", "The Bell-Eater's slam", "A shambler's touch". */
+/**
+ * "A Grave Knight's cleave", "The Bell-Eater's slam", "A shambler's touch", "A Brute's thrown
+ * headstone", "The grasping earth".
+ */
 export function deathText(by: EnemyKind, attack: HurtAttack): string {
+  // The earth is the yard's, not one of the dead's.
+  if (attack === 'earth') return 'The grasping earth';
   const name = KIND_STATS[ENEMY_KINDS.indexOf(by)]!.name;
   const who = by === 'bell-eater' ? name : `${/^[AEIOU]/i.test(name) ? 'An' : 'A'} ${name}`;
   return `${who}'s ${ATTACK_WORD[attack]}`;
@@ -427,6 +434,7 @@ export function createSim(opts: RunOptions): {
     moveHero(w, input, dt);
     director.elites.step(dt);
     director.lunges.step(dt, director.lungeAllowed(), director.rampScale());
+    director.hazards.step(dt, !practice, director.rampScale());
     moveEnemies(w, dt);
     w.grid.rebuild(w.en, w.hero.x, w.hero.z);
     updateGuard(w);
@@ -453,7 +461,7 @@ export function createSim(opts: RunOptions): {
     if (w.lifeDirty) syncLife();
 
     if (w.hero.hp > 0) {
-      w.heal(HERO.mend * (1 - w.hero.hp / w.hero.hpMax) * dt);
+      w.heal(HERO.mend * (1 - w.hero.hp / w.hero.hpMax) ** HERO.mendCurve * dt);
     }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
     if (w.hero.hp <= 0) {

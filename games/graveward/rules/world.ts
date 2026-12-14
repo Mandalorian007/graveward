@@ -120,7 +120,9 @@ export const HERO = {
    * sat at full life for eight minutes; this way hits add up and the last of your life comes
    * back fast. Steady harm settles you at a level you can read; a burst still kills.
    */
-  mend: 2.4,
+  mend: 8,
+  /** The bend in mending: 1 is a straight line; above 1 it is slow near full life, quick near death. */
+  mendCurve: 2.5,
 };
 
 export interface HeroState {
@@ -145,6 +147,8 @@ export interface HeroState {
   /** Grave Shroud: seconds left under the earth (nothing can touch you), and until it is ready. */
   shroudT: number;
   shroudCd: number;
+  /** Seconds left held fast by the grasping earth (the stick does nothing until it ends). */
+  rootT: number;
 }
 
 // ---------------------------------------------------------------- shards ----
@@ -451,6 +455,7 @@ export class World {
       veiled: new Set(),
       shroudT: 0,
       shroudCd: 0,
+      rootT: 0,
     };
     this.heroView = {
       x: 0,
@@ -847,13 +852,15 @@ export class World {
     knock: number,
     i: number,
     attack: HurtAttack,
+    /** When no one of the dead dealt it (`i` < 0): whose blow to call it (an ENEMY_KINDS index). */
+    kindIfNone = 0,
   ): number {
     const h = this.hero;
     if (h.hp <= 0) return 0;
     // Grave Shroud: under the earth nothing can touch you.
     if (h.shroudT > 0) return 0;
-    const attackerId = this.en.view.id[i]!;
-    const elite = (this.en.flags[i]! & F_ELITE) !== 0;
+    const attackerId = i >= 0 ? this.en.view.id[i]! : 0;
+    const elite = i >= 0 && (this.en.flags[i]! & F_ELITE) !== 0;
     if (elite && this.flags.veiledHelm && attackerId > 0 && !h.veiled.has(attackerId)) {
       // The Veiled Helm: the first hit from each elite misses.
       h.veiled.add(attackerId);
@@ -866,7 +873,7 @@ export class World {
     const dmg = amount * (1 - h.guard);
     h.hp = Math.max(0, h.hp - dmg);
     h.hurtT = 0;
-    const by = ENEMY_KINDS[this.en.view.kind[i]!]!;
+    const by = ENEMY_KINDS[i >= 0 ? this.en.view.kind[i]! : kindIfNone]!;
     this.lastHurtBy = by;
     this.lastHurtAttack = attack;
     if (this.flags.graveShroud && h.shroudCd <= 0 && h.hp < h.hpMax * P.shroudBelow) {

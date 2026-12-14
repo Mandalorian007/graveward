@@ -24,6 +24,7 @@ import {
   PHASE_DYING,
   PHASE_RISING,
 } from './enemies';
+import { Hazards } from './hazards';
 import { Lunges } from './lunge';
 import { collide } from './motion';
 import type { Random } from './rng';
@@ -93,7 +94,7 @@ export const NIGHT = {
   eliteCurve: 3.6,
   hpTier: 0.6,
   /** Damage climbs on a curve too: little by the middle of the night, most of it after 6:00. */
-  dmgRamp: 1.3,
+  dmgRamp: 1.0,
   dmgCurve: 3,
   dmgTier: 0.25,
   /**
@@ -101,7 +102,7 @@ export const NIGHT = {
    * climbs to full by `softUntil` seconds. A new player who only stands and looks lives past 0:30.
    */
   softStart: 0.3,
-  softUntil: 240,
+  softUntil: 330,
   /** The common dead walk faster as the night goes: this much more by dawn. */
   speedRamp: 0.3,
   /** The dead rise this far past the edge of the screen (metres): out of sight, a step away. */
@@ -165,6 +166,8 @@ export class Director {
   private bossRisen = false;
   /** Seconds the hero has stood on each open grave (by ground id). */
   readonly lunges: Lunges;
+  /** Thrown headstones and the grasping earth: harm that does not wait for the crowd. */
+  readonly hazards: Hazards;
   private readonly seal = new Map<number, number>();
   private readonly rise = new Map<number, number>();
 
@@ -175,6 +178,7 @@ export class Director {
   ) {
     this.elites = new Elites(w);
     this.lunges = new Lunges(w);
+    this.hazards = new Hazards(w);
   }
 
   get bossHasRisen(): boolean {

@@ -26,6 +26,12 @@ export interface NightStage {
   /** How many wraiths may be lunging at once (`rules/lunge.ts`). */
   lunge: number;
   /**
+   * Harm that does not wait for the crowd (`rules/hazards.ts`), as a number a minute: headstones
+   * thrown by Brutes in sight, and patches of grasping earth. A straight line to the next minute.
+   */
+  stones: number;
+  earth: number;
+  /**
    * How tough the dead that rise are when this minute opens, as a multiple of their life at
    * dusk. It climbs in a straight line to the next minute's number (the last to `NIGHT.dawnLife`).
    * Set minute by minute against what a build can do by then: one curve could not follow a
@@ -46,10 +52,10 @@ export const NIGHT_STAGES: readonly NightStage[] = [
     brute: 0,
     lull: 5,
     screen: 50,
-    lunge: 0,
+    lunge: 0, stones: 0, earth: 0,
     life: 1,
   },
-  { name: 'Wraiths', alive: 72, wraith: 0.16, brute: 0, lull: 5, screen: 58, lunge: 4, life: 1.05 },
+  { name: 'Wraiths', alive: 72, wraith: 0.16, brute: 0, lull: 5, screen: 58, lunge: 4, stones: 0, earth: 0, life: 1.05 },
   {
     name: 'The first knight',
     alive: 86,
@@ -57,7 +63,7 @@ export const NIGHT_STAGES: readonly NightStage[] = [
     brute: 0,
     lull: 5,
     screen: 66,
-    lunge: 4,
+    lunge: 4, stones: 0, earth: 0,
     life: 1.2,
   },
   {
@@ -67,7 +73,7 @@ export const NIGHT_STAGES: readonly NightStage[] = [
     brute: 0.03,
     lull: 6,
     screen: 76,
-    lunge: 4,
+    lunge: 4, stones: 0, earth: 0,
     life: 1.4,
   },
   {
@@ -77,7 +83,7 @@ export const NIGHT_STAGES: readonly NightStage[] = [
     brute: 0.04,
     lull: 6,
     screen: 88,
-    lunge: 4,
+    lunge: 4, stones: 0, earth: 0,
     life: 1.8,
   },
   {
@@ -87,7 +93,7 @@ export const NIGHT_STAGES: readonly NightStage[] = [
     brute: 0.05,
     lull: 6,
     screen: 96,
-    lunge: 4,
+    lunge: 4, stones: 4, earth: 0,
     life: 2.6,
   },
   {
@@ -97,7 +103,7 @@ export const NIGHT_STAGES: readonly NightStage[] = [
     brute: 0.07,
     lull: 7,
     screen: 104,
-    lunge: 1,
+    lunge: 1, stones: 8, earth: 4,
     life: 4.2,
   },
   {
@@ -107,7 +113,7 @@ export const NIGHT_STAGES: readonly NightStage[] = [
     brute: 0.08,
     lull: 7,
     screen: 122,
-    lunge: 2,
+    lunge: 2, stones: 11, earth: 7,
     life: 6.5,
   },
   {
@@ -117,7 +123,7 @@ export const NIGHT_STAGES: readonly NightStage[] = [
     brute: 0.1,
     lull: 7,
     screen: 146,
-    lunge: 4,
+    lunge: 4, stones: 14, earth: 10,
     life: 9.5,
   },
   {
@@ -127,7 +133,7 @@ export const NIGHT_STAGES: readonly NightStage[] = [
     brute: 0.12,
     lull: 10,
     screen: 175,
-    lunge: 6,
+    lunge: 6, stones: 18, earth: 14,
     life: 13,
   },
 ];
