@@ -28,7 +28,7 @@ import {
   torus,
   transformGeometry,
 } from '@thunderclap-engine/engine/geom';
-import { limb, Parts, trs } from './geo';
+import { limb, Parts, sheet, trs } from './geo';
 import { GLOW, HERO, lin, type Rgb, SURFACE } from './palette';
 import type { Joint, RigLook } from './rig';
 
@@ -65,6 +65,8 @@ export interface Body {
   height: number;
   /** Stride length in metres: walk phase advances 2 pi per stride. */
   stride: number;
+  /** The joint table at full charge (the Bell-Eater enraged), blended in by the crowd. */
+  chargedJoints?: Joint[];
 }
 
 const PI = Math.PI;
@@ -235,8 +237,14 @@ export function bruteBody(): Body {
   for (const side of [1, -1]) {
     p.add(
       ball(0.38, 1),
-      hide,
+      iron,
       trs(side * shX, shY + 0.1, -0.02, 0, 0, side * -0.3, 1.1, 0.8, 1.05),
+      J_SPINE,
+    );
+    p.add(
+      torus({ radius: 0.33, tube: 0.05, segments: [4, 10] }),
+      edge,
+      trs(side * (shX - 0.02), shY - 0.03, -0.02, 0, 0, side * -0.3, 1.1, 1, 1.05),
       J_SPINE,
     );
   }
@@ -420,12 +428,22 @@ export function graveKnightBody(): Body {
     );
   }
   // A long cape from the shoulders, widening to the hem: the back view is one dark shape.
-  p.add(
-    cyl(0.36 * s, 0.56 * s, 6),
-    cloth,
-    trs(0, shY - 0.66 * s, -0.24 * s, 0.1, 0, 0, 1, 1.32 * s, 0.28),
-    J_EXTRA,
+  const capeTop = shY + 0.02 * s;
+  const cape = sheet(
+    8,
+    6,
+    (u, v, o) => {
+      const th = (u - 0.5) * 2.9;
+      const r = (0.33 + 0.26 * v) * s;
+      // A torn hem: long and short tongues of cloth.
+      const torn = (0.5 + 0.5 * Math.sin(u * 23.0 + 1.3)) * 0.2 * s * v * v;
+      o[0] = Math.sin(th) * r;
+      o[1] = capeTop - (capeTop - 0.22 * s) * v + torn;
+      o[2] = -Math.cos(th) * r * (0.6 + 0.25 * v) - (0.04 + 0.1 * v) * s;
+    },
+    (_u, v) => v,
   );
+  p.cloth(cape, cloth, J_SPINE, 0.3);
   // Helm: a tall barrel, a slit of grave-light, two great pale horns.
   const hy = 1.76 * s;
   p.add(cyl(0.16 * s, 0.17 * s, 8), P, trs(0, hy, 0, 0, PI / 8, 0, 1, 0.34 * s, 1), J_HEAD);
@@ -444,18 +462,18 @@ export function graveKnightBody(): Body {
       p,
       horn,
       [bx, by, 0],
-      [bx + side * 0.24 * s, by + 0.14 * s, -0.05 * s],
-      0.07 * s,
-      0.05 * s,
+      [bx + side * 0.3 * s, by + 0.14 * s, -0.05 * s],
+      0.085 * s,
+      0.06 * s,
       J_HEAD,
       5,
     );
     seg(
       p,
       horn,
-      [bx + side * 0.24 * s, by + 0.14 * s, -0.05 * s],
-      [bx + side * 0.3 * s, by + 0.48 * s, -0.16 * s],
-      0.05 * s,
+      [bx + side * 0.3 * s, by + 0.14 * s, -0.05 * s],
+      [bx + side * 0.4 * s, by + 0.62 * s, -0.2 * s],
+      0.06 * s,
       0,
       J_HEAD,
       5,
@@ -472,33 +490,39 @@ export function graveKnightBody(): Body {
     seg(p, P, [ex, elY, 0], [ex, wrY, 0], 0.085 * s, 0.1 * s, fore, 7);
     p.add(ball(0.11 * s, 0), E, trs(ex, wrY - 0.06 * s, 0), fore);
   }
-  // The greatsword in the right hand: a broad pale blade with a line of grave-light down it.
+  // The greatsword in the right hand, carried upright at the shoulder: a tall pale blade with a
+  // line of grave-light down it, the highest thing in the crowd. `reach` brings it down ahead.
   const gx = -shX - 0.03 * s;
   const gy = wrY - 0.06 * s;
+  // The rest pose points the blade forward and up; the bent arm then stands it upright.
+  const bdY = 0.41;
+  const bdZ = 0.91;
+  const along = (d: number): V3 => [gx, gy + bdY * d * s, 0.02 * s + bdZ * d * s];
+  const h0 = along(-0.2);
+  const h1 = along(0.16);
+  const tip = along(1.72);
   p.add(
-    box({ size: [0.05 * s, 0.34 * s, 0.05 * s] }),
+    box({ size: [0.05 * s, 1, 0.05 * s] }),
     lin(SURFACE.leather),
-    trs(gx, gy, 0.02 * s, 1.0),
+    limb(h0[0], h0[1], h0[2], h1[0], h1[1], h1[2]),
     J_FORE_R,
   );
+  p.add(ball(0.06 * s, 0), E, trs(h0[0], h0[1], h0[2]), J_FORE_R);
+  p.add(box({ size: [0.5 * s, 0.07 * s, 0.08 * s] }), E, trs(h1[0], h1[1], h1[2], -1.15), J_FORE_R);
   p.add(
-    box({ size: [0.46 * s, 0.07 * s, 0.08 * s] }),
-    E,
-    trs(gx, gy - 0.05 * s, 0.17 * s, 1.1),
-    J_FORE_R,
-  );
-  p.add(
-    box({ size: [0.17 * s, 1, 0.035 * s] }),
-    E,
-    limb(gx, gy - 0.05 * s, 0.18 * s, gx, gy - 0.6 * s, 1.5 * s),
-    J_FORE_R,
-  );
-  p.add(
-    box({ size: [0.04 * s, 1, 0.045 * s] }),
+    box({ size: [0.19 * s, 1, 0.035 * s] }),
     lin(SURFACE.steelDark),
-    limb(gx, gy - 0.04 * s, 0.2 * s, gx, gy - 0.59 * s, 1.46 * s),
+    limb(h1[0], h1[1], h1[2], tip[0], tip[1], tip[2]),
     J_FORE_R,
-    0.1,
+  );
+  const f0 = along(0.2);
+  const f1 = along(1.6);
+  p.add(
+    box({ size: [0.05 * s, 1, 0.05 * s] }),
+    GLOW.graveLight,
+    limb(f0[0], f0[1], f0[2], f1[0], f1[1], f1[2]),
+    J_FORE_R,
+    0.55,
   );
   const joints: Joint[] = [
     { pivot: [0, 0, 0] },
@@ -518,16 +542,16 @@ export function graveKnightBody(): Body {
       pivot: [-shX, shY, 0],
       parent: J_SPINE,
       base: -0.2,
-      swing: 0.15,
+      swing: 0.06,
       phase: 0,
-      reach: -1.6,
-      idle: 0.05,
-      rollBase: -0.1,
+      reach: 0.15,
+      idle: 0.03,
+      rollBase: -0.12,
     },
     ...legJoints(hipY, hipX, 0.4),
-    { pivot: [0, shY, -0.2 * s], parent: J_SPINE, base: 0.06, swing: 0.08, freq: 2, idle: 0.04 },
+    { pivot: [0, 0, 0] },
     { pivot: [shX + 0.03 * s, elY, 0], parent: J_ARM_L, base: -0.3, idle: 0.05 },
-    { pivot: [-shX - 0.03 * s, elY, 0], parent: J_ARM_R, base: -0.5, reach: 0.6, idle: 0.05 },
+    { pivot: [-shX - 0.03 * s, elY, 0], parent: J_ARM_R, base: -1.2, reach: 1.15, idle: 0.03 },
     ...shinJoints(kneeY, hipX, 0.5),
   ];
   return {
@@ -540,7 +564,9 @@ export function graveKnightBody(): Body {
       height: KIND_HEIGHT[3],
       roughness: 0.8,
       metallic: 0.1,
-      rim: 0.12,
+      rim: 0.3,
+      cloth: [0.1, 0.5, 0.05, 0.12],
+      ground: 0.35,
     },
     height: KIND_HEIGHT[3],
     stride: 1.9,
@@ -581,6 +607,39 @@ export function bellEaterBody(): Body {
     );
   }
   seg(p, B, [-shX, shY, 0], [shX, shY, 0], 0.26, 0.26, J_SPINE, 7);
+  // The spine: a ridge of pale spikes over the dark hump, so its back is as plain as its face.
+  // Between them the hide is split, and the splits burn with grave-light when it is enraged.
+  for (let i = 0; i < 6; i++) {
+    const f = i / 5;
+    const y = 2.25 + f * 1.95;
+    const z = -1.02 - Math.sin(f * PI) * 0.3 + f * 0.25;
+    const len = 0.55 + Math.sin(f * PI) * 0.5;
+    seg(p, B, [0, y, z + 0.25], [0, y + len * 0.55, z - len * 0.8], 0.17, 0, J_SPINE, 5);
+    if (i < 5) {
+      p.add(
+        box({ size: [0.1, 0.34, 0.08] }),
+        lin(SURFACE.socket),
+        trs(0, y + 0.2, z - 0.02 + 0.03 * i, 0.25),
+        J_SPINE,
+        10.9,
+      );
+    }
+  }
+  // Rags of its shroud hang from the arms and trail.
+  for (const side of [1, -1]) {
+    const rag = sheet(
+      3,
+      4,
+      (u, v, o) => {
+        const torn = (0.5 + 0.5 * Math.sin(u * 17 + side)) * 0.5 * v;
+        o[0] = side * (shX * (0.75 + 0.55 * u) + 0.1 * v);
+        o[1] = shY - 0.15 - u * 0.8 - v * (1.5 - torn);
+        o[2] = -0.3 - 0.25 * v;
+      },
+      (_u, v) => v,
+    );
+    p.cloth(rag, hide, J_SPINE, 0.3);
+  }
   // The bell, swinging inside the ribs on its own joint, pale light inside its mouth.
   const bell = lathe(
     [0.0, 0.7, 0.26, 0.68, 0.42, 0.5, 0.5, 0.15, 0.56, -0.2, 0.72, -0.52, 0.74, -0.6, 0.6, -0.58],
@@ -588,6 +647,25 @@ export function bellEaterBody(): Body {
   );
   p.add(bell, lin(SURFACE.bronze), trs(0, 3.05, 0.2), J_EXTRA);
   p.add(ball(0.3), GLOW.graveLight, trs(0, 2.66, 0.2, 0, 0, 0, 1, 0.4, 1), J_EXTRA, 0.5);
+  // Cracks down the bell: dark lines at rest, split open and burning when it is enraged.
+  for (let c = 0; c < 5; c++) {
+    const a = (c / 5) * PI * 2 + 0.4;
+    const top: V3 = [Math.sin(a) * 0.45, 3.45 - (c % 2) * 0.2, 0.2 + Math.cos(a) * 0.45];
+    const mid: V3 = [Math.sin(a + 0.25) * 0.6, 3.0, 0.2 + Math.cos(a + 0.25) * 0.6];
+    const low: V3 = [Math.sin(a - 0.1) * 0.74, 2.5, 0.2 + Math.cos(a - 0.1) * 0.74];
+    for (const [q0, q1] of [
+      [top, mid],
+      [mid, low],
+    ] as const) {
+      p.add(
+        box({ size: [0.07, 1, 0.07] }),
+        lin(SURFACE.socket),
+        limb(q0[0], q0[1], q0[2], q1[0], q1[1], q1[2]),
+        J_EXTRA,
+        11.6,
+      );
+    }
+  }
   p.add(ball(0.16), lin(SURFACE.iron), trs(0, 2.36, 0.2), J_EXTRA);
   // Skull: long, horned, jaw hanging open, pale eyes.
   const hy = 4.45;
@@ -596,8 +674,8 @@ export function bellEaterBody(): Body {
   for (const sx of [-1, 1]) {
     p.add(ball(0.15, 0), lin(SURFACE.socket), trs(sx * 0.22, hy + 0.05, 1.16), J_HEAD);
     p.add(ball(0.07, 0), GLOW.graveLight, trs(sx * 0.22, hy + 0.05, 1.27), J_HEAD, 2);
-    seg(p, Bd, [sx * 0.35, hy + 0.25, 0.4], [sx * 0.95, hy + 0.6, 0.0], 0.2, 0.14, J_HEAD);
-    seg(p, Bd, [sx * 0.95, hy + 0.6, 0.0], [sx * 1.1, hy + 1.2, -0.5], 0.14, 0, J_HEAD);
+    seg(p, B, [sx * 0.35, hy + 0.25, 0.4], [sx * 1.05, hy + 0.55, 0.0], 0.22, 0.16, J_HEAD);
+    seg(p, B, [sx * 1.05, hy + 0.55, 0.0], [sx * 1.35, hy + 1.25, -0.45], 0.16, 0, J_HEAD);
   }
   // Long arms that reach the ground, with great claws.
   for (const side of [1, -1]) {
@@ -657,13 +735,35 @@ export function bellEaterBody(): Body {
     { pivot: [-shX * 1.3, 2.5, 0.2], parent: J_ARM_R, base: 0.25, idle: 0.05, reach: -0.4 },
     ...shinJoints(kneeY, 0.69, 0.4),
   ];
+  // Enraged it rears up off its knuckles, throws its head back and its arms wide, and the bell
+  // swings hard: a different outline, not a different colour.
+  const charged = joints.map((j) => ({ ...j }));
+  Object.assign(charged[J_SPINE], { base: 0.16, idle: 0.09, roll: 0.14, swing: 0.09 });
+  Object.assign(charged[J_HEAD], { base: -0.75, idle: 0.22 });
+  Object.assign(charged[J_ARM_L], { base: -0.95, rollBase: 0.5, idle: 0.16, swing: 0.55 });
+  Object.assign(charged[J_ARM_R], { base: -0.95, rollBase: -0.5, idle: 0.16, swing: 0.55 });
+  Object.assign(charged[J_FORE_L], { base: -0.55, idle: 0.2 });
+  Object.assign(charged[J_FORE_R], { base: -0.55, idle: 0.2 });
+  Object.assign(charged[J_EXTRA], { swing: 0.9, idle: 0.75, roll: 0.4 });
   // Built at 5.6 m and brought down: it must tower, but not hide the Warden behind it.
   const k = KIND_HEIGHT[4] / 5.6;
+  const geometry = scaled(p.build(), joints, k);
+  for (const j of charged) j.pivot = [j.pivot[0] * k, j.pivot[1] * k, j.pivot[2] * k];
   return {
     name: 'bell-eater',
-    geometry: scaled(p.build(), joints, k),
+    geometry,
     joints,
-    look: { glow: GLOW.graveLight, edge: GLOW.ash, height: KIND_HEIGHT[4], roughness: 1 },
+    chargedJoints: charged,
+    look: {
+      glow: GLOW.graveLight,
+      edge: GLOW.ash,
+      height: KIND_HEIGHT[4],
+      roughness: 1,
+      rim: 0.22,
+      cloth: [0.1, 0.6, 0.07, 0.1],
+      ground: 0.4,
+      chargeGlow: 3,
+    },
     height: KIND_HEIGHT[4],
     stride: 2.6 * k,
   };
@@ -671,6 +771,12 @@ export function bellEaterBody(): Body {
 
 // ---------------------------------------------------------------- the warden --
 
+/**
+ * The Warden, read from above and behind at 40 to 60 px: a pale helm with a violet crest, two
+ * pale pauldrons wider than the body, a violet cloak that hangs between them and trails when he
+ * walks, a pale shield out on his left, a bright blade out on his right, and over his head a
+ * slim pole with a swallow-tailed banner in his colour.
+ */
 export function wardenBody(): Body {
   const p = new Parts(true);
   const S = lin(SURFACE.steel);
@@ -681,7 +787,7 @@ export function wardenBody(): Body {
   const hipY = 0.95;
   const kneeY = 0.52;
   const shY = 1.47;
-  const shX = 0.29;
+  const shX = 0.31;
   const elY = 1.2;
   const wrY = 0.96;
   const hipX = 0.13;
@@ -689,75 +795,134 @@ export function wardenBody(): Body {
     const leg = side > 0 ? J_LEG_L : J_LEG_R;
     const shin = side > 0 ? J_SHIN_L : J_SHIN_R;
     const x = side * hipX;
-    seg(p, Sd, [x, hipY, 0], [x, kneeY, 0], 0.11, 0.095, leg, 7);
-    p.add(ball(0.095, 1), S, trs(x, kneeY, 0.04), shin);
-    seg(p, S, [x, kneeY, 0], [x, 0.04, 0], 0.09, 0.095, shin, 7);
-    p.add(ball(0.11, 1), S, trs(x, 0.055, 0.08, 0, 0, 0, 1, 0.55, 1.3), shin);
+    seg(p, Sd, [x, hipY, 0], [x, kneeY, 0], 0.115, 0.1, leg, 7);
+    p.add(ball(0.1, 1), S, trs(x, kneeY, 0.04), shin);
+    seg(p, S, [x, kneeY, 0], [x, 0.04, 0], 0.095, 0.1, shin, 7);
+    p.add(ball(0.115, 1), S, trs(x, 0.055, 0.08, 0, 0, 0, 1, 0.55, 1.3), shin);
   }
   // Hips: fauld, belt and a tabard front in his colour.
   p.add(cyl(0.24, 0.31, 8), S, trs(0, hipY - 0.04, 0, 0, 0, 0, 1, 0.28, 0.85), J_STILL);
-  p.add(box({ size: [0.26, 0.5, 0.03] }), cloak, trs(0, hipY - 0.2, 0.275, -0.1), J_STILL);
+  p.add(box({ size: [0.24, 0.5, 0.03] }), cloak, trs(0, hipY - 0.2, 0.275, -0.1), J_STILL);
   p.add(cyl(0.25, 0.25, 8), leather, trs(0, hipY + 0.1, 0, 0, 0, 0, 1, 0.07, 0.82), J_SPINE);
-  // Cuirass and gorget.
-  p.add(cyl(0.3, 0.23, 8), S, trs(0, 1.27, 0, 0, 0, 0, 1, 0.44, 0.78), J_SPINE);
-  p.add(cyl(0.13, 0.18, 8), Sd, trs(0, 1.52, 0, 0, 0, 0, 1, 0.1, 1), J_SPINE);
+  // Cuirass, and a dark gorget: the gap that makes the helm a head and not a lump.
+  p.add(cyl(0.3, 0.22, 8), S, trs(0, 1.27, 0, 0, 0, 0, 1, 0.44, 0.76), J_SPINE);
+  p.add(cyl(0.1, 0.15, 8), Sd, trs(0, 1.53, 0, 0, 0, 0, 1, 0.12, 1), J_SPINE);
+  // Pauldrons: two broad pale plates, each with a lower lame, wider than everything below.
   for (const side of [1, -1]) {
     p.add(
-      ball(0.185),
+      ball(0.2),
       S,
-      trs(side * shX, shY + 0.03, 0, 0, 0, side * -0.25, 1.12, 0.74, 1.08),
+      trs(side * (shX + 0.02), shY + 0.05, 0, 0, 0, side * -0.3, 1.2, 0.66, 1.12),
+      J_SPINE,
+    );
+    p.add(
+      ball(0.16, 1),
+      Sd,
+      trs(side * (shX + 0.1), shY - 0.07, 0, 0, 0, side * -0.55, 1.1, 0.6, 1.05),
       J_SPINE,
     );
   }
-  // The cloak: a mantle over the shoulders and a wide fall behind, to the calf. From the game
-  // camera this is most of what the player sees of him, so it is broad and it is his colour.
-  p.add(ball(0.3), cloak, trs(0, shY + 0.07, -0.06, 0, 0, 0, 1.5, 0.5, 0.95), J_SPINE);
-  p.add(cyl(0.33, 0.58, 7), cloak, trs(0, shY - 0.62, -0.27, 0.12, 0, 0, 1, 1.28, 0.3), J_EXTRA);
-  p.add(cyl(0.25, 0.5, 5), cloakD, trs(0, shY - 0.66, -0.2, 0.12, 0, 0, 1, 1.2, 0.2), J_EXTRA);
-  // His standard: a pole at his back that carries his colour above the heads of the dead, with a
-  // moon-silver finial. When the crowd closes round him this is what the player still sees.
-  seg(p, leather, [0, 1.15, -0.2], [0, 3.02, -0.3], 0.028, 0.024, J_SPINE, 5);
-  p.add(cyl(0.3, 0.22, 6), cloak, trs(0, 2.58, -0.28, 0, 0, 0, 1, 0.8, 1), J_SPINE);
-  p.add(cyl(0.22, 0, 6), cloakD, trs(0, 2.04, -0.26, 0, 0, 0, 1, 0.28, 1), J_SPINE);
-  p.add(ball(0.075, 1), GLOW.sword, trs(0, 3.08, -0.3, 0, 0, 0, 1, 1.4, 1), J_SPINE, 0.9);
-  // Helm: a great helm with a dark visor slit and a tall plume in his colour.
-  const hy = 1.7;
-  p.add(cyl(0.15, 0.155, 8), S, trs(0, hy, 0, 0, 0, 0, 1, 0.28, 1), J_HEAD);
-  p.add(ball(0.15), S, trs(0, hy + 0.13, 0, 0, 0, 0, 1, 0.55, 1), J_HEAD);
-  p.add(box({ size: [0.21, 0.03, 0.03] }), lin(SURFACE.socket), trs(0, hy + 0.03, 0.145), J_HEAD);
-  p.add(ball(0.13, 1), cloak, trs(0, hy + 0.27, -0.09, -0.5, 0, 0, 0.5, 1.15, 1.7), J_HEAD);
+  // The cloak: pinned across the back of the shoulders, under the pauldrons, falling to the
+  // calf and flaring. It is cloth: the rig trails it behind him when he walks and ripples it.
+  const hemY = 0.3;
+  const topY = shY + 0.04;
+  const cloakSheet = sheet(
+    10,
+    6,
+    (u, v, o) => {
+      const th = (u - 0.5) * 3.7; // a little over 200 degrees round the back
+      const pleat = Math.cos(u * PI * 9) * 0.035 * v;
+      const r = 0.29 + 0.3 * v + pleat;
+      const deep = 0.62 + 0.3 * v;
+      o[0] = Math.sin(th) * r;
+      o[1] = topY + (hemY - topY) * v + Math.cos(u * PI * 9) * 0.03 * v * v;
+      o[2] = -Math.cos(th) * r * deep - 0.03 - 0.1 * v;
+    },
+    (_u, v) => v,
+  );
+  p.cloth(cloakSheet, cloak, J_SPINE, 0.32);
+  // A collar of the same cloth behind the neck, so the cloak visibly hangs from him.
+  p.add(ball(0.2, 1), cloakD, trs(0, shY + 0.08, -0.13, 0, 0, 0, 1.25, 0.34, 0.6), J_SPINE);
+  // His standard: a slim pole at his back, a crossbar, and a narrow swallow-tailed banner that
+  // hangs above the heads of the dead and streams when he walks. A moon-silver finial tops it.
+  const poleTop = 3.16;
+  const pz = -0.24;
+  seg(p, Sd, [0, 1.2, pz + 0.05], [0, poleTop, pz], 0.022, 0.018, J_SPINE, 5);
+  seg(p, Sd, [-0.19, poleTop - 0.1, pz], [0.19, poleTop - 0.1, pz], 0.016, 0.016, J_SPINE, 4);
+  const banner = sheet(
+    4,
+    5,
+    (u, v, o) => {
+      const tail = 0.2 * (1 - Math.abs(u * 2 - 1)); // the notch of the swallow tail
+      o[0] = (u - 0.5) * 0.34 * (1 - 0.12 * v);
+      o[1] = poleTop - 0.11 - v * (0.62 - tail);
+      o[2] = pz - 0.012 - 0.02 * Math.sin(u * PI) * v;
+    },
+    (_u, v) => v * 0.9,
+  );
+  p.cloth(banner, cloak, J_SPINE, 0.18);
+  p.add(ball(0.05, 1), GLOW.sword, trs(0, poleTop + 0.07, pz, 0, 0, 0, 1, 1.5, 1), J_SPINE, 1.0);
+  // Helm: a round sallet, a dark slit, a steel comb and a crest of his colour that runs back
+  // into a tail of cloth.
+  const hy = 1.74;
+  p.add(ball(0.168), S, trs(0, hy, 0.005, 0, 0, 0, 1, 1.05, 1.1), J_HEAD);
+  p.add(cyl(0.15, 0.17, 8), Sd, trs(0, hy - 0.13, 0.0, 0, 0, 0, 1, 0.1, 1.08), J_HEAD);
+  p.add(box({ size: [0.2, 0.028, 0.03] }), lin(SURFACE.socket), trs(0, hy + 0.0, 0.172), J_HEAD);
+  p.add(box({ size: [0.035, 0.1, 0.3] }), cloak, trs(0, hy + 0.2, -0.02, -0.12), J_HEAD);
+  const tail = sheet(
+    1,
+    3,
+    (u, v, o) => {
+      o[0] = (u - 0.5) * 0.11 * (1 - 0.4 * v);
+      o[1] = hy + 0.24 - 0.34 * v * v;
+      o[2] = -0.15 - 0.3 * v;
+    },
+    (_u, v) => v * 0.5,
+  );
+  p.cloth(tail, cloak, J_HEAD);
   // Arms.
   for (const side of [1, -1]) {
     const arm = side > 0 ? J_ARM_L : J_ARM_R;
     const fore = side > 0 ? J_FORE_L : J_FORE_R;
     const x = side * shX;
     const ex = x + side * 0.03;
-    seg(p, Sd, [x, shY, 0], [ex, elY, 0], 0.08, 0.07, arm, 7);
-    p.add(ball(0.075, 0), S, trs(ex, elY, 0), fore);
-    seg(p, S, [ex, elY, 0], [ex, wrY, 0], 0.068, 0.078, fore, 7);
-    p.add(ball(0.085, 0), Sd, trs(ex, wrY - 0.05, 0), fore);
+    seg(p, Sd, [x, shY, 0], [ex, elY, 0], 0.085, 0.075, arm, 7);
+    p.add(ball(0.08, 0), S, trs(ex, elY, 0), fore);
+    seg(p, S, [ex, elY, 0], [ex, wrY, 0], 0.072, 0.082, fore, 7);
+    p.add(ball(0.09, 0), Sd, trs(ex, wrY - 0.05, 0), fore);
   }
-  // Round shield on the left forearm: his colour in a steel rim, with a steel boss.
-  const sx = shX + 0.14;
-  p.add(cyl(0.34, 0.34, 12), cloak, trs(sx, 1.08, 0.05, 0, 0, PI / 2, 1, 0.05, 1), J_FORE_L);
+  // The shield on the left forearm: a pale round with a broad rim and his colour at its heart,
+  // tipped back so its face is toward the sky and the camera.
+  const sx = shX + 0.15;
+  const sy = 1.07;
+  const tilt = PI / 2 + 0.4;
+  p.add(cyl(0.37, 0.37, 12), Sd, trs(sx, sy, 0.04, 0, 0, tilt, 1, 0.05, 1), J_FORE_L);
   p.add(
-    torus({ radius: 0.34, tube: 0.035, segments: [5, 14] }),
+    torus({ radius: 0.36, tube: 0.045, segments: [5, 14] }),
     S,
-    trs(sx + 0.005, 1.08, 0.05, 0, 0, PI / 2),
+    trs(sx + 0.008, sy + 0.003, 0.04, 0, 0, tilt),
     J_FORE_L,
   );
-  p.add(ball(0.09), S, trs(sx + 0.03, 1.08, 0.05, 0, 0, 0, 0.6, 1, 1), J_FORE_L);
-  // The sword in the right hand: grip, guard, a broad moon-silver blade that glows.
+  p.add(
+    cyl(0.2, 0.2, 10),
+    cloak,
+    trs(sx + 0.03, sy + 0.012, 0.04, 0, 0, tilt, 1, 0.03, 1),
+    J_FORE_L,
+  );
+  p.add(ball(0.075), S, trs(sx + 0.05, sy + 0.02, 0.04, 0, 0, 0, 0.6, 1, 1), J_FORE_L);
+  // The sword in the right hand, held out from the body: grip, a wide guard, and a long broad
+  // moon-silver blade that glows.
   const gx = -shX - 0.03;
   const gy = wrY - 0.05;
-  p.add(box({ size: [0.035, 0.22, 0.035] }), leather, trs(gx, gy, 0.02, 1.1), J_FORE_R);
-  p.add(box({ size: [0.3, 0.045, 0.05] }), S, trs(gx, gy - 0.04, 0.12, 1.1), J_FORE_R);
+  p.add(box({ size: [0.04, 0.24, 0.04] }), leather, trs(gx, gy, 0.02, 1.25), J_FORE_R);
+  p.add(ball(0.045, 0), S, trs(gx, gy + 0.04, -0.1), J_FORE_R);
+  p.add(box({ size: [0.36, 0.05, 0.055] }), S, trs(gx, gy - 0.03, 0.13, 1.25), J_FORE_R);
   p.add(
-    box({ size: [0.085, 1, 0.02] }),
+    box({ size: [0.1, 1, 0.024] }),
     GLOW.sword,
-    limb(gx, gy - 0.05, 0.13, gx, gy - 0.42, 1.12),
+    limb(gx, gy - 0.035, 0.14, gx - 0.05, gy - 0.27, 1.2),
     J_FORE_R,
-    1.1,
+    0.85,
   );
   const joints: Joint[] = [
     { pivot: [0, 0, 0] },
@@ -766,34 +931,26 @@ export function wardenBody(): Body {
     {
       pivot: [shX, shY, 0],
       parent: J_SPINE,
-      base: -0.15,
-      swing: 0.3,
+      base: -0.1,
+      swing: 0.14,
       phase: PI,
-      idle: 0.04,
-      rollBase: 0.15,
+      idle: 0.03,
+      rollBase: 0.3,
     },
     {
       pivot: [-shX, shY, 0],
       parent: J_SPINE,
-      base: -0.2,
-      swing: 0.25,
+      base: -0.15,
+      swing: 0.2,
       phase: 0,
       reach: -1.2,
       idle: 0.04,
-      rollBase: -0.1,
+      rollBase: -0.34,
     },
     ...legJoints(hipY, hipX, 0.55),
-    {
-      pivot: [0, shY, -0.18],
-      parent: J_SPINE,
-      base: 0.08,
-      swing: 0.1,
-      freq: 2,
-      idle: 0.04,
-      reach: 0.4,
-    },
-    { pivot: [shX + 0.03, elY, 0], parent: J_ARM_L, base: -0.9, idle: 0.04 },
-    { pivot: [-shX - 0.03, elY, 0], parent: J_ARM_R, base: -0.4, reach: -0.3, idle: 0.04 },
+    { pivot: [0, 0, 0] },
+    { pivot: [shX + 0.03, elY, 0], parent: J_ARM_L, base: -1.0, idle: 0.04 },
+    { pivot: [-shX - 0.03, elY, 0], parent: J_ARM_R, base: -0.62, reach: -0.3, idle: 0.04 },
     ...shinJoints(kneeY, hipX, 0.6),
   ];
   // Built at 1.9 m and scaled up: a head taller than a shambler, so he is found by size too.
@@ -810,6 +967,9 @@ export function wardenBody(): Body {
       metallic: 0.1,
       rim: 0.3,
       cap: 0.97,
+      cloth: [0.06 * k, 0.36 * k, 0.035 * k, 0.1 * k],
+      hero: true,
+      ground: 0.25,
     },
     height: WARDEN_HEIGHT,
     stride: 1.4 * k,

@@ -12,6 +12,7 @@ import {
   KIND_HEIGHT,
   KIND_RADIUS,
 } from './index';
+import { bakeGround, pathAt } from './yard';
 
 function setup() {
   const fake = createFakeDevice();
@@ -101,5 +102,66 @@ describe('createWorldArt', () => {
     expect(counts.typedArrays).toBeLessThanOrEqual(8);
     expect(counts.arrayBuffers).toBe(0);
     art.dispose();
+  });
+
+  it('turns the Bell-Eater to rage and the night to dawn without allocating', () => {
+    const { fake, renderer, art } = setup();
+    const horde = createHorde(200);
+    for (let i = 0; i < 300; i++) horde.step(1 / 60);
+    horde.view.bossPhase = 2;
+    horde.view.tier = 1;
+    const night0 = art.night.lights.ambient[0];
+    let t = 0;
+    let worst = 0;
+    for (let i = 0; i < 40; i++) {
+      t += 1 / 30;
+      const frame = renderer.beginFrame(t, 1 / 30);
+      const counts = countAllocs(() => art.draw(frame, renderer.camera, horde.view, 1, t));
+      renderer.endFrame();
+      // The first frames build pipelines; after that only uploads make byte views. One more
+      // than a calm frame: the Bell-Eater's blended rig, while it turns.
+      if (i < 5) continue;
+      expect(counts.arrayBuffers).toBe(0);
+      worst = Math.max(worst, counts.typedArrays);
+    }
+    expect(worst).toBeLessThanOrEqual(9);
+    expect(fake.errors).toEqual([]);
+    expect(art.crowd.rage).toBeGreaterThan(0.5);
+    expect(art.dawn).toBeGreaterThan(0.3);
+    expect(art.night.lights.ambient[0]).toBeGreaterThan(night0);
+    expect(art.night.lights.points.length).toBeLessThanOrEqual(ART_POINT_LIGHTS);
+    expect(renderer.stats.drawCalls).toBeLessThanOrEqual(12);
+    art.dispose();
+  });
+});
+
+describe('the ground bake', () => {
+  it('holds the paths the rules of the yard describe, and dark earth round solid things', () => {
+    const data = bakeGround([10, 10, 0]);
+    const size = Math.sqrt(data.length / 4);
+    expect(Number.isInteger(size)).toBe(true);
+    const at = (x: number, z: number, ch: number) =>
+      data[
+        (Math.floor((z / 160 + 0.5) * size) * size + Math.floor((x / 160 + 0.5) * size)) * 4 + ch
+      ];
+    // On the crypt path and well off any path.
+    expect(pathAt(0, -8)).toBeGreaterThan(0.9);
+    expect(at(0, -8, 2)).toBeGreaterThan(200);
+    expect(pathAt(9, 13)).toBe(0);
+    expect(at(9, 13, 2)).toBeLessThan(20);
+    // Dug earth at the grave, scorched earth at a brazier, clean ground elsewhere.
+    expect(at(10, 10, 3)).toBeLessThan(200);
+    const brazier = YARD_OBSTACLES.find((o) => o.kind === 'brazier');
+    if (!brazier) throw new Error('no brazier');
+    expect(at(brazier.x, brazier.z, 3)).toBeLessThan(160);
+    expect(at(9, 13, 3)).toBe(255);
+  });
+});
+
+describe('the Bell-Eater', () => {
+  it('has a second outline for its rage, on the same joints', () => {
+    const boss = deadBodies()[4];
+    expect(boss.chargedJoints?.length).toBe(boss.joints.length);
+    expect(boss.look.chargeGlow).toBeGreaterThan(0);
   });
 });

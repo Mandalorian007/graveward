@@ -1488,6 +1488,8 @@ P['gear:grave-shroud'] = {
     const foe = l.dummy(0, 20);
     const h = l.w.hero;
     l.go(0.1);
+    const seen = l.w.heroView;
+    expect(seen.untouchableT).toBe(0);
     h.hp = 40;
     expect(l.hurt(foe, 5)).toBe(5);
     expect(l.ground('grave').length).toBe(0);
@@ -1497,8 +1499,12 @@ P['gear:grave-shroud'] = {
     expect(Math.hypot(l.ground('grave')[0]!.x, l.ground('grave')[0]!.z)).toBeLessThan(0.01);
     expect(l.hurt(foe, 50, 0, 'slam')).toBe(0);
     l.go(1.9);
+    // The view says so while it lasts (the art draws a pale ward), and counts down.
+    expect(seen.untouchableT).toBeGreaterThan(0.05);
+    expect(seen.untouchableT).toBeLessThan(0.15);
     expect(l.hurt(foe, 50, 0, 'slam')).toBe(0);
     l.go(0.2);
+    expect(seen.untouchableT).toBe(0);
     // Two seconds are up: blows land again, and the shroud does not answer twice in a minute.
     expect(l.hurt(foe, 1)).toBe(1);
     expect(h.shroudT).toBe(0);

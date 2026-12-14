@@ -20,6 +20,7 @@ import {
   GRAVE_LIGHT_POWER,
   NIGHT_POST,
   type NightLights,
+  setDawn,
 } from './lights';
 import { FIRE, GLOW } from './palette';
 import { BRAZIER_FIRE_Y, createYard, type Yard } from './yard';
@@ -41,6 +42,10 @@ export interface WorldArtParts extends WorldArt {
   readonly night: NightLights;
   /** Whether to draw the Warden (the title backdrop hides him). */
   showHero: boolean;
+  /** Dev: hold the dawn at this amount (0..1); below 0 the art decides from the view. */
+  dawnOverride: number;
+  /** How far the night has turned to first light, 0..1. */
+  readonly dawn: number;
 }
 
 const KNIGHT = 3;
@@ -70,6 +75,8 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
   const graveCol = grave.map((w) => w.color as Float32Array);
   const heroPos = heroLight.position as Float32Array;
   let lastTime = Number.NaN;
+  let dawn = 0;
+  let sawBell = false;
 
   const art: WorldArtParts = {
     yard,
@@ -77,6 +84,10 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
     warden,
     night,
     showHero: true,
+    dawnOverride: -1,
+    get dawn() {
+      return dawn;
+    },
     draw(frame, _camera, view, _alpha, time) {
       const dt = Number.isNaN(lastTime) ? 1 / 60 : Math.min(0.1, Math.max(0, time - lastTime));
       lastTime = time;
@@ -91,9 +102,11 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
           0.14 * Math.sin(time * 5.3 + s) +
           0.08 * Math.sin(time * 13.7 + s * 1.7) * Math.sin(time * 3.1 + s);
         const c = brazierCol[i];
-        c[0] = FIRE.brazier[0] * BRAZIER_POWER * f;
-        c[1] = FIRE.brazier[1] * BRAZIER_POWER * f;
-        c[2] = FIRE.brazier[2] * BRAZIER_POWER * f;
+        // The fires pale as the day comes.
+        const fk = BRAZIER_POWER * f * (1 - 0.7 * dawn);
+        c[0] = FIRE.brazierLight[0] * fk;
+        c[1] = FIRE.brazierLight[1] * fk;
+        c[2] = FIRE.brazierLight[2] * fk;
         if (lights.points.length < ART_POINT_LIGHTS) lights.points.push(braziers[i]);
       }
 
@@ -111,7 +124,7 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
       }
 
       const e = view.enemies;
-      crowd.draw(frame, e, hero.x, hero.z, dt, time);
+      crowd.draw(frame, e, hero.x, hero.z, dt, time, view.bossPhase);
 
       // Grave-light: the Bell-Eater, and the Grave Knight nearest the Warden.
       let bell = -1;
@@ -129,6 +142,24 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
           }
         }
       }
+      // First light: when the Bell-Eater has risen and is gone, or the night is already won
+      // and the Warden has stayed (`tier`). While it stands, the sky only begins to grey.
+      if (bell >= 0) sawBell = true;
+      const want =
+        art.dawnOverride >= 0
+          ? art.dawnOverride
+          : view.tier >= 1 || (sawBell && bell < 0)
+            ? 1
+            : view.bossPhase >= 1
+              ? 0.12
+              : 0;
+      if (view.bossPhase < 1 && view.tier < 1) sawBell = false;
+      dawn += (want - dawn) * Math.min(1, dt * 0.5);
+      if (Math.abs(want - dawn) < 0.002) dawn = want;
+      setDawn(lights, dawn);
+
+      // A great one climbing out flares its grave-light, so the eye goes to the rise.
+      const rising = crowd.rising;
       const pulse = 0.8 + 0.2 * Math.sin(time * 2.4);
       if (knight >= 0) {
         const p = grave[0].position as Float32Array;
@@ -136,9 +167,10 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
         p[1] = 2.6;
         p[2] = e.z[knight];
         const c = graveCol[0];
-        c[0] = GLOW.graveLight[0] * GRAVE_LIGHT_POWER[0] * pulse;
-        c[1] = GLOW.graveLight[1] * GRAVE_LIGHT_POWER[0] * pulse;
-        c[2] = GLOW.graveLight[2] * GRAVE_LIGHT_POWER[0] * pulse;
+        const gk = GRAVE_LIGHT_POWER[0] * pulse * (1 + 3 * rising[0]);
+        c[0] = GLOW.graveLight[0] * gk;
+        c[1] = GLOW.graveLight[1] * gk;
+        c[2] = GLOW.graveLight[2] * gk;
         lights.points.push(grave[0]);
       }
       if (bell >= 0) {
@@ -147,9 +179,12 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
         p[1] = 3.4;
         p[2] = e.z[bell];
         const c = graveCol[1];
-        c[0] = GLOW.graveLight[0] * GRAVE_LIGHT_POWER[1] * pulse;
-        c[1] = GLOW.graveLight[1] * GRAVE_LIGHT_POWER[1] * pulse;
-        c[2] = GLOW.graveLight[2] * GRAVE_LIGHT_POWER[1] * pulse;
+        // Enraged, its light beats faster and harder.
+        const beat = 0.8 + 0.2 * Math.sin(time * (2.4 + 5 * crowd.rage));
+        const gk = GRAVE_LIGHT_POWER[1] * beat * (1 + 3 * rising[1] + 1.4 * crowd.rage);
+        c[0] = GLOW.graveLight[0] * gk;
+        c[1] = GLOW.graveLight[1] * gk;
+        c[2] = GLOW.graveLight[2] * gk;
         lights.points.push(grave[1]);
       }
     },

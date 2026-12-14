@@ -5,7 +5,13 @@
  * Keys: 1 horde (300 dead), 2 empty yard (the title backdrop), 3 one kind at a time (K cycles),
  * G game camera / orbit camera, arrows orbit and zoom, H the Warden walks or stands,
  * [ and ] fewer or more dead, P pause.
- * URL: `&mode=horde|empty|kind`, `&kind=0..4`, `&cam=game|orbit`, `&count=N`, `&yaw=deg`.
+ * URL: `&mode=horde|empty|kind|sim`, `&kind=0..4`, `&cam=game|orbit`, `&count=N`, `&yaw=deg`,
+ * `&dist=metres` (camera distance), `&pause=1`.
+ *
+ * `mode=sim` draws the real night: `&seed=1&t=300` steps the rules with the bot to `t` seconds
+ * before the first frame, then plays on. `&god=1` keeps the Warden alive (so the boss at 610 s
+ * can always be reached), `&rage=1` drops the Bell-Eater below half life, `&shroud=1` holds the
+ * Grave Shroud's ward up, `&win=1` kills the Bell-Eater (dawn).
  * `window.__gwArt` exposes the fps and draw stats for the screenshot script.
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
@@ -14,9 +20,12 @@ import { createWorldArt } from '../../art';
 import { createHorde } from '../../art/horde';
 import { YARD_LAYER } from '../../art/yard';
 import type { GwCtx } from '../../game/ctx';
+import { botChoice, botInput } from '../../rules/bot';
+import { createSim } from '../../rules/run';
+import type { RunInput, RunView } from '../../rules/types';
 import { ENEMY_KINDS } from '../../rules/types';
 
-type Mode = 'horde' | 'empty' | 'kind';
+type Mode = 'horde' | 'empty' | 'kind' | 'sim';
 
 interface ArtStats {
   fps: number;
@@ -29,6 +38,10 @@ interface ArtStats {
   mode: Mode;
   kind: string;
   frames: number;
+  /** Sim mode: seconds into the night, and whether the run has ended. */
+  simTime: number;
+  simEnded: boolean;
+  bossPhase: number;
 }
 
 declare global {
@@ -38,14 +51,62 @@ declare global {
 }
 
 const CAM_DIST = 22;
+const BELL = 4;
+
+/** The real night, stepped by the bot (dev only). */
+function createNight(q: URLSearchParams) {
+  const sim = createSim({ seed: q.get('seed') ?? '1', classId: 'warden' });
+  const { run, w } = sim;
+  const god = q.get('god') === '1';
+  const rage = q.get('rage') === '1';
+  const shroud = q.get('shroud') === '1';
+  const win = q.get('win') === '1';
+  const input: RunInput = { moveX: 0, moveZ: 0 };
+  const night = {
+    view: run.view as RunView,
+    get time() {
+      return w.time;
+    },
+    get ended() {
+      return run.pending?.kind === 'ended';
+    },
+    step(dt: number): void {
+      for (let n = 0; n < 4 && run.pending; n++) {
+        const c = botChoice(run);
+        if (!c) return;
+        // Stay past dawn, so the yard can be seen in the cold light.
+        run.choose(c.kind === 'leave' && run.pending.kind === 'dawn' ? { kind: 'stay' } : c);
+      }
+      if (god) w.hero.hp = Math.max(w.hero.hp, w.hero.hpMax * 0.6);
+      if (shroud) w.hero.shroudT = 1.5;
+      if (rage || win) {
+        const e = w.en;
+        for (let i = 0; i < e.view.count; i++) {
+          if (e.view.kind[i] !== BELL || e.view.phase[i] !== 1) continue;
+          const cap = e.hpMax[i]! * (win ? 0.001 : 0.45);
+          if (e.hp[i]! > cap) e.hp[i] = cap;
+        }
+      }
+      botInput(run, input);
+      run.step(input, dt);
+    },
+  };
+  const until = Number(q.get('t') ?? 60);
+  for (let n = 0; n < 200000 && w.time < until && !night.ended; n++) night.step(1 / 30);
+  return night;
+}
 const CAM_PITCH = (52 * Math.PI) / 180;
 const CAM_YAW = Math.PI / 4;
-const MODES: readonly Mode[] = ['horde', 'empty', 'kind'];
+const MODES: readonly Mode[] = ['horde', 'empty', 'kind', 'sim'];
 
 export default function artScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   const q = new URLSearchParams(location.search);
   const art = createWorldArt(ctx);
   const horde = createHorde(1500, 7);
+  const night = q.get('mode') === 'sim' ? createNight(q) : null;
+  const camDist = Number(q.get('dist') ?? CAM_DIST) || CAM_DIST;
+  /** What is drawn: the real night's view in sim mode, the fake horde's otherwise. */
+  const view = (): RunView => (mode === 'sim' && night ? night.view : horde.view);
   // ?layers= takes a YARD_LAYER bitmask (ground 1, stone 2, iron 4, fire 8, mist 16).
   if (q.has('layers')) art.yard.layers = Number(q.get('layers')) & YARD_LAYER.all;
   if (q.get('mist') === '0') art.yard.layers &= ~YARD_LAYER.mist;
@@ -63,7 +124,7 @@ export default function artScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   let orbitYaw = (Number(q.get('yaw') ?? 45) * Math.PI) / 180;
   let orbitPitch = CAM_PITCH;
   let orbitDist = 30;
-  let paused = false;
+  let paused = q.get('pause') === '1';
   let time = 0;
   const eye = new Float32Array(3);
   const at = new Float32Array(3);
@@ -79,6 +140,9 @@ export default function artScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     mode,
     kind: ENEMY_KINDS[kind],
     frames: 0,
+    simTime: 0,
+    simEnded: false,
+    bossPhase: 0,
   };
   window.__gwArt = stats;
 
@@ -89,6 +153,14 @@ export default function artScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     'white-space:pre';
 
   const apply = () => {
+    const dawn = q.get('dawn');
+    art.dawnOverride = dawn === null ? -1 : Number(dawn);
+    if (q.get('rage') === '1') horde.view.bossPhase = 2;
+    if (mode === 'sim') {
+      art.showHero = true;
+      stats.mode = mode;
+      return;
+    }
     horde.view.enemies.count = 0;
     if (mode === 'empty') {
       horde.target = 0;
@@ -185,7 +257,9 @@ export default function artScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     update(dt) {
       if (!paused) {
         time += dt;
-        horde.step(dt);
+        if (mode === 'sim' && night) {
+          if (!night.ended) night.step(dt);
+        } else horde.step(dt);
       }
       if (keys.has('ArrowLeft')) orbitYaw -= dt * 1.2;
       if (keys.has('ArrowRight')) orbitYaw += dt * 1.2;
@@ -197,14 +271,15 @@ export default function artScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     render(frame, camera, alpha) {
       const now = performance.now();
       frame.clear(0.012, 0.014, 0.02);
-      const h = horde.view.hero;
+      const v = view();
+      const h = v.hero;
       if (gameCam) {
         at[0] = h.x;
         at[1] = 0;
         at[2] = h.z;
-        const flat = CAM_DIST * Math.cos(CAM_PITCH);
+        const flat = camDist * Math.cos(CAM_PITCH);
         eye[0] = h.x - flat * Math.sin(CAM_YAW);
-        eye[1] = CAM_DIST * Math.sin(CAM_PITCH);
+        eye[1] = camDist * Math.sin(CAM_PITCH);
         eye[2] = h.z + flat * Math.cos(CAM_YAW);
       } else {
         at[0] = 0;
@@ -217,7 +292,7 @@ export default function artScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
       }
       camera.lookAt(eye, at);
       const t0 = performance.now();
-      art.draw(frame, camera, horde.view, alpha, time);
+      art.draw(frame, camera, v, alpha, time);
       drawAcc += performance.now() - t0;
       // fps over half-second windows, from the real frame interval.
       frames++;
@@ -229,12 +304,16 @@ export default function artScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
         stats.frameMs = acc / frames;
         stats.drawMs = drawAcc / frames;
         stats.dead = art.crowd.drawn;
+        stats.simTime = night ? night.time : 0;
+        stats.simEnded = night ? night.ended : false;
+        stats.bossPhase = v.bossPhase;
         // The renderer fills its stats at the end of the frame: read them once it has.
         setTimeout(readStats, 0);
         hud.textContent =
           `${stats.fps} fps  ${stats.frameMs.toFixed(1)} ms  art ${stats.drawMs.toFixed(2)} ms\n` +
           `${stats.dead} dead  ${stats.drawCalls} draws  ${(stats.triangles / 1000).toFixed(0)}k tris\n` +
-          `${mode}${mode === 'kind' ? ` (${ENEMY_KINDS[kind]})` : ''}  ${gameCam ? 'game cam' : 'orbit'}\n` +
+          `${mode}${mode === 'kind' ? ` (${ENEMY_KINDS[kind]})` : ''}  ${gameCam ? 'game cam' : 'orbit'}` +
+          `${mode === 'sim' ? `  night ${stats.simTime.toFixed(0)} s${stats.simEnded ? ' (ended)' : ''}` : ''}\n` +
           '1 horde  2 empty  3 kind  k next  g cam  h walk  [ ] count';
         acc = 0;
         drawAcc = 0;

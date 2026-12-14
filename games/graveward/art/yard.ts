@@ -105,34 +105,131 @@ export function pathAt(x: number, z: number): number {
   return Math.max(m, 1 - smooth(RING_WALK[1], RING_WALK[1] + 0.9, ring));
 }
 
+// The slow, broad terms of the ground are worked out once on the CPU and kept in a texture:
+// red the earth/turf patches, green the moss, blue the paths, alpha the dark earth round every
+// solid thing (dug graves, the crypt's foot, tree roots, scorched ground under the fires).
+const BAKE_SIZE = 512;
+
+function hash2(ix: number, iz: number): number {
+  let h = Math.imul(ix, 374761393) ^ Math.imul(iz, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function valueNoise(x: number, z: number): number {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const a = hash2(ix, iz);
+  const b = hash2(ix + 1, iz);
+  const c = hash2(ix, iz + 1);
+  const d = hash2(ix + 1, iz + 1);
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+}
+
+function fbm(x: number, z: number, octaves: number): number {
+  let sum = 0;
+  let amp = 0.5;
+  let norm = 0;
+  for (let o = 0; o < octaves; o++) {
+    sum += valueNoise(x, z) * amp;
+    norm += amp;
+    amp *= 0.5;
+    x = x * 2.03 + 17.1;
+    z = z * 2.03 + 9.7;
+  }
+  return sum / norm;
+}
+
+/** Darken the bake's alpha in an ellipse: 1 at the rim, `depth` inside `inner` (0..1 of it). */
+function stain(
+  a: Float32Array,
+  x: number,
+  z: number,
+  rx: number,
+  rz: number,
+  yaw: number,
+  inner: number,
+  depth: number,
+): void {
+  const k = BAKE_SIZE / GROUND_SIZE;
+  const reach = Math.max(rx, rz);
+  const i0 = Math.max(0, Math.floor((x - reach + GROUND_SIZE / 2) * k));
+  const i1 = Math.min(BAKE_SIZE - 1, Math.ceil((x + reach + GROUND_SIZE / 2) * k));
+  const j0 = Math.max(0, Math.floor((z - reach + GROUND_SIZE / 2) * k));
+  const j1 = Math.min(BAKE_SIZE - 1, Math.ceil((z + reach + GROUND_SIZE / 2) * k));
+  const cs = Math.cos(yaw);
+  const sn = Math.sin(yaw);
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const dx = (i + 0.5) / k - GROUND_SIZE / 2 - x;
+      const dz = (j + 0.5) / k - GROUND_SIZE / 2 - z;
+      const lx = (dx * cs - dz * sn) / rx;
+      const lz = (dx * sn + dz * cs) / rz;
+      const d = Math.hypot(lx, lz);
+      const m = depth + (1 - depth) * smooth(inner, 1, d);
+      const at = j * BAKE_SIZE + i;
+      a[at] = Math.min(a[at], m);
+    }
+  }
+}
+
+/** `graves` is `[x, z, yaw]` per mound. Exported for the test that times it. */
+export function bakeGround(graves: readonly number[]): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(BAKE_SIZE * BAKE_SIZE * 4);
+  const dark = new Float32Array(BAKE_SIZE * BAKE_SIZE).fill(1);
+  for (const o of YARD_OBSTACLES) {
+    if (o.kind === 'crypt') stain(dark, o.x, o.z, o.r + 2.4, o.r + 2.4, 0, 0.6, 0.5);
+    else if (o.kind === 'tree') stain(dark, o.x, o.z, o.r + 2.6, o.r + 2.6, 0, 0.2, 0.55);
+    else if (o.kind === 'monument') stain(dark, o.x, o.z, o.r + 1.3, o.r + 1.3, 0, 0.5, 0.55);
+    else stain(dark, o.x, o.z, o.r + 1.1, o.r + 1.1, 0, 0.35, 0.5);
+  }
+  for (let g = 0; g < graves.length; g += 3)
+    stain(dark, graves[g], graves[g + 1], 1.1, 1.8, graves[g + 2], 0.5, 0.68);
+  const half = GROUND_SIZE / 2;
+  for (let j = 0; j < BAKE_SIZE; j++) {
+    const z = ((j + 0.5) / BAKE_SIZE) * GROUND_SIZE - half;
+    for (let i = 0; i < BAKE_SIZE; i++) {
+      const x = ((i + 0.5) / BAKE_SIZE) * GROUND_SIZE - half;
+      const at = (j * BAKE_SIZE + i) * 4;
+      const r = Math.hypot(x, z);
+      out[at] = fbm(x * 0.11, z * 0.11, 4) * 255;
+      out[at + 1] = fbm(x * 0.42 + 17, z * 0.42 + 3, 2) * 255;
+      let path = 0;
+      if (r < RING_WALK[0] + 6) {
+        const wob = (valueNoise(x * 0.35 + 5, z * 0.35 + 9) - 0.5) * 1.1;
+        for (const [bx, bz, w] of PATH_ENDS)
+          path = Math.max(path, 1 - smooth(w, w + 0.9, segDist(x, z, 0, 0, bx, bz) + wob));
+        const ring = Math.abs(r - RING_WALK[0]) + wob;
+        path = Math.max(path, 1 - smooth(RING_WALK[1], RING_WALK[1] + 0.9, ring));
+      }
+      out[at + 2] = path * 255;
+      out[at + 3] = dark[j * BAKE_SIZE + i] * 255;
+    }
+  }
+  return out;
+}
+
 function v3(c: Rgb): string {
   return `vec3f(${c[0].toFixed(5)}, ${c[1].toFixed(5)}, ${c[2].toFixed(5)})`;
 }
 
 /**
- * The ground is painted in the fragment shader from world position, so it is sharp at any zoom
- * and costs no texture: earth and turf in broad patches, round cobbles on the paths (thinning to
- * scattered stones at their edges), ringed flagstones on the dais, darker wild ground outside
- * the fence. Colours come from the palette; nothing here is saturated.
+ * The ground is painted in the fragment shader from world position, so it is sharp at any zoom:
+ * earth and turf in broad patches, round cobbles on the paths (thinning to scattered stones at
+ * their edges), ringed flagstones on the dais, darker wild ground outside the fence. The broad
+ * terms come from one sample of the startup bake (`bakeGround`); only the fine grain, and the
+ * cobbles where there is a path, are worked out per pixel. Colours come from the palette;
+ * nothing here is saturated.
  */
 const GROUND_WGSL = /* wgsl */ `
 ${WGSL_PBR}
 
-fn gw_seg(p: vec2f, b: vec2f) -> f32 {
-  let t = saturate(dot(p, b) / dot(b, b));
-  return length(p - b * t);
-}
-
-fn gw_path(p: vec2f) -> f32 {
-  let wob = (engine_noise(p * 0.35 + vec2f(5.0, 9.0)) - 0.5) * 1.1;
-  var m = 0.0;
-${PATH_ENDS.map(
-  ([x, z, w]) =>
-    `  m = max(m, 1.0 - smoothstep(${w.toFixed(2)}, ${(w + 0.9).toFixed(2)}, gw_seg(p, vec2f(${x.toFixed(3)}, ${z.toFixed(3)})) + wob));`,
-).join('\n')}
-  let ring = abs(length(p) - ${RING_WALK[0].toFixed(2)}) + wob;
-  return max(m, 1.0 - smoothstep(${RING_WALK[1].toFixed(2)}, ${(RING_WALK[1] + 0.9).toFixed(2)}, ring));
-}
+@group(1) @binding(1) var gwSamp: sampler;
+@group(1) @binding(2) var gwBake: texture_2d<f32>;
 
 // Rounded stones: x the distance to the nearest joint, y and z two hashes of the stone.
 fn gw_stones(p: vec2f) -> vec3f {
@@ -155,28 +252,33 @@ fn gw_stones(p: vec2f) -> vec3f {
 @fragment fn fs_ground(in: VSOut) -> FragOut {
   let p = in.worldPos.xz;
   let r = length(p);
+  let bk = textureSampleLevel(gwBake, gwSamp, p / ${GROUND_SIZE.toFixed(1)} + 0.5, 0.0);
   // Earth, turf and moss in broad soft patches, with fine dry-grass strokes on top.
-  let n1 = engine_fbm(p * 0.11, 4);
-  let n2 = engine_fbm(p * 0.42 + vec2f(17.0, 3.0), 3);
-  var c = mix(${v3(lin(SURFACE.soil))}, ${v3(lin(SURFACE.turf))}, smoothstep(0.36, 0.62, n1));
+  let n2 = bk.g;
+  var c = mix(${v3(lin(SURFACE.soil))}, ${v3(lin(SURFACE.turf))}, smoothstep(0.36, 0.62, bk.r));
   c = mix(c, ${v3(lin(SURFACE.moss))}, smoothstep(0.5, 0.78, n2) * 0.75);
   let q = vec2f(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6);
-  let blades = engine_noise(q * 7.0) * engine_noise(q * 2.3 + 31.0);
-  c *= 0.9 + 0.3 * blades;
+  let blades = engine_noise(q * vec2f(9.0, 4.5));
+  c *= 0.9 + 0.18 * blades;
+  // Dug, trodden and scorched earth round every solid thing: it sits them on the ground.
+  c *= bk.a;
 
   // Cobbles on the paths: packed earth below, stones thinning out toward the verge.
-  let path = gw_path(p);
-  let st = gw_stones(p * 2.1);
-  let fine = engine_noise(p * 11.0);
-  c = mix(c, ${v3(lin(SURFACE.grout))}, path * 0.7);
-  let present = step(st.z, path * 1.5 - 0.12);
-  let stone = smoothstep(0.03, 0.12, st.x) * present;
-  var sc = mix(${v3(lin(SURFACE.cobbleDark))}, ${v3(lin(SURFACE.cobble))}, st.y);
-  sc *= (0.8 + 0.3 * smoothstep(0.05, 0.4, st.x)) * (0.92 + 0.16 * fine);
-  c = mix(c, sc, stone);
+  let path = bk.b;
+  let dais = ${DAIS_RADIUS.toFixed(2)};
+  var fine = 0.5;
+  if (path > 0.02 || r < dais + 0.6) { fine = engine_noise(p * 11.0); }
+  if (path > 0.02) {
+    let st = gw_stones(p * 2.1);
+    c = mix(c, ${v3(lin(SURFACE.grout))}, path * 0.7);
+    let present = step(st.z, path * 1.5 - 0.12);
+    let stone = smoothstep(0.03, 0.12, st.x) * present;
+    var sc = mix(${v3(lin(SURFACE.cobbleDark))}, ${v3(lin(SURFACE.cobble))}, st.y);
+    sc *= (0.8 + 0.3 * smoothstep(0.05, 0.4, st.x)) * (0.92 + 0.16 * fine);
+    c = mix(c, sc, stone);
+  }
 
   // The dais: rings of flagstones round the middle, their outer edge worn into the earth.
-  let dais = ${DAIS_RADIUS.toFixed(2)};
   if (r < dais + 0.6) {
     let wear = smoothstep(dais - 0.12, dais + 0.12, r + (n2 - 0.5) * 0.9);
     let ringI = floor(r / 1.3);
@@ -280,11 +382,14 @@ function headstone(p: Parts, rng: Random, x: number, z: number, yaw: number): vo
     shade(g, 0, 1.2, 0.55, x * 3 + z);
   }
   // The grave in front of it: a low mound of earth and turf.
-  const fx = Math.sin(yaw) * 1.0;
-  const fz = Math.cos(yaw) * 1.0;
-  const mound = icosphere({ radius: 1, subdivisions: 1 });
+  // It is heaped high enough for the moon to light one flank and leave the other dark, and the
+  // ground bake puts dug earth round its foot.
+  const fx = Math.sin(yaw) * 1.05;
+  const fz = Math.cos(yaw) * 1.05;
+  const mound = icosphere({ radius: 1, subdivisions: 2 });
   const mc = rng.chance(0.5) ? lin(SURFACE.mound) : lin(SURFACE.soil);
-  p.add(mound, mc, trs(x + fx, -0.06, z + fz, 0, yaw, 0, 0.5, 0.14, 1.0));
+  const mh = rng.range(0.2, 0.28);
+  p.add(mound, mul(mc, 0.9), trs(x + fx, -0.04, z + fz, 0, yaw, 0, 0.56, mh, 1.02));
 }
 
 function placed(g: Geometry, x: number, y: number, z: number, pitch = 0, yaw = 0): Geometry {
@@ -300,7 +405,7 @@ function clearOfObstacles(x: number, z: number, pad: number): boolean {
   return true;
 }
 
-function scatterHeadstones(p: Parts, rng: Random): number {
+function scatterHeadstones(p: Parts, rng: Random, graves: number[]): number {
   const placedAt: number[] = [];
   let count = 0;
   for (let attempt = 0; attempt < 260 && count < 84; attempt++) {
@@ -324,6 +429,7 @@ function scatterHeadstones(p: Parts, rng: Random): number {
     // Faces toward the default camera (south-west), give or take.
     const yaw = -PI / 4 + rng.range(-0.35, 0.35);
     headstone(p, rng, x, z, yaw);
+    graves.push(x + Math.sin(yaw) * 1.05, z + Math.cos(yaw) * 1.05, yaw);
     count++;
   }
   return count;
@@ -708,7 +814,11 @@ export function createYard(renderer: Renderer): Yard {
     label: 'gw-ground',
     wgsl: GROUND_WGSL,
     fragmentEntry: 'fs_ground',
+    // Opaque: the engine's default is alpha, which writes no depth.
+    blend: 'opaque',
     aux: true,
+    textures: 1,
+    sampler: 'linear-clamp',
   });
   const groundGeo = plane({ size: GROUND_SIZE, segments: 1 });
   const groundMesh = renderer.createMesh({ ...groundGeo, label: 'gw-ground' });
@@ -722,7 +832,15 @@ export function createYard(renderer: Renderer): Yard {
     else if (o.kind === 'tree') tree(stone, rng.fork(`tree-${o.x}`), o);
     else if (o.kind === 'monument') monument(stone, o, monuments++ % 2 === 0);
   }
-  const headstones = scatterHeadstones(stone, rng.fork('headstones'));
+  const graves: number[] = [];
+  const headstones = scatterHeadstones(stone, rng.fork('headstones'), graves);
+  const bake = renderer.textureFromPixels({
+    width: BAKE_SIZE,
+    height: BAKE_SIZE,
+    data: bakeGround(graves),
+    label: 'gw-ground-bake',
+  });
+  groundMat.setTexture(0, bake);
   gatePillars(stone);
   wall(stone);
   grass(stone, rng.fork('grass'));

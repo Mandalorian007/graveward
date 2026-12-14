@@ -382,6 +382,7 @@ export class World {
       hpMax: this.hero.hpMax,
       guard01: 0,
       hurtT: 99,
+      untouchableT: 0,
     };
     for (let i = 0; i < 8; i++) this.namedDeaths.push({ x: 0, z: 0, hpMax: 0 });
     for (let i = 0; i < 16; i++) this.pinnedDeaths.push({ x: 0, z: 0, id: 0 });

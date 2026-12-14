@@ -46,10 +46,10 @@ export const SURFACE = {
   moss: '#4a4e46',
   wild: '#3a3c3a',
   /** Paths and the dais: pale cold stone with dark joints. */
-  cobble: '#7e8389',
-  cobbleDark: '#62676d',
-  flag: '#868a8e',
-  grout: '#2f3031',
+  cobble: '#6e7379',
+  cobbleDark: '#575b61',
+  flag: '#777b80',
+  grout: '#343536',
   /** Headstones, the crypt, the wall. */
   stone: '#8c9094',
   stoneLight: '#a6a9ab',
@@ -97,6 +97,10 @@ export const GLOW_HEX = {
   sky: '#64666a',
   /** Fog colour: the night air. */
   fog: '#202123',
+  /** First light: the cold grey before the sun, for the sky fill, the low light and the haze. */
+  dawnSky: '#8e959c',
+  dawnSun: '#cfd6dc',
+  dawnFog: '#5b6168',
   /** The Warden's sword and the light he carries: moon-silver, nearly white. */
   sword: '#e9ecf5',
   /** Eyes of the common dead: a pale cold white. */
@@ -115,6 +119,8 @@ export const GLOW_HEX = {
 export const FIRE_HEX = {
   brazier: '#ff2e0e',
   brazierCore: '#ff4216',
+  /** The light the fires throw: paler than the flame, so what it lights keeps its own colour. */
+  brazierLight: '#ff5632',
 } as const;
 
 /** The Warden's cloak: a violet (hue ~270) that sits 45° or more from every state hue. */

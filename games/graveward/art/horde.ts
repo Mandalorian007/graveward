@@ -53,6 +53,7 @@ export function emptyRunView(): RunView {
       hpMax: 100,
       guard01: 0,
       hurtT: 99,
+      untouchableT: 0,
     },
     enemies: emptyEnemies(0),
     ground: [],
@@ -60,6 +61,12 @@ export function emptyRunView(): RunView {
     shards: { count: 0, x: new Float32Array(0), z: new Float32Array(0), homing: new Uint8Array(0) },
     shrines: [],
     arenaRadius: 30,
+    telegraphs: [],
+    shrineFx: [],
+    bossPhase: 0,
+    stormT: 0,
+    pyreT: 0,
+    tier: 0,
   };
 }
 
@@ -137,14 +144,14 @@ export function createHorde(cap = 400, seed = 7): Horde {
         e.hitT[i] += dt;
         const k = e.kind[i];
         if (e.phase[i] === 0) {
-          if (e.phaseT[i] >= RISE_TIME) {
+          if (e.phaseT[i] >= RISE_TIME[k]) {
             e.phase[i] = 1;
             e.phaseT[i] = 0;
           }
           continue;
         }
         if (e.phase[i] === 2) {
-          if (e.phaseT[i] >= DIE_TIME + 0.05) {
+          if (e.phaseT[i] >= DIE_TIME[k] + 0.05) {
             // Recycle: a new one rises somewhere else.
             spawn(i, k === 4 ? 4 : pickKind(horde), true);
           }
