@@ -9,6 +9,7 @@ import type { Camera } from '@thunderclap-engine/engine/render';
 import type { PanelOptions } from '@thunderclap-engine/engine/ui';
 import type { GwCtx } from '../game/ctx';
 import type { Choice, Pending, RunEvent, RunHud } from '../rules/types';
+import { endCopy } from './copy';
 import { buildHud, type HudCtx } from './hud';
 import {
   dawnPanel,
@@ -21,7 +22,17 @@ import {
 import { configureUi, play, resetUiNight, shared, type UiConfig } from './shared';
 import { ensureUiStyles } from './style';
 
-export { buildOf, type CardText, canBanish, cardCopy, unionCopy } from './copy';
+export {
+  buildOf,
+  type CardText,
+  type ChainCopy,
+  canBanish,
+  cardCopy,
+  chainCopy,
+  type EndCopy,
+  endCopy,
+  unionCopy,
+} from './copy';
 export type { PauseOptions, SettingsOptions, SettingsValues, TitleOptions } from './menus';
 export { pausePanel, settingsPanel, titlePanel } from './menus';
 export type { EndPanelOptions, PanelView } from './panels';
@@ -266,7 +277,7 @@ export function openChoice(
         onAgain: onEnd ? () => end('again') : undefined,
         onTitle: onEnd ? () => end('title') : undefined,
       });
-      label = pending.result.won ? 'You saw the dawn' : 'You fell';
+      label = endCopy(pending.result).banner;
       break;
     }
   }

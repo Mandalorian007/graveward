@@ -49,6 +49,8 @@ describe('pause legend', () => {
         level: 4,
         xp01: 0,
         kills: 10,
+        hp: 100,
+        hpMax: 100,
         hp01: 1,
         guard01: 1,
         slots: [{ id: 'coffin-nails', rank: 2, oath: null, cooldown01: 0 }],
@@ -57,6 +59,7 @@ describe('pause legend', () => {
         rites: [],
         rerolls: 0,
         banishes: 0,
+        canReroll: true,
         boss: null,
       },
     });

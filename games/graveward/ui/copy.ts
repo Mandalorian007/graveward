@@ -1,46 +1,30 @@
 /**
  * The words the HUD and panels print, read by id. This file is a thin adapter: the copy itself
- * belongs to the content tables, and the UI only decides how to lay it out.
- *
- * INTEGRATION: the import block below is the only thing to change when rules-build lands.
- * Replace it with
- *
- *   import { type CardText, cardText, unionText } from '../content/cards';
- *   import { GEAR } from '../content/gear';
- *   import { KEEPSAKE_MAX_RANK, KEEPSAKES } from '../content/keepsakes';
- *   import { RITES } from '../content/rites';
- *   import { maxRank, UNION_PARTS } from '../content/skills';
- *   import { canBanish } from '../rules/build';
- *
- * and delete `copy-stopgap.ts`. Names, signatures and return shapes already match.
+ * belongs to the content tables (`content/`), and the UI only decides how to lay it out.
  */
-import { SKILLS, STATE_NAME } from '../content/skills';
+import { type CardText, cardText, unionText } from '../content/cards';
+import { GEAR } from '../content/gear';
+import { KEEPSAKE_MAX_RANK, KEEPSAKES } from '../content/keepsakes';
+import { RITES } from '../content/rites';
+import { CHAINS, maxRank, SKILLS, STATE_NAME, UNION_PARTS } from '../content/skills';
+import { canBanish, SKILL_SLOTS, VOW_SKILL } from '../rules/build';
 import type {
   BuildState,
   Card,
+  EnemyKind,
   GearId,
   GearSlot,
+  HurtAttack,
   KeepsakeId,
   RiteId,
   RunHud,
+  RunResult,
   SkillId,
   StateId,
 } from '../rules/types';
-import {
-  type CardText,
-  canBanish,
-  cardText,
-  GEAR,
-  KEEPSAKE_MAX_RANK,
-  KEEPSAKES,
-  maxRank,
-  RITES,
-  UNION_PARTS,
-  unionText,
-} from './copy-stopgap';
 
 export type { CardText };
-export { canBanish, KEEPSAKE_MAX_RANK, STATE_NAME, UNION_PARTS };
+export { canBanish, KEEPSAKE_MAX_RANK, SKILL_SLOTS, STATE_NAME, UNION_PARTS, VOW_SKILL };
 
 export const GEAR_SLOTS: readonly GearSlot[] = ['weapon', 'helm', 'armor', 'boots', 'relic'];
 
@@ -228,3 +212,103 @@ export const STATE_HELP: Record<StateId, string> = {
 };
 
 export const STATE_ORDER: readonly StateId[] = ['grave', 'pinned', 'candlelight', 'named'];
+
+/** The vow skill's slot, if the HUD model carries it: always last, outside the six. */
+export function isVow(id: SkillId): boolean {
+  return id === VOW_SKILL;
+}
+
+/** A chain's name and the state it passes through, from the one table (`content/skills.ts`). */
+export interface ChainCopy {
+  /** Index in `CHAINS`, for per-chain caches. */
+  index: number;
+  name: string;
+  state: StateId;
+}
+
+const CHAIN_BY_ID = new Map<string, ChainCopy>(
+  CHAINS.map((c, index) => [c.id, { index, name: c.name, state: c.state }]),
+);
+export const CHAIN_COUNT = CHAINS.length;
+
+export function chainCopy(chainId: string): ChainCopy | null {
+  return CHAIN_BY_ID.get(chainId) ?? null;
+}
+
+/** The word under a hurt number for a blow that was drawn on the ground first. */
+export const ATTACK_WORD: Record<HurtAttack, string> = {
+  touch: '',
+  cleave: 'Cleave',
+  slam: 'Slam',
+  charge: 'Charge',
+  toll: 'Toll',
+};
+
+/** "A Grave Knight", for the line when an elite climbs out. */
+export function eliteName(kind: EnemyKind): string {
+  switch (kind) {
+    case 'grave-knight':
+      return 'A Grave Knight';
+    case 'brute':
+      return 'A Brute';
+    case 'wraith':
+      return 'A Wraith';
+    case 'shambler':
+      return 'A Shambler';
+    case 'bell-eater':
+      return 'The Bell-Eater';
+    default:
+      return 'Something old';
+  }
+}
+
+/** Why Reroll is grey, in a few words; null when it can be pressed. */
+export function rerollBlock(rerolls: number, canReroll: boolean): string | null {
+  if (rerolls <= 0) return 'None left';
+  if (!canReroll) return 'No other cards to deal';
+  return null;
+}
+
+export interface EndCopy {
+  banner: string;
+  /** What ended the night, in one plain sentence. */
+  cause: string;
+  /** When, measured against dawn. */
+  when: string;
+  /** How to avoid it next time (only for a blow that is drawn on the ground first). */
+  tip: string | null;
+}
+
+/**
+ * The end screen's words: what killed you (or that you left), and how far from dawn. `gaveUp`
+ * is the shell's to say (pause > Give up); by default a loss with no killer reads as one.
+ */
+export function endCopy(r: RunResult, gaveUp: boolean = !r.won && !r.death): EndCopy {
+  const gap = r.time - r.dawnAt;
+  const past = clock(Math.floor(Math.max(0, gap)));
+  const short = clock(Math.ceil(Math.max(0, -gap)));
+  if (r.won) {
+    return {
+      banner: 'You saw the dawn',
+      cause: 'The Bell-Eater is dead and you walked out of the graveyard.',
+      when: gap >= 60 ? `You stayed ${past} past dawn.` : `You left ${past} after dawn.`,
+      tip: null,
+    };
+  }
+  const when =
+    gap >= 0
+      ? `You held on ${past} past dawn. The Bell-Eater still stood.`
+      : `Dawn was ${short} away.`;
+  if (gaveUp || !r.death) {
+    return { banner: 'You left the yard', cause: 'You gave up the night.', when, tip: null };
+  }
+  return {
+    banner: 'You fell',
+    cause: `${r.death.text} killed you.`,
+    when,
+    tip:
+      r.death.attack === 'touch'
+        ? null
+        : `A ${ATTACK_WORD[r.death.attack].toLowerCase()} is drawn on the ground before it lands. Step out of the shape.`,
+  };
+}

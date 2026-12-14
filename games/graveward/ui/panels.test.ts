@@ -16,6 +16,8 @@ function hud(over: Partial<RunHud> = {}): RunHud {
     level: 4,
     xp01: 0.5,
     kills: 10,
+    hp: 100,
+    hpMax: 100,
     hp01: 1,
     guard01: 1,
     slots: [{ id: 'coffin-nails', rank: 2, oath: null, cooldown01: 0 }],
@@ -24,6 +26,7 @@ function hud(over: Partial<RunHud> = {}): RunHud {
     rites: [],
     rerolls: 2,
     banishes: 1,
+    canReroll: true,
     boss: null,
     ...over,
   };
@@ -274,15 +277,90 @@ describe('dawn panel', () => {
   });
 });
 
+describe('level-up edge hands', () => {
+  const ENDLESS: Card = {
+    id: 'endless:coffin-nails',
+    kind: 'endless',
+    skill: 'coffin-nails',
+    chainsWith: [],
+  };
+  const VOW: Card = {
+    id: 'skill:ossuary-choir',
+    kind: 'skill',
+    skill: 'ossuary-choir',
+    chainsWith: [],
+  };
+
+  it('greys Reroll with a reason when the hand cannot change', () => {
+    const pick = vi.fn<(c: Choice) => void>();
+    const view = levelUpPanel(document, {
+      cards: [ENDLESS],
+      hud: hud({ canReroll: false }),
+      intro: false,
+      pick,
+    });
+    const reroll = view.element.querySelector<HTMLButtonElement>('.gw-actions .gw-btn')!;
+    expect(reroll.disabled).toBe(true);
+    expect(reroll.textContent).toContain('No other cards to deal');
+    expect(reroll.getAttribute('aria-label')).toBe('Reroll: no other cards to deal. 2 left');
+    expect(view.key('KeyR')).toBe(true);
+    expect(pick).not.toHaveBeenCalled();
+    // One card: the words and the key hint say so.
+    expect(view.element.querySelector('.gw-cards')!.getAttribute('data-count')).toBe('1');
+    expect(view.element.querySelector('.gw-lede')!.textContent).toContain('One card is left');
+    expect(view.element.querySelector('.gw-hint')!.textContent).toContain('Press 1, or tap');
+    expect(view.key('Digit2')).toBe(false);
+    view.key('Digit1');
+    expect(pick).toHaveBeenCalledWith({ kind: 'card', cardId: 'endless:coffin-nails' });
+  });
+
+  it('says "none left" when the rerolls are spent, whatever the hand', () => {
+    const view = levelUpPanel(document, {
+      cards: CARDS,
+      hud: hud({ rerolls: 0, canReroll: false }),
+      intro: false,
+      pick: vi.fn(),
+    });
+    const reroll = view.element.querySelector<HTMLButtonElement>('.gw-actions .gw-btn')!;
+    expect(reroll.disabled).toBe(true);
+    expect(reroll.textContent).toContain('0 left');
+  });
+
+  it('shows the vow card as one that takes no slot, and an endless rank', () => {
+    const view = levelUpPanel(document, {
+      cards: [VOW, ENDLESS],
+      hud: hud(),
+      intro: false,
+      pick: vi.fn(),
+    });
+    const [vow, endless] = [...view.element.querySelectorAll<HTMLElement>('.gw-card')];
+    expect(vow!.dataset.kind).toBe('vow');
+    expect(vow!.textContent).toContain('Vow earned · Takes no skill slot');
+    expect(vow!.textContent).toContain('Ossuary Choir');
+    expect(endless!.dataset.kind).toBe('endless');
+    expect(endless!.textContent).toContain('Endless rank 1');
+    expect(endless!.querySelector('.gw-pips')).toBeNull();
+    expect(view.element.querySelector('.gw-lede')!.textContent).toContain('Two cards are left');
+    // The rules decide what can be banished: an endless rank cannot.
+    expect(endless!.hasAttribute('data-nobanish')).toBe(true);
+  });
+});
+
 describe('end panel', () => {
   const result: RunResult = {
     won: false,
     time: 431,
+    dawnAt: 600,
+    death: { by: 'grave-knight', attack: 'cleave', text: "A Grave Knight's cleave" },
     level: 14,
     kills: 1912,
     build: {
       classId: 'warden',
-      skills: [{ id: 'coffin-nails', rank: 5, oath: null, endless: 0 }],
+      skills: [
+        { id: 'coffin-nails', rank: 5, oath: null, endless: 0 },
+        { id: 'pallbearers', rank: 6, oath: 'oath', endless: 2 },
+        { id: 'ossuary-choir', rank: 1, oath: null, endless: 0 },
+      ],
       keepsakes: [{ id: 'tallow', rank: 2 }],
       gear: { relic: 'bell-ringers-rope' },
       rites: ['salt'],
@@ -290,7 +368,7 @@ describe('end panel', () => {
       banishes: 0,
       banished: [],
     },
-    chainsSeen: ['nail-wheel'],
+    chainsSeen: ['nailed-and-broken', 'nail-wheel'],
   };
 
   it('shows the result, the build and the chains found', () => {
@@ -306,8 +384,64 @@ describe('end panel', () => {
     expect(t).toContain('Tallow');
     expect(t).toContain("Bell-Ringer's Rope");
     expect(t).toContain('Rite of Salt');
-    expect(view.element.querySelector('.gw-chainlist')?.textContent).toBe('Nail and Wheel');
+    // Names come from the chain table, with the mark of the state; an unknown id falls back.
+    const pills = view.element.querySelectorAll('.gw-chainlist > span');
+    expect(pills[0]!.textContent).toBe('Nailed and broken');
+    expect(pills[0]!.querySelector('svg')).not.toBeNull();
+    expect(pills[1]!.textContent).toBe('Nail and Wheel');
     expect(view.element.querySelectorAll('.gw-btn')).toHaveLength(0);
+  });
+
+  it('says what killed you and how far dawn was', () => {
+    const t = endPanel(document, { result }).element.textContent ?? '';
+    expect(t).toContain("A Grave Knight's cleave killed you.");
+    expect(t).toContain('Dawn was 02:49 away.');
+    expect(t).toContain('Step out of the shape');
+    const touch = endPanel(document, {
+      result: {
+        ...result,
+        time: 652,
+        death: { by: 'shambler', attack: 'touch', text: 'A Shambler' },
+      },
+    });
+    expect(touch.element.textContent).toContain('A Shambler killed you.');
+    expect(touch.element.textContent).toContain('You held on 00:52 past dawn.');
+    expect(touch.element.querySelector('.gw-tip')).toBeNull();
+  });
+
+  it('tells a win and a given-up night apart from a fall', () => {
+    const { death: _d, ...alive } = result;
+    const won = endPanel(document, { result: { ...alive, won: true, time: 683 } });
+    expect(won.element.textContent).toContain('You saw the dawn');
+    expect(won.element.textContent).toContain('You stayed 01:23 past dawn.');
+    const gone = endPanel(document, { result: alive });
+    expect(gone.element.textContent).toContain('You left the yard');
+    expect(gone.element.textContent).toContain('You gave up the night.');
+    expect(gone.element.textContent).not.toContain('killed you');
+    // The shell knows a give-up for certain, even when a blow landed on the same tick.
+    expect(endPanel(document, { result, gaveUp: true }).element.textContent).toContain(
+      'You gave up the night.',
+    );
+  });
+
+  it('lists the vow as a vow, a union as a union, and endless ranks', () => {
+    const view = endPanel(document, {
+      result: {
+        ...result,
+        build: {
+          ...result.build,
+          skills: [
+            ...result.build.skills,
+            { id: 'funeral-march', rank: 1, oath: null, endless: 0 },
+          ],
+        },
+      },
+    });
+    const rows = [...view.element.querySelectorAll('.gw-entry')].map((e) => e.textContent);
+    expect(rows).toContain('Pallbearers · Honor Guard · endless 2');
+    expect(rows).toContain('Ossuary Choir · vow · rank 1');
+    expect(rows).toContain('Funeral March · union · rank 1');
+    expect(view.element.querySelectorAll('.gw-entry[data-vow]')).toHaveLength(1);
   });
 
   it('has again and title buttons when wired', () => {

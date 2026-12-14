@@ -23,6 +23,36 @@ function setup() {
   return { ctx, layer, spawn, view: buildHud(ctx) };
 }
 
+const KNIGHT = {
+  name: 'Grave Knight',
+  hp01: 0.5,
+  enemyId: 3,
+  kind: 'grave-knight',
+  boss: false,
+} as const;
+const BELL = {
+  name: 'The Bell-Eater',
+  hp01: 0.8,
+  enemyId: 1,
+  kind: 'bell-eater',
+  boss: true,
+} as const;
+
+/** Lets `seconds` of HUD time pass (the HUD reads the clock and caps a frame at 0.1 s). */
+let clockMs = 1e7;
+function pass(view: ReturnType<typeof buildHud>, seconds: number, over: Partial<RunHud> = {}) {
+  const now = vi.spyOn(performance, 'now');
+  const m = model(over);
+  now.mockReturnValue(clockMs);
+  view.update(m, CAM);
+  for (let left = seconds; left > 0; left -= 0.1) {
+    clockMs += 100;
+    now.mockReturnValue(clockMs);
+    view.update(m, CAM);
+  }
+  now.mockRestore();
+}
+
 function model(over: Partial<RunHud> = {}): RunHud {
   return {
     time: 210,
@@ -30,6 +60,8 @@ function model(over: Partial<RunHud> = {}): RunHud {
     level: 6,
     xp01: 0.4,
     kills: 321,
+    hp: 80,
+    hpMax: 100,
     hp01: 0.8,
     guard01: 0.5,
     slots: [
@@ -41,6 +73,7 @@ function model(over: Partial<RunHud> = {}): RunHud {
     rites: ['salt'],
     rerolls: 1,
     banishes: 1,
+    canReroll: true,
     boss: null,
     ...over,
   };
@@ -55,8 +88,9 @@ describe('HUD', () => {
     expect(t).toContain('Level 6');
     expect(t).toContain('321');
     expect(t).toContain('Rite of Salt');
-    const slots = layer.querySelectorAll('.gw-slot');
+    const slots = layer.querySelectorAll('.gw-slots .gw-slot');
     expect(slots).toHaveLength(6);
+    expect(layer.querySelector<HTMLElement>('.gw-vow')!.hidden).toBe(true);
     expect(slots[0]!.querySelectorAll('.gw-pip[data-on]')).toHaveLength(3);
     expect(slots[1]!.hasAttribute('data-oath')).toBe(true);
     expect(slots[2]!.hasAttribute('data-filled')).toBe(false);
@@ -85,12 +119,146 @@ describe('HUD', () => {
 
   it('shows the elite plate', () => {
     const { layer, view } = setup();
-    view.update(model({ boss: { name: 'Grave Knight', hp01: 0.5, enemyId: 3 } }), CAM);
+    view.update(model({ boss: KNIGHT }), CAM);
     const plate = layer.querySelector<HTMLElement>('.gw-plate')!;
     expect(plate.hidden).toBe(false);
-    expect(plate.textContent).toBe('Grave Knight');
+    expect(plate.textContent).toBe('EliteGrave Knight');
+    expect(plate.hasAttribute('data-boss')).toBe(false);
     view.update(model(), CAM);
     expect(plate.hidden).toBe(true);
+  });
+
+  it('gives the Bell-Eater its own plate, and says once that it is enraged', () => {
+    const { layer, view } = setup();
+    const plate = layer.querySelector<HTMLElement>('.gw-plate')!;
+    const line = layer.querySelector<HTMLElement>('.gw-line')!;
+    view.update(model({ boss: BELL }), CAM);
+    expect(plate.hasAttribute('data-boss')).toBe(true);
+    expect(plate.textContent).toBe('DawnThe Bell-Eater');
+    const rage: RunEvent[] = [{ type: 'boss', phase: 'rage' }];
+    view.onEvents(rage, 1, CAM);
+    expect(line.textContent).toBe(
+      'The Bell-Eater is enragedIt strikes faster and slams three times',
+    );
+    expect(line.dataset.tone).toBe('dread');
+    expect(plate.hasAttribute('data-rage')).toBe(true);
+    expect(plate.textContent).toBe('EnragedThe Bell-Eater');
+    // A second rage event says nothing new.
+    const vow: RunEvent[] = [{ type: 'boss', phase: 'dead' }];
+    pass(view, 10, { boss: BELL });
+    view.onEvents(rage, 1, CAM);
+    expect(line.hasAttribute('data-show')).toBe(false);
+    view.onEvents(vow, 1, CAM);
+    expect(plate.hasAttribute('data-rage')).toBe(false);
+    // The plate of an elite is never the boss's, whatever it is called.
+    view.update(model({ boss: { ...KNIGHT, name: 'Bell Knight' } }), CAM);
+    expect(plate.hasAttribute('data-boss')).toBe(false);
+  });
+
+  it('draws the vow in its own slot beside the six', () => {
+    const { layer, view } = setup();
+    const six = Array.from({ length: 6 }, (_, i) => ({
+      id: (
+        [
+          'coffin-nails',
+          'pallbearers',
+          'passing-bell',
+          'hearse-wheel',
+          'last-words',
+          'vigil-candles',
+        ] as const
+      )[i]!,
+      rank: 2,
+      oath: null,
+      cooldown01: 0,
+    }));
+    const vow = { id: 'ossuary-choir' as const, rank: 1, oath: null, cooldown01: 0.25 };
+    view.update(model({ slots: [...six, vow] }), CAM);
+    const wrap = layer.querySelector<HTMLElement>('.gw-vow')!;
+    expect(wrap.hidden).toBe(false);
+    expect(wrap.textContent).toBe('Vow');
+    expect(wrap.querySelector<HTMLElement>('.gw-vowslot')!.title).toBe('Ossuary Choir');
+    expect(layer.querySelectorAll('.gw-slots .gw-slot[data-filled]')).toHaveLength(6);
+    // With room left in the six, the vow still does not take one of them.
+    view.update(model({ slots: [six[0]!, vow] }), CAM);
+    expect(layer.querySelectorAll('.gw-slots .gw-slot[data-filled]')).toHaveLength(1);
+    expect(wrap.hidden).toBe(false);
+    view.update(model({ slots: [six[0]!] }), CAM);
+    expect(wrap.hidden).toBe(true);
+  });
+
+  it('shows life as a number on the orb', () => {
+    const { layer, view } = setup();
+    view.update(model({ hp: 85.2, hpMax: 120 }), CAM);
+    expect(layer.querySelector('.gw-orb-figure')!.textContent).toBe('86of 120');
+    view.update(model({ hp: 0.3, hpMax: 120 }), CAM);
+    expect(layer.querySelector('.gw-orb-num')!.textContent).toBe('1');
+    expect(layer.querySelectorAll('.gw-orb-figure:not([hidden])')).toHaveLength(1);
+  });
+
+  it('names the blow that hurt you when it was one drawn on the ground', () => {
+    const { layer, view } = setup();
+    view.update(model(), CAM);
+    const events: RunEvent[] = [
+      { type: 'hurt', amount: 23, by: 'grave-knight', attack: 'cleave', x: 0, z: 0 },
+      { type: 'hurt', amount: 9, by: 'shambler', attack: 'touch', x: 0, z: 0 },
+    ];
+    view.onEvents(events, 2, CAM);
+    const nums = layer.querySelectorAll('.gw-hurtnum');
+    expect(nums[0]!.textContent).toBe('-23Cleave');
+    expect(nums[1]!.textContent).toBe('-9');
+  });
+
+  it('names a chain big the first time, then small, and not in a storm', () => {
+    const { layer, view } = setup();
+    view.update(model(), CAM);
+    const chain = (chainId: string, first: boolean): RunEvent => ({
+      type: 'chain',
+      chainId,
+      name: 'from the event',
+      from: 'coffin-nails',
+      to: 'hearse-wheel',
+      x: 0,
+      z: 0,
+      first,
+    });
+    const line = layer.querySelector<HTMLElement>('.gw-line')!;
+    const tag = layer.querySelector<HTMLElement>('.gw-chaintag')!;
+    const send = (...e: RunEvent[]) => view.onEvents(e, e.length, CAM);
+    send(chain('nailed-and-broken', true));
+    // The name and the state mark come from the chain table, not the event.
+    expect(line.textContent).toBe('New chainNailed and broken');
+    expect(line.querySelector('.gw-mark svg')).not.toBeNull();
+    expect(tag.hasAttribute('data-show')).toBe(false);
+    // While the big line is up, repeats stay quiet.
+    send(chain('nailed-and-broken', false), chain('carrion-call', false));
+    expect(tag.hasAttribute('data-show')).toBe(false);
+    pass(view, 5);
+    expect(line.hasAttribute('data-show')).toBe(false);
+    // A storm: one small name, the first of them.
+    send(
+      chain('carrion-call', false),
+      chain('the-graves-hold', false),
+      chain('carrion-call', false),
+    );
+    expect(tag.hasAttribute('data-show')).toBe(true);
+    expect(tag.textContent).toBe('Carrion call');
+    expect(tag.style.getPropertyValue('--c')).toBe(STATE_COLOR.named);
+    pass(view, 1.4);
+    expect(tag.hasAttribute('data-show')).toBe(false);
+    send(chain('the-graves-hold', false));
+    expect(tag.hasAttribute('data-show')).toBe(false);
+    pass(view, 1.2);
+    // The same chain again so soon says nothing; another one does.
+    send(chain('carrion-call', false));
+    expect(tag.hasAttribute('data-show')).toBe(false);
+    send(chain('the-graves-hold', false));
+    expect(tag.textContent).toBe('The graves hold');
+    expect(tag.style.getPropertyValue('--c')).toBe(STATE_COLOR.grave);
+    // A new chain takes the place over from the small name.
+    send(chain('toll-for-the-flame', true));
+    expect(tag.hasAttribute('data-show')).toBe(false);
+    expect(line.textContent).toBe('New chainToll for the flame');
   });
 
   it('spawns damage numbers, crits bigger, and names a first chain once', () => {
@@ -101,7 +269,7 @@ describe('HUD', () => {
       { type: 'hit', enemyId: 1, x: 1, z: 2, amount: 80, crit: true, skill: null },
       {
         type: 'chain',
-        chainId: 'nail-wheel',
+        chainId: 'not-in-the-table',
         name: 'Nail and Wheel',
         from: 'coffin-nails',
         to: 'hearse-wheel',

@@ -91,8 +91,22 @@ const CSS = `
 .gw-plate[hidden] { display: none; }
 .gw-plate span { display: block; font: 800 var(--gw-t-s) var(--gw-display); letter-spacing: .14em;
   color: #f2dccd; text-transform: uppercase; }
-.gw-plate[data-boss] span { font-size: var(--gw-t-m); }
-.gw-plate .gw-bar { margin-top: 4px; height: max(6px, calc(9 * var(--gw-u))); }
+.gw-plate small { display: block; font: 600 var(--gw-t-xs) var(--gw-display); letter-spacing: .22em;
+  color: var(--gw-parch); text-transform: uppercase; }
+.gw-plate .gw-bar { margin-top: 4px; height: max(6px, calc(8 * var(--gw-u))); }
+.gw-plate .gw-notch { display: none; }
+/* An elite: a small plate. The Bell-Eater: a wide one in a heavy frame, notched where it enrages. */
+.gw-plate:not([data-boss]) { width: max(150px, calc(250 * var(--gw-u))); }
+.gw-plate[data-boss] { width: max(240px, calc(520 * var(--gw-u))); }
+.gw-plate[data-boss] span { font-size: var(--gw-t-l); letter-spacing: .18em; }
+.gw-plate[data-boss] .gw-bar { height: max(9px, calc(15 * var(--gw-u))); border: 2px solid var(--gw-bronze); border-radius: 2px;
+  box-shadow: 0 0 0 1px #000, 0 0 0 2px var(--gw-bronze-dim), 0 3px 10px #000; }
+.gw-plate[data-boss] .gw-notch { display: block; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px;
+  background: #f2dccd; opacity: .8; }
+.gw-plate[data-rage] small { color: #f2dccd; }
+.gw-plate[data-rage] .gw-notch { display: none; }
+.gw-plate[data-rage] .gw-bar { border-color: #a33a2a; animation: gw-rage 1.2s ease-in-out infinite; }
+@keyframes gw-rage { 50% { box-shadow: 0 0 0 1px #000, 0 0 0 2px #5e120b, 0 0 14px var(--gw-blood); } }
 .gw-bar { position: relative; overflow: hidden; background: #08090cd9; border: 1px solid #5a2018; border-radius: 3px;
   box-shadow: 0 0 0 1px #000; }
 .gw-bar > i { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(var(--v, 1)); }
@@ -106,7 +120,18 @@ const CSS = `
 .gw-line[data-show] { opacity: 1; transform: translate(-50%, 0); }
 .gw-line small { display: block; font: 600 var(--gw-t-xs) var(--gw-display); letter-spacing: .24em; text-transform: uppercase;
   color: var(--gw-parch); }
-.gw-line b { display: block; font: 700 var(--gw-t-l) var(--gw-display); letter-spacing: .06em; color: var(--gw-bone); }
+.gw-line b { display: flex; justify-content: center; align-items: center; gap: calc(9 * var(--gw-u));
+  font: 700 var(--gw-t-l) var(--gw-display); letter-spacing: .06em; color: var(--gw-bone); }
+.gw-mark { flex: none; display: block; width: max(18px, calc(26 * var(--gw-u))); height: max(18px, calc(26 * var(--gw-u))); }
+.gw-mark[hidden] { display: none; }
+/* A chain firing again: its name, small, where the line was, with the mark of the state it passes through. */
+.gw-chaintag { position: absolute; left: 50%; top: 22%; display: flex; align-items: center; gap: 5px; opacity: 0;
+  padding: 2px 11px 2px 5px; border-radius: 999px; background: #07080bd9; white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--c, #6b5a3c) 55%, #000);
+  font: 700 var(--gw-t-s) var(--gw-display); letter-spacing: .06em; color: var(--gw-bone);
+  transition: opacity .25s ease, transform .25s ease; transform: translate(-50%, 4px); }
+.gw-chaintag[data-show] { opacity: .95; transform: translate(-50%, 0); }
+.gw-chaintag .gw-mark { width: max(14px, calc(18 * var(--gw-u))); height: max(14px, calc(18 * var(--gw-u))); }
 .gw-line[data-tone="gold"] b { color: var(--gw-gold); text-shadow: 0 0 18px #000, 0 0 10px color-mix(in srgb, var(--gw-gold) 40%, transparent), 0 2px 4px #000; }
 .gw-line[data-tone="gold"] small { color: color-mix(in srgb, var(--gw-gold) 70%, var(--gw-parch)); }
 .gw-line[data-tone="dread"] b { color: #f2dccd; }
@@ -126,6 +151,11 @@ const CSS = `
 .gw-orbwrap[data-kind="guard"] .gw-orb-fill { background: radial-gradient(circle at 40% 30%, #e3e6ea, #9aa0a9 45%, #4a4f57); }
 .gw-orb > .gw-orb-gloss { transform: none; border-radius: 50%; box-shadow: inset 0 0 16px #000, inset 0 -6px 14px #0008;
   background: radial-gradient(ellipse 42% 26% at 38% 22%, #ffffff40, transparent 70%); }
+.gw-orb-figure { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  line-height: 1; font-family: var(--gw-display); text-shadow: 0 0 4px #000, 0 1px 3px #000, 0 0 8px #000; }
+.gw-orb-figure[hidden] { display: none; }
+.gw-orb-num { font-size: max(15px, calc(27 * var(--gw-u))); font-weight: 800; color: #fff4e2; font-variant-numeric: tabular-nums lining-nums; }
+.gw-orbwrap .gw-orb-max { font-size: max(9px, calc(11 * var(--gw-u))); letter-spacing: .06em; text-transform: none; color: #f0e6d0; margin-top: 2px; }
 .gw-orbwrap[data-low] .gw-orb { animation: gw-low 1.1s ease-in-out infinite; }
 @keyframes gw-low { 50% { box-shadow: 0 0 0 2px #0b0c10, 0 0 0 3px #7a2016, 0 0 22px var(--gw-blood); } }
 
@@ -134,6 +164,16 @@ const CSS = `
 .gw-level[data-pulse] { animation: gw-pulse .9s ease-out; }
 @keyframes gw-pulse { 0% { transform: scale(1.5); text-shadow: 0 0 16px var(--gw-gold); } 100% { transform: none; } }
 .gw-slots { display: flex; gap: calc(6 * var(--gw-u)); }
+.gw-slotrow { display: flex; align-items: flex-start; }
+/* The vow: beside the six, past a rule, round where they are square. It is not one of the six. */
+.gw-vow { position: relative; display: flex; margin-left: calc(10 * var(--gw-u)); padding-left: calc(10 * var(--gw-u));
+  border-left: 1px solid var(--gw-bronze); }
+.gw-vow[hidden] { display: none; }
+.gw-vow > small { position: absolute; left: calc(10 * var(--gw-u)); right: 0; bottom: 100%; margin-bottom: calc(6 * var(--gw-u));
+  text-align: center; font: 700 var(--gw-t-s) var(--gw-display); letter-spacing: .18em; text-transform: uppercase; color: var(--gw-parch); }
+.gw-slot.gw-vowslot { border-radius: 50%; border-style: double; border-width: 4px; }
+.gw-vowslot .gw-cd { border-radius: 50%; }
+.gw-vowslot .gw-pips { bottom: -2px; }
 .gw-slot { position: relative; width: max(34px, calc(56 * var(--gw-u))); height: max(34px, calc(56 * var(--gw-u)));
   background: #12141ae6; border: 2px solid var(--gw-bronze-dim); border-radius: 6px; box-shadow: 0 0 0 1px #000, inset 0 0 10px #000;
   color: var(--gw-bone); }
@@ -159,7 +199,11 @@ const CSS = `
 .gw-hurt { position: absolute; inset: 0; pointer-events: none; opacity: 0;
   box-shadow: inset 0 0 calc(120 * var(--gw-u)) calc(20 * var(--gw-u)) #7d150b; }
 .gw-hurtnum { position: absolute; left: 50%; top: 44%; font: 800 max(14px, calc(22 * var(--gw-u))) var(--gw-body);
-  color: var(--gw-blood-hi); opacity: 0; transform: translate(-50%, 0); white-space: nowrap; }
+  color: var(--gw-blood-hi); opacity: 0; transform: translate(-50%, 0); white-space: nowrap; text-align: center; line-height: 1; }
+.gw-hurtnum b { display: block; font-weight: 800; }
+.gw-hurtnum small { display: block; font: 700 var(--gw-t-xs) var(--gw-display); letter-spacing: .16em; text-transform: uppercase;
+  color: #f2dccd; margin-top: 2px; }
+.gw-hurtnum small:empty { display: none; }
 .gw-float.tc-float, .gw-root .tc-float.gw-float { font-family: var(--gw-body); font-weight: 800; text-shadow: 0 2px 3px #000, 0 0 2px #000; }
 
 /* -------------------------------------------------------------- panels */
@@ -204,6 +248,12 @@ const CSS = `
   padding-right: max(24px, calc(30 * var(--gw-u))); }
 .gw-card[data-kind="skill"] .gw-kicker { color: #e8dcc0; }
 .gw-card[data-kind="oath"] .gw-kicker { color: #f0e2c0; }
+/* The vow card: a double frame, as its slot has, and a kicker that says it costs no slot. */
+.gw-card[data-kind="vow"] { border-style: double; border-width: 4px; }
+.gw-card[data-kind="vow"] .gw-kicker { color: #f0e2c0; }
+.gw-card[data-kind="vow"] .gw-bigglyph { border-style: double; border-width: 3px; border-color: var(--gw-bronze); }
+/* A short hand: one or two cards, a little wider, still centred. */
+.gw-cards[data-count="1"] .gw-card, .gw-cards[data-count="2"] .gw-card { width: max(210px, calc(340 * var(--gw-u))); }
 .gw-head { display: flex; align-items: center; gap: calc(10 * var(--gw-u)); }
 .gw-bigglyph { flex: none; width: max(30px, calc(48 * var(--gw-u))); height: max(30px, calc(48 * var(--gw-u)));
   padding: calc(7 * var(--gw-u)); border-radius: 50%; border: 1px solid var(--gw-bronze-dim);
@@ -280,8 +330,12 @@ const CSS = `
 .gw-section { font: 700 var(--gw-t-xs) var(--gw-display); letter-spacing: .18em; text-transform: uppercase; color: var(--gw-muted);
   align-self: stretch; text-align: center; border-bottom: 1px solid var(--gw-line); padding-bottom: 4px; }
 .gw-chainlist { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: calc(720 * var(--gw-u)); }
-.gw-chainlist span { font-size: var(--gw-t-s); font-weight: 700; color: var(--gw-gold); border: 1px solid color-mix(in srgb, var(--gw-gold) 35%, transparent);
-  border-radius: 999px; padding: 2px 10px; }
+.gw-chainlist span { display: inline-flex; align-items: center; gap: 5px; font-size: var(--gw-t-s); font-weight: 700; color: var(--gw-gold);
+  border: 1px solid color-mix(in srgb, var(--gw-gold) 35%, transparent); border-radius: 999px; padding: 2px 10px 2px 5px; }
+.gw-chainlist span > i { display: block; width: max(13px, calc(17 * var(--gw-u))); height: max(13px, calc(17 * var(--gw-u))); }
+.gw-cause b { display: block; font-size: var(--gw-t-l); font-family: var(--gw-display); letter-spacing: .03em; }
+.gw-tip { max-width: calc(560 * var(--gw-u)); color: var(--gw-parch); }
+.gw-entry[data-vow] > i { border: 3px double var(--gw-bronze); border-radius: 50%; padding: 2px; }
 
 .gw-menu { display: flex; flex-direction: column; gap: calc(8 * var(--gw-u)); min-width: max(220px, calc(320 * var(--gw-u))); }
 .gw-menu .gw-btn { justify-content: center; }
@@ -330,6 +384,9 @@ const CSS = `
   .gw-states { gap: 3px 6px; padding-top: 4px; }
   .gw-btn { font-size: 12px; padding: 0 12px; }
   .gw-hint { display: none; }
+  .gw-hint.gw-tip { display: block; font-size: 11px; }
+  .gw-cause b { font-size: 15px; }
+  .gw-cards[data-count="1"] .gw-card, .gw-cards[data-count="2"] .gw-card { width: 230px; }
   .gw-panel[data-banish] .gw-hint { display: block; font-size: 11px; }
   .gw-panel[data-panel="rite"] .gw-card, .gw-panel[data-panel="reliquary"] .gw-card { min-height: 0; gap: 5px; }
   .gw-panel[data-panel="reliquary"] .gw-card { width: 190px; }
