@@ -66,3 +66,103 @@
 - Commits are small.
 
 ## Log
+
+### What landed
+- **The night plays end to end in the sim.**
+  - The dead rise around you (shamblers, then wraiths from 0:45 and brutes from 2:30) in waves that swell and ebb.
+  - A Grave Knight rises at 2:30 and about every 90 s after, with a telegraphed cleave.
+  - The Bell-Eater rises at 10:00 with three telegraphed attacks (slam, charge, toll) and an enraged phase below half life. Beating it is dawn: leave, or stay for exits at 15, 20 and 25 minutes with harder dead.
+  - The Rite is the first choice of the night.
+- **All nine skills cast themselves,** with ranks 2–5, each Oath and the three Awakened Oaths as real behaviour. Funeral March (union) and Ossuary Choir (vow) work too.
+- **The four states land and all nine chains fire.** Each chain sends `first: true` the first time it fires in a night.
+- **Shrines and open graves:**
+  - two fonts heal;
+  - the pyre melts elites;
+  - the storm stone throws arcs;
+  - open graves spill the dead until you stand on them and seal them (`grave-sealed`).
+- **Levels and choices:**
+  - shards home in and level you about 24 times by 10:00;
+  - each level deals cards (reroll, banish, pick) through C13;
+  - each elite kill opens a reliquary.
+- **Guard:** Iron skills give damage reduction for each of the dead pressed against you, up to a cap.
+- **The bot** kites, dodges telegraphs, drinks at fonts, seals graves and picks cards. It beats the Bell-Eater on about 12 of 20 seeds.
+- **Docs:** every number, the chains table and the mismatches are in `docs/design/game-design.md`.
+
+Commits on `ws/rules-core`:
+- `a648acb`: the world, the grid, motion and the nine skills.
+- `14928e1`: elites and boss, the director, shrines, the hero, levels and the bot.
+- `d9a70f9`: tests and tuning.
+- The last commit: Mourning Plate and the docs.
+
+### How to see it
+- Run `pnpm test games/graveward/rules`.
+  - `skills/skills.test.ts` covers each skill, each state, each chain, the union and the vow.
+  - `sim.test.ts` plays twenty bot nights and runs the step-cost bench.
+- The browser route `/?seed=1` runs this sim once scenes wire it. Art and fx stubs draw nothing yet.
+
+### Contracts (signatures)
+- `createRun(opts: RunOptions): Run` (`rules/run.ts`) implements `Run` from `types.ts`.
+  - `step(input, dt)` clamps `dt` to 0–0.1.
+  - `choose(choice)` answers the current `pending`.
+  - `drainEvents(out)` and `hud()` are as in the contract.
+  - `practice` runs the practice yard: 60 of the dead at 5:00 toughness, no rite, no elites, no boss, and you are healed below 25%.
+- `RunView` carries extra fields until the contract has them. Read them with `readExtra(view): RunExtra` (`rules/extra.ts`):
+  - `telegraphs: Telegraph[]`, where a telegraph is `{ id, enemyId, kind: 'cleave' | 'slam' | 'charge' | 'toll', x, z, yaw, r, arc, len, t, grow }`;
+  - `shrineFx: ShrineFx[]`, where a shrine effect is `{ id, kind: 'beam' | 'arc', x, z, x2, z2, t }`;
+  - `bossPhase` (0, 1 or 2), `stormT`, `pyreT` and `tier`.
+- `botInput(run, out: RunInput): void` and `botChoice(run): Choice | null` (`rules/bot.ts`).
+- `SkillActor.part` per skill:
+  - Gravedigger's Arc: `swing`, `swing-half`;
+  - Coffin Nails: `nail`, `nail-fall`;
+  - Hearse Wheel: `wheel`;
+  - Passing Bell: `bell`, `ring`, `echo`, `knell`;
+  - Last Words: `epitaph`;
+  - Pallbearers and Funeral March: `coffin`, `bearer`, `slam` (Funeral March adds `ring`);
+  - Murder of Ravens: `raven`;
+  - Ossuary Choir: `chorister`, `ring`;
+  - Vigil Candles and Grasping Plot draw through ground only (`candle`, `fire-wall`, `plot`, `trench`).
+- `ChainId` and `CHAIN_NAME` (`rules/chains.ts`). There are nine chains; the table is in `game-design.md`.
+- `xpToNext(level)` (`rules/run.ts`).
+- `PRACTICE.crowd` (`rules/director.ts`) is mutable for the step-cost test.
+
+### Verified vs assumed
+- **Verified by tests:**
+  - each skill casts, deals damage and grows with rank;
+  - each Oath and Awakened Oath works at rank 6;
+  - all four states land;
+  - all nine chains fire with `first: true` exactly once, and never without the skill that leaves the state;
+  - Funeral March has two coffins; the Choir sends `vow` and echoes;
+  - twenty nights pass with no NaN and no stuck pending;
+  - the first elite comes at 2:30 ± 10 s;
+  - the median level at 10:00 is between 20 and 30;
+  - the boss rises at 10:00 on every night that lives that long;
+  - the bot beats the boss on 10 or more of 20 nights;
+  - the sim is deterministic per seed;
+  - the median step is under 2 ms with 400 of the dead (it measures well under 0.2 ms).
+- **Assumed:**
+  - The C13 build stub's cards and neutral `Modifiers`. Real rules-build numbers will move the level curve and win rate; the sim thresholds are set with some margin.
+  - Rank and Oath copy for six skills (see Mismatches).
+  - Nothing has been seen in a browser (not my lane).
+
+### Proposed decisions
+1. "Twice the shards" under Open Gate means twice the dead, not twice per kill.
+2. rules-core applies the Rite of Salt.
+3. The hero regenerates 0.5 life per second.
+4. The Bell-Eater has 12000 life, a 4 s grace on rising, and thins the field to 40% while it stands.
+5. The practice yard holds the dead at 5:00 toughness.
+6. When the Last Words carve kills, the name passes on.
+
+### Open issues
+- **The bot loses about 40% of nights,** mostly in the first minute of the boss fight with a weak build, or before 10:00 on a few seeds. The rules are not at fault; the bot is a simple kiter.
+- **Some boss fights run 3–4 minutes** with builds that have little single-target damage.
+- **Hit events are not pooled.** Each `hit` event is a fresh object. That is fine at today's cost, but it is an allocation in the step.
+- `Enemies.find` is O(n) with a hint.
+- The Veiled Helm's "see elites before they rise" is for fx; the rising phase is in the view.
+
+### Requests
+1. **`.gitignore`:** change `build/` to `/build/`. Today it hides `games/graveward/rules/build/` (C13), so the build stub is not tracked on main. I used a local copy, and a clean checkout cannot compile `run.ts`.
+2. **`types.ts`:** add `telegraphs`, `shrineFx`, `bossPhase`, `stormT`, `pyreT` and `tier` to `RunView` (today they are in `rules/extra.ts`).
+3. **`types.ts`:** add a `boss: 'rage'` event phase, so art and audio can mark phase two.
+4. **rules-build:** keep gear and rite flag ids as `readFlags` reads them (`long-spade`, `veiled-helm`, `mourning-plate`, `pallbearers-tread`, `bell-ringers-rope`, or with a `gear:` prefix). Do not apply Salt in `computeModifiers`.
+5. **rules-build:** make the rank and Oath copy in `content/skills.ts` match `game-design.md` for Nails, Wheel, Bell, Last Words, Plot and Ravens, or tell me what to change.
+6. **C13:** add `applyRite` and salvage helpers. Today `run.ts` writes `build.rites` and `rerolls++` itself.
