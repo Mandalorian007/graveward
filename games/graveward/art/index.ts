@@ -12,7 +12,7 @@ import { PostStack } from '@thunderclap-engine/engine/post';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { GwCtx } from '../game/ctx';
 import type { RunView } from '../rules/types';
-import { type Crowd, createCrowd, createWarden, type Warden } from './dead';
+import { type Crowd, createCrowd } from './dead';
 import {
   ART_POINT_LIGHTS,
   BRAZIER_POWER,
@@ -23,6 +23,7 @@ import {
   setDawn,
 } from './lights';
 import { FIRE, GLOW } from './palette';
+import { createWarden, type Warden } from './warden';
 import { BRAZIER_FIRE_Y, createYard, type Yard } from './yard';
 
 export { KIND_HEIGHT, KIND_RADIUS, WARDEN_HEIGHT, WARDEN_RADIUS } from './bodies';
@@ -176,12 +177,15 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
       if (bell >= 0) {
         const p = grave[1].position as Float32Array;
         p[0] = e.x[bell];
-        p[1] = 3.4;
-        p[2] = e.z[bell];
+        // Low and a little to the camera's side of it, so the light is on the face the player
+        // sees and throws the thing's shape up out of the dark.
+        p[0] = e.x[bell] - 1.2;
+        p[1] = 3.0;
+        p[2] = e.z[bell] + 1.2;
         const c = graveCol[1];
         // Enraged, its light beats faster and harder.
         const beat = 0.8 + 0.2 * Math.sin(time * (2.4 + 5 * crowd.rage));
-        const gk = GRAVE_LIGHT_POWER[1] * beat * (1 + 3 * rising[1] + 1.4 * crowd.rage);
+        const gk = GRAVE_LIGHT_POWER[1] * beat * (1 + 7 * rising[1] + 1.4 * crowd.rage);
         c[0] = GLOW.graveLight[0] * gk;
         c[1] = GLOW.graveLight[1] * gk;
         c[2] = GLOW.graveLight[2] * gk;

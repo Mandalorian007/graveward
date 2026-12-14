@@ -35,6 +35,18 @@ import { createHud, openChoice, type UiConfig } from '../ui';
 const CAM_DIST = 22;
 /** Further back while the Bell-Eater is up: it is big, and so are its rings. */
 const CAM_DIST_BOSS = 27;
+/**
+ * When the Bell-Eater rises the camera turns to it: for `BOSS_LOOK_S` seconds the focus swings
+ * toward it (never more than `BOSS_LOOK_M` metres off the warden, who stays in frame) and the
+ * camera pulls back further. After that the focus keeps a small lean toward it, so the greatest
+ * threat is on screen more often than not.
+ */
+const BOSS_LOOK_S = 4.5;
+const BOSS_LOOK_M = 7;
+const BOSS_LEAN = 0.18;
+const BOSS_LEAN_M = 3.5;
+const CAM_DIST_RISE = 28;
+const BELL_KIND = 4;
 /** How fast the camera moves between the two distances (1/s). */
 const ZOOM_EASE = 1.2;
 const CAM_PITCH = (52 * Math.PI) / 180;
@@ -119,6 +131,10 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   let trauma = 0;
   let camDist = CAM_DIST;
   let prevCamDist = CAM_DIST;
+  /** Seconds since the Bell-Eater was first seen this night; below 0 it has not been. */
+  let bossT = -1;
+  let bossX = 0;
+  let bossZ = 0;
 
   const resize = () => {
     const { width, height } = ctx.surface.backbuffer;
@@ -197,13 +213,47 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     leadZ += (vz * LOOK_AHEAD - leadZ) * ke;
     prevCamX = camX;
     prevCamZ = camZ;
+    // The Bell-Eater: where it is, and how long it has been up.
+    let bossUp = false;
+    if (run.view.bossPhase > 0) {
+      const e = run.view.enemies;
+      for (let i = 0; i < e.count; i++) {
+        if (e.kind[i] === BELL_KIND && e.phase[i] !== 2) {
+          bossX = e.x[i];
+          bossZ = e.z[i];
+          bossUp = true;
+          break;
+        }
+      }
+    }
+    if (bossUp) bossT = bossT < 0 ? 0 : bossT + dt;
+    else bossT = -1;
+    let offX = 0;
+    let offZ = 0;
+    let rise = 0;
+    if (bossUp) {
+      // The turn to it: in over the first second, held, and out over the last.
+      const u = bossT / BOSS_LOOK_S;
+      rise = u < 1 ? Math.min(1, u * 4.5) * Math.min(1, (1 - u) * 3) : 0;
+      const dx = bossX - h.x;
+      const dz = bossZ - h.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 1e-3) {
+        const lean = Math.min(d * BOSS_LEAN, BOSS_LEAN_M);
+        const look = Math.min(d * 0.5, BOSS_LOOK_M);
+        const m = (lean + (look - lean) * rise) / d;
+        offX = dx * m;
+        offZ = dz * m;
+      }
+    }
     const kf = 1 - Math.exp(-FOLLOW * dt);
-    camX += (h.x + leadX - camX) * kf;
-    camZ += (h.z + leadZ - camZ) * kf;
+    camX += (h.x + leadX * (1 - rise) + offX - camX) * kf;
+    camZ += (h.z + leadZ * (1 - rise) + offZ - camZ) * kf;
     trauma = Math.max(0, trauma - SHAKE_DECAY * dt);
     prevCamDist = camDist;
-    const want = run.view.bossPhase > 0 ? CAM_DIST_BOSS : CAM_DIST;
-    camDist += (want - camDist) * (1 - Math.exp(-ZOOM_EASE * dt));
+    const base = run.view.bossPhase > 0 ? CAM_DIST_BOSS : CAM_DIST;
+    const want = base + (CAM_DIST_RISE - base) * rise;
+    camDist += (want - camDist) * (1 - Math.exp(-ZOOM_EASE * (1 + rise) * dt));
   };
 
   const scene: NightScene = {
