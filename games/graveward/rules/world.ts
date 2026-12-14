@@ -93,18 +93,28 @@ export function skillIndex(id: SkillId): number {
 export const HERO = {
   /** Metres per second. */
   speed: 5,
+  /** Time constants (seconds) to pick up speed and to stop: short, so the hero still turns on a coin. */
+  accel: 0.05,
+  decel: 0.04,
   life: 100,
   /** Body radius. */
   r: 0.5,
   /** Seconds of mercy after a hit (no more contact damage). */
-  mercy: 0.5,
+  mercy: 0.9,
   /** Guard: reach, per-enemy reduction per Iron skill, and the cap per Iron skill and overall. */
   guardReach: 2.4,
   guardPerEnemy: 0.03,
   guardCapPerIron: 0.15,
   guardCapMax: 0.45,
   /** Life per second, always (the night is long and fonts are few). */
-  regen: 0.5,
+  regen: 1.2,
+  /**
+   * Second wind: under `windBelow` of full life the warden mends `windTimes` as fast. A crowd
+   * that is slowly winning holds you low and frightened instead of grinding you out; a burst
+   * still kills.
+   */
+  windBelow: 0.4,
+  windTimes: 3,
 };
 
 export interface HeroState {
@@ -116,6 +126,9 @@ export interface HeroState {
   hpMax: number;
   /** Seconds since last hurt. */
   hurtT: number;
+  /** Walking velocity (eases toward the stick; see `moveHero`). */
+  vx: number;
+  vz: number;
   /** Knockback velocity. */
   kx: number;
   kz: number;
@@ -140,8 +153,8 @@ export const SHARD_CAP = 1200;
  * sum: no xp is ever lost.
  */
 export const SHARD_GATHER = {
-  loose: 90,
-  most: 220,
+  loose: 16,
+  most: 28,
   reach: 1.2,
   reachPer: 0.05,
 } as const;
@@ -413,6 +426,8 @@ export class World {
       hp: HERO.life * mods.maxLife,
       hpMax: HERO.life * mods.maxLife,
       hurtT: 99,
+      vx: 0,
+      vz: 0,
       kx: 0,
       kz: 0,
       guard: 0,

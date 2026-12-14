@@ -41,6 +41,7 @@ import type {
   HurtAttack,
   OwnedSkill,
   Pending,
+  RiteId,
   Run,
   RunEvent,
   RunHud,
@@ -87,14 +88,30 @@ export function deathText(by: EnemyKind, attack: HurtAttack): string {
   return `${who}'s ${ATTACK_WORD[attack]}`;
 }
 
+/** Seconds of play between one reliquary choice and the next. */
+export const RELIQUARY_GAP = 25;
+
 export const XP = {
-  base: 5,
+  base: 4,
   linear: 3,
-  square: 0.58,
+  square: 2,
   /** Shards fly home at this acceleration once inside pickup range, and are taken this close. */
   homeAccel: 40,
   collect: 0.6,
+  /**
+   * A shard left lying follows the warden while they walk: it starts once it is `driftAfter`
+   * seconds old and gathers speed up to `driftMax` (faster than the warden), so running never
+   * leaves the night's worth behind. Stand still and the shards lie where they fell.
+   */
+  driftAfter: 1.5,
+  driftAccel: 5,
+  driftMax: 11,
 } as const;
+
+/** The three rites this seed's night offers, for a dusk step that asks before the night begins. */
+export function ritesFor(seed: string | number): RiteId[] {
+  return dealRites(createRandom(seed).fork('rites'));
+}
 
 export function createRun(opts: RunOptions): Run {
   return createSim(opts).run;
@@ -205,8 +222,16 @@ export function createSim(opts: RunOptions): {
   let dawnOwed = false;
   let plateT = 0;
   let won = false;
-  if (!practice) pending = { kind: 'rite', rites: dealRites(rng.fork('rites')) };
+  if (!practice) {
+    const dealt = dealRites(rng.fork('rites'));
+    // The rite may be sworn before the night (the dusk step); then no choice opens at 0:00.
+    if (opts.rite && dealt.includes(opts.rite)) {
+      applyRite(build, opts.rite);
+      rebuild();
+    } else pending = { kind: 'rite', rites: dealt };
+  }
 
+  let nextReliquary = 0;
   let canRerollNow = false;
   /** The union has been carried to you once (see `openNext`). */
   let unionBrought = false;
@@ -262,8 +287,11 @@ export function createSim(opts: RunOptions): {
       unionBrought = true;
       w.reliquariesOwed++;
     }
+    // Two caskets never open back to back: the second waits `RELIQUARY_GAP` seconds of play.
+    if (w.reliquariesOwed > 0 && w.time < nextReliquary) return;
     while (w.reliquariesOwed > 0) {
       w.reliquariesOwed--;
+      nextReliquary = w.time + RELIQUARY_GAP;
       const items = rollReliquary(build, lootRng);
       const union = availableUnion(build);
       if (items.length > 0 || union) {
@@ -338,7 +366,14 @@ export function createSim(opts: RunOptions): {
         continue;
       }
       if (!v.homing[i] && d <= reach) v.homing[i] = 1;
-      if (v.homing[i]) {
+      if (!v.homing[i]) {
+        const late = sh.age[i]! - XP.driftAfter;
+        if (late > 0 && h.moving) {
+          const st = Math.min(d, Math.min(XP.driftMax, late * XP.driftAccel) * dt);
+          v.x[i]! += (dx / d) * st;
+          v.z[i]! += (dz / d) * st;
+        }
+      } else {
         sh.vel[i]! += XP.homeAccel * dt;
         const st = Math.min(d, sh.vel[i]! * dt);
         v.x[i]! += (dx / d) * st;
@@ -398,7 +433,10 @@ export function createSim(opts: RunOptions): {
     compactDead(w);
     if (w.lifeDirty) syncLife();
 
-    if (w.hero.hp > 0) w.heal(HERO.regen * dt);
+    if (w.hero.hp > 0) {
+      const low = w.hero.hp < w.hero.hpMax * HERO.windBelow;
+      w.heal(HERO.regen * (low ? HERO.windTimes : 1) * dt);
+    }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
     if (w.hero.hp <= 0) {
       w.emit({ type: 'death' });

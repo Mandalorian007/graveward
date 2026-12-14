@@ -1,10 +1,14 @@
 /**
- * The director: who rises, where and when. A spawn budget that ramps over the night with waves
- * and lulls, the Grave Knight at 2:30 and then about every 90 s, open graves that keep the dead
- * coming until you stand on them, and the Bell-Eater at 10:00.
+ * The director: who rises, where and when. The night climbs in steps, a minute at a time
+ * (`content/night.ts`): each minute holds a number of the dead on the field, lets it fall for a
+ * breath, then opens the next with a set piece (a pack from one side, a ring from every side).
+ * The dead rise just past the edge of the screen (`rules/view.ts`), so they arrive from all
+ * sides and the screen fills. The Grave Knight comes at 2:30 and then about every 90 s, open
+ * graves keep the dead coming until you stand on them, and the Bell-Eater rises at 10:00.
  */
 
 import { GEAR } from '../content/gear';
+import { LATE_EVENTS, LATE_EVERY, NIGHT_EVENTS, NIGHT_STAGES } from '../content/night';
 import { RITES } from '../content/rites';
 import { Elites } from './elites';
 import {
@@ -16,10 +20,15 @@ import {
   K_SHAMBLER,
   K_WRAITH,
   KIND_STATS,
+  PHASE_ACTIVE,
   PHASE_DYING,
+  PHASE_RISING,
 } from './enemies';
+import { collide } from './motion';
 import type { Random } from './rng';
 import type { Telegraph } from './types';
+import { ENEMY_KINDS } from './types';
+import { edgeDistance, VIEW } from './view';
 import { BOSS_HIDE, type World } from './world';
 import { ARENA_RADIUS, YARD_OBSTACLES } from './yard';
 
@@ -33,43 +42,65 @@ export const PRACTICE = { crowd: 60 };
 export const NIGHT = {
   /** Dawn: the Bell-Eater rises. */
   dawn: 600,
-  /** Dead on the field: base + ramp × (t / dawn) ^ curve. */
-  aliveBase: 18,
-  aliveRamp: 260,
-  aliveCurve: 1.15,
-  /** Waves: the target swells and ebbs on this period, by this share. */
-  wavePeriod: 50,
-  waveDepth: 0.3,
+  /**
+   * The most of the dead the night will keep alive at once, whatever the minute, the rite or the
+   * tier. The one number to turn if frames run short. A night without the Open Gate peaks at
+   * about 400 (340 in the last minute, plus that minute's set piece); the Open Gate reaches it.
+   */
+  aliveCap: 480,
+  /** A minute's length, the count the first minute climbs from, and the seconds each climb takes. */
+  stage: 60,
+  duskAlive: 14,
+  stepIn: 8,
+  /** In a lull (the end of a minute, and before an elite) the night wants this share. */
+  lullShare: 0.45,
+  eliteLull: 8,
   /** While the Bell-Eater stands the rest thin out. */
   bossShare: 0.4,
   /** The practice yard's dead are as tough as at this fraction of the night. */
   practiceAt: 0.5,
   /** Rises per second: at least, at most. */
   rateMin: 2,
-  rateMax: 30,
-  /** Wraiths from this time, brutes from this. */
-  wraithsFrom: 45,
-  brutesFrom: 150,
+  rateMax: 40,
   /** Life and damage ramp over the night, and per tier past dawn. */
-  hpRamp: 7,
+  hpRamp: 12,
   /** Life ramps on this curve: gently to the middle of the night, steeply to dawn. */
-  hpCurve: 1.3,
+  hpCurve: 2.4,
   hpTier: 0.6,
-  dmgRamp: 0.6,
+  dmgRamp: 0.8,
   dmgTier: 0.25,
   /**
    * The first of the dead are frail: those that rise at dusk hit for this share, and the share
    * climbs to full by `softUntil` seconds. A new player who only stands and looks lives past 0:30.
    */
-  softStart: 0.25,
-  softUntil: 50,
-  /** Rises happen this far from you. */
-  ringMin: 14,
-  ringMax: 18,
+  softStart: 0.2,
+  softUntil: 90,
+  /** The common dead walk faster as the night goes: this much more by dawn. */
+  speedRamp: 0.3,
+  /** The dead rise this far past the edge of the screen (metres): out of sight, a step away. */
+  edgeMin: 0.8,
+  edgeMax: 3.2,
+  /**
+   * The common dead left this far past the edge of the screen are not coming back on their own:
+   * they sink and rise again at the edge. This many are looked at each step.
+   */
+  strayPast: 5,
+  strayLook: 12,
+  /** A pack rises in a wedge this wide (radians either side) and this deep (metres). */
+  packSpread: 0.38,
+  packDepth: 5,
+  /** A ring rises in sight: this far inside the edge of the screen, and no farther than this. */
+  ringInset: 1.0,
+  ringMost: 9.5,
+  /** Rings of more than this many stand two deep, the back row this far behind. */
+  ringRow: 34,
+  ringGap: 1.2,
   /** Grave Knights. */
   firstElite: 150,
   eliteEvery: 90,
   eliteJitter: 10,
+  /** Seconds from a late knight's fall to the next one that was waiting on it. */
+  eliteAfter: 14,
   /** Open graves: first, every, at most, rise every, seal by standing this long this close. */
   openFirst: 75,
   openEvery: 70,
@@ -87,7 +118,18 @@ export const NIGHT = {
 export class Director {
   readonly elites: Elites;
   private budget = 0;
+  private nextEvent = 0;
+  private lateAt: number = NIGHT.dawn + LATE_EVERY;
+  private lateIndex = 0;
+  /** The camera's lead on the hero (it looks ahead of a walk), tracked so the edge is true. */
+  private leadX = 0;
+  private leadZ = 0;
+  private lastX = 0;
+  private lastZ = 0;
+  private strayAt = 0;
   private nextElite: number = NIGHT.firstElite;
+  /** A knight was due while the last still stood. */
+  private held = false;
   private nextOpen: number = NIGHT.openFirst;
   private bossRisen = false;
   /** Seconds the hero has stood on each open grave (by ground id). */
@@ -117,36 +159,58 @@ export class Director {
     const t = this.practice ? NIGHT.practiceAt : Math.min(1, this.w.time / NIGHT.dawn);
     const soft = this.practice
       ? 1
-      : NIGHT.softStart + (1 - NIGHT.softStart) * Math.min(1, this.w.time / NIGHT.softUntil);
+      : NIGHT.softStart + (1 - NIGHT.softStart) * Math.min(1, this.w.time / NIGHT.softUntil) ** 2;
     return (1 + NIGHT.dmgRamp * t) * (1 + NIGHT.dmgTier * this.w.tier) * soft;
   }
 
   /** How many of the dead the night wants on the field right now. */
   target(): number {
     const w = this.w;
-    const t = Math.min(1, w.time / NIGHT.dawn);
-    let n = NIGHT.aliveBase + NIGHT.aliveRamp * t ** NIGHT.aliveCurve;
-    if (w.time > NIGHT.dawn) n *= 1 + 0.15 * w.tier;
-    n *= 1 + NIGHT.waveDepth * Math.sin((w.time / NIGHT.wavePeriod) * Math.PI * 2);
+    const t = w.time;
+    const last = NIGHT_STAGES.length - 1;
+    const i = Math.min(last, Math.floor(t / NIGHT.stage));
+    const stage = NIGHT_STAGES[i]!;
+    const into = t - i * NIGHT.stage;
+    const from = i > 0 ? NIGHT_STAGES[i - 1]!.alive : NIGHT.duskAlive;
+    let n = from + (stage.alive - from) * Math.min(1, into / NIGHT.stepIn);
+    if (t > NIGHT.dawn) n *= 1 + 0.15 * w.tier;
+    // The breath: at the end of each minute, and before an elite climbs out.
+    const toElite = this.nextElite - t;
+    if (
+      (t < NIGHT.dawn && NIGHT.stage - into <= stage.lull) ||
+      (toElite > 0 && toElite <= NIGHT.eliteLull)
+    ) {
+      n *= NIGHT.lullShare;
+    }
     // Open Gate: twice the dead, each with its one shard (so twice the shards).
     if (w.flags.openGate) n *= OPEN_GATE_SPAWN;
     if (w.bossId !== 0) n *= NIGHT.bossShare;
-    return Math.min(ENEMY_CAP - 40, n);
+    return Math.min(NIGHT.aliveCap, ENEMY_CAP - 40, n);
   }
 
   step(dt: number): void {
     const w = this.w;
+    this.trackLead(dt);
     if (this.practice) {
       // The practice yard: a steady crowd, no elites, no boss.
       this.fill(dt, PRACTICE.crowd);
       return;
     }
+    this.stepEvents();
     this.fill(dt, this.target());
+    this.gatherStrays();
     this.stepWarning(dt);
     // With the Veiled Helm the warning starts three seconds early, so the elite still rises on
     // time (the Bell-Eater at dawn exactly).
     const at = w.time + (w.flags.veiledHelm ? HELM_WARN : 0);
-    if (at >= this.nextElite && !(at >= NIGHT.dawn - 20 && !this.bossRisen)) {
+    // One knight at a time before dawn: a build that has not put the last one down is not sent a
+    // second. The next waits until it falls, then comes after its usual breath.
+    if (at >= this.nextElite && at < NIGHT.dawn && this.eliteAlive()) {
+      this.held = true;
+    } else if (this.held) {
+      this.held = false;
+      this.nextElite = at + NIGHT.eliteAfter;
+    } else if (at >= this.nextElite && !(at >= NIGHT.dawn - 20 && !this.bossRisen)) {
       this.raiseElite(K_KNIGHT);
       const every = at > NIGHT.dawn ? NIGHT.lateEliteEvery : NIGHT.eliteEvery;
       this.nextElite = at + every + this.rng.range(-NIGHT.eliteJitter, NIGHT.eliteJitter);
@@ -158,12 +222,131 @@ export class Director {
     this.stepOpenGraves(dt);
   }
 
-  private fill(dt: number, target: number): void {
-    const w = this.w;
+  /** The camera looks ahead of a walking hero; the edge of the screen moves with it. */
+  private trackLead(dt: number): void {
+    const h = this.w.hero;
+    if (dt > 0) {
+      const k = 1 - Math.exp(-VIEW.leadEase * dt);
+      this.leadX += (((h.x - this.lastX) / dt) * VIEW.lead - this.leadX) * k;
+      this.leadZ += (((h.z - this.lastZ) / dt) * VIEW.lead - this.leadZ) * k;
+    }
+    this.lastX = h.x;
+    this.lastZ = h.z;
+  }
+
+  private aliveNow(): number {
+    const v = this.w.en.view;
     let alive = 0;
-    const v = w.en.view;
     for (let i = 0; i < v.count; i++) if (v.phase[i] !== PHASE_DYING) alive++;
-    const missing = target - alive;
+    return alive;
+  }
+
+  /** The night's set pieces, on the clock; past dawn they come round again. */
+  private stepEvents(): void {
+    const w = this.w;
+    while (this.nextEvent < NIGHT_EVENTS.length && w.time >= NIGHT_EVENTS[this.nextEvent]!.at) {
+      const e = NIGHT_EVENTS[this.nextEvent++]!;
+      this.setPiece(e.kind, ENEMY_KINDS.indexOf(e.who), e.count);
+    }
+    if (w.time < this.lateAt) return;
+    this.lateAt = w.time + LATE_EVERY;
+    // The Bell-Eater calls its own; nothing else is staged while it stands.
+    if (w.bossId !== 0 || !this.bossRisen) return;
+    const e = LATE_EVENTS[this.lateIndex++ % LATE_EVENTS.length]!;
+    this.setPiece(e.kind, ENEMY_KINDS.indexOf(e.who), Math.round(e.count * (1 + 0.15 * w.tier)));
+  }
+
+  private setPiece(kind: 'ring' | 'pack', who: number, count: number): void {
+    const w = this.w;
+    let n = w.flags.openGate ? count * OPEN_GATE_SPAWN : count;
+    n = Math.min(n, NIGHT.aliveCap - this.aliveNow());
+    if (n <= 0) return;
+    if (kind === 'ring') this.raiseRing(who, n);
+    else this.raisePack(who, n);
+  }
+
+  /** A closed ring around the hero, in sight: they climb out together and walk in. */
+  private raiseRing(who: number, count: number): void {
+    const h = this.w.hero;
+    const p = this.pt;
+    const scale = this.viewScale();
+    const a0 = this.rng.range(0, Math.PI * 2);
+    const deep = count > NIGHT.ringRow;
+    for (let k = 0; k < count; k++) {
+      const a = a0 + (k / count) * Math.PI * 2;
+      let d = Math.min(NIGHT.ringMost, edgeDistance(a) * scale - NIGHT.ringInset);
+      if (deep && k % 2 === 1) d += NIGHT.ringGap;
+      d += this.rng.range(-0.25, 0.25);
+      p.x = h.x + Math.sin(a) * d;
+      p.z = h.z + Math.cos(a) * d;
+      collide(p, KIND_STATS[who]!.r + 0.3, ARENA_RADIUS - 0.5);
+      this.spawnAt(who, p.x, p.z);
+    }
+  }
+
+  /** A pack from one side: a wedge of them just past the edge of the screen. */
+  private raisePack(who: number, count: number): void {
+    const p = this.pt;
+    const scale = this.viewScale();
+    const cx = this.w.hero.x + this.leadX;
+    const cz = this.w.hero.z + this.leadZ;
+    // A side with ground to stand on: the first of a few that falls inside the fence.
+    let a = this.rng.range(0, Math.PI * 2);
+    for (let tries = 0; tries < 8; tries++) {
+      const d = edgeDistance(a) * scale + NIGHT.edgeMin;
+      if (Math.hypot(cx + Math.sin(a) * d, cz + Math.cos(a) * d) < ARENA_RADIUS - 2) break;
+      a = this.rng.range(0, Math.PI * 2);
+    }
+    for (let k = 0; k < count; k++) {
+      const ak = a + this.rng.range(-NIGHT.packSpread, NIGHT.packSpread);
+      const d =
+        edgeDistance(ak) * scale + this.rng.range(NIGHT.edgeMin, NIGHT.edgeMin + NIGHT.packDepth);
+      p.x = cx + Math.sin(ak) * d;
+      p.z = cz + Math.cos(ak) * d;
+      collide(p, KIND_STATS[who]!.r + 0.3, ARENA_RADIUS - 0.5);
+      this.spawnAt(who, p.x, p.z);
+    }
+  }
+
+  /**
+   * The common dead a walking hero has left far behind sink and rise again just past the edge
+   * of the screen, so the yard's count stays where the player can see it. The marked (Pinned,
+   * Named, in candlelight), the hurt, elites and the Bell-Eater are left where they stand.
+   */
+  private gatherStrays(): void {
+    const w = this.w;
+    const en = w.en;
+    const v = en.view;
+    const n = v.count;
+    if (n === 0) return;
+    const scale = this.viewScale();
+    const cx = w.hero.x + this.leadX;
+    const cz = w.hero.z + this.leadZ;
+    for (let k = 0; k < NIGHT.strayLook; k++) {
+      const i = this.strayAt++ % n;
+      if (v.kind[i]! > K_BRUTE || v.phase[i] !== PHASE_ACTIVE) continue;
+      if (v.states[i] !== 0 || v.hp01[i]! < 1) continue;
+      const dx = v.x[i]! - cx;
+      const dz = v.z[i]! - cz;
+      const far = edgeDistance(Math.atan2(dx, dz)) * scale + NIGHT.strayPast;
+      if (dx * dx + dz * dz <= far * far) continue;
+      const p = this.edgePoint();
+      v.x[i] = p.x;
+      v.z[i] = p.z;
+      v.yaw[i] = Math.atan2(w.hero.x - p.x, w.hero.z - p.z);
+      v.phase[i] = PHASE_RISING;
+      v.phaseT[i] = 0;
+    }
+    if (this.strayAt >= n) this.strayAt %= n;
+  }
+
+  /** The screen's footprint grows when the camera pulls back for the Bell-Eater. */
+  private viewScale(): number {
+    return this.w.bossId !== 0 ? VIEW.distBoss / VIEW.dist : 1;
+  }
+
+  private fill(dt: number, target: number): void {
+    const missing = target - this.aliveNow();
     if (missing <= 0) {
       this.budget = 0;
       return;
@@ -172,22 +355,46 @@ export class Director {
     this.budget += rate * dt;
     while (this.budget >= 1) {
       this.budget -= 1;
-      const p = this.ringPoint(NIGHT.ringMin, NIGHT.ringMax);
+      const p = this.edgePoint();
       this.spawnAt(this.pickKind(), p.x, p.z);
     }
   }
 
   private pickKind(): number {
-    const t = this.w.time;
+    const t = this.practice ? NIGHT.practiceAt * NIGHT.dawn : this.w.time;
+    const stage = NIGHT_STAGES[Math.min(NIGHT_STAGES.length - 1, Math.floor(t / NIGHT.stage))]!;
     const r = this.rng.next();
-    const brute = t >= NIGHT.brutesFrom ? Math.min(0.12, 0.04 + (t - NIGHT.brutesFrom) / 4000) : 0;
-    const wraith = t >= NIGHT.wraithsFrom ? Math.min(0.3, 0.1 + (t - NIGHT.wraithsFrom) / 2000) : 0;
-    if (r < brute) return K_BRUTE;
-    if (r < brute + wraith) return K_WRAITH;
+    if (r < stage.brute) return K_BRUTE;
+    if (r < stage.brute + stage.wraith) return K_WRAITH;
     return K_SHAMBLER;
   }
 
   private readonly pt = { x: 0, z: 0 };
+
+  /**
+   * A point just past the edge of the screen, in any direction, inside the fence and clear of
+   * the stones: the dead come from all sides, a step out of sight.
+   */
+  private edgePoint(): { x: number; z: number } {
+    const h = this.w.hero;
+    const p = this.pt;
+    const scale = this.viewScale();
+    const fence = ARENA_RADIUS - 1;
+    for (let tries = 0; tries < 8; tries++) {
+      const a = this.rng.range(0, Math.PI * 2);
+      const d = edgeDistance(a) * scale + this.rng.range(NIGHT.edgeMin, NIGHT.edgeMax);
+      p.x = h.x + this.leadX + Math.sin(a) * d;
+      p.z = h.z + this.leadZ + Math.cos(a) * d;
+      const pd = Math.hypot(p.x, p.z);
+      if (pd > fence) {
+        if (tries < 7) continue;
+        p.x *= fence / pd;
+        p.z *= fence / pd;
+      }
+      if (!this.blocked(p.x, p.z)) return p;
+    }
+    return p;
+  }
 
   /** A point between `min` and `max` from the hero, inside the fence and clear of the stones. */
   private ringPoint(min: number, max: number): { x: number; z: number } {
@@ -218,15 +425,17 @@ export class Director {
   }
 
   spawnAt(kind: number, x: number, z: number): number {
-    const h = this.w.hero;
-    return this.w.en.spawn(
-      kind,
-      x,
-      z,
-      this.hpScale(),
-      this.dmgScale(),
-      Math.atan2(h.x - x, h.z - z),
-    );
+    const w = this.w;
+    const h = w.hero;
+    const i = w.en.spawn(kind, x, z, this.hpScale(), this.dmgScale(), Math.atan2(h.x - x, h.z - z));
+    if (i >= 0 && kind <= K_BRUTE) w.en.speed[i]! *= this.speedScale();
+    return i;
+  }
+
+  /** The common dead quicken through the night (not past dawn's pace, and not in practice). */
+  speedScale(): number {
+    if (this.practice) return 1;
+    return 1 + NIGHT.speedRamp * Math.min(1, this.w.time / NIGHT.dawn);
   }
 
   /** Veiled Helm: the elite about to rise, where, and the warning shape on the ground. */

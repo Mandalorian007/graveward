@@ -124,7 +124,10 @@ export function botInput(run: Run, out: RunInput): RunInput {
   }
   const r = Math.hypot(h.x, h.z);
   const fence = v.arenaRadius;
-  const centre = r > fence - 8 ? 0.15 * (r - (fence - 8)) : 0.01;
+  // The fence is where nights end: the pull back in grows with the square of how close it is, so
+  // a crowd can push the bot toward the rail but not pin it there.
+  const deep = r - (fence - 12);
+  const centre = deep > 0 ? 0.12 * deep * deep : 0.01;
   if (r > 0.01) {
     fx -= (h.x / r) * centre;
     fz -= (h.z / r) * centre;
@@ -140,6 +143,68 @@ export function botInput(run: Run, out: RunInput): RunInput {
   const l2 = Math.hypot(fx, fz) || 1;
   out.moveX = fx / l2;
   out.moveZ = fz / l2;
+  return out;
+}
+
+/**
+ * The kiter: what a player does without thinking. It runs a wide lap of the yard at full speed,
+ * leans away from whatever is close, steps out of telegraphs, and never turns back for a shard
+ * or a font. The pacing tests hold the night to what this driver gets.
+ */
+export function kiteInput(run: Run, out: RunInput): RunInput {
+  const v = run.view;
+  const h = v.hero;
+  const e = v.enemies;
+  const lap = v.arenaRadius * 0.5;
+  const r = Math.hypot(h.x, h.z);
+  // Round the lap, eased back onto it.
+  let fx = 1;
+  let fz = 0;
+  if (r > 0.5) {
+    const pull = Math.max(-1, Math.min(1, (lap - r) * 0.2));
+    fx = -h.z / r + (h.x / r) * pull;
+    fz = h.x / r + (h.z / r) * pull;
+  }
+  for (let i = 0; i < e.count; i++) {
+    if (e.phase[i] === 2) continue;
+    const dx = h.x - e.x[i]!;
+    const dz = h.z - e.z[i]!;
+    const d2 = dx * dx + dz * dz;
+    if (d2 > 36) continue;
+    const d = Math.sqrt(d2) || 0.01;
+    const w = (4 * (HEAVY[e.kind[i]!] ?? 1)) / (d2 + 0.6);
+    fx += (dx / d) * w;
+    fz += (dz / d) * w;
+  }
+  for (let k = 0; k < v.telegraphs.length; k++) {
+    const t = v.telegraphs[k]!;
+    if (t.kind === 'rise') continue;
+    const dx = h.x - t.x;
+    const dz = h.z - t.z;
+    const d = Math.hypot(dx, dz) || 0.01;
+    if (t.kind === 'charge') {
+      const lx = Math.sin(t.yaw);
+      const lz = Math.cos(t.yaw);
+      const along = dx * lx + dz * lz;
+      const side = dx * lz - dz * lx;
+      if (along > -1 && along < t.len + 2 && Math.abs(side) < t.r + 1.5) {
+        const s = side >= 0 ? 1 : -1;
+        fx += lz * s * 6;
+        fz += -lx * s * 6;
+      }
+    } else if (t.kind === 'toll') {
+      if (d < t.r + 1 && (t.grow === 0 || d > t.grow)) {
+        fx += (dx / d) * 10;
+        fz += (dz / d) * 10;
+      }
+    } else if (d < t.r + 1.5) {
+      fx += (dx / d) * 8;
+      fz += (dz / d) * 8;
+    }
+  }
+  const len = Math.hypot(fx, fz) || 1;
+  out.moveX = fx / len;
+  out.moveZ = fz / len;
   return out;
 }
 
