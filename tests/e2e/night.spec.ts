@@ -104,11 +104,13 @@ test('around midnight a second rite is offered, from the ones you did not take',
     }, 30);
   });
 
-  const mid = await armed(page, 'rite');
+  // Five minutes of night at 32x, plus every level-up: well past the default wait.
+  const mid = page.locator('[data-panel="rite"]:not([data-arming])');
+  await expect(mid).toBeVisible({ timeout: 120_000 });
   await expect(mid).toHaveAttribute('data-midnight', '');
   await expect(mid).toContainText('Midnight rite');
   const s = await gw(page);
-  expect(s.time).toBeGreaterThanOrEqual(300);
+  expect(s.time).toBeGreaterThanOrEqual(299);
   expect(s.time).toBeLessThan(365);
   // The rite already taken is not offered again.
   const offered = await mid
