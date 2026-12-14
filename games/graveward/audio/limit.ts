@@ -1,7 +1,8 @@
 /**
  * The arithmetic that keeps a horde from clipping or machine-gunning: a per-sound rate gate,
- * a per-frame batch that folds many requests for one sound into one louder play, and a fixed
- * pool of voice slots with priorities. Pure TypeScript: no WebAudio, no allocation after
+ * a per-frame batch that folds many requests for one sound into one louder play, a budget of
+ * starts a second per class of sound, a meter of how busy the fight is (for the crowd beds),
+ * and a fixed pool of voice slots with priorities. Pure TypeScript: no WebAudio, no allocation after
  * construction, tested in Node (`limit.test.ts`).
  */
 
@@ -128,6 +129,32 @@ export class FrameBatch {
     }
   }
 
+  /**
+   * The same, most important first: every key of rank `top` (in first-touch order), then the
+   * next rank down to 0. `rank[key]` is the key's rank. With a budget of starts behind `fn`,
+   * what matters to the player spends it before the crowd does.
+   */
+  eachByRank(
+    rank: ArrayLike<number>,
+    top: number,
+    fn: (key: number, count: number, gain: number, pan: number, rate: number) => void,
+  ): void {
+    for (let r = top; r >= 0; r--) {
+      for (let i = 0; i < this.n; i++) {
+        const k = this.touched[i] as number;
+        if ((rank[k] as number) !== r) continue;
+        const c = this.count[k] as number;
+        fn(
+          k,
+          c,
+          (this.gain[k] as number) * crowdBoost(c),
+          (this.panSum[k] as number) / c,
+          this.rate[k] as number,
+        );
+      }
+    }
+  }
+
   clear(): void {
     for (let i = 0; i < this.n; i++) {
       const k = this.touched[i] as number;
@@ -219,4 +246,103 @@ export class VoicePool {
     this.startedAt[i] = now;
     this.endsAt[i] = now + Math.max(0.01, duration);
   }
+}
+
+/**
+ * A budget of starts per second for each class of sound (a token bucket per class): the horde
+ * may start only so many one-shots a second however many die, so the mix stays a set of
+ * separate events and the rest of the crowd is carried by the crowd beds (`CrowdMeter`).
+ * A class with `perSecond` of `Infinity` is never refused.
+ */
+export class Budget {
+  private readonly tokens: Float64Array;
+  private readonly at: Float64Array;
+
+  constructor(
+    private readonly perSecond: readonly number[],
+    private readonly burst: readonly number[],
+  ) {
+    this.tokens = Float64Array.from(burst, (b) => (Number.isFinite(b) ? b : 0));
+    this.at = new Float64Array(perSecond.length).fill(-1);
+  }
+
+  /** Could a sound of class `cls` start at `now`? Spends nothing. */
+  has(cls: number, now: number): boolean {
+    const rate = this.perSecond[cls];
+    if (rate === undefined) return false;
+    if (!Number.isFinite(rate)) return true;
+    return this.fill(cls, rate, now) >= 1;
+  }
+
+  /** May a sound of class `cls` start at `now`? Spends one start when it may. */
+  take(cls: number, now: number): boolean {
+    const rate = this.perSecond[cls];
+    if (rate === undefined) return false;
+    if (!Number.isFinite(rate)) return true;
+    const t = this.fill(cls, rate, now);
+    if (t < 1) return false;
+    this.tokens[cls] = t - 1;
+    return true;
+  }
+
+  /** Top the bucket up to `now` and return what is in it. */
+  private fill(cls: number, rate: number, now: number): number {
+    const cap = this.burst[cls] as number;
+    const last = this.at[cls] as number;
+    // The first call, or the clock restarted: start from a full bucket.
+    let t = last < 0 || now < last ? cap : (this.tokens[cls] as number) + (now - last) * rate;
+    if (t > cap) t = cap;
+    this.at[cls] = now;
+    this.tokens[cls] = t;
+    return t;
+  }
+
+  reset(): void {
+    this.at.fill(-1);
+  }
+}
+
+/**
+ * How busy the fight is, as a smoothed count of events a second: `add` every event, `step`
+ * with the time passed. The crowd beds' gains follow `level`, so three hundred blows a second
+ * are one thick texture and not three hundred starts.
+ */
+export class CrowdMeter {
+  /** Events a second, smoothed. */
+  rate = 0;
+  private pending = 0;
+
+  /** `rise` and `fall` are the seconds the rate takes to follow a jump up and a drop. */
+  constructor(
+    private readonly rise = 0.25,
+    private readonly fall = 0.9,
+  ) {}
+
+  add(n = 1): void {
+    this.pending += n;
+  }
+
+  step(dt: number): number {
+    if (dt <= 0) return this.rate;
+    const inst = this.pending / dt;
+    this.pending = 0;
+    const tc = inst > this.rate ? this.rise : this.fall;
+    this.rate += (inst - this.rate) * (1 - Math.exp(-dt / tc));
+    if (this.rate < 1e-3) this.rate = 0;
+    return this.rate;
+  }
+
+  reset(): void {
+    this.rate = 0;
+    this.pending = 0;
+  }
+}
+
+/**
+ * The level of a crowd bed for `rate` events a second: silent at none, rising by a log (ten
+ * times the blows is a step louder, not ten times louder), 1 at `full` and never past it.
+ */
+export function crowdLevel(rate: number, full: number, knee = full / 40): number {
+  if (!(rate > 0)) return 0;
+  return Math.min(1, Math.log1p(rate / knee) / Math.log1p(full / knee));
 }

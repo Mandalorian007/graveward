@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { SKILLS } from '../content/skills';
-import type { RunEvent, SkillId } from '../rules/types';
+import { LUNGE } from '../rules/lunge';
+import type { RunEvent, SkillId, Telegraph } from '../rules/types';
 import { BANK } from './bank';
-import { chainState, newCues, routeEvent, SHRINE_SOUND, SKILL_SOUND, STATE_SOUND } from './route';
+import {
+  CHAIN_FIRST,
+  CHAIN_FRESH,
+  CHAIN_FRESH_AFTER,
+  CHAIN_SMALL,
+  ChainSizer,
+  chainState,
+  newCues,
+  routeEvent,
+  SHRINE_SOUND,
+  SKILL_SOUND,
+  STATE_SOUND,
+  telegraphSound,
+} from './route';
 
 const SKILL_IDS = Object.keys(SKILLS) as SkillId[];
 
@@ -114,7 +128,77 @@ describe('event routing', () => {
     routeEvent({ type: 'kill', enemyId: 1, kind: 'brute', x: 3, z: -4 }, cues);
     expect(cues[0]).toMatchObject({ spatial: true, x: 3, z: -4, name: 'kill.brute' });
     routeEvent({ type: 'hurt', amount: 1, by: 'shambler', attack: 'touch', x: 5, z: 5 }, cues);
-    expect(cues[0]!.spatial).toBe(false);
+    // A blow is heard from its side, at full level however far it came from.
+    expect(cues[0]).toMatchObject({ name: 'hurt', spatial: true, full: true, x: 5, z: 5 });
+    routeEvent({ type: 'level', level: 2 }, cues);
+    expect(cues[0]).toMatchObject({ spatial: false, full: false });
+  });
+
+  it('a chain sounds in three sizes', () => {
+    const cues = newCues();
+    const chain = (first: boolean): RunEvent => ({
+      type: 'chain',
+      chainId: 'c',
+      name: 'Nailed down',
+      from: 'coffin-nails',
+      to: 'hearse-wheel',
+      x: 0,
+      z: 0,
+      sx: 0,
+      sz: 0,
+      first,
+    });
+    const names = ([CHAIN_SMALL, CHAIN_FRESH, CHAIN_FIRST] as const).map((size) => {
+      routeEvent(chain(false), cues, 0, size);
+      return cues[0]!.name;
+    });
+    expect(new Set(names).size).toBe(3);
+    expect(names[0]).toMatch(/\.small$/);
+    expect(names[2]).toMatch(/\.first$/);
+    // Unsized (no sizer), the event's own flag decides.
+    routeEvent(chain(true), cues);
+    expect(cues[0]!.name).toBe(names[2]);
+    routeEvent(chain(false), cues);
+    expect(cues[0]!.name).toBe(names[1]);
+  });
+
+  it('sizes a chain like the screen does: first, fresh after a while, small on repeat', () => {
+    const z = new ChainSizer();
+    expect(z.size('a', true, 10)).toBe(CHAIN_FIRST);
+    expect(z.size('a', false, 10.5)).toBe(CHAIN_SMALL);
+    expect(z.size('a', false, 11)).toBe(CHAIN_SMALL);
+    expect(z.size('b', false, 11)).toBe(CHAIN_FRESH);
+    expect(z.size('a', false, 11 + CHAIN_FRESH_AFTER + 0.1)).toBe(CHAIN_FRESH);
+    z.clear();
+    expect(z.size('a', false, 12)).toBe(CHAIN_FRESH);
+  });
+
+  it('every windup has its warning, and a wraith lunge has its own', () => {
+    const tel = (kind: Telegraph['kind'], len = 0, r = 3): Telegraph => ({
+      id: 1,
+      enemyId: 1,
+      kind,
+      x: 0,
+      z: 0,
+      yaw: 0,
+      r,
+      arc: 1,
+      len,
+      t: 0,
+      grow: 0,
+    });
+    expect(telegraphSound(tel('charge', LUNGE.len, LUNGE.halfWidth))).toBe('warn.lunge');
+    expect(telegraphSound(tel('charge', 14, 1.6))).toBe('warn.heavy');
+    expect(telegraphSound(tel('cleave'))).toBe('warn.heavy');
+    expect(telegraphSound(tel('slam'))).toBe('warn.heavy');
+    expect(telegraphSound(tel('toll'))).toBe('warn.toll');
+    expect(telegraphSound(tel('rise'))).toBeNull();
+  });
+
+  it('the boss raging has its own sound', () => {
+    const cues = newCues();
+    routeEvent({ type: 'boss', phase: 'rage' } as RunEvent, cues);
+    expect(cues[0]!.name).toBe('boss.rage');
   });
 
   it('a chain stinger is always a state the first skill leaves and the second uses', () => {

@@ -178,6 +178,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     // not the last frame's, before the panel is built.
     hud.update(run.hud(), ctx.camera, run.view);
     closeChoice = openChoice(ctx, p, (choice) => {
+      sound.ui(choice.kind === 'reroll' || choice.kind === 'banish' ? choice.kind : 'pick');
       run.choose(choice);
       choosing = false;
       closeChoice?.();
@@ -408,6 +409,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         stepped = true;
         time += dt;
         onEvents(run.drainEvents(events));
+        sound.watch(run.view);
         fx.update(dt);
         followCamera(dt);
       }
