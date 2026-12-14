@@ -223,3 +223,19 @@ describe('the practice yard', () => {
     expect(sim.w.time).toBe(NIGHT.dawn - 60);
   });
 });
+
+describe('date arithmetic without a clock', () => {
+  it('walks across months, years and leap days', async () => {
+    const { addDays, isDateKey } = await import('./daily');
+    expect(addDays('2024-02-28', 1)).toBe('2024-02-29');
+    expect(addDays('2024-02-29', 1)).toBe('2024-03-01');
+    expect(addDays('2023-02-28', 1)).toBe('2023-03-01');
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2027-01-01', -1)).toBe('2026-12-31');
+    expect(addDays('2000-03-01', -1)).toBe('2000-02-29');
+    expect(addDays('2026-12-14', 400)).toBe('2028-01-18');
+    expect(isDateKey('2023-02-29')).toBe(false);
+    expect(isDateKey('2024-02-29')).toBe(true);
+    expect(isDateKey('2026-13-01')).toBe(false);
+  });
+});
