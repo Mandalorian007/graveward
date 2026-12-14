@@ -1,0 +1,41 @@
+{
+  "name": "graveward",
+  "private": true,
+  "version": "0.0.1",
+  "type": "module",
+  "description": "Graveward: a dark-fantasy survivors-style action RPG. One night in a graveyard, skills that chain into each other. Browser game (WebGPU) on the ThunderClap engine.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "pnpm typecheck && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "fix": "biome check --write .",
+    "check": "pnpm typecheck && pnpm lint && pnpm check:boundaries && pnpm check:public && pnpm test",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check:public": "node scripts/check-public.mjs"
+  },
+  "dependencies": {
+    "@thunderclap-engine/engine": "^2.2.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.4",
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^26.6.6",
+    "@webgpu/types": "^0.1.74",
+    "happy-dom": "^21.0.4",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5"
+  },
+  "packageManager": "pnpm@10.27.0",
+  "engines": {
+    "node": ">=22"
+  }
+}

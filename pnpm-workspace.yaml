@@ -1,0 +1,4 @@
+# The game is the only package; the engine comes from npm. This file stays so pnpm treats this
+# folder as the workspace root (a git worktree inside another checkout would otherwise climb).
+packages:
+  - .
