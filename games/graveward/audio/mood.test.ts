@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RunEvent } from '../rules/types';
-import { ELITE_HOLD, GameClock, NightMood } from './mood';
+import { ELITE_HOLD, GameClock, HOLD_AFTER, holdWanted, NightMood } from './mood';
 
 const rise = (enemyId: number): RunEvent => ({
   type: 'elite-rise',
@@ -148,5 +148,30 @@ describe('NightMood', () => {
       m.onEvent({ type: 'hurt', amount: 3, by: 'shambler', attack: 'touch', x: 0, z: 0 }, 0),
     ).toBe(false);
     expect(m.mood(0)).toBe('night');
+  });
+
+  it('a warden who stays past dawn gets the night back', () => {
+    const m = night();
+    m.onEvent({ type: 'boss', phase: 'rise' }, 1);
+    m.onEvent({ type: 'boss', phase: 'dead' }, 2);
+    m.onEvent({ type: 'dawn' }, 3);
+    expect(m.dawned).toBe(true);
+    expect(m.mood(3)).toBe('dawn');
+    m.resume();
+    expect(m.dawned).toBe(false);
+    expect(m.mood(8)).toBe('night');
+  });
+});
+
+describe('holdWanted', () => {
+  it('holds the mix while the engine is paused, whatever the scene', () => {
+    expect(holdWanted(true, true, 0)).toBe(true);
+    expect(holdWanted(true, false, 0)).toBe(true);
+  });
+
+  it('holds a night that has stopped stepping (a panel), and only a night', () => {
+    expect(holdWanted(false, true, HOLD_AFTER + 0.01)).toBe(true);
+    expect(holdWanted(false, true, 0.02)).toBe(false);
+    expect(holdWanted(false, false, 100)).toBe(false);
   });
 });

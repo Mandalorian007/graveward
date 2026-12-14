@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NIGHT_STAGES } from '../content/night';
 import type { MusicMood } from './index';
 import {
   barSeconds,
@@ -6,6 +7,8 @@ import {
   degreeToMidi,
   hash01,
   layerGains,
+  NIGHT_SECONDS,
+  nightShape,
   planBar,
   tensionOf,
 } from './score';
@@ -112,6 +115,25 @@ describe('music score', () => {
     expect(tensionOf(0.5, 1)).toBeLessThan(tensionOf(0.5, 0.2));
     expect(tensionOf(1, 0)).toBe(1);
     expect(tensionOf(-1, 2)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('tension follows the shape of the night: each minute higher, each lull a breath', () => {
+    const at = (sec: number) => nightShape(sec);
+    // Mid-minute, the night only climbs.
+    for (let m = 1; m < NIGHT_STAGES.length; m++) {
+      expect(at(m * 60 + 30), `minute ${m}`).toBeGreaterThan(at((m - 1) * 60 + 30));
+    }
+    expect(at(9 * 60 + 30)).toBeGreaterThan(0.9);
+    // Each stage ends in its lull, quieter than the fight before it.
+    for (let m = 1; m < NIGHT_STAGES.length; m++) {
+      const lull = (NIGHT_STAGES[m] as (typeof NIGHT_STAGES)[number]).lull;
+      if (!(lull > 2)) continue;
+      expect(at((m + 1) * 60 - lull / 2), `lull ${m}`).toBeLessThan(at(m * 60 + 30));
+    }
+    for (let s = 0; s <= NIGHT_SECONDS + 30; s += 1) {
+      expect(at(s)).toBeGreaterThanOrEqual(0);
+      expect(at(s)).toBeLessThanOrEqual(1);
+    }
   });
 
   it('tempo rises with tension and bars stay musical', () => {

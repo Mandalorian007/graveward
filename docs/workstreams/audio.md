@@ -225,3 +225,81 @@ A check of the wave 1 work against the contract, the hot path, the limiter and t
 - PM (C12, optional): the game clock is inferred from `setIntensity` being called once per stepped frame. If the scene ever calls it while the run is frozen, or the run gains slow motion, pass game seconds in (for example a third argument to `setIntensity`) so the hold is exact.
 - Shell: keep calling `setIntensity` only while the run steps (as `scenes/night.ts` does today).
 - The earlier requests to the shell and the UI lane still stand.
+
+### 2026-12-14 · wave 3 · audio (hold, density, missing sounds, the night's shape)
+
+I cannot hear. Everything below was checked by unit tests, by counting what a bot night asks the engine to play, and by rendering the sounds and the mix offline and measuring them. None of it was listened to. The listening checklist at the end is the part only an ear can do.
+
+**What changed**
+
+1. **Pause, panels and a hidden tab hold the mix.** `holdWanted` (`mood.ts`) is true while the engine is paused, or while the scene is a night and the run has not stepped for 0.25 s (a level-up, rite, reliquary or dawn panel freezes the run without telling anyone). While held: the music bus falls to a bed (`HOLD_BED` 0.35, about -9 dB), the music stops scheduling notes and lets go of what is ringing, the two crowd beds go silent, their meters are cleared, and `fire` starts nothing on a paused bus (the engine would start it frozen and release it on resume). The first step after the hold releases it at once. The title, the end screens and dawn are not held. A hidden tab suspends the audio context (engine) and opens the pause menu (shell), so it is the same hold.
+2. **Density is budgeted by what matters, not capped.** Every sound has a tier (`TIER` in `bank.ts`: shard, state, hit, kill, cast, payoff, must). Each tier has a token budget of starts a second (`BUDGET_PER_SECOND` in `index.ts`: 2, 1.2, 2.5, 2, 3, 2.5, unlimited). The must tier (hurt, every warning, low life, level up, a first chain, the boss, an elite rising, a knight falling, dusk, dawn, death) is never refused, is flushed first each frame, outranks everything in the voice pool, and ducks the crowd beds to 0.4 for 0.7 s. The crowd beyond its budget is two loops, `crowd.fray` (blows) and `crowd.bones` (deaths), whose level follows the smoothed blows and deaths a second on a log curve (`CrowdMeter`, `crowdLevel`), so 300 dead are a texture that swells and not 300 starts.
+3. **Sounds for what had none.**
+   - `warn.lunge`: a wraith's lunge windup (0.95 s rising shriek, panned to the wraith, never quieter for distance). `warn.heavy`: knight cleave, Bell-Eater slam and charge. `warn.toll`: the toll ring. They come from `Sound.watch(view)`, which reads new telegraph ids.
+   - Chains in three sizes, the same three `fx` draws: `.first` (first time tonight, 1.8 to 2.2 s, ducks the music), the plain stinger (not seen for 8 s, 0.8 to 1 s) and the new `.small` (a repeat, 0.35 to 0.45 s), all in the state's own voice. `ChainSizer` in `route.ts`.
+   - `boss.rise` rebuilt as the peak of the night: 5.6 s in three beats (the ground breaks, a climbing roar, a cracked bell at 2.4 s). The music ducks to 0.25 for 4.2 s under it and the boss music enters 4.4 s later, in time with the camera swing. `boss.rage` is new (it reused the rise before).
+   - `boss.glance`: the hide turning a blow, a short dull inharmonic clang with no ring (`view.bossAbsorbT` going back to zero), at most 3 in 3 s.
+   - `hurt` is now panned to where the blow came from, at full level whatever the distance.
+   - `low.life`: one knell when life falls below 30%, armed again above 42%; it ducks the music.
+   - `dusk`: a bell as the night's first step runs, which is the moment the dusk rite is picked. Picking any card, rerolling and banishing now play `ui.pick`, `ui.reroll`, `ui.banish` (they were defined but nothing in the game called them).
+   - `horde`: a low swell as each set piece of `NIGHT_EVENTS` arrives. `dawn` already existed.
+4. **The music follows the night.** `tensionOf` reads `NIGHT_STAGES`: a step up each minute that arrives over 6 s, and a dip in each minute's lull (measured mid-minute: 0.15, 0.38, 0.44, 0.49, 0.56, 0.61, 0.69, 0.78, 0.87, 0.95, with a 0.10 dip in every lull). A far bell strikes once as each minute turns and four times at midnight (minute 5). If the warden stays past dawn, the night music comes back after 4 s.
+5. **Synthesis.** A mastering table in `bank.ts` adds a high-pass to 24 sounds that carried DC or sub-bass and a 7.5 kHz low-pass to three that had energy above 10 kHz; sounds that were only 40 to 100 Hz got a body layer an octave or two up so they exist on small speakers. `mx.drone` lost 3.5 dB of its 73 Hz sine and gained upper partials.
+
+**Out-of-lane edits** (both in `scenes/night.ts`, both one line):
+- `sound.watch(run.view)` after `onEvents` in the step loop (telegraphs and the hide have no event).
+- `sound.ui(...)` in the `openChoice` callback (a choice answered had no sound).
+
+**Measured** (bot night, seed 7, counted from what the game asks the engine to play; mixes rendered offline with the bus ducks applied; peaks are before the master limiter, whose threshold is -1 dBFS)
+
+| window | starts/s before (mean / worst second) | after | master peak before, default sliders | after | all sliders full, before | after |
+|---|---|---|---|---|---|---|
+| 60 s | 23.9 / 36 | 10.0 / 14 | -5.8 dBFS | -6.1 | +0.1 | -0.1 |
+| 300 s | 33.5 / 57 | 12.1 / 15 | -2.8 | -4.7 | +3.0 | +1.0 |
+| 560 s | 56.5 / 81 | 14.0 / 20 | +1.1 | -5.6 | +7.0 | +0.5 |
+| boss | 46.1 / 68 | 14.2 / 21 | -1.3 | -4.2 | +4.2 | +1.6 |
+
+- The "after" starts include music notes and warnings; hits plus kills are 4.5 a second in every window. Runs differ by a dB or so (pitch and level jitter are random): across four runs the default-slider peak was between -6.1 and -3.2 dBFS, and the all-sliders-full boss peak reached +2.6 before the limiter, which was working in 0.6% of 10 ms windows at most (it was 0% at default sliders).
+- Seed 11 (the bot died before minute 9): 60 s 25.1 / 41 before, 8.9 / 12 after; 300 s 38.3 / 56 before, 11.4 / 15 after; peaks -7.7 and -7.8 dBFS.
+- Share of mix energy in 40 to 100 Hz at default sliders: 32 to 52% before, 31 to 43% after. Two thirds of what is left is the drone alone (one voice, the music's root), not stacked hits.
+- One minute of each other state: title peak -18.7 dBFS, rms -31.6; dawn -20.4 / -34.6; a night held under a panel -21.6 / -35.7 (the running night at minute 1 is -26.0 rms, so the hold is about 10 dB down).
+- All 84 sounds rendered: none starts or ends off zero (no clicks), DC is at most 0.003, no loop seam above 0.012, nothing has more than 15% above 10 kHz or 13% below 40 Hz.
+- In the real engine (headless Chromium, dev server): with the pause menu up, the hold scale read 0.35 and no sound started in 5 s; 0.15 s after resume the scale was 1 and 5 sfx started in the first 0.35 s (the normal rate is about 9 a second). Under the dusk rite panel: 0.35 and no starts in 5 s; 0.4 s after the pick, 1 and 3 sfx starts. Tab hidden (faked `visibilitychange`): context suspended, pause menu up, no starts in 4 s, none on return until the player resumes.
+
+**How to measure again.** The tools are scratch scripts and are not in the repo: a fake recording `AudioEngine` driven by `createRun` and `rules/bot.ts` for the counts, and the engine's `renderSoundBuffer` for the buffers. If the PM wants them kept, they belong in `scripts/` as a dev tool (request below).
+
+**Tests** (audio: 93, was 63). New `index.test.ts` (13, fake engine and fake timers): the dusk bell once; a crowd of 300 blows a second is at most 6 starts a second plus beds that rise and fall; hurt and level up pass a spent budget; hurt is panned and not quieter for distance; a panel holds the mix, plays nothing for 20 s, still clicks, and returns with no burst; the pause menu the same, and events that arrive while paused are dropped, not queued; a 60 s pause banks no burst; the title is not held; a windup warns once from its side and a lunge has its own sound; the hide clangs once per turned blow; low life knells once and re-arms; the boss rising ducks the music; silent after dispose. Also `Budget`, `CrowdMeter`, `crowdLevel`, `eachByRank` (`limit.test.ts`), tiers and the three chain sizes (`bank.test.ts`), `ChainSizer`, `telegraphSound`, hurt placement, boss rage (`route.test.ts`), `holdWanted` and staying past dawn (`mood.test.ts`), the night's shape (`score.test.ts`).
+
+**Not verified**
+- How anything sounds. Levels, bands, clicks and counts were measured; whether a sound is pleasant, says what it means, or is told apart from its neighbour was not.
+- The duck under must sounds and the pool's steals were not rendered in the offline mix as the engine does them (the mix applies bus scales, not the 30 ms steal fade), so the real peak is at or below the figures above.
+- A real phone or laptop speaker. The title is quiet (-31.6 dB rms) and 69% of it is 40 to 100 Hz: on small speakers it may be close to silent.
+- A real tab switch and a real phone lock (only a faked `visibilitychange` in headless Chromium).
+
+**Still wrong or doubtful, worst first**
+1. Nobody has heard the new sounds. `warn.lunge` at up to 1.1 a second late in the night may nag; `boss.rise` was built from a description.
+2. The title music sits almost wholly below 100 Hz and is quiet (see above).
+3. The crowd beds are noise loops shaped by rate. They may read as wind or hiss and not as a fight; their full levels (`FRAY_FULL` 260 blows a second, `BONES_FULL` 30 deaths) are guesses from bot nights.
+4. With every slider at full the mix reaches +2.6 dB before the limiter at the boss. The limiter catches it (under 1% of the time), so it is squashed there, not clipped.
+5. The worst second late on is still 20 starts (casts 3, chains 2, warnings 1, music 1 to 4 on top of the crowd).
+6. `boss.glance` keys on `bossAbsorbT` resetting. If the rules ever reset it for another reason, it will clang wrongly.
+
+**Listening checklist for the owner** (ten minutes, speakers then a laptop)
+1. Title: is there music you can hear on laptop speakers?
+2. Pick a rite: a click, then one bell as the night starts.
+3. Minute 1 against minute 9: does the fight get thicker without turning to hiss? Can you still hear your own casts at minute 9?
+4. Open the pause menu mid-fight: the fight stops at once, a low bed of music stays. Close it: no burst.
+5. Level up at a busy moment: same, and the level-up sound is clear over the crowd.
+6. A wraith lunges from the left: do you hear it coming from the left before it lands, and is it a different warning from a knight's cleave?
+7. Get hit from one side: is the side clear? At under a third life: one knell, not a nag.
+8. The first chain of the night against the tenth: big, then small, and still the same state's voice.
+9. The Bell-Eater rising: is it the loudest, longest moment of the night, with the music out of its way and coming in after?
+10. Hit the boss while its hide is up: a dull clang that says "that did nothing", clearly not a hit.
+11. Dawn: the night's noise ends and the dawn theme is unmistakable.
+12. Anything harsh, clicky or boomy at full volume.
+
+**Requests**
+- PM (C12 in `docs/architecture.md`): `Sound` gained `watch(view: RunView)`; the contract line should list it.
+- PM: decide whether the measuring tools (bot night through a recording engine, offline render and mix) should live in `scripts/` so the next pass can repeat these numbers.
+- Rules (optional): a `telegraph` and an `absorb` event would replace `watch`.
+- UI lane: `ui.hover`, `ui.open` and `ui.close` are still not called by any panel or menu.

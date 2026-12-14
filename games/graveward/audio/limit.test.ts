@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { crowdBoost, FrameBatch, RateGate, VoicePool } from './limit';
+import {
+  Budget,
+  CrowdMeter,
+  crowdBoost,
+  crowdLevel,
+  FrameBatch,
+  RateGate,
+  VoicePool,
+} from './limit';
 
 describe('RateGate', () => {
   it('holds a sound for its minimum gap', () => {
@@ -196,5 +204,88 @@ describe('VoicePool', () => {
     expect(p.acquire(0.1, 0, 1)).toBe(1);
     expect(p.stole).toBe(false);
     expect(p.live(0.2)).toBe(2);
+  });
+});
+
+describe('FrameBatch.eachByRank', () => {
+  it('gives the highest rank first', () => {
+    const b = new FrameBatch(4);
+    b.add(0, 1, 0);
+    b.add(1, 1, 0);
+    b.add(2, 1, 0);
+    b.add(3, 1, 0);
+    const seen: number[] = [];
+    b.eachByRank([0, 2, 1, 2], 2, (key) => seen.push(key));
+    expect(seen).toEqual([1, 3, 2, 0]);
+  });
+});
+
+describe('Budget', () => {
+  const INF = Number.POSITIVE_INFINITY;
+
+  it('lets a burst through, then holds a class to its rate', () => {
+    const b = new Budget([2], [3]);
+    let n = 0;
+    for (let i = 0; i < 10; i++) if (b.take(0, 0)) n++;
+    expect(n).toBe(3);
+    // Ten seconds at 60 calls a second: twenty more.
+    for (let i = 1; i <= 600; i++) if (b.take(0, i / 60)) n++;
+    expect(n).toBeGreaterThanOrEqual(22);
+    expect(n).toBeLessThanOrEqual(23);
+  });
+
+  it('keeps classes apart, and never refuses an unlimited one', () => {
+    const b = new Budget([1, INF], [1, INF]);
+    expect(b.take(0, 0)).toBe(true);
+    expect(b.take(0, 0)).toBe(false);
+    for (let i = 0; i < 500; i++) expect(b.take(1, 0)).toBe(true);
+  });
+
+  it('has() looks without spending', () => {
+    const b = new Budget([1], [1]);
+    expect(b.has(0, 0)).toBe(true);
+    expect(b.has(0, 0)).toBe(true);
+    expect(b.take(0, 0)).toBe(true);
+    expect(b.has(0, 0)).toBe(false);
+    expect(b.has(0, 1.01)).toBe(true);
+  });
+
+  it('forgives a clock that restarts', () => {
+    const b = new Budget([1], [1]);
+    expect(b.take(0, 5000)).toBe(true);
+    expect(b.take(0, 0.1)).toBe(true);
+  });
+});
+
+describe('CrowdMeter', () => {
+  it('settles on the rate it is fed and falls away when it stops', () => {
+    const m = new CrowdMeter();
+    for (let i = 0; i < 100; i++) {
+      m.add(5);
+      m.step(0.1);
+    }
+    expect(m.rate).toBeGreaterThan(45);
+    expect(m.rate).toBeLessThan(55);
+    for (let i = 0; i < 50; i++) m.step(0.1);
+    expect(m.rate).toBeLessThan(1);
+    m.add(100);
+    m.reset();
+    expect(m.step(0.1)).toBe(0);
+  });
+});
+
+describe('crowdLevel', () => {
+  it('is silent for nothing, full at full, and rises all the way', () => {
+    expect(crowdLevel(0, 100)).toBe(0);
+    expect(crowdLevel(100, 100)).toBeCloseTo(1);
+    expect(crowdLevel(1000, 100)).toBe(1);
+    let prev = 0;
+    for (let r = 1; r <= 100; r += 3) {
+      const v = crowdLevel(r, 100);
+      expect(v).toBeGreaterThan(prev);
+      prev = v;
+    }
+    // A few blows are already heard: the curve is steep at the bottom.
+    expect(crowdLevel(10, 100)).toBeGreaterThan(0.3);
   });
 });

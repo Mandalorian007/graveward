@@ -190,6 +190,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     // not the last frame's, before the panel is built.
     hud.update(run.hud(), ctx.camera, run.view);
     closeChoice = openChoice(ctx, p, (choice) => {
+      sound.ui(choice.kind === 'reroll' || choice.kind === 'banish' ? choice.kind : 'pick');
       run.choose(choice);
       choosing = false;
       closeChoice?.();
@@ -430,6 +431,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         const drained = run.drainEvents(events);
         perf?.end(SEC.sim);
         onEvents(drained);
+        sound.watch(run.view);
         perf?.begin();
         fx.update(dt);
         perf?.end(SEC.fxUpdate);

@@ -9,7 +9,13 @@
  * out, and where it is transposed, so ten minutes never loop. Under it: a distant toll that
  * comes more often as the night goes on, bowed strings, a heartbeat when life runs low, and
  * drums for the elite and the boss. Over it all, the yard: creaks, the dead rising, a crow.
+ *
+ * The night has a shape and the music follows it (`nightShape`, from `content/night.ts`):
+ * strings come in with the wraiths (minute 2), the toll doubles then, the flat second arrives
+ * with the long dark (minute 7), the toll doubles again when no ground is left (minute 8) and
+ * the drums start in the small hours (minute 9). Each minute's lull lets all of it fall back.
  */
+import { NIGHT_STAGES, type NightStage } from '../content/night';
 import type { MusicMood } from './index';
 
 export type Inst =
@@ -108,14 +114,48 @@ const smooth = (a: number, b: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** The night the score is written for, in seconds: the ten minutes of `content/night.ts`. */
+export const NIGHT_SECONDS = NIGHT_STAGES.length * 60;
+/** How far the shape falls in a minute's lull, and how long a new minute takes to arrive. */
+const LULL_DIP = 0.12;
+const MINUTE_RAMP = 6;
+
+/** How full minute `i` is, 0..1: its count of the dead between the first minute's and the last's. */
+function stageLevel(i: number): number {
+  const first = (NIGHT_STAGES[0] as NightStage).alive;
+  const last = (NIGHT_STAGES[NIGHT_STAGES.length - 1] as NightStage).alive;
+  const at = (NIGHT_STAGES[Math.max(0, Math.min(NIGHT_STAGES.length - 1, i))] as NightStage).alive;
+  // A square root: the ear hears the yard double, not add.
+  return Math.sqrt(clamp01((at - first) / Math.max(1, last - first)));
+}
+
+/**
+ * The shape of the night at `seconds`, 0..1, read from the same table the director spawns from
+ * (`NIGHT_STAGES`): each minute is a step up that arrives over its first seconds, and each ends
+ * in its lull, where the shape falls back for a breath before the next minute opens. 1 from the
+ * last minute's arrival on, and past dawn.
+ */
+export function nightShape(seconds: number): number {
+  const n = NIGHT_STAGES.length;
+  if (!(seconds > 0)) return 0;
+  if (seconds >= n * 60) return 1;
+  const i = Math.floor(seconds / 60);
+  const into = seconds - i * 60;
+  const here = stageLevel(i);
+  const before = i > 0 ? stageLevel(i - 1) - LULL_DIP : 0;
+  let v = before + (here - before) * smooth(0, MINUTE_RAMP, into);
+  const lull = (NIGHT_STAGES[i] as NightStage).lull;
+  v -= LULL_DIP * smooth(60 - lull, 60 - lull + 2, into);
+  return clamp01(v);
+}
+
 /**
  * How tense the music is, 0..1, from how far the night has gone and how much life is left.
- * The night climbs on its own; low life pushes it further.
+ * The night climbs minute by minute (`nightShape`); low life pushes it further.
  */
 export function tensionOf(night01: number, life01: number): number {
-  const night = clamp01(night01);
   const hurt = 1 - clamp01(life01);
-  return clamp01(0.15 + 0.6 * night + 0.35 * hurt * hurt);
+  return clamp01(0.15 + 0.8 * nightShape(night01 * NIGHT_SECONDS) + 0.35 * hurt * hurt);
 }
 
 /** How close to death, 0..1: the heartbeat. Silent above 60% life. */
