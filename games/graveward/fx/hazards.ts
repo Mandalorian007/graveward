@@ -1,6 +1,6 @@
 /**
  * The two warnings that do not come from an elite (rules/hazards.ts): a Brute's thrown headstone
- * and the grasping earth. Both speak the warning language every other blow speaks (an exact
+ * and the hands from the earth. Both speak the warning language every other blow speaks (an exact
  * area on soot, ash-white, filling as it comes), so a player who has dodged a Knight's cleave
  * already knows how to read them. What differs is what lands in it:
  *
@@ -134,7 +134,65 @@ export function drawStone(tg: Telegraph, h: HazardDraw): void {
   h.stones.color(1, 1, 1, 1, 0).put(tg.x, 0.45 - sink, tg.z, tg.yaw + 0.4, 0.35, -0.25, 1, 1, 1);
 }
 
-/** The grasping earth: a ring the dark closes over, then hands of the buried come up and close. */
+const TEETH = 8;
+const RIM_SEGS = 24;
+/** Within `NEAR` metres of the Warden the earth's top-layer mark is gone; full from `FAR`. */
+const NEAR = 0.8;
+const FAR = 2;
+
+/**
+ * The earth's own mark, over everything (the top layer, so neither a Knight's lane nor the crowd
+ * hides it): a second rim just outside the first, and a row of claws pointing in from it that
+ * lengthen as the ring fills, like a trap's jaws closing. No other warning has claws, so the
+ * eye finds it in a lit crowd and the headstone circle is never mistaken for it. Being on top,
+ * every piece fades out near the Warden (the hero guard's `away`), so it never draws over him.
+ * Ash-white, the warning's own colour; nothing allocates.
+ */
+function earthTeeth(tg: Telegraph, h: HazardDraw, k: number): void {
+  const { top, dark } = h;
+  const g = top.guard;
+  const d = NEUTRAL.danger;
+  const beat = 0.5 + 0.5 * Math.sin(h.time * (8 + 22 * k * k));
+  const a = (0.75 + 0.25 * k) * (0.7 + 0.3 * beat);
+  // The second rim, segment by segment, so the part near him can fade alone.
+  const step = (Math.PI * 2) / RIM_SEGS;
+  const rr = (tg.r * 1.12) / Math.cos(step * 0.5);
+  let px = tg.x + rr;
+  let pz = tg.z;
+  for (let i = 1; i <= RIM_SEGS; i++) {
+    const qx = tg.x + Math.cos(i * step) * rr;
+    const qz = tg.z + Math.sin(i * step) * rr;
+    const f = g === null ? 1 : g.away((px + qx) * 0.5, (pz + qz) * 0.5, NEAR, FAR);
+    if (f > 0.01) {
+      top.rgb(d, 1.3, 0.6 * a * f, 0.9 * f).shape(SHAPE_BEAM, 0.5, 0.9, 1);
+      top.strip(px, pz, qx, qz, 0.06, 0.07);
+    }
+    px = qx;
+    pz = qz;
+  }
+  const outer = tg.r * 1.1;
+  const inner = tg.r * (0.88 - 0.33 * k);
+  for (let i = 0; i < TEETH; i++) {
+    const t = (i / TEETH) * Math.PI * 2 + tg.id * 0.9;
+    const s = Math.sin(t);
+    const c = Math.cos(t);
+    const ox = tg.x + s * outer;
+    const oz = tg.z + c * outer;
+    const ix = tg.x + s * inner;
+    const iz = tg.z + c * inner;
+    // Soot under the claw, so it cuts out of a lit floor (on the ground: never over him).
+    dark.color(0, 0, 0, 0.75, 0).shape(SHAPE_BEAM, 0, 0, 0);
+    dark.strip(ox, oz, ix, iz, 0.03, 0.3);
+    // The claw fades by its nearer end: no part of it lies over him.
+    const f = g === null ? 1 : Math.min(g.away(ox, oz, NEAR, FAR), g.away(ix, iz, NEAR, FAR));
+    if (f > 0.01) {
+      top.rgb(d, 1.5, a * f, 1.1 * f).shape(SHAPE_BEAM, 0.6, 0.9, 0);
+      top.strip(ox, oz, ix, iz, 0.06, 0.15);
+    }
+  }
+}
+
+/** Hands from the earth: a ring the dark closes over, then hands of the buried come up and close. */
 export function drawEarth(tg: Telegraph, h: HazardDraw): void {
   const { glow, dark } = h;
   const d = NEUTRAL.danger;
@@ -143,6 +201,7 @@ export function drawEarth(tg: Telegraph, h: HazardDraw): void {
   const n = 6;
   if (!up) {
     groundWarning(tg, h, k, 0.94);
+    earthTeeth(tg, h, k);
     // Fingertips scratch at the surface as it fills.
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + tg.id * 0.9;

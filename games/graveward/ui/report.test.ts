@@ -180,13 +180,13 @@ describe('a death under a headstone or in the earth', () => {
     };
   }
 
-  it('names the thrown headstone and the grasping earth in plain words', () => {
+  it('names the thrown headstone and the hands from the earth in plain words', () => {
     const stone = buildReport(with_('stone', 'brute'));
     expect(stone.cause).toBe("A Brute's thrown headstone killed you.");
     expect(stone.blows[0]!.what).toBe('2 Brute thrown headstones');
     const earth = buildReport(with_('earth', 'shambler'));
-    expect(earth.cause).toBe('The grasping earth killed you.');
-    expect(earth.blows[0]!.what).toBe('2 grasps of the earth');
+    expect(earth.cause).toBe('Hands from the earth killed you.');
+    expect(earth.blows[0]!.what).toBe('2 hands from the earth');
     expect(earth.blows[1]!.what).toBe('9 Shambler touches');
   });
 });

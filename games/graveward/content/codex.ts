@@ -24,7 +24,7 @@ export const DEAD_LORE: Partial<Record<EnemyKind, DeadLore>> = {
     lore: 'Whoever they were, the ground did not keep them. There are always more.',
     does: 'Climbs out of the earth and walks straight at you. One is nothing. They come in hundreds.',
     hurts:
-      'By touch. Each one that reaches you bites a little, again and again. From about six minutes in, the buried dead grasp from the earth, in a circle drawn on the ground first.',
+      'By touch. Each one that reaches you bites a little, again and again. From about six minutes in, hands of the buried dead come up from the earth, in a circle drawn on the ground first.',
     handle:
       'Keep moving so they bunch up behind you, then lead them through whatever your skills leave on the ground.',
   },
