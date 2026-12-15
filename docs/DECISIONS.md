@@ -231,3 +231,12 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - Enemy warnings, the hurt flash and the shards that mend him are never held, so in a press a warning near him is always at least half again as loud as anything of ours.
 - **Why:** the w13 critic's late frames at 8:30 lost the hero under our own sparks and stars.
 - **Open:** damage numbers still cluster round him at high density (ui).
+
+## D-028: Every skill has its own signature; shrines share a yard family
+- **Date:** 2026-12-15. **Status:** active. Amends D-020.
+- **Decision:**
+  - Each skill owns a shape, a motion and a material, listed in `fx/signature.ts`. No two skills share shape and motion. Skills draw no near-white silver or storm bars and no white-hot cores. A state colour appears only where the skill applies that state.
+  - Shrines, their effects and the gifts carried from them use the yard sigil (`SHAPE_RUNE`) and a column in yard cyan `#7fd3e6`. No skill uses either.
+  - Homing shard tails are 0.6 m motes with no hot core.
+- **Why:** the user saw many skills as the same white bars, and they matched the map's shrine buffs.
+- **Open:** several skills are now faint in a busy frame. The Brutes' grey crosses and the level-up pillar are the remaining white bars.

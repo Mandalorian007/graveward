@@ -167,6 +167,7 @@ export default function fxGallery(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   const hadMist = ctx.post.settings.mist.enabled;
 
   const overlay = document.createElement('div');
+  overlay.id = 'fx-dev';
   overlay.style.cssText =
     'position:fixed;left:8px;top:8px;font:12px/1.4 monospace;color:#c8c4bc;' +
     'background:rgba(0,0,0,.55);padding:6px 8px;pointer-events:none;z-index:10;white-space:pre';
