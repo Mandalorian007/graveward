@@ -94,7 +94,7 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0, hero = false, dawn = false)
   let closeTo = 0;
   let turn = 0;
   let aspect = 16 / 9;
-  /** The page is taller than wide (the picture is then a band across the middle of it). */
+  /** The page is taller than wide. */
   let tall = false;
   const near = new Float32Array(3);
   const nearAt = new Float32Array(3);
@@ -103,7 +103,7 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0, hero = false, dawn = false)
   const resize = () => {
     const { width, height } = ctx.surface.backbuffer;
     aspect = width / Math.max(1, height);
-    tall = typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+    tall = aspect < 1;
     ctx.camera.setPerspective((38 * Math.PI) / 180, aspect, 0.5, 200);
   };
 
@@ -141,9 +141,11 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0, hero = false, dawn = false)
         // Close on the figure from in front, a little above. Wide screens keep the figure left of
         // the middle (the cards stand on the right); tall ones keep it in the upper part.
         const wide = aspect >= 1 && !tall;
-        const dist = wide ? 5.8 : 4.8;
+        // A tall screen is all picture now (game/shell.ts fills the window): stand further back
+        // and aim low, so the whole figure stands between the heading and the cards below it.
+        const dist = wide ? 5.8 : tall ? 9.5 : 4.8;
         const side = wide ? 1.35 * Math.min(1, aspect / 1.6) : 0;
-        const lift = wide ? 1.1 : 1.3;
+        const lift = wide ? 1.1 : tall ? 0.35 : 1.3;
         nearAt[0] = side;
         nearAt[1] = lift;
         nearAt[2] = 0;

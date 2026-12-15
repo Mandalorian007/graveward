@@ -60,6 +60,11 @@ export function engineOptions(
     root,
     title: GAME_TITLE,
     design: { width: 1920, height: 1080 },
+    // The night fills the window whatever its shape: an upright phone is not a strip between
+    // two bars (the camera frames the hero for the shape, scenes/framing.ts `framePull`). The
+    // backbuffer keeps the old caps: at most 2 device px per CSS px (a 3x phone draws at 2x)
+    // and at most 2560x1440 pixels, as the letterboxed surface had.
+    surface: { fit: 'fill', maxDpr: 2, maxPixels: 2560 * 1440 },
     crash: true,
     save: (host) => createGwSave({ host }),
     mixerKey: SAVE_GAME_ID,
