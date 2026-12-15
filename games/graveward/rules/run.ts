@@ -61,7 +61,7 @@ import type {
 import { ENEMY_KINDS } from './types';
 import { onScreen, VIEW } from './view';
 import { emptyFlags, HERO, readFlags, World } from './world';
-import { ARENA_RADIUS } from './yard';
+import { ARENA_RADIUS, districtAt, YARD_DISTRICTS, yardDepth } from './yard';
 
 /** XP to go from `level` to `level + 1`. Tuned so a bot night reaches about 23 by dawn. */
 export function xpToNext(level: number): number {
@@ -411,7 +411,7 @@ export function createSim(opts: RunOptions): {
           {
             x: w.hero.x,
             z: w.hero.z,
-            fence01: Math.min(1, Math.hypot(w.hero.x, w.hero.z) / w.yardRadius),
+            fence01: fenceShare(w.hero.x, w.hero.z, w.yardRadius),
             near: c.near,
             onScreen: c.onScreen,
           },
@@ -815,4 +815,15 @@ export function createSim(opts: RunOptions): {
   CODEX.set(run, codex);
   syncView();
   return { run, w, director, rebuild };
+}
+
+/**
+ * How far out toward the fence a point is: 0 the middle of the district it stands in, 1 the fence
+ * itself. (The yard is districts, not one disc: the middle of the bell field is not "near the
+ * fence" for being far from the court. A fence moved out past the map, tests only, is a disc.)
+ */
+function fenceShare(x: number, z: number, fence: number): number {
+  if (fence > ARENA_RADIUS) return Math.min(1, Math.hypot(x, z) / fence);
+  const r = YARD_DISTRICTS[districtAt(x, z)]!.r;
+  return Math.min(1, Math.max(0, 1 - yardDepth(x, z) / r));
 }

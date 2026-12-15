@@ -6,7 +6,7 @@
 import { KIND_STATS } from '../rules/enemies';
 import { createRandom } from '../rules/rng';
 import type { EnemyView, RunView } from '../rules/types';
-import { ARENA_RADIUS, YARD_OBSTACLES } from '../rules/yard';
+import { ARENA_RADIUS, YARD_HOME_RADIUS, YARD_OBSTACLES } from '../rules/yard';
 import { KIND_RADIUS } from './bodies';
 import { DIE_TIME, RISE_TIME } from './dead';
 
@@ -114,7 +114,8 @@ export function createHorde(cap = 400, seed = 7): Horde {
   const blocked = (x: number, z: number): boolean => {
     for (const o of YARD_OBSTACLES)
       if ((x - o.x) ** 2 + (z - o.z) ** 2 < (o.r + 0.4) ** 2) return true;
-    return x * x + z * z > 29 * 29;
+    // The stand-in crowd keeps to the chapel court.
+    return x * x + z * z > (YARD_HOME_RADIUS - 7) ** 2;
   };
 
   // Dev only: `&lineup=all|0..4` stands the dead in rows for a model sheet (front, side, back,

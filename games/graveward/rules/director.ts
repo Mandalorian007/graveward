@@ -32,7 +32,7 @@ import type { Telegraph } from './types';
 import { ENEMY_KINDS } from './types';
 import { edgeDistance, screenReach, VIEW } from './view';
 import { BOSS_HIDE, type World } from './world';
-import { YARD_OBSTACLES } from './yard';
+import { ARENA_RADIUS, clampToYard, YARD_OBSTACLES, yardClearWalk } from './yard';
 
 /** Open Gate: this many times the dead. Veiled Helm: seconds of warning before an elite rises. */
 const OPEN_GATE_SPAWN = RITES['open-gate'].params.spawn ?? 2;
@@ -433,7 +433,7 @@ export class Director {
     let a = this.rng.range(0, Math.PI * 2);
     for (let tries = 0; tries < 8; tries++) {
       const d = edgeDistance(a) * scale + NIGHT.edgeMin;
-      if (Math.hypot(cx + Math.sin(a) * d, cz + Math.cos(a) * d) < this.w.yardRadius - 2) break;
+      if (this.inYard(cx + Math.sin(a) * d, cz + Math.cos(a) * d, cx, cz)) break;
       a = this.rng.range(0, Math.PI * 2);
     }
     for (let k = 0; k < count; k++) {
@@ -528,7 +528,6 @@ export class Director {
     const h = this.w.hero;
     const p = this.pt;
     const scale = this.viewScale();
-    const fence = this.w.yardRadius - 1;
     // The camera's lead says which way the hero walks: most rise ahead, where they will be met,
     // and not behind, where a running hero would never see them.
     const walking = this.leadX * this.leadX + this.leadZ * this.leadZ > 0.6;
@@ -541,11 +540,10 @@ export class Director {
       const d = edgeDistance(a) * scale + shift + this.rng.range(NIGHT.edgeMin, NIGHT.edgeMax);
       p.x = h.x + this.leadX + Math.sin(a) * d;
       p.z = h.z + this.leadZ + Math.cos(a) * d;
-      const pd = Math.hypot(p.x, p.z);
-      if (pd > fence) {
+      // Ground with a straight walk to the hero: never behind the yard's edge.
+      if (!this.inYard(p.x, p.z, h.x, h.z)) {
         if (tries < 7) continue;
-        p.x *= fence / pd;
-        p.z *= fence / pd;
+        this.pullIn(p);
       }
       if (!this.blocked(p.x, p.z)) return p;
     }
@@ -561,16 +559,36 @@ export class Director {
       const d = this.rng.range(min, max);
       p.x = h.x + Math.sin(a) * d;
       p.z = h.z + Math.cos(a) * d;
-      const fence = this.w.yardRadius - 1;
-      const pd = Math.hypot(p.x, p.z);
-      if (pd > fence) {
+      if (!this.inYard(p.x, p.z, h.x, h.z)) {
         if (tries < 7) continue;
-        p.x *= fence / pd;
-        p.z *= fence / pd;
+        this.pullIn(p);
       }
       if (!this.blocked(p.x, p.z)) return p;
     }
     return p;
+  }
+
+  /**
+   * Ground the dead may rise on: inside the yard with a straight walk to (hx, hz). A world whose
+   * fence was moved out past the map (`yardRadius`, tests only) is a plain disc of that size.
+   */
+  private inYard(x: number, z: number, hx: number, hz: number): boolean {
+    const fence = this.w.yardRadius;
+    if (fence > ARENA_RADIUS) return Math.hypot(x, z) < fence - 1;
+    return yardClearWalk(x, z, hx, hz);
+  }
+
+  private pullIn(p: { x: number; z: number }): void {
+    const fence = this.w.yardRadius;
+    if (fence > ARENA_RADIUS) {
+      const d = Math.hypot(p.x, p.z);
+      if (d > fence - 1) {
+        p.x *= (fence - 1) / d;
+        p.z *= (fence - 1) / d;
+      }
+      return;
+    }
+    clampToYard(p, 1);
   }
 
   private blocked(x: number, z: number): boolean {

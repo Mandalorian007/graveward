@@ -712,6 +712,73 @@ From the owner's play: "the purple glowing main character is weird".
 - Fine brushing and weave show only in close-ups; at the night's distance the worn patches, the
   straps, the belt and the shield cross are what carry.
 
+### Map (2026-12-14)
+
+The yard is now seven districts joined round the chapel court, about 32,800 m² (6.5x the old yard), 240 m across, 48 to 55 s to cross on foot. It stops there because a full night is ten minutes: a larger map could not be seen in one run, and shrines further apart than a 30 s walk stop being a choice.
+
+- **Districts** (map north is screen up): chapel court (crypt, dais, tidy rows, railed wall); gate road north (cobbled avenue of yews to the shut great gate); the vaults north-east (paved plaza, obelisk, temple and domed mausoleums, high wall); old rows south-east (dense straight ranks, cross paths); yew wood south (hedge edge, trees, ferns, few crosses); the mere west (pools with ripples, reeds, a hollow drowned tower, rotten piles for an edge); bell field north-west (open pale grass, drystone wall, bell tower, graves only at the rim: the Bell-Eater's ground).
+- **Edge:** each district has its own boundary, and 5 m of trees, rocks, scrub and reeds stand outside it, with the ground running on under fog. No black void at any edge walked.
+- **Ground choice:** one plane; a 1536² control bake (256 m span, 16.7 cm a texel, about 9.4 MB) carries only path, wear and tone masks, and tiling detail sheets carry the grain, so nothing blurs close up. The edge, pools, lake and district cast are analytic in the shader. Cost: a 7-disc and a pool loop per ground pixel.
+- **Props:** merged per 40 m world cell (54 cells, 583k triangles, 838 headstones in all), each cell one frustum-culled mesh, iron merged in. Flames and brazier lights are pooled to the 6 nearest braziers within 44 m, fading over the last 8 m. Mist wraps round the hero on a 76 m lattice.
+- **Measured** (headless Chromium, 1280x720, shared machine): empty yard 8 to 13 draw calls and 46k to 141k triangles a frame by district (before: 5 and about 70k); night with a crowd 15 to 18 draw calls (before 12 to 13); `art.draw` CPU 0.06 to 0.25 ms. Frame time A/B against the old yard on a second server was inside the noise (walking with a crowd 86 ms against 71 ms mean one run, 42 against 58 another; this headless path is not a real frame rate).
+- **Not verified:** frame rate on a real display or an integrated GPU; the Bell-Eater fight on the new ground; shrine-to-shrine play over a whole night by hand.
+
+#### Requests
+- **HUD lane:** draw a pointer at the screen edge to the nearest unspent shrine or reliquary (`view.shrines` already carries positions), and show the district name on entering one (`YARD_DISTRICTS[districtAt(x, z)].name`). On a map this size the player has no other way to find them.
+- **Pacing lane:** spawns must use `yardClearWalk` / `yardDepth`, never `ARENA_RADIUS`; tests that count the dead on screen at fixed times are sensitive to where the bot walks now. The Bell-Eater should rise where the hero stands with clear ground, or call the hero to the bell field.
+- **Scenes:** the game camera never shows the top of a tall landmark (the bell tower is a base and a shadow). A slightly lower pitch or a short pull-back on entering a district would sell the landmarks.
+- **Fx:** some skill flashes bloom to a full white disc over the hero near walls (seen at the vaults wall).
+
+#### Open issues
+- Bell tower and tall mausoleums read as bases from the game camera.
+- Avenue yews are large dark masses; the cut-away keeps the hero visible, but they hide the dead behind them.
+- The bell field is plain by design; it may want a few more low features at the rim.
+- **Hero lane / PM:** `tests/e2e/hero.spec.ts` (steel is not tinted, ratio > 0.85) fails under load. The Warden's breathing alone swings its pale-pixel count by about 20% over 2.5 s (546 to 734 at `at=9,10`, the same on the old yard), so two shots twelve slow frames apart can differ by more than the threshold. It failed once and passed once here with no change between. Pause the pose for the pair of shots.
+
+### Map round 2 (2026-12-14): reasons to roam, a fence you can walk through
+
+Four merges of `main` in (pacing rounds 3 to 5, modes, perf 3, summary 2, hitches; the shared world art works with the district yard). Main's pacing values are kept as they are.
+
+- **Shrines spread out.** The court keeps main's four (two fonts, a pyre, a storm). Each outer district adds a font and a power: 12 more, so every district has a reason to go there. The pointer leads to the nearest ready one.
+- **The fence was shutting the ways through.** The old fence kept the hero inside one district disc at a time, shrunk by his radius. Every neck narrower than about 2 m was shut, even though the ground drew openings 13 to 17 m wide:
+
+  | Neck | Clear width |
+  |---|---|
+  | court–rows | 0.9 m |
+  | court–mere | 0.9 m |
+  | gate–vaults | 0.8 m |
+  | rows–wood | 0.6 m |
+  | wood–mere | 0.5 m |
+
+  Five of eight walk directions dead-stopped at the court rail. `yardDepth` and `clampToYard` now use the true distance to the union's edge, counting the exposed arcs and the corners where two rims cross. Every drawn way through is now as wide as it looks; a test checks each overlapping pair.
+- **Wall slide.** A walker held against a rail slides along it toward the nearer way through (`fenceSlide`, probing up to 20 m), and goes round the corner post.
+- One standing stone moved 0.4 of a step, off the court road's edge.
+- **Kiter bot:** it laps at 22 m and keeps 7 m off the true rail.
+
+**Measured** (browser, dev server, the bot picking cards):
+
+| Check | Result |
+|---|---|
+| Seeds 1, 2, 3, all eight directions held for 30 s | All 24 walks reach the outer fence, 107 to 117 m from the centre (before: 3 of 8 directions left the court) |
+| Seed 5 tour | All seven districts reached |
+
+Captures: `screens/local/w3-map2/tour-s5-*.png` and `s{1,2,3}-*.png`. The Warden reads in all of them; in the vaults crowd under a skill flash he is the hardest to see.
+
+**Edits outside this lane** (minimal, for the non-circular map):
+- `rules/bot.ts`: kiter lap and rail rule; district-aware shrine seeking.
+- `rules/motion.ts`: the slide.
+- `rules/pace.test.ts`: the "stopped by the fence" test starts on the court's long wall.
+- `rules/run.ts`: `fenceShare` measures closeness to the fence by the district the hero stands in.
+- `ui/report.ts`: an `OBSTACLE_PLACE` phrase for every obstacle kind.
+- `rules/shrines.ts`: merge conflict resolved (main's font heal, plus this lane's pyre position).
+
+**Not verified:** frame rate on a real GPU; a full hand-played night roaming districts. `pnpm test:e2e` did not run: Vite's project lock found a leftover dev server (port 5700, PID 67608) left by the previous agent on this lane, and stopping it was not permitted here. Check (829 tests) and build pass.
+
+#### Requests
+- **Pacing:** the "last minute costs a walking warden life" test turns on a median of a few nights; it is 0.47 on main and moved to 0.75 from one stone or a lap change. It needs more nights or a margin.
+- **Fx:** `fx/hero.test.ts` sits near SHARE_MAX on some seeds (0.27 on seed 4 at one point; main failed seeds 2 and 3 with six seeds). The on-top skill shapes (ring, beam, arc, sector, lane) are not covered by the hero guard.
+- **HUD / summary:** there is no minimap; the pointer carries finding. `placeWords` could name the district ("in the mere").
+
 ## 2026-12-14: Wave 4, the Lamplighter (w4-class)
 
 A second hero, and a class-select step before the night. Captures are in `screens/local/w4-class/`, which is git-ignored.

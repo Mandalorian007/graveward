@@ -8,7 +8,7 @@ import type { WorldArtParts } from '../art';
 import type { GwCtx } from '../game/ctx';
 import { applyNightLook, setDawnLook } from '../game/post';
 import type { ClassId, RunView } from '../rules/types';
-import { ARENA_RADIUS } from '../rules/yard';
+import { ARENA_RADIUS, YARD_HOME_RADIUS } from '../rules/yard';
 import { worldArt } from './world';
 
 /** Radians a second the camera drifts round the yard. */
@@ -132,7 +132,8 @@ export function createBackdrop(ctx: GwCtx, yaw0 = 0, hero = false, dawn = false)
     render(frame, camera, alpha) {
       const t = prev + (time - prev) * alpha;
       const yaw = yaw0 + t * DRIFT;
-      const r = ARENA_RADIUS * 0.95;
+      // A slow turn round the chapel court.
+      const r = YARD_HOME_RADIUS + 2;
       eye[0] = Math.sin(yaw) * r;
       eye[1] = 13 + Math.sin(t * 0.07) * 1.5;
       eye[2] = Math.cos(yaw) * r;

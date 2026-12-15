@@ -6,6 +6,7 @@
 import { F_ELITE } from './enemies';
 import type { Shrine, ShrineFx } from './types';
 import type { World } from './world';
+import { YARD_SHRINES } from './yard';
 
 export const SHRINE = {
   /** Step this close to use one. */
@@ -24,12 +25,9 @@ export const SHRINE = {
   stormDamage: 14,
 } as const;
 
-export const SHRINE_PLACES: readonly { kind: Shrine['kind']; x: number; z: number }[] = [
-  { kind: 'font', x: -20, z: -14 },
-  { kind: 'font', x: 20, z: 15 },
-  { kind: 'pyre', x: 13, z: -20 },
-  { kind: 'storm', x: -13, z: 7 },
-];
+/** Where they stand: the yard's layout says (`rules/yard.ts`), spread over its districts. */
+export const SHRINE_PLACES: readonly { kind: Shrine['kind']; x: number; z: number }[] =
+  YARD_SHRINES;
 
 /** Removes one effect without allocating (order does not matter to the view). */
 function drop(list: ShrineFx[], fx: ShrineFx): void {
@@ -42,6 +40,9 @@ function drop(list: ShrineFx[], fx: ShrineFx): void {
 export class Shrines {
   private stormTick = 0;
   private beam: ShrineFx | null = null;
+  /** The pyre that last lit: its beam starts there. */
+  private pyreX = 0;
+  private pyreZ = 0;
   private readonly arcs: ShrineFx[] = [];
 
   constructor(private readonly w: World) {
@@ -76,8 +77,11 @@ export class Shrines {
       s.ready01 = 0;
       w.emit({ type: 'shrine', kind: s.kind, x: s.x, z: s.z });
       if (s.kind === 'font') w.heal(h.hpMax * SHRINE.fontHeal * w.rule.fontHeal);
-      else if (s.kind === 'pyre') w.pyreT = SHRINE.pyreTime;
-      else {
+      else if (s.kind === 'pyre') {
+        w.pyreT = SHRINE.pyreTime;
+        this.pyreX = s.x;
+        this.pyreZ = s.z;
+      } else {
         w.stormT = SHRINE.stormTime;
         this.stormTick = 0;
       }
@@ -97,14 +101,13 @@ export class Shrines {
       return;
     }
     w.pyreT = Math.max(0, w.pyreT - dt);
-    const pyre = w.shrines[2]!;
     const i = w.nearestElite(w.hero.x, w.hero.z, SHRINE.pyreRange * 2);
     if (i < 0) {
       w.pyreT = 0;
       return;
     }
     if (!this.beam) {
-      this.beam = { id: w.uid(), kind: 'beam', x: pyre.x, z: pyre.z, x2: 0, z2: 0, t: 0 };
+      this.beam = { id: w.uid(), kind: 'beam', x: this.pyreX, z: this.pyreZ, x2: 0, z2: 0, t: 0 };
       fx.push(this.beam);
     }
     const v = w.en.view;

@@ -15,16 +15,22 @@ import {
 import type { RunInput } from './types';
 import { STATE_BIT } from './types';
 import { HERO, PIN, type World } from './world';
-import { YARD_OBSTACLES } from './yard';
+import { ARENA_RADIUS, clampToYard, fenceSlide, obstaclesNear, yardDepth } from './yard';
 
 /** Seconds between one enemy's contact hits on the hero. */
 export const CONTACT_COOLDOWN = 1.0;
 /** Knockback a brute's blow gives the hero, m/s. */
 export const BRUTE_KNOCK = 7;
 
-/** Pushes a circle at (x, z) radius r out of every yard obstacle and inside the fence. */
+/**
+ * Pushes a circle at (x, z) radius r out of every yard obstacle and inside the fence. The yard
+ * is not a circle: `fence` is read as `ARENA_RADIUS` less how far inside the yard's edge to stay.
+ * A fence moved out past the map (`World.yardRadius`, tests only) is a plain disc of that size.
+ */
 export function collide(p: { x: number; z: number }, r: number, fence: number): void {
-  for (const o of YARD_OBSTACLES) {
+  const near = obstaclesNear(p.x, p.z);
+  for (let k = 0; k < near.length; k++) {
+    const o = near[k]!;
     const dx = p.x - o.x;
     const dz = p.z - o.z;
     const rr = o.r + r;
@@ -35,15 +41,21 @@ export function collide(p: { x: number; z: number }, r: number, fence: number): 
       p.z = o.z + (dz / d) * rr;
     }
   }
-  const d = Math.hypot(p.x, p.z);
-  const max = fence - r;
-  if (d > max) {
-    p.x *= max / d;
-    p.z *= max / d;
+  if (fence > ARENA_RADIUS) {
+    const d = Math.hypot(p.x, p.z);
+    if (d > fence - r) {
+      p.x *= (fence - r) / d;
+      p.z *= (fence - r) / d;
+    }
+    return;
   }
+  clampToYard(p, r + (ARENA_RADIUS - fence));
 }
 
 const tmp = { x: 0, z: 0 };
+const slide = { x: 0, z: 0 };
+/** How fast the hero slides along a rail toward the way through, as a share of his speed. */
+const SLIDE_SPEED = 0.85;
 const vel = { x: 0, z: 0 };
 
 /**
@@ -60,8 +72,9 @@ export function steerRound(
 ): void {
   const sp = Math.hypot(v.x, v.z);
   if (sp < 1e-6) return;
-  for (let k = 0; k < YARD_OBSTACLES.length; k++) {
-    const o = YARD_OBSTACLES[k]!;
+  const near = obstaclesNear(x, z);
+  for (let k = 0; k < near.length; k++) {
+    const o = near[k]!;
     const cx = o.x - x;
     const cz = o.z - z;
     const rr = o.r + r + 0.25;
@@ -111,6 +124,20 @@ export function moveHero(w: World, input: RunInput, dt: number): void {
   if (pushing) h.yaw = Math.atan2(mx, mz);
   const meant = Math.hypot(tmp.x - x0, tmp.z - z0);
   collide(tmp, HERO.r, w.yardRadius - 0.5);
+  // Walked into the rail between two districts (it ate more than half the step): slide along it
+  // to the nearer way through instead, so a held direction is never a dead stop a few strides
+  // from an opening.
+  if (pushing && dt > 0 && w.yardRadius <= ARENA_RADIUS) {
+    const got = Math.hypot(tmp.x - x0, tmp.z - z0) / dt;
+    if (got < speed * 0.5 && yardDepth(tmp.x, tmp.z) < HERO.r + 0.8) {
+      fenceSlide(tmp.x, tmp.z, HERO.r + 0.5, slide);
+      if (slide.x !== 0 || slide.z !== 0) {
+        tmp.x = x0 + slide.x * speed * SLIDE_SPEED * dt;
+        tmp.z = z0 + slide.z * speed * SLIDE_SPEED * dt;
+        collide(tmp, HERO.r, w.yardRadius - 0.5);
+      }
+    }
+  }
   // `moving` is what the feet did, not what the stick asked: pushing a wall is standing.
   const walked = dt > 0 ? Math.hypot(tmp.x - x0, tmp.z - z0) / dt : 0;
   h.moving = pushing && walked > speed * 0.2;

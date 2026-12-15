@@ -25,7 +25,7 @@ import {
 } from './lights';
 import { FIRE, GLOW } from './palette';
 import { createWarden, type Warden } from './warden';
-import { BRAZIER_FIRE_Y, createYard, type Yard } from './yard';
+import { BRAZIER_FIRE_Y, createYard, FIRE_RANGE, type Yard } from './yard';
 
 export { KIND_HEIGHT, KIND_RADIUS, WARDEN_HEIGHT, WARDEN_RADIUS } from './bodies';
 export { ART_POINT_LIGHTS, FX_POINT_LIGHTS, NIGHT_POST } from './lights';
@@ -126,8 +126,13 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
       frame.lights = lights;
       lights.points.length = 0;
 
-      // Braziers: an uneven flicker, the sum of two sines and a fast jitter.
-      for (let i = 0; i < braziers.length; i++) {
+      // The yard first: it finds the braziers near enough to the Warden to burn this frame.
+      yard.draw(frame, time, view.hero.x, view.hero.z);
+
+      // Braziers: an uneven flicker, the sum of two sines and a fast jitter. Only the nearest
+      // few are lit (the map is far wider than the light budget), fading in as he comes near.
+      for (let n = 0; n < yard.litCount; n++) {
+        const i = yard.lit[n];
         const s = i * 2.31;
         const f =
           0.78 +
@@ -135,14 +140,13 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
           0.08 * Math.sin(time * 13.7 + s * 1.7) * Math.sin(time * 3.1 + s);
         const c = brazierCol[i];
         // The fires pale as the day comes.
-        const fk = BRAZIER_POWER * f * (1 - 0.7 * dawn);
+        const near = Math.min(1, (FIRE_RANGE - yard.litDist[n]) / 8);
+        const fk = BRAZIER_POWER * f * (1 - 0.7 * dawn) * near;
         c[0] = FIRE.brazierLight[0] * fk;
         c[1] = FIRE.brazierLight[1] * fk;
         c[2] = FIRE.brazierLight[2] * fk;
         if (lights.points.length < ART_POINT_LIGHTS) lights.points.push(braziers[i]);
       }
-
-      yard.draw(frame, time);
 
       const hero = view.hero;
       if (art.showHero && art.heroClass === 'lamplighter') {
