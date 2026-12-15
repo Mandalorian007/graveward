@@ -20,10 +20,13 @@ import {
   hatchBoost,
   ringDashes,
   ringStyleDashes,
+  SECTOR_BOX_PAD,
   SHAPE_LANE,
   SHAPE_RING,
   SHAPE_SECTOR,
+  SHAPE_SECTOR_BOX,
   SHAPE_STAR,
+  sectorBoxSide,
   WARN_FILL,
   WARN_HATCH,
 } from './glow';
@@ -214,6 +217,35 @@ describe('danger is whole and hatched', () => {
     expect(runs(xs, WARN_FILL + 0.08)).toBeGreaterThanOrEqual(2);
   });
 
+  it('a sector on its own box draws exactly the whole-square sector, and nothing is cut off', () => {
+    // Wave 14 overdraw: a cleave sits on a quad that holds only the sector (SHAPE_SECTOR_BOX).
+    // Every point of the whole 2r square that the sector lights must lie in the box, and draw the
+    // same there.
+    for (const half of [Math.PI / 6, Math.PI / 3, 1.4]) {
+      const side = sectorBoxSide(half);
+      for (const k of [0, 0.4, 1]) {
+        for (let i = 0; i <= 60; i++) {
+          for (let j = 0; j <= 60; j++) {
+            const px = -1 + i / 30;
+            const py = -1 + j / 30;
+            const whole = shapeAlpha(SHAPE_SECTOR, k, 0, half, 0.5 + 0.5 * px, 0.5 + 0.5 * py);
+            const u = 0.5 + (0.5 * px) / side;
+            const v = (py + SECTOR_BOX_PAD) / (1 + SECTOR_BOX_PAD);
+            const inBox = u >= 0 && u <= 1 && v >= 0 && v <= 1;
+            if (!inBox) {
+              expect(whole, `half ${half} k ${k} at ${px}, ${py}`).toBeLessThan(1e-3);
+              continue;
+            }
+            const box = shapeAlpha(SHAPE_SECTOR_BOX, k, 0, half, u, v);
+            expect(box, `half ${half} k ${k} at ${px}, ${py}`).toBeCloseTo(whole, 6);
+          }
+        }
+      }
+    }
+    // The shader maps the box back the same way.
+    expect(GLOW_WGSL).toContain('shape0 == 12u');
+  });
+
   it('the outline drawn over the hero (k = 0) carries no hatching', () => {
     const xs = across(SHAPE_SECTOR, 0, 4, 0.25, 0.5, 0.75, 0.5);
     expect(Math.max(...xs)).toBeLessThan(0.02);
@@ -303,7 +335,10 @@ describe('what fx draws for every enemy warning', () => {
         expect(dashed, `${kind} at ${t}`).toEqual([]);
         if (kind === 'cleave' || kind === 'slam' || kind === 'charge') {
           expect(
-            probe.shapes.some((s) => s.shape === SHAPE_SECTOR || s.shape === SHAPE_LANE),
+            probe.shapes.some(
+              (s) =>
+                s.shape === SHAPE_SECTOR || s.shape === SHAPE_SECTOR_BOX || s.shape === SHAPE_LANE,
+            ),
             `${kind} at ${t}`,
           ).toBe(true);
         }

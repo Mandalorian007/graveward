@@ -476,9 +476,10 @@ describe('warnings, shrines and the boss', () => {
       tel.kind = kind;
       tel.len = kind === 'charge' ? 14 : 0;
       frameOf(s, { ...base, telegraphs: [tel] }, [], lights, 1);
-      // The soot back, the filled shape, and its outline once more over the crowd (a circle's
-      // outline is a line of 32 strips at this size).
-      expect(s.fx.stats.instances, kind).toBe(kind === 'slam' ? 34 : 3);
+      // The soot back, the filled shape, and its outline once more over the crowd, drawn as
+      // lines (wave 14 overdraw): a circle's is 32 strips at this size, a 120° cleave's is its
+      // rim in 13 strips and its two sides, a charge lane's is its two edges and its two ends.
+      expect(s.fx.stats.instances, kind).toBe(kind === 'slam' ? 34 : kind === 'cleave' ? 17 : 6);
     }
     frameOf(s, base, [], lights, 2);
     expect(s.fx.stats.instances).toBe(0);

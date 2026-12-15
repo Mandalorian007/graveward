@@ -44,6 +44,26 @@ export const SHAPE_CUT = 10;
  * place, not a reach (dashed, the hero's) or a blow (filled and hatched, a warning).
  */
 export const SHAPE_RUNE = 11;
+/**
+ * A warning sector (`SHAPE_SECTOR`) on a quad that holds only the sector's own box (wave 14
+ * overdraw): from just behind the apex to the rim along +v, and the sector's half width across
+ * (`SECTOR_BOX_SIDE`). A 120° cleave on a whole 2r quad shaded 2.3 times the fragments it lit.
+ * Same look, same knobs; only for a half-angle under 90° (wider sectors keep `SHAPE_SECTOR`).
+ * Place it with `GlowBatch.sector`.
+ */
+export const SHAPE_SECTOR_BOX = 12;
+/**
+ * A warning's outline drawn as strips (`ringLine`, `sectorLine` and a charge lane's edges): the
+ * same hard-ended beam as `SHAPE_BEAM` (knob `w` must be 1), but marked as the dead's, so what
+ * reads the frame for our own clutter (fx/hero.ts) leaves it out, as it does every warning shape.
+ */
+export const SHAPE_WARN_LINE = 13;
+/** The box's margin past the sector (in units of r), so the rim's soft edge is not clipped. */
+export const SECTOR_BOX_PAD = 0.05;
+/** The box's half width across, in units of r, for a sector of half-angle `half` (< 90°). */
+export function sectorBoxSide(half: number): number {
+  return Math.min(1, Math.sin(Math.min(half, Math.PI / 2)) + SECTOR_BOX_PAD);
+}
 /** Strength of a warning's hatching where it has filled; and the bars across its half width. */
 export const WARN_HATCH = 0.16;
 /** The flat wash of a warning where it has filled, under the hatching: "about to hit" reads. */
@@ -101,7 +121,13 @@ fn gw_hatch(p: vec2f) -> f32 {
 }
 
 @fragment fn fs_main(in: VSOut) -> FragOut {
-  let p = in.local * 2.0 - 1.0;
+  let shape0 = u32(in.params.x + 0.5);
+  // SHAPE_SECTOR_BOX: the quad holds only the sector's box; map it back to the whole sector's p.
+  let box = shape0 == 12u;
+  let side = min(1.0, sin(min(in.params.w, 1.5707963)) + ${SECTOR_BOX_PAD.toFixed(3)});
+  let p0 = in.local * 2.0 - 1.0;
+  let pb = vec2f(p0.x * side, (p0.y + 1.0) * 0.5 * (1.0 + ${SECTOR_BOX_PAD.toFixed(3)}) - ${SECTOR_BOX_PAD.toFixed(3)});
+  let p = select(p0, pb, box);
   // CSS px between hatch bars here (measured before any branch: derivatives need uniform flow).
   // The bars run along p.x + p.y; one period is 1 / HATCH_BARS of it.
   let dpr = max(globals.targetSize.x / max(globals.logicalSize.x, 1.0), 0.25);
@@ -109,7 +135,7 @@ fn gw_hatch(p: vec2f) -> f32 {
   let perPx = length(vec2f(dpdx(diag), dpdy(diag))) * ${HATCH_BARS.toFixed(1)};
   let period = 1.0 / max(perPx, 1e-5) / dpr;
   let hb = mix(${HATCH_SMALL_BOOST.toFixed(2)}, 1.0, smoothstep(${HATCH_NARROW.toFixed(1)}, ${HATCH_WIDE.toFixed(1)}, period));
-  let shape = u32(in.params.x + 0.5);
+  let shape = select(select(shape0, 8u, box), 2u, shape0 == 13u);
   let k = in.params.y;
   let r = length(p);
   var g = 0.0;

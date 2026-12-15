@@ -47,6 +47,7 @@ import {
   SHAPE_SECTOR,
   SHAPE_SIGIL,
   SHAPE_STAR,
+  SHAPE_WARN_LINE,
   SHAPE_WISP,
 } from './glow';
 import { drawEarth, drawStone, type HazardDraw, thrownStoneGeometry } from './hazards';
@@ -185,6 +186,10 @@ const CHAIN_TRAVEL = 0.12;
 /** Seconds a kill's puff lasts; its ash lies on the ground for the rest of the flash's life. */
 const PUFF_SECONDS = 0.38;
 const ASH_SECONDS = 1.5;
+/** The share of `PUFF_SECONDS` a kill's cloud is drawn for; past it, it is under 6% alpha. */
+const PUFF_CUT = 0.65;
+/** A kill's ash is no longer drawn under this alpha (its last tenth of a second or so). */
+const ASH_CUT = 0.03;
 
 const F_CHAIN = 0;
 const F_RING = 1;
@@ -295,6 +300,14 @@ const WHOLE = 4;
  * colour; a white-hot rim read as the hero's pale (critic w11, problem 3).
  */
 const WARN_CORE = 0.12;
+/**
+ * Half width (m) of the strips that draw a cleave's outline over the crowd (`sectorLine`); the
+ * lit line is about a third of it, like the slam's ring at the same reach.
+ */
+const WARN_LINE = 0.4;
+/** Half width (m) of the strips of a charge lane's outline over the crowd, and their inset. */
+const LANE_LINE = 0.16;
+const LANE_LINE_IN = 0.06;
 
 /** Hash an id to 0..1 (stable per enemy or actor, for phase offsets). */
 function hash01(n: number): number {
@@ -1507,13 +1520,21 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             glow.color(f.r * 2, f.g * 2, f.b * 2, 1 - age / 0.09, 1.6).shape(SHAPE_STAR, 0, 1);
             glow.bill(b, f.x, f.y, f.z, cs, cs, 0.6);
           }
-          if (age < PUFF_SECONDS) {
+          // Wave 14 overdraw: the cloud is cut off where it has thinned to nothing (it is at its
+          // widest then: the last third of its life was half its fragments), and the ash where
+          // it has all but faded. Twenty kills a second in a front's crowd made these the most
+          // fragments of any flash.
+          if (age < PUFF_SECONDS * PUFF_CUT) {
             const pk = age / PUFF_SECONDS;
             const s = (0.7 + 1.0 * Math.sqrt(pk)) * f.size;
-            dark.color(0.5, 0.48, 0.45, 0.55 * (1 - pk) * (1 - pk), 0).shape(SHAPE_DISC, 0.95);
+            const thin = 1 - smoothstep(PUFF_CUT - 0.2, PUFF_CUT, pk);
+            dark
+              .color(0.5, 0.48, 0.45, 0.55 * (1 - pk) * (1 - pk) * thin, 0)
+              .shape(SHAPE_DISC, 0.95);
             dark.bill(b, f.x, f.y + 0.5 * pk, f.z, s, s);
           }
           const ash = 0.34 * Math.min(1, age * 6) * fade;
+          if (ash < ASH_CUT) break;
           dark.color(0.34, 0.32, 0.3, ash, 0).shape(SHAPE_DISC, 0.7);
           dark.ground(
             f.x,
@@ -2237,6 +2258,26 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     time: 0,
     dust: (x, y, z, n) => emit(pDust, x, y, z, n),
   };
+  /**
+   * A charge lane's outline in the `top` batch (set `SHAPE_WARN_LINE` first): its two
+   * long edges and its two ends, each a line just inside the lane's edge, where the lane shape's
+   * own rim lies.
+   */
+  const laneLine = (ax: number, az: number, bx: number, bz: number, r: number) => {
+    const len = Math.hypot(bx - ax, bz - az) || 1e-4;
+    const fx = (bx - ax) / len;
+    const fz = (bz - az) / len;
+    const o = r - LANE_LINE_IN;
+    const sx = fz * o;
+    const sz = -fx * o;
+    const ex = fx * LANE_LINE_IN;
+    const ez = fz * LANE_LINE_IN;
+    top.strip(ax + sx, az + sz, bx + sx, bz + sz, 0.05, LANE_LINE);
+    top.strip(ax - sx, az - sz, bx - sx, bz - sz, 0.05, LANE_LINE);
+    top.strip(ax + sx + ex, az + sz + ez, ax - sx + ex, az - sz + ez, 0.05, LANE_LINE);
+    top.strip(bx + sx - ex, bz + sz - ez, bx - sx - ex, bz - sz - ez, 0.05, LANE_LINE);
+  };
+
   const drawTelegraph = (tg: Telegraph, dtd: number) => {
     const k = clamp01(tg.t);
     const hot = 0.85 + 0.75 * k * k;
@@ -2260,12 +2301,15 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     }
     switch (tg.kind) {
       case 'cleave': {
-        dark.rgb(NEUTRAL.soot, 1, 0.78, 0).shape(SHAPE_SECTOR, 1, -1, tg.arc);
-        dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, tg.yaw);
-        glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_SECTOR, k, WARN_CORE, tg.arc);
-        glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, tg.yaw);
-        top.rgb(d, 1.2, over, 0.8).shape(SHAPE_SECTOR, 0, WARN_CORE, tg.arc);
-        top.ground(tg.x, 0.05, tg.z, tg.r, tg.r, tg.yaw);
+        // Wave 14 overdraw: the fill and its underlay sit on a quad that holds only the sector
+        // (a 120° cleave on its whole 2r square shaded 2.3 times what it lit), and the outline
+        // over the crowd is drawn as lines, as the slam's is.
+        dark.rgb(NEUTRAL.soot, 1, 0.78, 0);
+        dark.sector(tg.x, 0.025, tg.z, tg.r, tg.yaw, tg.arc, 1, -1);
+        glow.rgb(d, hot, 0.9, 0.9 * hot);
+        glow.sector(tg.x, 0.05, tg.z, tg.r, tg.yaw, tg.arc, k, WARN_CORE);
+        top.rgb(d, 1.2, over, 0.8).shape(SHAPE_WARN_LINE, 0.5, WARN_CORE, 1);
+        top.sectorLine(tg.x, 0.05, tg.z, tg.r * 0.955, tg.r, tg.yaw, tg.arc, WARN_LINE);
         break;
       }
       case 'slam': {
@@ -2285,8 +2329,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         dark.strip(tg.x, tg.z, bx, bz, 0.025, tg.r);
         glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_LANE, k, WARN_CORE, w);
         glow.strip(tg.x, tg.z, bx, bz, 0.05, tg.r);
-        top.rgb(d, 1.2, over, 0.8).shape(SHAPE_LANE, 0, WARN_CORE, w);
-        top.strip(tg.x, tg.z, bx, bz, 0.05, tg.r);
+        // Over the crowd, only its outline, as lines: the lane's whole strip shaded ten times
+        // the fragments its rim lit (wave 14 overdraw).
+        top.rgb(d, 1.2, over, 0.8).shape(SHAPE_WARN_LINE, 0.5, WARN_CORE, 1);
+        laneLine(tg.x, tg.z, bx, bz, tg.r);
         break;
       }
       case 'toll': {

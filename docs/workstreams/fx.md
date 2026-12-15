@@ -606,3 +606,33 @@ In the browser, Lamplighter on seed 4242, t ≈ 550-600, steered into the press 
 
 **Requests**
 - PM, `rules/types.ts`: the `Telegraph` `'rise'` comment ("the Veiled Helm's warning") should also say that it marks a surround's 2 s warning. There is no type change.
+
+## Wave 14 overdraw (2026-12-15): fx cover back under budget on spawn fronts (branch ws/w14-int2)
+
+**What failed.** `fx/cost.test.ts` seed 4 at 560 s: cover 0.802 against `COVER_BUDGET` 0.8. The `by` buckets are per bucket, not cumulative: `draw` takes `coverNow()` after each group and then differences them (`by[i] -= by[i - 1]`), and they sum to the total. The first bucket is the tier marks and the flashes together.
+
+**What grew.** Compared with the commit before the fronts merge (db81aa3), at 560 s:
+- Warnings grew most: seed 4 went from 0.17 to 0.30, seed 3 from 0.14 to 0.22 and seed 6 from 0.17 to 0.26.
+- Flashes grew too: seed 1 went from 0.11 to 0.16 and seed 3 from 0.12 to 0.18.
+
+I timed the warnings by kind (a probe, not committed). Charges are about 2.3 a frame, each a 9 m lane drawn three times. A cleave (r 3.8, 120°) put three whole 7.6 m squares on screen for a sector that lights 43% of its square. Inside the flashes, nearly all the cover was the kill puff (`F_PUFF`): a front's crowd dies close together, so more puffs are on screen at once.
+
+**What I cut.** No warning is dropped or held, the warning colour is the same, and the four state colours and marks are untouched.
+- **Cleave fill and soot.** These now sit on a quad that holds only the sector, through a new shape, `SHAPE_SECTOR_BOX` (glow.ts, mirrored in hero.ts `shapeAlpha`), placed with `GlowBatch.sector`. The shader maps the box back to the whole sector's coordinates, so the rim, hatching and fill look the same. A new test in `shape-language.test.ts` checks every point of the whole square: whatever the sector lights lies in the box and draws the same there. A sector of 90° or more still uses the whole square.
+- **Cleave and charge outlines over the crowd.** These are now lines, as the slam's ring already was. A cleave's outline is its rim arc plus two sides (`GlowBatch.sectorLine`, 17 instances). A charge's is its two edges plus two ends, inset where the lane's own rim lies (`laneLine`, 4 instances). Before, the over-the-crowd outline was the whole sector or lane quad with a 0.008 wash inside.
+- **`SHAPE_WARN_LINE`.** The lines are drawn with `SHAPE_WARN_LINE`, which draws as `SHAPE_BEAM`. It is ≥ 8, so the hero probe still leaves warnings out of "our clutter round his feet", as it does for every warning shape. Without it, the outlines that `under` moves to the ground at his feet counted as our own light, and the rule-off self-test lost its margin. Rule-on hero numbers are unchanged: seed 1 standing, around mean 0.103 / 0.114, share max 0.09 / 0.07.
+- **Kill puff.** The grey cloud now fades out by 65% of its 0.38 s. It was under 6% alpha by then and at its widest, so the last third of its life cost half its fragments. The ash is skipped once its alpha is under 0.03, which is about its last 0.13 s.
+
+**Cover at 560 s, before → after** (300 s also fell or held):
+
+| seed | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| cover | 0.65 → 0.58 | 0.59 → 0.54 | 0.77 → 0.71 | 0.80 → 0.68 | 0.60 → 0.55 | 0.69 → 0.60 |
+| warnings | 0.25 → 0.21 | 0.17 → 0.15 | 0.22 → 0.19 | 0.30 → 0.21 | 0.22 → 0.19 | 0.26 → 0.19 |
+| flashes | 0.16 → 0.13 | 0.14 → 0.11 | 0.18 → 0.14 | 0.15 → 0.12 | 0.11 → 0.09 | 0.13 → 0.11 |
+
+The gallery at the density cap is unchanged: 0.43, max 0.76. `COVER_BUDGET` and `INST_BUDGET` are unchanged. Instance counts rose by about 10 a frame (max 888 against 1800).
+
+**Tests changed.** In `fx.test.ts`, "a soot back, a filled shape and an outline on top" now pins the new exact instance counts: cleave 17, charge 6, slam 34 (unchanged). In `shape-language.test.ts`, "a filled shape for every area attack" now also accepts `SHAPE_SECTOR_BOX`, the same filled sector.
+
+**Still wrong.** Charges are now the largest single cost, about 0.15 screens at 560 s on seeds 1 and 4. They are the soot lane and the filled lane, and both are needed to read the fill. Merging overlapping parallel lanes from one front is the next cut if cover climbs again.

@@ -12,6 +12,7 @@ import type {
   Mesh,
   Renderer,
 } from '@thunderclap-engine/engine/render';
+import { SECTOR_BOX_PAD, SHAPE_SECTOR, SHAPE_SECTOR_BOX, sectorBoxSide } from './glow';
 import type { HeroGuard, HeroProbe } from './hero';
 
 /** The camera's right, up and back vectors (world), refreshed once per frame. */
@@ -359,6 +360,88 @@ export class GlowBatch extends BatchBase {
       if (!dash || (i & 1) === 1) this.strip(px, pz, qx, qz, y, halfWidth);
       px = qx;
       pz = qz;
+    }
+  }
+
+  /**
+   * A warning sector at (x, z), radius `r`, facing `yaw` (forward is (sin yaw, cos yaw)), of
+   * half-angle `half`, in this batch's colour with shape knobs `k` and `core`. Under 90° it goes
+   * on a quad that holds only the sector (`SHAPE_SECTOR_BOX`), so the empty corners of the whole
+   * 2r square are never shaded; wider, it is the whole square (`SHAPE_SECTOR`).
+   */
+  sector(
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    yaw: number,
+    half: number,
+    k: number,
+    core: number,
+  ): void {
+    if (half >= Math.PI / 2 - 0.05) {
+      this.shape(SHAPE_SECTOR, k, core, half);
+      this.ground(x, y, z, r, r, yaw);
+      return;
+    }
+    this.shape(SHAPE_SECTOR_BOX, k, core, half);
+    // Along +v the box runs from -PAD to 1 (in r): its middle is (1 - PAD) / 2 ahead.
+    const mid = ((1 - SECTOR_BOX_PAD) / 2) * r;
+    this.ground(
+      x + Math.sin(yaw) * mid,
+      y,
+      z + Math.cos(yaw) * mid,
+      sectorBoxSide(half) * r,
+      ((1 + SECTOR_BOX_PAD) / 2) * r,
+      yaw,
+    );
+  }
+
+  /**
+   * A sector's outline drawn as lines (set `SHAPE_WARN_LINE` first): its rim arc at
+   * `r`, and its two straight sides from (x, z) out to `side` (pass 0 for none). Like
+   * `ringLine`, it shades only the lines, not the whole square the sector sits in.
+   */
+  sectorLine(
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    side: number,
+    yaw: number,
+    half: number,
+    halfWidth: number,
+  ): void {
+    // Chords on the circle: at a sixth of a radian or less the sag is under 0.4% of r.
+    const n = Math.max(3, Math.ceil((2 * half) / 0.17));
+    const step = (2 * half) / n;
+    let px = x + Math.sin(yaw - half) * r;
+    let pz = z + Math.cos(yaw - half) * r;
+    for (let i = 1; i <= n; i++) {
+      const a = yaw - half + i * step;
+      const qx = x + Math.sin(a) * r;
+      const qz = z + Math.cos(a) * r;
+      this.strip(px, pz, qx, qz, y, halfWidth);
+      px = qx;
+      pz = qz;
+    }
+    if (side > 0) {
+      this.strip(
+        x,
+        z,
+        x + Math.sin(yaw - half) * side,
+        z + Math.cos(yaw - half) * side,
+        y,
+        halfWidth,
+      );
+      this.strip(
+        x,
+        z,
+        x + Math.sin(yaw + half) * side,
+        z + Math.cos(yaw + half) * side,
+        y,
+        halfWidth,
+      );
     }
   }
 

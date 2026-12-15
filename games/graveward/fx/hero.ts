@@ -11,7 +11,17 @@
  * share of the Warden was washed out or blacked out on any frame.
  */
 import type { ViewBasis } from './batch';
-import { HATCH_BARS, WARN_FILL, WARN_HATCH } from './glow';
+import {
+  HATCH_BARS,
+  SECTOR_BOX_PAD,
+  SHAPE_BEAM,
+  SHAPE_SECTOR,
+  SHAPE_SECTOR_BOX,
+  SHAPE_WARN_LINE,
+  sectorBoxSide,
+  WARN_FILL,
+  WARN_HATCH,
+} from './glow';
 
 /** Half the width and half the height (m) of the box round the Warden, facing the camera. */
 export const HERO_HALF_W = 0.6;
@@ -28,6 +38,8 @@ function fillOf(shape: number, k: number, core: number, w: number): number {
     case 1:
       return Math.min(1, 2.2 * k);
     case 2:
+    case 13:
+      // A beam, or a warning's outline drawn as one (glow.ts SHAPE_WARN_LINE).
       return 0.4;
     case 3:
       return 0.5;
@@ -199,7 +211,14 @@ export function shapeAlpha(
   v: number,
   /** The hatching's small-screen boost (glow.ts `hatchBoost`); 1 on a laptop. */
   hb = 1,
-) {
+): number {
+  if (shape === SHAPE_WARN_LINE) return shapeAlpha(SHAPE_BEAM, k, core, w, u, v, hb);
+  if (shape === SHAPE_SECTOR_BOX) {
+    // The quad holds only the sector's box: map back to the whole sector's uv (glow.ts).
+    const bx = (u * 2 - 1) * sectorBoxSide(w);
+    const by = v * (1 + SECTOR_BOX_PAD) - SECTOR_BOX_PAD;
+    return shapeAlpha(SHAPE_SECTOR, k, core, w, bx * 0.5 + 0.5, by * 0.5 + 0.5, hb);
+  }
   const px = u * 2 - 1;
   const py = v * 2 - 1;
   const r = Math.hypot(px, py);
