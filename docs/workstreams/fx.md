@@ -366,3 +366,30 @@ Probe (the new test), after: worst frame 18% of the box (seed 1), mean 1.2 to 2.
 **Requests**
 - Scene: a portrait camera that fills the screen.
 - Art (Lamplighter): a lighter or warmer coat edge, if the palette allows.
+
+## Wave 12 (2026-12-15): one warning colour, quiet numbers (branch ws/w12-warn)
+
+**Problem.** The w11 critic found enemy warnings in bone-white with a white-hot core and a sparkle, reading like our own rings and pickups. Payoff numbers popped as crits at up to about 1.6x and sat over the life orb and the hero.
+
+**Changed**
+- `fx/palette.ts`: `WARN = #d066f5` (OK hue about 316). It is the only colour of enemy warnings. `NEUTRAL.danger` now marks landed blows only (the hurt flash).
+- `fx/glow.ts` and the `fx/hero.ts` mirror: sector and lane warnings fill from the rim to the centre (or from both long edges to the centre line) as `k` runs to 1 (`WARN_FILL = 0.16`). The moving front fades out over the last 15%, so the fill finishes as a whole patch.
+- `fx/index.ts`: every telegraph, rise ring, the boss beat and rage rings, the rage flashes and the column and its light use `WARN`, with the core at 0.12, so nothing is white-hot. The hero's own rings are unchanged: pale, dashed, faint (D-019).
+- `fx/hazards.ts`: falling stones and earth hands draw a soot underlay, a `WARN` sector fill and a solid `WARN` rim. There is no star and no sparkle.
+- `ui/hud.ts` (hud lane): numbers sit in their own layer, clipped with an even-odd `clip-path` from the HUD pieces (padded 8 px, measured every 0.2 s) and from the hero's pocket (projected box of ±1 m, 0 to 2.3 m high). Payoffs keep their state colour at 1.12 to 1.3x and never pop as crits. A payoff that would land in the pocket moves out to 2.4 m. Normal hits stay small and ash.
+- Tests: `fx/warn-hue.test.ts` (OKLab hue gap ≥45° to the four states, `UI_GOLD`, the three class colours and brass, chroma >0.15, far from white and bone). `fx/shape-language.test.ts`: the fill closes in from the rim, hazards are a filled sector, there is no star, every lit warning is `WARN`. `ui/hud.test.ts`: payoff ≤ `PAY_SIZE_MAX`, no crit, and the pocket is kept clear.
+
+**Shots** `docs/design/screens/local/w12-warn/` (before-*, after-lamp0m40-*, after-lamp6m40-1366-*, after-7m-390-*, after-hands-close-1366, after-boss-rage-{1366,390}).
+
+**Proposed DECISIONS text (for the PM)**
+> D-0xx (amends D-010, D-019, D-020). Enemy warnings have one colour, `WARN` #d066f5 (violet, OK hue about 316), at least 45° from every state hue, `UI_GOLD`, the class colours and brass, and never white-hot. A warning has a solid rim and fills from the rim to the centre as impact nears. The hero's own rings stay pale white, dashed and faint. Boss beats, rage rings and the rage column use `WARN` too. `NEUTRAL.danger` red marks a blow that landed, never one that is coming. D-010's bone-white telegraph is withdrawn.
+>
+> Damage numbers: normal hits are small and ash. A chain payoff keeps its state colour at no more than 1.3x a normal number and never pops. No number is drawn over the HUD (life, guard, skill bar, top bars, toasts) or within about 1 m of the hero.
+
+**Still wrong, worst first**
+1. Violet is close to what the owner disliked on the Warden. It is now the threat colour, not a class colour, but the owner should see it. Fallback: a cyan near OK hue 215; `warn-hue.test.ts` would show whether it clears Pinned blue.
+2. The storm shrine's dashed ring and sparkle (a pickup, not a warning) still reads like a threat to a new player. A first-sighting label would help.
+3. The bot dies before the boss on most seeds, so boss shots come from the fx scene.
+
+**Requests**
+- PM: write the decision above into `docs/DECISIONS.md`.

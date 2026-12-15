@@ -1,8 +1,9 @@
 /**
- * White means two things on the ground, so the shapes must tell them apart (wave-8 critic,
- * problem 5): the hero's own rings are broken and faint (dashed), and danger is whole and
- * filling (a solid rim, and hatched where it has filled). These pin both, in the shader's CPU
- * mirror and in what fx actually draws for every enemy warning.
+ * The ground speaks two ways, and the shapes and colours must tell them apart (wave-8 critic,
+ * problem 5; w11 critic, problem 3): the hero's own rings are broken, faint and pale (dashed),
+ * and danger is whole and filling, in the one warning colour (a solid rim, and a hatched fill
+ * that closes in from the rim). These pin both, in the shader's CPU mirror and in what fx
+ * actually draws for every enemy warning.
  */
 import { ParticleSystem } from '@thunderclap-engine/engine/fx';
 import { Lights, Renderer } from '@thunderclap-engine/engine/render';
@@ -19,15 +20,17 @@ import {
   hatchBoost,
   ringDashes,
   ringStyleDashes,
-  SHAPE_CUT,
   SHAPE_LANE,
   SHAPE_RING,
   SHAPE_SECTOR,
+  SHAPE_STAR,
+  WARN_FILL,
   WARN_HATCH,
 } from './glow';
 import { HeroProbe, ringDash, shapeAlpha, warnHatch } from './hero';
 import { createFxOn } from './index';
 import fxSource from './index.ts?raw';
+import { WARN } from './palette';
 
 /** Alpha round a ring's line (r = 1 - k), at `n` angles. */
 function round(k: number, w: number, n = 720): number[] {
@@ -163,7 +166,8 @@ describe('danger is whole and hatched', () => {
     // A whole circle (w >= 3.5), fully filled: inside the rim, bars and gaps alternate.
     const xs = across(SHAPE_SECTOR, 1, 4, 0.25, 0.5, 0.75, 0.5);
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(WARN_HATCH * 0.8);
-    expect(runs(xs, 0.1)).toBeGreaterThanOrEqual(2);
+    // Bars stand out of the fill (the fill itself sits at about WARN_FILL).
+    expect(runs(xs, WARN_FILL + 0.08)).toBeGreaterThanOrEqual(2);
     // Every part of a filled warning is lit; a hero's ring is dark inside.
     expect(Math.min(...xs)).toBeGreaterThan(0.05);
     expect(shapeAlpha(SHAPE_RING, 0.1, 0, ringDashes(2), 0.5, 0.5)).toBe(0);
@@ -189,10 +193,25 @@ describe('danger is whole and hatched', () => {
     expect(min).toBeGreaterThan(0.95);
   });
 
+  it('the fill closes in from the rim: lit at the edge first, the middle last', () => {
+    // A whole circle, along a radius from the middle (r = 0) to the rim (r = 1).
+    const at = (k: number, r: number) => shapeAlpha(SHAPE_SECTOR, k, 0, 4, 0.5, 0.5 + 0.5 * r);
+    for (const k of [0.25, 0.5, 0.75]) {
+      // Filled from the rim in to 1 - k, dark (only the faint ground) inside it.
+      expect(at(k, 1 - k + 0.1), `k ${k}`).toBeGreaterThan(0.15);
+      expect(at(k, Math.max(0, 1 - k - 0.15)), `k ${k}`).toBeLessThan(0.1);
+    }
+    // Just before it lands, all but the very middle is filled.
+    expect(at(0.9, 0.2)).toBeGreaterThan(0.15);
+    // A lane fills from its two long edges toward the line it runs along.
+    const lane = (k: number, ax: number) => shapeAlpha(SHAPE_LANE, k, 0, 0.2, 0.5 + 0.5 * ax, 0.5);
+    expect(lane(0.5, 0.6)).toBeGreaterThan(lane(0.5, 0.2) + 0.1);
+  });
+
   it('a filled lane carries chevrons the way the charge goes', () => {
     const xs = across(SHAPE_LANE, 1, 0.2, 0.5, 0.1, 0.5, 0.9);
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(WARN_HATCH * 0.8);
-    expect(runs(xs, 0.1)).toBeGreaterThanOrEqual(2);
+    expect(runs(xs, WARN_FILL + 0.08)).toBeGreaterThanOrEqual(2);
   });
 
   it('the outline drawn over the hero (k = 0) carries no hatching', () => {
@@ -207,7 +226,14 @@ describe('danger is whole and hatched', () => {
 
 describe('what fx draws for every enemy warning', () => {
   class Recorder extends HeroProbe {
-    readonly shapes: { shape: number; k: number; w: number }[] = [];
+    readonly shapes: {
+      shape: number;
+      k: number;
+      w: number;
+      rgb: [number, number, number];
+      a: number;
+      dark: boolean;
+    }[] = [];
     override add(
       m: Float32Array,
       tint: Float32Array,
@@ -216,7 +242,14 @@ describe('what fx draws for every enemy warning', () => {
       dark: boolean,
       veil?: boolean,
     ): void {
-      this.shapes.push({ shape: Math.round(prm[0]!), k: prm[1]!, w: prm[3]! });
+      this.shapes.push({
+        shape: Math.round(prm[0]!),
+        k: prm[1]!,
+        w: prm[3]!,
+        rgb: [tint[0]!, tint[1]!, tint[2]!],
+        a: tint[3]!,
+        dark,
+      });
       super.add(m, tint, prm, onTop, dark, veil);
     }
   }
@@ -276,9 +309,21 @@ describe('what fx draws for every enemy warning', () => {
         }
         if (kind === 'stone' || kind === 'earth') {
           expect(
-            probe.shapes.some((s) => s.shape === SHAPE_CUT),
+            probe.shapes.some((s) => s.shape === SHAPE_SECTOR && s.k > 0),
             `${kind} at ${t}`,
           ).toBe(true);
+        }
+        // Nothing sparkles: a warning is never a pickup.
+        expect(
+          probe.shapes.some((s) => s.shape === SHAPE_STAR),
+          `${kind} at ${t}`,
+        ).toBe(false);
+        // Every lit part is the one warning colour (some brightness of WARN), never pale.
+        for (const s of probe.shapes) {
+          if (s.dark || s.a < 0.01) continue;
+          const scale = s.rgb[0] / WARN[0]!;
+          expect(s.rgb[1] / WARN[1]!, `${kind} at ${t}`).toBeCloseTo(scale, 3);
+          expect(s.rgb[2] / WARN[2]!, `${kind} at ${t}`).toBeCloseTo(scale, 3);
         }
       }
     }

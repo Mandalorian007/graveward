@@ -11,7 +11,7 @@
  * share of the Warden was washed out or blacked out on any frame.
  */
 import type { ViewBasis } from './batch';
-import { HATCH_BARS, WARN_HATCH } from './glow';
+import { HATCH_BARS, WARN_FILL, WARN_HATCH } from './glow';
 
 /** Half the width and half the height (m) of the box round the Warden, facing the camera. */
 export const HERO_HALF_W = 0.6;
@@ -279,8 +279,9 @@ export function shapeAlpha(
       const inR = 1 - ss(0.985, 1, r);
       const rim = 1 - ss(0, 0.045, Math.abs(r - 0.955));
       const side = (1 - ss(0, 0.04, r * Math.sin(Math.min(1.57, Math.max(0, da))))) * (1 - whole);
-      const front = (1 - ss(0, 0.05, Math.abs(r - k))) * (k >= 0.02 ? 1 : 0);
-      const fill = 1 - ss(k - 0.02, k, r);
+      const front =
+        (1 - ss(0, 0.05, Math.abs(r - (1 - k)))) * (k >= 0.02 ? 1 : 0) * (1 - ss(0.85, 0.97, k));
+      const fill = ss(1 - k - 0.02, 1 - k, r) * (k >= 0.02 ? 1 : 0);
       const line = Math.max(rim, side, front * 0.8);
       const hatch = warnHatch(px, py) * (k >= 0.02 ? 1 : 0);
       g =
@@ -288,7 +289,7 @@ export function shapeAlpha(
         inR *
         (core <= -0.5
           ? 1
-          : Math.max(line, 0.008 + 0.07 * fill + hatch * hb * (0.04 + WARN_HATCH * fill)));
+          : Math.max(line, 0.008 + WARN_FILL * fill + hatch * hb * (0.04 + WARN_HATCH * fill)));
       break;
     }
     case 9: {
@@ -300,15 +301,16 @@ export function shapeAlpha(
         ss(1 - ev, 1 - ev * 0.5, v),
         1 - ss(ev * 0.5, ev, v),
       );
-      const front = (1 - ss(0, ev, Math.abs(v - k))) * (k >= 0.02 ? 1 : 0);
-      const fill = 1 - ss(k - ev * 0.5, k, v);
+      const front =
+        (1 - ss(0, e, Math.abs(ax - (1 - k)))) * (k >= 0.02 ? 1 : 0) * (1 - ss(0.85, 0.97, k));
+      const fill = ss(1 - k - e * 0.5, 1 - k, ax) * (k >= 0.02 ? 1 : 0);
       const line = Math.max(rim, front * 0.8);
       const ch = Math.abs(fract((v / Math.max(w, 0.01)) * 0.5 + ax * 0.5) - 0.5);
       const chevron = (1 - ss(0.06, 0.1, ch)) * (k >= 0.02 ? 1 : 0);
       g =
         core <= -0.5
           ? 1
-          : Math.max(line, 0.008 + 0.07 * fill + chevron * hb * (0.04 + WARN_HATCH * fill));
+          : Math.max(line, 0.008 + WARN_FILL * fill + chevron * hb * (0.04 + WARN_HATCH * fill));
       break;
     }
     default:
