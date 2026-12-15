@@ -1081,3 +1081,73 @@ Gate: `NODE_ENV=development pnpm check` 70 files, 1029 tests pass. `pnpm build` 
 Proposed for DECISIONS.md (PM writes):
 
 > **Unions on main (wave 6).** Every skill has an Awakened Oath; Fence Line's is Driven Deep (Tallow), Censer's Live Coals (Whetstone), Restless Hound's Wild Hunt (Black Ribbon). The deal and the bot work toward a union only once both halves are owned and one holds its Oath; then the other half's cards come up 2.5 times as often. No one skill or union may take, on average over the 32 parity seeds, more than 52% of the bot's damage or 26% of its cards (Grasping Plot is 44% and 22% on main).
+
+## 2026-12-14: Wave 7, the Ossuarist (w7-ossuarist)
+
+### What the player gets
+- A third class, **the Ossuarist**: Bone school, Life 110, speed 4.8 (the Warden is 100 / 5, the Lamplighter 80 / 5.4). He begins with a random Bone skill (Pallbearers, Murder of Ravens, Grasping Plot or Restless Hound).
+- His passive is **Gravekeeper**: "Every third of the dead to fall inside your ring leaves a fresh grave. A grave you stand on mends you." Ring 3.2 m, every 3rd death, mend 4 life a second. The graves are ordinary fresh graves (`w.addGrave`, owner null, the usual cap of 14). They are green and are told apart by the state rules, which is how the Bone school's chains already read them.
+- He is always available, like the Lamplighter. The pick is saved in `Settings.heroClass`. **No save version change** (still v4); a test shows an Ossuarist save loads.
+- He has a class card on the choice screen (three cards now fit 1366x768, 390x844 and 667x375), a one-time HUD tell ("Gravekeeper / The dead in your ring leave graves / Stand on a fresh grave to mend"), and a codex page for each class (Skills section, "Classes" group).
+- His look is a burnt-umber coat `#7a4720`, dark peat mantle `#3d2412`, oiled-leather chest `#5e3c22` on his back, and a spade. There is no violet, no steel and no dark red. In OKLab the coat is 0.076 from the shroud and 0.334 from candlelight, with a hue gap over 30 from the Warden's new red `#6e1418`. All of it is held by `art/ossuarist.test.ts`.
+
+### Parity (32 seeds, McNemar, unchanged bounds)
+- Kiter: Warden 19/32, Ossuarist 21/32. Only one saw dawn: 3 / 6, allowed 6.
+- Bot: Warden 22/32, Ossuarist 24/32. Only one saw dawn: 2 / 3, allowed 5.
+- Both are held by `rules/class-parity-ossuarist-{kite,bot}.test.ts`, which pass in `pnpm check`. He is slightly stronger than the Warden on both drivers, as the Lamplighter is, but within chance.
+
+### Contract
+- `rules/types.ts`: `ClassId` gains `'ossuarist'` (additive).
+
+### Shared files touched (additive)
+`rules/world.ts` (`heroOnGrave`, `buried`, the keeper block in `kill`), `rules/ground.ts`, `rules/run.ts` (the mend line), `rules/class-parity.ts` (takes a class id) with its two tests, `fx/hero.ts` (see below), `fx/hero-night.ts` (class parameter), `scenes/night.ts`, `scenes/title.ts`, `scenes/dev/hero.ts`, `art/index.ts`, `art/palette.ts`, `ui/classes.ts` (owner names, three-card CSS, a card takes focus on a pointer move and not when it opens under a resting pointer), `ui/shared.ts` (`keeperTold`), `ui/report.ts` + test (the Fresh graves row says "Dug by your Gravekeeper and skills" for him), `ui/codex-model.ts`, `ui/codex.ts`, `ui/codex.test.ts`, `game/save.test.ts`, `main.ts` (doc comment), `tests/e2e/class.spec.ts`, `tests/e2e/helpers.ts`. New: `art/ossuarist*.ts`, `fx/hero-ossuarist.test.ts`, `rules/class-parity-ossuarist-*.test.ts`.
+
+### fx/hero.ts
+- "Nothing hides the hero" failed for him on seed 1 at 9:05: 0.267 against 0.25. The cause was a Named sigil, drawn on top, over one of the dead pressed in front of him. It covered 17% of his box and 44% of itself lay on him, and the guard cut it only to 0.54.
+- The change: an on-top mark that lies largely over him is now cut as hard as one that lies wholly over him (`smooth(0.05, 0.15, share) * smooth(0.15, 0.4, own)`). No bound in the probe moved. The Warden, Lamplighter and late tests still pass. The fx lane should review it.
+
+### Proposed for DECISIONS.md (the PM writes it)
+> **Three classes.** The Ossuarist is the Bone class: Life 110, speed 4.8, a Bone starter, and Gravekeeper (every third death inside 3.2 m leaves a fresh grave; standing on a fresh grave mends 4 life a second). He wears burnt umber and leather (`#7a4720`), never steel, dark red or violet. His graves are the shared fresh-grave state, so no new colour is introduced.
+
+### Verified by use
+- Driven through the real flow in the dev server (title, choice, night) by the bot (seed 3: dawn at level 26, life never under 90%) and by held keys for two and a half minutes (seed 11). Without the bot he fell at 7:07 to a Wraith's charge, and the report reads right.
+- In play, graves open green around him inside the faint ash ring, and he mends while standing on them. The tell shows once at the first grave he makes.
+- His umber coat and the chest on his back read against the white crowd at 8:00 on a 1366 screen.
+
+### Screenshots (git-ignored, `docs/design/screens/local/w7-ossuarist/`)
+`choice-{1366x768,390x844,667x375}.png`, `early-*-25.png`, `night-*-t490.png` (8:10), `death-*-end.png`, `dawn-*-end.png`, `codex-*.png`, `hand-*.png`.
+
+### Still wrong, worst first
+1. On a phone held upright the night is a landscape band with the HUD laid over it, for every class (`?scene=night` and the real flow alike). This is not his doing, but his tell headline is shortened to fit it.
+2. The Gravekeeper's graves are credited to the Arc's row in the report ("Fresh graves"), so the chains they start show under that row and not under his passive.
+3. The `fx/hero.ts` change is outside my lane and needs the fx lane's review. It moves no bound.
+4. Under the brazier, his umber leans red-brown. The OKLab gap to the Warden's new `#6e1418` holds (hue gap over 30), but check it again once ws/w7-look lands.
+
+### Gate
+`NODE_ENV=development pnpm check`: pass (73 files, 1020 tests, including both Ossuarist parity files and the fx hero test for him on seeds 1-8). `pnpm build`: pass, check-dist ok. `pnpm test:e2e`: 46 pass, none skipped.
+
+### On main (ws/oss-int): light round his feet
+- **Failure.** After the merge with the readability lane, "light round his feet" failed for him on seed 5 at the Bell-Eater: 0.140 against 0.12. Every other seed and window passed.
+- **Cause.** His own light stacked up round his feet, from three sources that the near-hero hush did not reach.
+  - **Candles.** That seed's build has Vigil Candles and the Ossuary Choir. Gravekeeper graves open inside 3.2 m of him, and "A light for the dead" lights a candle on each grave he passes. So three sorts of candle stood round him at once: his own at his feet, the Choir's 1.8 m behind him, and the ones lit on his graves. On average 25 candles were alive, against 9 for the Lamplighter on the same seed.
+    - Candle flames were not hushed.
+    - Their rims were hushed only to 0.5.
+    - The rims stopped quieting at 0.25 per candle.
+    - In all, candles gave 0.044 of the light round him, before the soot pool.
+  - **Chains.** Both rings of a chain flash were unhushed: the one where it starts and the one where it lands (0.033). "A light for the dead" starts its chain at the hero.
+  - **The Choir.** The chorister's bone figure stands 1.8 m behind him (0.014).
+  - For comparison, the Warden on the same seed is at 0.061.
+- **Fix, in `fx/index.ts` only. No bound moved.**
+  - A new `hushAt(x, z, floor)` uses the same falloff as `hush` (full strength from about 3 m). It is applied to:
+    - the candle flame (floor 0.4)
+    - the fresh grave's wisp (0.5)
+    - the chorister's body (0.5)
+  - Both chain rings are hushed like a ring flash (floor 0.4).
+  - Candle rims near him are hushed to 0.35 (it was 0.5). Past 12 candles, a rim may fade to 0.15 each (it was 0.25). The Lamplighter's usual 8 or 9 candles are not touched by that.
+  - Away from him everything draws as before. Every mark still shows; it is only quieter at his feet.
+- **Numbers, light round his feet, worst window.**
+  - Ossuarist seed 5 at the Bell-Eater: 0.140 before, 0.112 after.
+  - Ossuarist seeds 1-8: worst 0.112 (seed 5). Every other window is 0.094 or under.
+  - Warden seeds 1-8 (`hero.test.ts`, `hero-late.test.ts`): worst 0.085 (seed 3 at the Bell-Eater). The Lamplighter has no test of her own; probed on seed 5 before the fix, she is at 0.050.
+  - With the guard off, Warden seed 3 still goes over, as the test needs: 0.137 and 0.142.
+- **Codex.** The codex lane's yard page for him reads right at 1366x768 and 390x844: his feel line, Life 110, pace 4.8 metres a second, the four Bone starters and Gravekeeper. Screenshots are in `docs/design/screens/local/oss-int/`.

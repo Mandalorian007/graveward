@@ -28,14 +28,28 @@ export interface ClassData {
    * hero stands in mends `mend` life per second. Null for a class that carries none.
    */
   lantern: { reach: number; slow: number; mend: number } | null;
+  /**
+   * The Gravekeeper: of the dead that fall within `reach` metres, every `every`th leaves a fresh
+   * grave where it fell, and a fresh grave the hero stands on mends `mend` life per second. Null
+   * for a class that keeps no graves.
+   */
+  gravekeeper: { reach: number; every: number; mend: number } | null;
 }
 
 /** Candle skills that stand on their own from the first second, in the order they are picked. */
 const CANDLE_STARTERS: readonly string[] = ['vigil-candles', 'passing-bell', 'censer'];
 
+/** Bone skills that stand on their own from the first second, in the order they are picked. */
+const BONE_STARTERS: readonly string[] = [
+  'pallbearers',
+  'murder-of-ravens',
+  'grasping-plot',
+  'restless-hound',
+];
+
 /** Only what the skill table holds: a starter joins when its skill is in the game. */
-const inGame = (ids: readonly string[]): SkillId[] =>
-  ids.filter((id): id is SkillId => id in SKILLS && SKILLS[id as SkillId].school === 'candle');
+const inGame = (ids: readonly string[], school: School): SkillId[] =>
+  ids.filter((id): id is SkillId => id in SKILLS && SKILLS[id as SkillId].school === school);
 
 export const CLASSES: Record<ClassId, ClassData> = {
   warden: {
@@ -51,6 +65,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
     life: 100,
     speed: 5,
     lantern: null,
+    gravekeeper: null,
   },
   lamplighter: {
     id: 'lamplighter',
@@ -61,14 +76,30 @@ export const CLASSES: Record<ClassId, ClassData> = {
       name: 'Lantern',
       text: 'The dead inside your lantern light walk a little slower. Candlelight you stand in mends you.',
     },
-    starters: inGame(CANDLE_STARTERS),
+    starters: inGame(CANDLE_STARTERS, 'candle'),
     life: 80,
     speed: 5.4,
     lantern: { reach: 3.4, slow: 0.25, mend: 1.5 },
+    gravekeeper: null,
+  },
+  ossuarist: {
+    id: 'ossuarist',
+    name: 'The Ossuarist',
+    school: 'bone',
+    feel: 'Slow and hard to kill. Buries the dead around him and fights from their graves.',
+    passive: {
+      name: 'Gravekeeper',
+      text: 'Every third of the dead to fall inside your ring leaves a fresh grave. A grave you stand on mends you.',
+    },
+    starters: inGame(BONE_STARTERS, 'bone'),
+    life: 110,
+    speed: 4.8,
+    lantern: null,
+    gravekeeper: { reach: 3.2, every: 3, mend: 4 },
   },
 };
 
-export const CLASS_ORDER: readonly ClassId[] = ['warden', 'lamplighter'];
+export const CLASS_ORDER: readonly ClassId[] = ['warden', 'lamplighter', 'ossuarist'];
 
 export function isClassId(v: unknown): v is ClassId {
   return typeof v === 'string' && Object.hasOwn(CLASSES, v);

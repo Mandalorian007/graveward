@@ -7,6 +7,7 @@ import { expect, test } from './fixtures';
 import { armed, boot, button, DEV_URL, gw, panel, screen, shot, tap } from './helpers';
 
 const CANDLE_STARTERS = ['vigil-candles', 'passing-bell', 'censer'];
+const BONE_STARTERS = ['pallbearers', 'murder-of-ravens', 'grasping-plot', 'restless-hound'];
 
 test('choosing the Lamplighter starts her night with a Candle skill, and is remembered', async ({
   page,
@@ -15,8 +16,8 @@ test('choosing the Lamplighter starts her night with a Candle skill, and is reme
   await armed(page, 'title');
   await button(page, 'Begin the night').click();
   const choice = await armed(page, 'class');
-  // Two classes; a first night opens on the Warden.
-  await expect(choice.locator('[data-class]')).toHaveCount(2);
+  // Three classes; a first night opens on the Warden.
+  await expect(choice.locator('[data-class]')).toHaveCount(3);
   await expect(choice.locator('[data-class="warden"]')).toBeFocused();
   await expect(choice.locator('[data-class="lamplighter"]')).toContainText('Lantern');
   await expect(choice.locator('[data-class="lamplighter"]')).toContainText('Life 80');
@@ -70,7 +71,7 @@ for (const [w, h] of [
     await armed(page, 'title');
     await button(page, 'Begin the night').click();
     const choice = await armed(page, 'class');
-    for (const id of ['warden', 'lamplighter']) {
+    for (const id of ['warden', 'lamplighter', 'ossuarist']) {
       await expect(choice.locator(`[data-class="${id}"]`)).toBeInViewport({ ratio: 1 });
     }
     await expect(button(page, 'Back')).toBeInViewport({ ratio: 1 });
@@ -80,5 +81,33 @@ for (const [w, h] of [
     await panel(page, 'class').locator('[data-class="lamplighter"]').hover();
     await page.waitForTimeout(900);
     await shot(page, `w4-class/e2e-choice-${w}x${h}-lamplighter`);
+    await panel(page, 'class').locator('[data-class="ossuarist"]').hover();
+    await page.waitForTimeout(900);
+    await shot(page, `w7-ossuarist/e2e-choice-${w}x${h}-ossuarist`);
   });
 }
+
+test('choosing the Ossuarist starts his night with a Bone skill, and his card names Gravekeeper', async ({
+  page,
+}) => {
+  await boot(page, `${DEV_URL}?seed=4&bot=walk`);
+  await armed(page, 'title');
+  await button(page, 'Begin the night').click();
+  const choice = await armed(page, 'class');
+  const card = choice.locator('[data-class="ossuarist"]');
+  await expect(card).toContainText('Gravekeeper');
+  await expect(card).toContainText('Bone school');
+  await expect(card).toContainText('Slow');
+  await tap(page, 'Digit3');
+
+  await expect(screen(page, 'night')).toBeAttached();
+  const s = await gw(page);
+  expect(s.heroClass).toBe('ossuarist');
+  expect(BONE_STARTERS).toContain(s.startSkill);
+  await armed(page, 'rite');
+  await tap(page, 'Digit1');
+  await expect(page.locator('.gw-slots [data-school]').first()).toHaveAttribute(
+    'data-school',
+    'bone',
+  );
+});

@@ -1,5 +1,5 @@
 /**
- * Tests only: a real bot night (the Warden class, kept alive) seen by the game camera with fx on
+ * Tests only: a real bot night (the Warden class unless told otherwise, kept alive) seen by the game camera with fx on
  * the fake GPU and the hero probe (hero.ts) reading every glow quad, measured over one or more
  * windows of the same night. hero.test.ts and hero-late.test.ts share it.
  */
@@ -8,9 +8,10 @@ import { ParticleSystem } from '@thunderclap-engine/engine/fx';
 import { Lights, Renderer } from '@thunderclap-engine/engine/render';
 import { createFakeDevice, fakeRendererGpu } from '@thunderclap-engine/engine/testing';
 import { describe, expect, it } from 'vitest';
+import { CLASSES } from '../content/classes';
 import { botChoice, botInput } from '../rules/bot';
 import { createSim } from '../rules/run';
-import type { RunEvent, RunInput } from '../rules/types';
+import type { ClassId, RunEvent, RunInput } from '../rules/types';
 import { createBasis, readBasis } from './batch';
 import { HeroProbe } from './hero';
 import { createFxOn } from './index';
@@ -57,11 +58,13 @@ export interface Seen {
 /**
  * One night of `seed`, fx drawn from a second before the first window to the end of the last,
  * measured inside each `[from, to)` window. `guard` false turns the rule that keeps him clear off.
+ * `classId` is who walks the night (the Warden by default).
  */
 export function night(
   seed: number,
   windows: readonly (readonly [string, number, number])[],
   guard: boolean,
+  classId: ClassId = 'warden',
 ): { seen: Seen[]; errors: unknown[] } {
   const fake = createFakeDevice();
   const r = new Renderer(fakeRendererGpu(fake));
@@ -72,7 +75,7 @@ export function night(
   const probe = new HeroProbe(basis);
   fx.setProbe(probe);
   fx.setGuard(guard);
-  const sim = createSim({ seed, classId: 'warden' });
+  const sim = createSim({ seed, classId });
   const run = sim.run;
   const input: RunInput = { moveX: 0, moveZ: 0 };
   const events: RunEvent[] = [];
@@ -193,12 +196,17 @@ export function logSeen(what: string, s: Seen): void {
  * worst frame of any seed may wash out at most SHARE_MAX of him, the busiest window's average at
  * most SHARE_MEAN, and the brightest light LIGHT_MAX.
  */
-export function heroNights(label: string, seeds: readonly number[]): Map<number, Seen[]> {
+export function heroNights(
+  label: string,
+  seeds: readonly number[],
+  classId: ClassId = 'warden',
+): Map<number, Seen[]> {
   const nights = new Map<number, Seen[]>();
-  describe(`nothing hides the Warden (${label})`, () => {
+  const who = CLASSES[classId].name.replace(/^The /, 'the ');
+  describe(`nothing hides ${who} (${label})`, () => {
     for (const seed of seeds) {
       it(`seed ${seed}: fx never covers more than a small share of him, late and at the Bell-Eater`, () => {
-        const { seen, errors } = night(seed, WINDOWS, true);
+        const { seen, errors } = night(seed, WINDOWS, true, classId);
         expect(errors).toEqual([]);
         nights.set(seed, seen);
         for (let i = 0; i < WINDOWS.length; i++) {

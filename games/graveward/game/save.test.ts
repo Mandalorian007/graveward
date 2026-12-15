@@ -146,6 +146,20 @@ describe('the class choice (version 4)', () => {
     expect(load(storage).settings.heroClass).toBe('lamplighter');
     expect(repairSave({ settings: { heroClass: 'wizard' } }).settings.heroClass).toBe('warden');
   });
+
+  it('keeps the Ossuarist picked, with no new save version', () => {
+    const storage = new MemoryStorage();
+    const a = createGwSave({ storage, autoFlush: false, debounceMs: 0 });
+    a.update((d) => {
+      d.settings.heroClass = 'ossuarist';
+      return d;
+    });
+    a.flush();
+    expect(load(storage).settings.heroClass).toBe('ossuarist');
+    expect(repairSave({ settings: { heroClass: 'ossuarist' } }).settings.heroClass).toBe(
+      'ossuarist',
+    );
+  });
 });
 
 describe('the daily night record (version 3)', () => {

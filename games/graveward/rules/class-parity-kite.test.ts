@@ -10,9 +10,9 @@ import { kiteInput } from './bot';
 import { parity } from './class-parity';
 
 it('the kiter reaches dawn as often with the Lamplighter as with the Warden (no more than chance apart, over 32)', () => {
-  const p = parity(kiteInput);
+  const p = parity(kiteInput, 'lamplighter');
   expect(
-    Math.abs(p.wardenOnly - p.lampOnly),
-    `warden ${p.warden}/32, lamplighter ${p.lamp}/32; only one saw dawn: ${p.wardenOnly} / ${p.lampOnly}`,
+    Math.abs(p.wardenOnly - p.otherOnly),
+    `warden ${p.warden}/32, lamplighter ${p.other}/32; only one saw dawn: ${p.wardenOnly} / ${p.otherOnly}`,
   ).toBeLessThanOrEqual(p.allowed);
 }, 1_800_000);

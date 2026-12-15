@@ -194,6 +194,21 @@ export const LAMP_HEX = {
   coatLight: '#a29e84',
 } as const;
 
+/**
+ * The Ossuarist's coat: a burnt umber, oiled leather and peat. Its hue is the brown side of
+ * Candlelight's orange, so it is told from it by what the states own and it does not: it is dark
+ * and low in chroma, cloth under the moon, never a light. Far darker than the dead's pale bone,
+ * so he is the dark shape in a pale crowd; warmer and browner than the Lamplighter's olive.
+ */
+export const OSS_HEX = {
+  coat: '#7a4720',
+  coatDark: '#3d2412',
+  /** The edge of his hood and mantle: the coat, worn pale at the seams. */
+  coatLight: '#8a6d4f',
+  /** The ossuary chest on his back: old wood stained the coat's brown, so his back is his colour. */
+  chest: '#5e3c22',
+} as const;
+
 function linearAll<T extends Record<string, string>>(hex: T): Record<keyof T, Rgb> {
   return Object.fromEntries(Object.entries(hex).map(([k, v]) => [k, lin(v)])) as Record<
     keyof T,
@@ -207,3 +222,4 @@ export const FIRE = linearAll(FIRE_HEX);
 export const HERO = linearAll(HERO_HEX);
 export const BRASS = linearAll(BRASS_HEX);
 export const LAMP = linearAll(LAMP_HEX);
+export const OSS = linearAll(OSS_HEX);

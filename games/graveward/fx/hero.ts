@@ -143,7 +143,10 @@ export class HeroGuard {
     const share = (over / (4 * HERO_HALF_W * HERO_HALF_H)) * solid * lit;
     // The quad's own share over him counts once it covers at least a sliver of the box.
     const own = (over / bound) * smooth(0.004, 0.02, share);
-    const cut = Math.max(smooth(0.03, 0.3, share), smooth(0.3, 0.7, own));
+    let cut = Math.max(smooth(0.03, 0.3, share), smooth(0.3, 0.7, own));
+    // Drawn over everything, a mark of some size that lies largely over him (a Named sigil above
+    // one of the dead pressed in front of him) is cut as hard as one that lies wholly over him.
+    if (onTop) cut = Math.max(cut, smooth(0.05, 0.15, share) * smooth(0.15, 0.4, own));
     return 1 - (1 - GUARD_FLOOR) * cut;
   }
 

@@ -930,6 +930,12 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     return floor + (1 - floor) * smoothstep(0.6, 3.2, d);
   };
   /**
+   * The same for a light that stands at one spot (a candle flame, a grave's wisp, a chorister):
+   * `floor` at his feet, full strength from about 3 m. The Ossuarist's graves, the candles lit on
+   * them and the Choir behind him all stand close round him, so a stack of them buried him.
+   */
+  const hushAt = (x: number, z: number, floor: number) => hush(x, z, 0, floor);
+  /**
    * The dark pool he stands in, after the glow: soot, soft-edged, no bloom. Over a warning that
    * reaches him it thins to a trace, so the warning's own fill stays as the rules draw it (its
    * outline is drawn again over everything regardless).
@@ -1067,8 +1073,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             }
             // The source answers: a small ring where the link leaves.
             const sr = 0.4 + 0.5 * clamp01(run) + 0.4 * after;
+            const shu = hush(f.sx, f.sz, sr, 0.4);
             glow
-              .color(f.r * 1.3, f.g * 1.3, f.b * 1.3, 0.8 * dim, 1)
+              .color(f.r * 1.3, f.g * 1.3, f.b * 1.3, 0.8 * dim * shu, shu)
               .shape(SHAPE_RING, Math.min(0.5, 0.1 / sr), 0.12);
             glow.ground(f.sx, 0.07, f.sz, sr, sr, 0);
           }
@@ -1083,7 +1090,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const gs = f.size * (0.75 + 0.45 * Math.sqrt(k));
           glyph(f.state, f, f.x, 1.5 + 1.5 * k * f.size * 0.5, f.z, gs, Math.min(1, fade * 1.6));
           const r = (0.45 + 0.8 * Math.sqrt(k)) * f.size;
-          glow.color(f.r * 1.3, f.g * 1.3, f.b * 1.3, 0.8 * fade * fade, 1);
+          const thu = hush(f.x, f.z, r, 0.4);
+          glow.color(f.r * 1.3, f.g * 1.3, f.b * 1.3, 0.8 * fade * fade * thu, thu);
           ring(f.x, 0.07, f.z, r, 0.14, 0.12);
           if (f.burst > 0) {
             stateColor[0] = f.r * 1.7;
@@ -1326,7 +1334,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     const gs = view.ground;
     let grave = 0;
     // Candles stand in clusters, so their rims stack: the more there are, the fainter each is.
-    const rimQuiet = quiet(candlesSeen, 3, 0.25);
+    const rimQuiet = quiet(candlesSeen, 3, 0.15);
     candlesSeen = 0;
     for (let i = 0; i < gs.length; i++) {
       const g = gs[i]!;
@@ -1342,7 +1350,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           mounds.color(1, 1, 1, 1, 0.05).put(g.x, -sink, g.z, ph * TAU, 0, 0, 0.9, 0.9, 0.9);
           const bob = Math.sin(time * 3 + ph * 20) * 0.12;
           // The same wisp the marked dead carry, rising from the mound.
-          glow.rgb(c, 2, 0.95 * fade, 1.8).shape(SHAPE_WISP, 0, 0.7, time * 3 + ph * TAU);
+          const near = hushAt(g.x, g.z, 0.5);
+          glow
+            .rgb(c, 2, 0.95 * fade * near, 1.8 * near)
+            .shape(SHAPE_WISP, 0, 0.7, time * 3 + ph * TAU);
           glow.upright(b, g.x, 0.3 + bob, g.z, 0.6, 1.25);
           // No rim: a hundred graves made a hundred rings. The mound and its wisp are the mark.
           if (grave++ < 24) {
@@ -1357,12 +1368,13 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             0.88 + 0.12 * Math.sin(time * 17 + ph * 31) * Math.sin(time * 7.3 + ph * 11);
           candles.color(1, 1, 1, 1, 0.15).put(g.x, 0, g.z, ph * TAU, 0, 0, 1.4, 1.4, 1.4);
           candlesSeen++;
-          glow.rgb(c, 2.2, fade, 1.8).shape(SHAPE_FLAME, 0, 0.9);
+          const near = hushAt(g.x, g.z, 0.4);
+          glow.rgb(c, 2.2, fade * near, 1.8 * near).shape(SHAPE_FLAME, 0, 0.9);
           glow.upright(b, g.x, 0.74, g.z, 0.26 * flick, 0.6 * flick);
           // The pool: a thin rim at the true reach of Candlelight, fainter the more candles there
           // are. No wash inside it: the candle's own light and the flames on the dead say enough,
           // and a stack of washes buried the hero.
-          const hu = hush(g.x, g.z, g.r, 0.5);
+          const hu = hush(g.x, g.z, g.r, 0.35);
           glow.rgb(c, 1.2, 0.36 * fade * rimQuiet * hu, 0.3 * hu);
           ring(g.x, 0.035, g.z, g.r, 0.06, 0);
           break;
@@ -1713,7 +1725,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       case 'chorister': {
         const bob = Math.sin(time * 3 + a.id) * 0.1;
-        glow.rgb(NEUTRAL.bone, 0.9, 0.6, 0.5).shape(SHAPE_BEAM, 0, 0.2);
+        const near = hushAt(a.x, a.z, 0.5);
+        glow.rgb(NEUTRAL.bone, 0.9, 0.6 * near, 0.5 * near).shape(SHAPE_BEAM, 0, 0.2);
         glow.upright(b, a.x, Math.max(a.y, 0) + bob, a.z, 0.5 * sc, 1.6 * sc);
         glow
           .rgb(NEUTRAL.bone, 1.8, 0.8 * Math.abs(Math.sin(time * 4 + a.id)), 1.5)

@@ -460,6 +460,9 @@ export class World {
   heroLit = false;
   /** Open graves the hero has sealed this night (Unmarked Grave is earned at three). */
   gravesSealed = 0;
+  /** The Ossuarist's Gravekeeper: whether he stands on a fresh grave now, and the dead counted toward the next grave. */
+  heroOnGrave = false;
+  buried = 0;
   /** Named deaths this step, for Last Words' Oath. */
   readonly namedDeaths: NamedDeath[] = [];
   namedDeathCount = 0;
@@ -803,14 +806,28 @@ export class World {
       for (let k = 0; k < P.maskShards; k++) this.shards.add(x + (k - 1) * 0.35, z - 0.3, 1);
     }
     const by = en.lastBy[i]! - 1;
-    if (by === 0 /* gravediggers-arc */) this.addGrave(x, z);
+    let dug = false;
+    if (by === 0 /* gravediggers-arc */) {
+      this.addGrave(x, z);
+      dug = true;
+    }
     // Sexton's Ledger: the Named leave a fresh grave and a lit candle where they die.
     if (named && this.flags.sextonsLedger) {
       if (by !== 0) this.addGrave(x, z);
+      dug = true;
       if (this.ledgerCount < 8) {
         this.ledgerAt[this.ledgerCount * 2] = x;
         this.ledgerAt[this.ledgerCount * 2 + 1] = z;
         this.ledgerCount++;
+      }
+    }
+    // The Ossuarist's Gravekeeper: every so many of the dead to fall inside his ring are buried.
+    const keeper = this.cls.gravekeeper;
+    if (keeper && (x - this.hero.x) ** 2 + (z - this.hero.z) ** 2 <= keeper.reach * keeper.reach) {
+      this.buried++;
+      if (this.buried >= keeper.every) {
+        this.buried = 0;
+        if (!dug) this.addGrave(x, z, null);
       }
     }
     if (en.flags[i]! & F_ELITE) {

@@ -35,6 +35,8 @@ export function stepGround(w: World, dt: number): void {
   for (let i = 0; i < v.count; i++) v.states[i]! &= ~cl;
   const h = w.hero;
   w.heroLit = false;
+  w.heroOnGrave = false;
+  const keeper = w.cls.gravekeeper !== null;
   const live = w.ground.live;
   for (let gi = live.length - 1; gi >= 0; gi--) {
     const g = live[gi]!;
@@ -97,6 +99,12 @@ export function stepGround(w: World, dt: number): void {
           if (en.flags[i]! & F_ELITE) continue;
           if (v.hp01[i]! < g.aux) w.execute(i, 0, 'gravediggers-arc');
         }
+        break;
+      }
+      case 'grave': {
+        // The Ossuarist's Gravekeeper: a fresh grave he stands on (his feet on its mark) mends him.
+        const r = g.r + HERO.r * 0.5;
+        if (keeper && (h.x - g.x) ** 2 + (h.z - g.z) ** 2 <= r * r) w.heroOnGrave = true;
         break;
       }
       default:

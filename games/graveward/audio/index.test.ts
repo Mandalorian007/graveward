@@ -369,7 +369,7 @@ describe('createSound', () => {
     expect(named('mend.lantern', from).length).toBe(1);
     // In and out of the light at once is not a nag.
     for (let k = 0; k < 6; k++) {
-      hero.lanternMend = k % 2 === 0 ? false : true;
+      hero.lanternMend = k % 2 !== 0;
       steps(10);
     }
     expect(named('mend.lantern', from).length).toBe(1);

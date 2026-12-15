@@ -37,31 +37,33 @@ export function dawns(classId: ClassId, drive: (r: Run, o: RunInput) => RunInput
   return PARITY_SEEDS.filter((s) => dawn(s, classId, drive)).length;
 }
 
-/** Both classes over the same thirty-two seeds, and the nights only one of them saw dawn. */
+/** Two classes over the same thirty-two seeds, and the nights only one of them saw dawn. */
 export interface Parity {
   warden: number;
-  lamp: number;
-  /** Seeds where the Warden reached dawn and the Lamplighter did not. */
+  /** Dawns for the class held against the Warden. */
+  other: number;
+  /** Seeds where the Warden reached dawn and the other class did not. */
   wardenOnly: number;
-  /** Seeds where the Lamplighter reached dawn and the Warden did not. */
-  lampOnly: number;
-  /** The most |wardenOnly - lampOnly| that chance alone gives (McNemar, about 95%), at least 2. */
+  /** Seeds where the other class reached dawn and the Warden did not. */
+  otherOnly: number;
+  /** The most |wardenOnly - otherOnly| that chance alone gives (McNemar, about 95%), at least 2. */
   allowed: number;
 }
 
-export function parity(drive: (r: Run, o: RunInput) => RunInput): Parity {
+/** `classId` against the Warden, seed by seed. */
+export function parity(drive: (r: Run, o: RunInput) => RunInput, classId: ClassId): Parity {
   let warden = 0;
-  let lamp = 0;
+  let other = 0;
   let wardenOnly = 0;
-  let lampOnly = 0;
+  let otherOnly = 0;
   for (const s of PARITY_SEEDS) {
     const w = dawn(s, 'warden', drive);
-    const l = dawn(s, 'lamplighter', drive);
+    const l = dawn(s, classId, drive);
     if (w) warden++;
-    if (l) lamp++;
+    if (l) other++;
     if (w && !l) wardenOnly++;
-    if (l && !w) lampOnly++;
+    if (l && !w) otherOnly++;
   }
-  const allowed = Math.max(2, Math.ceil(2 * Math.sqrt(wardenOnly + lampOnly)));
-  return { warden, lamp, wardenOnly, lampOnly, allowed };
+  const allowed = Math.max(2, Math.ceil(2 * Math.sqrt(wardenOnly + otherOnly)));
+  return { warden, other, wardenOnly, otherOnly, allowed };
 }
