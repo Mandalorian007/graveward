@@ -69,6 +69,21 @@ const CSS = `
 .gw-hud:has(> .gw-teach[data-show]) .gw-pointer[data-zone="low"] { opacity: 0; }
 .gw-pointer-why { font: 600 var(--gw-t-xs) var(--gw-body); color: var(--gw-bone); letter-spacing: .01em; }
 .gw-pointer-why[hidden] { display: none; }
+.gw-warnarrow { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: left .06s linear, top .06s linear; }
+/* The boss warning arrow (warn-arrow.ts): the warnings' own look, ash-white on soot with a hot rim. */
+.gw-warnarrow[hidden] { display: none; }
+.gw-warnarrow-arrow { position: absolute; left: 0; top: 0; width: max(34px, calc(44 * var(--gw-u))); height: max(34px, calc(44 * var(--gw-u)));
+  margin: calc(max(34px, calc(44 * var(--gw-u))) / -2) 0 0 calc(max(34px, calc(44 * var(--gw-u))) / -2); border-radius: 50%;
+  background: #0a0807e6; border: 3px solid #f2e9da; box-shadow: 0 0 10px #f2e9da66, 0 2px 8px #000c; animation: gw-warn-beat .5s ease-in-out infinite alternate; }
+.gw-warnarrow-arrow::after { content: ""; position: absolute; left: 50%; top: 50%; width: 54%; height: 54%;
+  transform: translate(-36%, -50%); background: #f2e9da; clip-path: polygon(0 0, 100% 50%, 0 100%, 30% 50%); }
+.gw-warnarrow-name { position: absolute; top: 0; transform: translateY(-50%); white-space: nowrap; font: 700 var(--gw-t-s) var(--gw-display);
+  letter-spacing: .14em; text-transform: uppercase; color: #f2e9da; text-shadow: 0 0 3px #000, 0 2px 6px #000; }
+.gw-warnarrow[data-side="left"] .gw-warnarrow-name { left: calc(max(34px, calc(44 * var(--gw-u))) / 2 + 8px); }
+.gw-warnarrow[data-side="right"] .gw-warnarrow-name { right: calc(max(34px, calc(44 * var(--gw-u))) / 2 + 8px); }
+@keyframes gw-warn-beat { from { scale: 1; } to { scale: 1.12; } }
+@media (prefers-reduced-motion: reduce) { .gw-warnarrow-arrow { animation: none; } }
+:root[data-gw-modal] .gw-warnarrow { display: none; }
 /* The bands the HUD owns are dimmed a little, so its lettering holds over fire pools and pale stone. */
 .gw-hud::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: var(--gw-band-top, 20%);
   background: linear-gradient(180deg, #040508c7 0, #0405088a 50%, #04050800 100%); }

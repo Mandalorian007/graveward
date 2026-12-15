@@ -131,6 +131,18 @@ const FLASHES = MAJOR + MINOR;
 export const MAX_EMITS = 200;
 const LOW_EMITS = 96;
 /**
+ * The white-patch budget (D-019/D-020, at all times): our own white sparks (hits, crit stars,
+ * silver, storm, shards) that may stack on one spot. A volley of crits on a packed crowd once
+ * threw hundreds of bright sparks into one patch at once, and bloom turned it into a white blot
+ * that hid the dead under it. Sparks landing within `WHITE_SPOT_R` metres of a recent burst
+ * share `WHITE_SPOT_MAX` particles, which drain over `WHITE_SPOT_FADE` seconds; past it they are
+ * dropped (and so is a crit's star). One crit (12) and a few hits always fit.
+ */
+export const WHITE_SPOT_MAX = 30;
+export const WHITE_SPOT_R = 2;
+const WHITE_SPOT_FADE = 0.3;
+const WHITE_SPOTS = 12;
+/**
  * The mend mark: shards' mending is drawn once it adds up to `MEND_MARK` life within
  * `MEND_WINDOW` seconds, at most every `MEND_GAP` seconds (as the life orb's pulse).
  */
@@ -609,13 +621,51 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
    */
   const ownWhite: EmitParams[] = [pSpark, pSilver, pStorm, pShard];
   let bossUp = false;
+  /** Recent white bursts: x, z, load (particles) and when the load was last drained. */
+  const spotX = new Float64Array(WHITE_SPOTS);
+  const spotZ = new Float64Array(WHITE_SPOTS);
+  const spotN = new Float64Array(WHITE_SPOTS);
+  const spotT = new Float64Array(WHITE_SPOTS).fill(-99);
+  /**
+   * How many of `n` white particles may land at (x, z) now, under the white-patch budget; the
+   * spot is charged for them. Allocation-free: a dozen spots, the stalest one reused.
+   */
+  const whiteRoom = (x: number, z: number, n: number): number => {
+    let hit = -1;
+    let stale = 0;
+    for (let i = 0; i < WHITE_SPOTS; i++) {
+      const left = spotN[i]! * Math.exp(-(time - spotT[i]!) / WHITE_SPOT_FADE);
+      spotN[i] = left;
+      spotT[i] = time;
+      if (left < spotN[stale]!) stale = i;
+      if (hit < 0 && left > 0.5) {
+        const dx = spotX[i]! - x;
+        const dz = spotZ[i]! - z;
+        if (dx * dx + dz * dz < WHITE_SPOT_R * WHITE_SPOT_R) hit = i;
+      }
+    }
+    if (hit < 0) {
+      hit = stale;
+      spotX[hit] = x;
+      spotZ[hit] = z;
+      spotN[hit] = 0;
+    }
+    const room = Math.max(0, Math.min(n, Math.floor(WHITE_SPOT_MAX - spotN[hit]!)));
+    spotN[hit] = spotN[hit]! + room;
+    return room;
+  };
   const emit = (p: EmitParams, x: number, y: number, z: number, n: number) => {
     if (!particles || n <= 0 || emits >= MAX_EMITS) return;
+    const white = ownWhite.indexOf(p) >= 0;
+    if (white) {
+      n = whiteRoom(x, z, n);
+      if (n <= 0) return;
+    }
     emits++;
     p.x = x;
     p.y = y;
     p.z = z;
-    if (bossUp && ownWhite.indexOf(p) >= 0) {
+    if (bossUp && white) {
       const c = p.colorStart as Float32Array;
       const e = p.emissive ?? 0;
       c[0] *= BOSS_OWN_LIGHT;
@@ -710,8 +760,12 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     switch (e.type) {
       case 'hit': {
         // A hit is small: a few bone sparks. A crit adds one star.
+        // A crit's star shows only if its sparks found room in the white-patch budget.
+        const before = emits;
         emitLow(pSpark, e.x, 1.1, e.z, e.crit ? 12 : 3);
-        if (e.crit) flash(F_STAR, e.x, 1.2, e.z, 0.2, NEUTRAL.bone, 1.3, false, true);
+        if (e.crit && emits > before) {
+          flash(F_STAR, e.x, 1.2, e.z, 0.2, NEUTRAL.bone, 1.3, false, true);
+        }
         break;
       }
       case 'kill': {

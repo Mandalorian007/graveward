@@ -46,7 +46,16 @@ import type {
 import { createHud, openChoice, type UiConfig } from '../ui';
 import { bandsFor } from '../ui/bands';
 import { shared } from '../ui/shared';
-import { type BarFrame, clearOfBar, framePull, NIGHT_FOV } from './framing';
+import { createWarnArrow } from '../ui/warn-arrow';
+import {
+  type BarFrame,
+  clearOfBar,
+  framePull,
+  frameWarning,
+  NIGHT_FOV,
+  WARN_BODY,
+  type WarnFrame,
+} from './framing';
 import { worldArt } from './world';
 
 /** Isometric camera: 45 degrees round, looking down ~52 degrees, this far from its focus. */
@@ -78,6 +87,16 @@ const BELL_KIND = 4;
 /** How fast the camera moves between the two distances (1/s). */
 const ZOOM_EASE = 1.2;
 const CAM_PITCH = (52 * Math.PI) / 180;
+/**
+ * While the Bell-Eater winds up on an upright phone the camera frames its warning
+ * (`frameWarning`, framing.ts): in fast once the windup starts (1/s), out slowly after it lands,
+ * and the zoom keeps up with a 1 s windup.
+ */
+const WARN_IN = 8;
+const WARN_OUT = 1.2;
+const WARN_ZOOM = 4;
+/** Ground kept round a warning's edge (m). */
+const WARN_EDGE = 0.5;
 /** How fast the camera closes on its target (1/s): about a fifth of a second behind. */
 const FOLLOW = 7;
 /** Metres the camera leads the warden per metre-a-second of their walk. */
@@ -138,6 +157,9 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   applyNightLook(ctx);
   const fx = createFx(ctx);
   const hud = createHud(ctx);
+  /** Points at a boss charge or toll wound up off screen (ui/warn-arrow.ts). */
+  const warnArrow = hud.root ? createWarnArrow(hud.root.ownerDocument) : null;
+  if (warnArrow) hud.root?.append(warnArrow.root);
   // The lantern is told once a session, the first time one of the dead walks into its ring:
   // the line names what the faint ring on the ground is, while it is doing it.
   const share = shared(ctx);
@@ -239,6 +261,15 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   let bossT = -1;
   let bossX = 0;
   let bossZ = 0;
+  /** The Bell-Eater is up this step, and the warning it is winding up ('' for none). */
+  let bossSeen = false;
+  let warnKind = '';
+  /** How much the camera is framing a warning now (0..1), and the discs it frames (scratch:
+   * (across, up, radius) from the warden, held after the warning ends while the camera eases). */
+  let warnW = 0;
+  let warnN = 0;
+  const warnPts = new Float64Array(9);
+  const warnFrame: WarnFrame = { side: 0, pull: 1, fits: true };
 
   /**
    * Dev builds only: where the warden and the camera's focus are, for the scripts that measure
@@ -254,6 +285,11 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         dist: CAM_DIST,
         warden: art.warden,
         shape: { aspect: 16 / 9, pull: 1 },
+        /** The Bell-Eater's warning being wound up ('' for none), and where the boss stands on
+         * screen (0..1 from the left and the top; outside 0..1 is off screen). */
+        warn: '',
+        bossSx: -1,
+        bossSy: -1,
       }
     : null;
   if (devCam) (window as unknown as { __gwCam?: typeof devCam }).__gwCam = devCam;
@@ -351,12 +387,14 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     prevCamZ = camZ;
     // The Bell-Eater: where it is, and how long it has been up.
     let bossUp = false;
+    let bossId = -1;
     if (run.view.bossPhase > 0) {
       const e = run.view.enemies;
       for (let i = 0; i < e.count; i++) {
         if (e.kind[i] === BELL_KIND && e.phase[i] !== 2) {
           bossX = e.x[i];
           bossZ = e.z[i];
+          bossId = e.id[i] ?? 0;
           bossUp = true;
           break;
         }
@@ -364,6 +402,43 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     }
     if (bossUp) bossT = bossT < 0 ? 0 : bossT + dt;
     else bossT = -1;
+    bossSeen = bossUp;
+    warnKind = '';
+    if (bossUp) {
+      const tl = run.view.telegraphs;
+      for (let k = 0; k < tl.length; k++) {
+        const t = tl[k];
+        if (t && t.enemyId === bossId) {
+          warnKind = t.kind;
+          // What the camera must show, from the warden: the Bell-Eater, and the ground it warns.
+          const S = Math.SQRT1_2;
+          const bx = bossX - h.x;
+          const bz = bossZ - h.z;
+          warnPts[0] = (bx + bz) * S;
+          warnPts[1] = (bx - bz) * S;
+          warnPts[2] = WARN_BODY;
+          warnN = 1;
+          const tx = t.x - h.x;
+          const tz = t.z - h.z;
+          if (t.kind === 'charge') {
+            const ex = tx + Math.sin(t.yaw) * t.len;
+            const ez = tz + Math.cos(t.yaw) * t.len;
+            warnPts[3] = (ex + ez) * S;
+            warnPts[4] = (ex - ez) * S;
+            warnPts[5] = t.r + WARN_EDGE;
+            warnN = 2;
+          } else {
+            warnPts[3] = (tx + tz) * S;
+            warnPts[4] = (tx - tz) * S;
+            warnPts[5] = t.r + WARN_EDGE;
+            warnN = 2;
+          }
+          break;
+        }
+      }
+    }
+    if (!bossUp) warnN = 0;
+    warnW += ((warnKind ? 1 : 0) - warnW) * (1 - Math.exp(-(warnKind ? WARN_IN : WARN_OUT) * dt));
     let offX = 0;
     let offZ = 0;
     let rise = 0;
@@ -433,14 +508,40 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       offZ -= du * Math.SQRT1_2;
       barPull = 1 + (barFrame.pull - 1) * keep;
     }
+    // On an upright phone, keep a boss warning on screen across its narrow width.
+    let warnPull = 1;
+    let warnEase = 0;
+    if (bossUp && pull > 1 && warnN > 0 && warnW > 1e-3) {
+      const ox = leadX * (1 - rise) + offX;
+      const oz = leadZ * (1 - rise) + offZ;
+      const side0 = (ox + oz) * Math.SQRT1_2;
+      const base = CAM_DIST_BOSS * pull * barPull;
+      frameWarning(
+        warnFrame,
+        warnPts,
+        warnN,
+        side0,
+        (ox - oz) * Math.SQRT1_2,
+        base,
+        CAM_PITCH,
+        aspectNow,
+      );
+      const w = warnW * (1 - rise);
+      const ds = (warnFrame.side - side0) * w;
+      offX += ds * Math.SQRT1_2;
+      offZ += ds * Math.SQRT1_2;
+      warnPull = 1 + (warnFrame.pull - 1) * w;
+      warnEase = WARN_ZOOM * w;
+    }
     const kf = 1 - Math.exp(-FOLLOW * dt);
     camX += (h.x + leadX * (1 - rise) + offX - camX) * kf;
     camZ += (h.z + leadZ * (1 - rise) + offZ - camZ) * kf;
     prevCamDist = camDist;
     framed = true;
     const base = run.view.bossPhase > 0 ? CAM_DIST_BOSS : CAM_DIST;
-    const want = (base + (riseDist - base) * rise) * pull * barPull;
-    camDist += (want - camDist) * (1 - Math.exp(-ZOOM_EASE * (1 + rise) * dt));
+    const want = (base + (riseDist - base) * rise) * pull * barPull * warnPull;
+    const ease = Math.max(ZOOM_EASE * (1 + rise), warnEase);
+    camDist += (want - camDist) * (1 - Math.exp(-ease * dt));
   };
 
   const scene: NightScene = {
@@ -560,8 +661,15 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
           opts.onBegun?.(run.build.rites[0]);
         }
         perf?.begin();
-        if (botWalks) botInput(run, input);
-        else {
+        if (botWalks) {
+          botInput(run, input);
+          // Dev: a held key steers the bot's warden, so a script can walk him away from the
+          // Bell-Eater and watch what the camera does with a far windup.
+          const i = ctx.input;
+          const ax = i.axis('left', 'right');
+          const ay = i.axis('up', 'down');
+          if (import.meta.env.DEV && (ax !== 0 || ay !== 0)) screenToWorld(ax, ay, CAM_YAW, input);
+        } else {
           const i = ctx.input;
           screenToWorld(i.axis('left', 'right'), i.axis('up', 'down'), CAM_YAW, input);
         }
@@ -618,6 +726,19 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         devCam.fx = at[0];
         devCam.fz = at[2];
         devCam.dist = dist;
+        devCam.warn = warnKind;
+        devCam.bossSx = -1;
+        devCam.bossSy = -1;
+        if (bossSeen) {
+          const m = camera.viewProjection;
+          const w = (m[3] ?? 0) * bossX + (m[11] ?? 0) * bossZ + (m[15] ?? 0);
+          if (w > 1e-6) {
+            devCam.bossSx =
+              (((m[0] ?? 0) * bossX + (m[8] ?? 0) * bossZ + (m[12] ?? 0)) / w) * 0.5 + 0.5;
+            devCam.bossSy =
+              0.5 - (((m[1] ?? 0) * bossX + (m[9] ?? 0) * bossZ + (m[13] ?? 0)) / w) * 0.5;
+          }
+        }
       }
       perf?.begin();
       // The art reads speeds off how far the blended view moved since its last frame, so its
@@ -638,6 +759,15 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       perf?.end(SEC.fx);
       perf?.begin();
       hud.update(run.hud(), camera, run.view);
+      warnArrow?.update(
+        bossSeen ? warnKind : '',
+        camera.viewProjection,
+        run.view.hero.x,
+        run.view.hero.z,
+        bossX,
+        bossZ,
+        bandsFor(viewH),
+      );
       if (lanternReach > 0 && !share.lanternTold) tellLantern(view);
       if (keepReach > 0 && !share.keeperTold) tellKeeper(view);
       perf?.end(SEC.ui);

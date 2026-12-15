@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { LUNGE } from '../rules/lunge';
 import { HUD_BANDS } from '../ui/bands';
-import { type BarFrame, clearOfBar, framePull, NIGHT_FOV, SIDE_REACH, sideReach } from './framing';
+import {
+  type BarFrame,
+  clearOfBar,
+  framePull,
+  frameWarning,
+  NIGHT_FOV,
+  SIDE_REACH,
+  sideReach,
+  WARN_BODY,
+  WARN_HERO,
+  WARN_MAX_PULL,
+  type WarnFrame,
+} from './framing';
 
 const BASE = 22;
 const PITCH = (52 * Math.PI) / 180;
@@ -138,5 +150,87 @@ describe('clearOfBar', () => {
     const full = out.up;
     expect(mid).toBeLessThan(0);
     expect(mid).toBeGreaterThan(full);
+  });
+});
+
+describe('frameWarning', () => {
+  const PHONE = 390 / 844;
+  const D = 27 * framePull(PHONE, BASE);
+  const T = Math.tan(NIGHT_FOV / 2);
+  const out: WarnFrame = { side: 0, pull: 1, fits: true };
+  /** Across-screen NDC (-1 left, +1 right) of a ground point, camera framed by `out`. */
+  const ndcX = (across: number, up: number, focusUp: number, aspect: number) => {
+    const depth = (up - focusUp) * Math.cos(PITCH) + D * out.pull;
+    return (across - out.side) / (depth * T * aspect);
+  };
+  /** True when every disc (and the warden) is whole on screen, side to side. */
+  const allIn = (pts: number[], focusUp: number, aspect = PHONE) => {
+    const list = [0, 0, WARN_HERO, ...pts];
+    for (let i = 0; i < list.length; i += 3) {
+      const [a, u, r] = [list[i] ?? 0, list[i + 1] ?? 0, list[i + 2] ?? 0];
+      if (ndcX(a + r, u, focusUp, aspect) > 1.0001 || ndcX(a - r, u, focusUp, aspect) < -1.0001)
+        return false;
+    }
+    return true;
+  };
+  /** A charge from the boss at (across, up) toward the warden, 14 m long, lane 1.6 m half-wide. */
+  const charge = (a: number, u: number) => {
+    const d = Math.hypot(a, u);
+    return [a, u, WARN_BODY, a - (a / d) * 14, u - (u / d) * 14, 2.1];
+  };
+
+  it('leaves the camera alone when the warning is already in view', () => {
+    const pts = [3, 6, WARN_BODY];
+    frameWarning(out, pts, 1, 0, 0, D, PITCH, PHONE);
+    expect(out.side).toBe(0);
+    expect(out.pull).toBe(1);
+    expect(out.fits).toBe(true);
+  });
+
+  it('brings a charge from off the side of a phone into view', () => {
+    for (const [a, u, fu] of [
+      [14, 2, 0],
+      [-15, -3, 1],
+      [12, 8, 2],
+      [-11, 6, 0],
+    ] as const) {
+      const pts = charge(a, u);
+      // Before: the Bell-Eater is off the side.
+      out.side = 0;
+      out.pull = 1;
+      expect(allIn(pts, fu)).toBe(false);
+      frameWarning(out, pts, 2, 0, fu, D, PITCH, PHONE);
+      expect(out.fits).toBe(true);
+      expect(out.pull).toBeLessThanOrEqual(WARN_MAX_PULL);
+      expect(allIn(pts, fu)).toBe(true);
+    }
+  });
+
+  it('keeps the toll ring and the warden in view', () => {
+    const pts = [6, 4, 9.5];
+    frameWarning(out, pts, 1, 0, 0, D, PITCH, PHONE);
+    expect(out.fits).toBe(true);
+    expect(allIn(pts, 0)).toBe(true);
+  });
+
+  it('moves no further than it must', () => {
+    const pts = charge(14, 2);
+    frameWarning(out, pts, 2, -1, 0, D, PITCH, PHONE);
+    const first = out.side;
+    // A focus already inside the range stays where it was.
+    frameWarning(out, pts, 2, first, 0, D, PITCH, PHONE);
+    expect(out.side).toBeCloseTo(first, 9);
+  });
+
+  it('never loses the warden when the warning is too wide, and says so', () => {
+    for (const a of [-40, 40]) {
+      const pts = charge(a, 0);
+      frameWarning(out, pts, 2, 0, 0, D, PITCH, PHONE);
+      expect(out.fits).toBe(false);
+      expect(out.pull).toBe(WARN_MAX_PULL);
+      expect(allIn([], 0)).toBe(true);
+      // It leans toward the attack.
+      expect(Math.sign(out.side)).toBe(Math.sign(a));
+    }
   });
 });

@@ -1726,9 +1726,11 @@ export const BANK = {
       },
       { source: noise('brown', 583), env: pluck(0.12), start: 0.06, filter: lp(400), gain: 0.5 },
     ]),
-    { minGap: 0.25, burst: 3, window: 1 },
+    // A payoff of gear, so it sits under the chain cues (it peaked level with the boss's warning
+    // and 1-2 dB over every chain), and two chops a second at most: a third was a drum roll.
+    { minGap: 0.35, burst: 2, window: 1 },
     2,
-    0.55,
+    0.4,
     0.5,
     2,
   ),
