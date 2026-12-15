@@ -123,6 +123,7 @@ export function showPanel(ctx: PanelCtx, view: PanelView, opts: ShowPanelOptions
     doc.removeEventListener('keyup', onKeyUp);
     element.removeEventListener('click', onClickCapture, true);
     element.removeEventListener('pointerover', onOver);
+    element.removeEventListener('pointermove', onMove);
   };
 
   const handle = ctx.ui.stack.push({
@@ -183,10 +184,20 @@ export function showPanel(ctx: PanelCtx, view: PanelView, opts: ShowPanelOptions
     if (t && t !== lastHover) play(ctx, 'hover');
     lastHover = t;
   };
+  // One selection, not two: the card or button under a moving mouse takes the focus, so the
+  // ring Enter acts on is the one the pointer is on. Only a move counts (a panel that opens
+  // under a resting pointer keeps its first focus), and never a finger.
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    const t = (e.target as Element | null)?.closest?.('.gw-card, .gw-btn') as HTMLElement | null;
+    if (!t || t === doc.activeElement || (t as HTMLButtonElement).disabled) return;
+    t.focus({ preventScroll: true });
+  };
   doc.addEventListener('keydown', onKey);
   doc.addEventListener('keyup', onKeyUp);
   element.addEventListener('click', onClickCapture, true);
   element.addEventListener('pointerover', onOver);
+  element.addEventListener('pointermove', onMove);
   if (opts.sound !== false) play(ctx, 'open');
   modalCount(doc, 1);
 

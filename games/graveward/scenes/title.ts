@@ -21,6 +21,8 @@ export interface TitleOptions {
   sound: Sound;
   /** The class the choice opens on, and the figure the yard shows: the one picked last. */
   heroClass: ClassId;
+  /** Open on the class choice, not the menu ("Choose class" on the end report). */
+  choose?: boolean;
   /** "Begin the night", then a class chosen. */
   onBegin(classId: ClassId): void;
   onSettings(): void;
@@ -103,7 +105,8 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
       opts.sound.setMood('title');
       // The first-night prompts are for someone who has not finished a couple of nights.
       configureUi(ctx, { teach: opts.best.nights < 2 });
-      showTitle(true);
+      if (opts.choose) showChoice();
+      else showTitle(true);
       // Paint every HUD and panel look once while the title stands still (game/paintwarm.ts).
       // Left to the dusk screen, its long frame landed on the click that begins the night.
       warm = window.setTimeout(() => warmPaint(document), PAINT_WARM_MS);

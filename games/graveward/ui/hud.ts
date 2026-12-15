@@ -280,7 +280,7 @@ const MEND_SHOW = 1;
 const MEND_WINDOW = 1.2;
 const MEND_GAP = 0.7;
 /** The first mend this session that is worth this much is explained in a line. */
-const MEND_TELL = 2;
+const MEND_TELL = MEND_SHOW;
 
 function animate(e: HTMLElement, keys: Keyframe[], opts: KeyframeAnimationOptions): void {
   if (typeof e.animate === 'function') e.animate(keys, opts);
@@ -1164,7 +1164,9 @@ export function buildHud(ctx: HudCtx): HudView {
       const calmer = share.config.reducedFlashes === true;
       animate(mendWash, calmer ? MEND_WASH_CALM : MEND_WASH_KEYS, MEND_WASH_OPTS);
       if (!calmer) animate(life.orb, MEND_RIM_KEYS, MEND_WASH_OPTS);
-      mendTag.textContent = `+${numStr(Math.round(mendSum))}`;
+      // Until the line has said why, the tag says it too: "+1 life from shards", never a bare "+1".
+      const n = numStr(Math.round(mendSum));
+      mendTag.textContent = share.mendTold ? `+${n} life` : `+${n} life from shards`;
       animate(mendTag, MEND_TAG_KEYS, MEND_TAG_OPTS);
       if (!share.mendTold && primed && mendSum >= MEND_TELL && !teach.showing) {
         if (showLine('Shards', 'Shards mend you when you are badly hurt', 'bone', 1, 4)) {

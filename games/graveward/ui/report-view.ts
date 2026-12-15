@@ -33,6 +33,8 @@ export interface ReportPanelOptions extends ReportExtras {
   /** The primary button's words, when the next night is not a plain one ("Practice again"). */
   againLabel?: string;
   onAgain?: () => void;
+  /** Back to the class choice for the next night (a plain night only). */
+  onClasses?: () => void;
   onTitle?: () => void;
 }
 
@@ -330,6 +332,7 @@ export function reportPanel(doc: Document, o: ReportPanelOptions): PanelView {
       actions.append(again);
       focus = again;
     }
+    if (o.onClasses) actions.append(button(doc, 'Choose class', o.onClasses));
     if (o.onTitle) actions.append(button(doc, 'Title', o.onTitle, { key: 'Esc' }));
     sheet.append(actions);
   }

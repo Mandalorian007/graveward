@@ -3,7 +3,13 @@ import type { RunResult } from '../rules/types';
 import { type EndInfo, Flow, type FlowSave } from './flow';
 import { defaultSave, type SaveData } from './save';
 
-type FakeScene = { name: string; seed?: number; classId?: string; info?: EndInfo };
+type FakeScene = {
+  name: string;
+  seed?: number;
+  classId?: string;
+  info?: EndInfo;
+  choose?: boolean;
+};
 
 function setup() {
   const stack: FakeScene[] = [];
@@ -26,7 +32,7 @@ function setup() {
     { clear: () => stack.splice(0), push: (s) => stack.push(s) },
     save,
     {
-      title: () => ({ name: 'title' }),
+      title: (how) => (how?.choose ? { name: 'title', choose: true } : { name: 'title' }),
       night: ({ seed, classId }) =>
         classId === 'warden' ? { name: 'night', seed } : { name: 'night', seed, classId },
       end: (info) => ({ name: 'end', info }),
@@ -142,5 +148,14 @@ describe('flow', () => {
     expect(t.stack).toEqual([{ name: 'night', seed: 100, classId: 'lamplighter' }]);
     t.flow.beginAs('warden', 4);
     expect(t.stack).toEqual([{ name: 'night', seed: 4 }]);
+  });
+
+  it('"Choose class" after a night opens the title on the class choice', () => {
+    const t = setup();
+    t.flow.beginAs('ossuarist', 5);
+    t.flow.end(result);
+    t.flow.toClasses();
+    expect(t.flow.state).toBe('title');
+    expect(t.stack).toEqual([{ name: 'title', choose: true }]);
   });
 });

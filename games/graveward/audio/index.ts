@@ -45,7 +45,16 @@ import {
   TIER,
   TIER_COUNT,
 } from './bank';
-import { Budget, CrowdMeter, crowdLevel, FrameBatch, RateGate, VoicePool } from './limit';
+import {
+  Budget,
+  CrowdMeter,
+  crowdLevel,
+  Deferred,
+  FrameBatch,
+  RateGate,
+  StartCap,
+  VoicePool,
+} from './limit';
 import { GameClock, holdWanted, NightMood } from './mood';
 import { createMusic, type MusicDirector } from './music';
 import { ChainSizer, type Cue, LANDING_SOUND, newCues, routeEvent, telegraphSound } from './route';
@@ -86,6 +95,56 @@ export const BUDGET_PER_SECOND: readonly number[] = [
   Number.POSITIVE_INFINITY,
 ];
 export const BUDGET_BURST: readonly number[] = [2, 2, 3, 2, 3, 3, Number.POSITIVE_INFINITY];
+/**
+ * The most one-shots the mix starts in any one second, every tier together: past this a fight
+ * is a wash, not a set of sounds. Enforced by `StartCap`, so no night can go over it.
+ */
+export const STARTS_PER_SECOND = 26;
+/**
+ * The room each sound leaves for what matters more as a second fills (`StartCap`): the yard's
+ * own noises go first, then the crowd, the casts, the ground hazards landing, the payoffs, the
+ * rest of what must be heard; a warning leaves none, and is deferred, never dropped, when the
+ * second is full (`isWarning`).
+ */
+export const CAP_RESERVE = {
+  shard: 10,
+  state: 9,
+  hit: 8,
+  kill: 7,
+  cast: 6,
+  landing: 5,
+  payoff: 4,
+  must: 2,
+  warning: 0,
+} as const;
+/** Warnings: an attack winding up. They are never dropped by the mix's budget. */
+export const isWarning = (name: string): boolean => name.startsWith('warn.');
+/** How many refused warnings may wait for room at once (more than the gates let start in 1 s). */
+export const WARN_QUEUE = 32;
+/** The room `name`, of tier `tier`, leaves in the second (`CAP_RESERVE`). */
+export function capReserve(name: string, tier: number): number {
+  if (isWarning(name)) return CAP_RESERVE.warning;
+  if (name.startsWith('hazard.')) return CAP_RESERVE.landing;
+  switch (tier) {
+    case TIER.shard:
+      return CAP_RESERVE.shard;
+    case TIER.state:
+      return CAP_RESERVE.state;
+    case TIER.hit:
+      return CAP_RESERVE.hit;
+    case TIER.kill:
+      return CAP_RESERVE.kill;
+    case TIER.cast:
+      return CAP_RESERVE.cast;
+    case TIER.payoff:
+      return CAP_RESERVE.payoff;
+    default:
+      return CAP_RESERVE.must;
+  }
+}
+const KEY_RESERVE: readonly number[] = SOUND_NAMES.map((n, i) =>
+  capReserve(n, SOUND_TIER[i] as number),
+);
 /** Blows a second, and deaths a second, at which each crowd bed is at its full level. */
 export const FRAY_FULL = 260;
 export const BONES_FULL = 30;
@@ -172,6 +231,8 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
   const batch = new FrameBatch(keys);
   const budget = new Budget(BUDGET_PER_SECOND, BUDGET_BURST);
   const pool = new VoicePool(POOL_SIZE);
+  const cap = new StartCap(STARTS_PER_SECOND);
+  const waiting = new Deferred(WARN_QUEUE);
   const slots: (Voice | null)[] = new Array(POOL_SIZE).fill(null);
   const cues = newCues(3);
   const chains = new ChainSizer();
@@ -263,15 +324,42 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
   const fire = (key: number, gain: number, pan: number, rate: number, now: number) => {
     // A voice started on a paused bus starts frozen and would burst out on resume.
     if (audio.paused) return;
+    const tier = SOUND_TIER[key] as number;
+    const reserve = KEY_RESERVE[key] as number;
+    // While a warning waits for room, nothing else may take it.
+    if (reserve > 0 && (waiting.length > 0 || !cap.allow(now, reserve))) return;
+    if (!budget.has(tier, now) || !gate.allow(key, now)) return;
+    if (reserve === 0 && (waiting.length > 0 || !cap.allow(now))) {
+      // A warning in a full second: it starts the moment there is room (`drainWaiting`).
+      if (waiting.push(key, gain, pan, rate)) return;
+    }
+    start(key, gain, pan, rate, now);
+  };
+
+  /** Warnings that found the second full, oldest first, as far as there is room. */
+  const drainWaiting = (now: number) => {
+    if (audio.paused) return;
+    for (let i = waiting.peek(); i >= 0 && cap.allow(now); i = waiting.peek()) {
+      const key = waiting.key[i] as number;
+      const gain = waiting.gain[i] as number;
+      const pan = waiting.pan[i] as number;
+      const rate = waiting.rate[i] as number;
+      waiting.shift();
+      start(key, gain, pan, rate, now);
+    }
+  };
+
+  /** Start one sound that has passed the budgets: a slot in the pool, then the engine. */
+  const start = (key: number, gain: number, pan: number, rate: number, now: number) => {
     const name = SOUND_NAMES[key] as SoundName;
     const e = BANK[name];
     const tier = SOUND_TIER[key] as number;
-    if (!budget.has(tier, now) || !gate.allow(key, now)) return;
     const jitter = e.vary > 0 ? 2 ** (((Math.random() * 2 - 1) * e.vary) / 12) : 1;
     const r = rate * jitter;
     const slot = pool.acquire(now, tier, (SOUND_SECONDS[key] as number) / r);
     if (slot < 0) return;
     budget.take(tier, now);
+    cap.take(now);
     if (pool.stole) slots[slot]?.stop(0.03);
     slots[slot] = audio.play(name, {
       bus: e.bus,
@@ -423,6 +511,7 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
     },
     watch(v) {
       if (disposed) return;
+      if (waiting.length > 0) drainWaiting(voiceNow());
       const tels = v.telegraphs;
       let top = telTop;
       for (let i = 0; i < tels.length; i++) {
@@ -546,6 +635,8 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
       gate.reset();
       budget.reset();
       pool.reset();
+      cap.reset();
+      waiting.clear();
       slots.fill(null);
     },
   };

@@ -39,9 +39,9 @@ export const KEEPSAKES: Record<KeepsakeId, KeepsakeData> = {
     traits: ['swing', 'mark'],
     also: [],
     ranks: [
-      'Swings deal 25% more damage. Carvings deal 15% more.',
-      'Swings deal 50% more damage. Carvings deal 30% more.',
-      'Swings deal 75% more damage. Carvings deal 45% more.',
+      'Swings deal 25% more damage. Skills that mark an enemy deal 15% more.',
+      'Swings deal 50% more damage. Skills that mark an enemy deal 30% more.',
+      'Swings deal 75% more damage. Skills that mark an enemy deal 45% more.',
     ],
     effects: [
       { damage: { swing: 1.25, mark: 1.15 } },

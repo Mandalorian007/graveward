@@ -60,8 +60,6 @@ export const WHY_SECONDS = 9;
 /** Inset of the mark from the left, right and bottom edges, as a fraction of the frame. */
 export const POINTER_INSET_X = 0.06;
 export const POINTER_INSET_Y = 0.07;
-/** Half the width kept clear for the small chain name, under the top band. */
-export const POINTER_TAG_HALF = 0.14;
 /** Nothing nearer than this (metres) is pointed at: you are there. */
 export const POINTER_MIN_DIST = 6;
 /** Extra margin (fraction of the frame) a shown mark needs before it hides: no flicker at the edge. */
@@ -76,7 +74,7 @@ export interface PointerPlace {
   angle: number;
   /** Metres from the hero. */
   dist: number;
-  /** True when the mark sits where the one-off banner line is written. */
+  /** Always false now: the mark steps under the banner band (kept for readers of the shape). */
   banner: boolean;
 }
 
@@ -169,12 +167,12 @@ export function placePointer(
   const off = x > 0.5 ? x - 0.5 : 0.5 - x;
   const floor = bands.bottom - POINTER_INSET_Y * 0.5;
   if (off < bands.centre + POINTER_INSET_X && y > floor) y = floor;
-  // The banner band under the top band is the HUD's own. The small chain name sits in its
-  // middle most of a fight: step to the side of it. The one-off line is rare; the stylesheet
-  // fades the mark while that is up (`data-zone`).
-  out.banner = y < bands.bannerBottom && off < bands.centre + POINTER_INSET_X;
-  if (out.banner && off < POINTER_TAG_HALF)
-    x = x > 0.5 ? 0.5 + POINTER_TAG_HALF : 0.5 - POINTER_TAG_HALF;
+  // The banner band under the top band is the HUD's own: the chain name sits there most of a
+  // fight, as wide as its words, and the mark's own words would run into it from the side.
+  // Sit just under the band instead; the arrow still points the way.
+  if (y < bands.bannerBottom && off < bands.centre + POINTER_INSET_X) {
+    y = bands.bannerBottom + POINTER_INSET_Y * 0.25;
+  }
   // The toast band at the right, under the kills.
   if (x > 1 - bands.toastWidth && y < bands.toastBottom + POINTER_INSET_Y * 0.5) {
     y = bands.toastBottom + POINTER_INSET_Y * 0.5;

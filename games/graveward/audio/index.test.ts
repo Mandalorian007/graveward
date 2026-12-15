@@ -1,8 +1,21 @@
 import type { AudioEngine } from '@thunderclap-engine/engine/audio';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SKILLS } from '../content/skills';
 import { LUNGE } from '../rules/lunge';
+import type { SkillId, StateId } from '../rules/types';
 import { ENEMY_KINDS, type RunEvent, type RunView, type Telegraph } from '../rules/types';
-import { BUDGET_BURST, createSoundFor, type Sound } from './index';
+import { BANK, SOUND_NAMES, SOUND_TIER } from './bank';
+import {
+  BUDGET_BURST,
+  CAP_RESERVE,
+  capReserve,
+  createSoundFor,
+  isWarning,
+  type Sound,
+  STARTS_PER_SECOND,
+  WARN_QUEUE,
+} from './index';
+import type { GateRule } from './limit';
 import { HOLD_AFTER } from './mood';
 import { HOLD_BED } from './music';
 
@@ -138,6 +151,105 @@ describe('createSound', () => {
   afterEach(() => {
     sound.dispose();
     vi.useRealTimers();
+  });
+
+  /** Most sfx one-shots that started inside any one second (`from` on). */
+  const worstSecond = (from: number) => {
+    const at = e.plays
+      .filter((p) => p.bus === 'sfx' && !p.loop && p.at >= from)
+      .map((p) => p.at)
+      .sort((a, b) => a - b);
+    let worst = 0;
+    for (let i = 0, j = 0; i < at.length; i++) {
+      while ((at[i] as number) - (at[j] as number) >= 1 - 1e-9) j++;
+      worst = Math.max(worst, i - j + 1);
+    }
+    return worst;
+  };
+  const skills = Object.keys(SKILLS) as SkillId[];
+  const states: StateId[] = ['grave', 'pinned', 'candlelight', 'named'];
+  /** Everything at once, every frame: every skill's cast and blow, every kind falling, states. */
+  const flood = (f: number): RunEvent[] => {
+    const ev: RunEvent[] = [];
+    for (const s of skills) {
+      ev.push({ type: 'cast', skill: s, x: 2, z: 0, yaw: 0 });
+      ev.push({ type: 'hit', enemyId: f, x: 1, z: 0, amount: 9, crit: f % 3 === 0, skill: s });
+    }
+    for (const k of ENEMY_KINDS) ev.push({ type: 'kill', enemyId: f, kind: k, x: -1, z: 0 });
+    for (const st of states) ev.push({ type: 'state', state: st, enemyId: f, x: 0, z: 1 });
+    ev.push({ type: 'shard', xp: 1 });
+    if (f % 20 === 0) ev.push(hurt(-3));
+    return ev;
+  };
+  /** Wind-ups of every kind, a new one every 6 frames, each held for half a second. */
+  const kinds: Telegraph['kind'][] = ['slam', 'cleave', 'toll', 'charge', 'stone', 'earth'];
+  const windups = (f: number): Telegraph[] => {
+    const out: Telegraph[] = [];
+    for (let k = Math.max(0, Math.floor(f / 6) - 4); k <= Math.floor(f / 6); k++) {
+      const t = tel(1000 + k, kinds[k % kinds.length] as Telegraph['kind'], k % 2 ? 6 : -6);
+      t.t = Math.min(0.9, (f - k * 6) / 30);
+      out.push(t);
+    }
+    return out;
+  };
+  const night = (seconds: number, loud: boolean) => {
+    for (let f = 0; f < seconds * 60; f++) {
+      vi.advanceTimersByTime(FRAME);
+      const ev = loud ? flood(f) : [];
+      if (ev.length) sound.onEvents(ev, ev.length);
+      sound.watch(viewOf(windups(f)));
+      sound.setIntensity(0.9, 0.8);
+    }
+  };
+
+  it('never starts more than its budget in any second, and never drops a warning for it', () => {
+    run(1);
+    const from = clock();
+    night(6, true);
+    expect(worstSecond(from)).toBeLessThanOrEqual(STARTS_PER_SECOND);
+    // The flood was enough to fill the seconds.
+    expect(worstSecond(from)).toBe(STARTS_PER_SECOND);
+    const loud = e.plays.filter((p) => p.at >= from && isWarning(p.name));
+    // The same wind-ups over a quiet yard: every warning is there, at most a second late.
+    sound.dispose();
+    e = fakeEngine();
+    sound = createSoundFor(e.audio, () => IDENT);
+    sound.setMood('night');
+    run(1);
+    const from2 = clock();
+    night(6, false);
+    const calm = e.plays.filter((p) => p.at >= from2 && isWarning(p.name));
+    expect(calm.length).toBeGreaterThan(20);
+    expect(loud.map((p) => p.name)).toEqual(calm.map((p) => p.name));
+    for (let i = 0; i < calm.length; i++) {
+      const late = (loud[i] as Play).at - from - ((calm[i] as Play).at - from2);
+      expect(late).toBeGreaterThanOrEqual(-1e-6);
+      expect(late).toBeLessThan(1);
+    }
+  });
+
+  it('gives way from the least important up, and the warnings fit the queue', () => {
+    expect(capReserve('amb.crow', 0)).toBe(CAP_RESERVE.shard);
+    expect(CAP_RESERVE.shard).toBeGreaterThan(CAP_RESERVE.state);
+    expect(CAP_RESERVE.cast).toBeGreaterThan(CAP_RESERVE.landing);
+    expect(CAP_RESERVE.landing).toBeGreaterThan(CAP_RESERVE.payoff);
+    expect(CAP_RESERVE.payoff).toBeGreaterThan(CAP_RESERVE.must);
+    expect(CAP_RESERVE.must).toBeGreaterThan(CAP_RESERVE.warning);
+    expect(capReserve('warn.stone', 6)).toBe(0);
+    expect(capReserve('hazard.earth', 6)).toBe(CAP_RESERVE.landing);
+    // However the night goes, the gates let fewer warnings start in a second than can wait.
+    let most = 0;
+    for (let i = 0; i < SOUND_NAMES.length; i++) {
+      const n = SOUND_NAMES[i] as (typeof SOUND_NAMES)[number];
+      if (!isWarning(n)) continue;
+      expect(SOUND_TIER[i]).toBe(6);
+      const g: GateRule = BANK[n].gate;
+      const byGap = Math.floor(1 / g.minGap) + 1;
+      const byBurst = g.burst ? g.burst * Math.ceil(1 / (g.window ?? 0.5) + 1e-9) : byGap;
+      most += Math.min(byGap, byBurst);
+    }
+    expect(most).toBeLessThan(WARN_QUEUE);
+    expect(most).toBeLessThan(STARTS_PER_SECOND);
   });
 
   it('opens the night with the dusk bell, once', () => {

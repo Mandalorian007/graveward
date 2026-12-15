@@ -254,12 +254,73 @@ interface FaceParts {
   pips: { rank: number; max: number } | null;
   /** Null for a card with no skill (keepsakes): no Leaves / Uses lines at all. */
   links: { leaves: StateLink[]; uses: StateLink[] } | null;
+  /** This card is the hand's best fit: the only one in gold (`bestMatch`). */
+  best: boolean;
+  /** Said first on the best card's gold line. */
+  why?: string;
+}
+
+/** Your skills' names, as the card lines print them. */
+function ownedNames(build: BuildState): string[] {
+  return build.skills.map((s) => skillName(s.id));
+}
+
+/**
+ * How many of your skills a card's line names: the count its "why" says. Falls back to the
+ * rules' own list when the line names none (a keepsake, a vow), and is 0 with no line at all.
+ */
+export function fitCount(card: Card, text: CardText, owned: readonly string[] = []): number {
+  if (!text.chainLine) return 0;
+  let named = 0;
+  for (const name of owned) if (text.chainLine.includes(name)) named++;
+  return named > 0 ? named : Math.max(1, card.chainsWith.length);
+}
+
+/**
+ * How strongly a card works with what you hold: 0 for not at all. More of your skills counts
+ * most; on a tie a new skill (a chain you do not have yet) beats a rank, and a rank a keepsake.
+ * `owned`: the names of your skills, as the card lines print them.
+ */
+export function matchScore(card: Card, text: CardText, owned: readonly string[] = []): number {
+  const n = fitCount(card, text, owned);
+  if (n === 0) return 0;
+  const fresh = card.kind === 'skill' ? 2 : card.kind === 'oath' || card.kind === 'rank' ? 1 : 0;
+  return n * 4 + fresh;
+}
+
+/**
+ * The one card of a hand that gold points at, or -1. Gold on every card says nothing, so it goes
+ * to the strongest fit only (the first of equals); the others keep their line in plain words.
+ */
+export function bestMatch(
+  cards: readonly Card[],
+  texts: readonly CardText[],
+  owned: readonly string[] = [],
+): number {
+  let best = -1;
+  let top = 0;
+  cards.forEach((c, i) => {
+    const s = texts[i] ? matchScore(c, texts[i]!, owned) : 0;
+    if (s > top) {
+      top = s;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/** "Best fit: works with 3 of your skills.": why the gold card is gold, in plain words. */
+export function bestWhy(n: number): string {
+  return n > 1 ? `Best fit: works with ${n} of your skills.` : 'Best fit for your skills.';
 }
 
 /** Fills a card button, top to bottom, and returns its spoken label. */
 function fillFace(doc: Document, b: HTMLElement, index: number, f: FaceParts): string {
   const { text, links } = f;
-  if (text.chainLine) b.dataset.chain = '';
+  if (text.chainLine) {
+    if (f.best) b.dataset.chain = '';
+    else b.dataset.match = '';
+  }
   b.append(cardKey(doc, index));
   b.append(el(doc, 'span', 'gw-kicker', text.kicker));
   const head = el(doc, 'span', 'gw-head');
@@ -279,7 +340,16 @@ function fillFace(doc: Document, b: HTMLElement, index: number, f: FaceParts): s
     said.push(stateWords('Leaves', links.leaves, 'for'), stateWords('Uses', links.uses, 'from'));
   }
   if (text.chainLine) {
-    b.append(el(doc, 'span', 'gw-chain', text.chainLine));
+    const foot = el(doc, 'span', 'gw-chain');
+    // One column beside the diamond: why it is the best fit (gold card only), then the line.
+    const words = el(doc, 'span', 'gw-chain-body');
+    if (f.best && f.why) {
+      words.append(el(doc, 'b', 'gw-why', f.why));
+      said.push(f.why);
+    }
+    words.append(el(doc, 'span', 'gw-chain-text', text.chainLine));
+    foot.append(words);
+    b.append(foot);
     said.push(text.chainLine);
   }
   return `${index + 1}: ${said
@@ -298,6 +368,8 @@ export function cardFace(
   text: CardText,
   index: number,
   build: BuildState,
+  /** Gold for this card: true for the hand's best fit, false for a plain line. */
+  best = true,
 ): HTMLButtonElement {
   const b = el(doc, 'button', 'gw-card');
   b.type = 'button';
@@ -318,7 +390,14 @@ export function cardFace(
       ? skillGlyph(doc, card.skill)
       : null;
   const links = !keepsake && card.skill ? stateLinks(card, text, build) : null;
-  const label = fillFace(doc, b, index, { text, glyph, pips: cardRank(card), links });
+  const label = fillFace(doc, b, index, {
+    text,
+    glyph,
+    pips: cardRank(card),
+    links,
+    best,
+    why: best ? bestWhy(fitCount(card, text, ownedNames(build))) : undefined,
+  });
   b.append(el(doc, 'span', 'gw-banished'));
   b.setAttribute('aria-label', label);
   return b;
@@ -365,11 +444,11 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
   row.dataset.count = String(n);
   const faces: HTMLButtonElement[] = [];
   const banishable: boolean[] = [];
-  let anyChain = false;
+  const texts = o.cards.map((card) => cardCopy(card, build));
+  const best = bestMatch(o.cards, texts, ownedNames(build));
   o.cards.forEach((card, i) => {
-    const text = cardCopy(card, build);
-    if (text.chainLine) anyChain = true;
-    const face = cardFace(doc, card, text, i, build);
+    const text = texts[i]!;
+    const face = cardFace(doc, card, text, i, build, i === best);
     face.dataset.cardId = card.id;
     const can = canBanish(card);
     banishable.push(can);
@@ -380,9 +459,10 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
     row.append(face);
   });
   p.append(row);
-  // Say once, in gold, what gold means: the cards then teach chaining on their own.
-  if (anyChain) {
-    lede.append(' ', el(doc, 'span', 'gw-goldkey', 'Gold'), ' marks what works with your skills.');
+  // Say once, in gold, what gold means: the one card that fits your skills best. The others
+  // still say what they work with, in plain words.
+  if (best >= 0) {
+    lede.append(' ', el(doc, 'span', 'gw-goldkey', 'Gold'), ' marks the best fit for your skills.');
   }
 
   const canBanishAny = banishes > 0 && banishable.includes(true);
@@ -657,6 +737,7 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
       glyph: SKILLS[union] ? skillGlyph(doc, union) : null,
       pips: null,
       links: SKILLS[union] ? stateLinks(card, text, after) : null,
+      best: true,
     });
     b.setAttribute('aria-label', label);
     b.addEventListener('click', () => o.pick({ kind: 'union' }));

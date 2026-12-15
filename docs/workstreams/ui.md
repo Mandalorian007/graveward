@@ -352,3 +352,29 @@ Where the sheet scrolls, it checks that the last line can be scrolled to above t
 
 **Proposed DECISIONS text (for the PM).**
 > D-0xx Boss warnings stay in view. While a Bell-Eater attack winds up, the camera holds the Warden, the boss and the attack's area in view on a narrow screen (up to 1.3 x pull); if it cannot, an ash-white edge arrow names the attack and points at it. Desktop framing is unchanged. While the boss is up, damage numbers are small and grey, and a chain payoff is never bigger than a normal hit; the warnings are the loudest thing. Our own white sparks share a fixed budget per patch of ground at all times, so no burst can white out the dead under it.
+
+## Wave 12: choices that wait for a wind-up, one card selected, gold for the best fit (2026-12-15)
+- **Level-up waits for a wind-up.** `rules/hold.ts` (pure, tested): a level-up or reliquary choice that comes due while an elite's or the Bell-Eater's wind-up (or an elite's rise mark) is pending within 8 m of the hero waits for it to land, up to 2.5 s. It also waits 1.5 s after an elite or the Bell-Eater rises, so their warning is seen first. The night keeps running while it waits. The common dead never delay a choice (that shifted the pace tests). `rules/run.ts` `openNext(dt)` calls `holdChoice`; the dawn and the midnight rite are not held. Deterministic: same seed, same moment.
+- **One card selected.** On desktop the mouse moves focus (`showPanel` pointermove), and only the focused card or button wears the ring. Hover has no look of its own. On a touch screen no card is shown as chosen before it is touched.
+- **Gold is the best fit only.** Of a hand, only the card whose line names the most of your skills is gold (a new skill beats a rank, and a rank beats a keepsake, on a tie). Its foot says why ("Best fit: works with 3 of your skills."). Other cards that fit keep their line in plain parchment. The lede says "Gold marks the best fit for your skills." (`bestMatch`, `fitCount`, `bestWhy` in `ui/panels.ts`).
+- **Copy.**
+  - Whetstone said "Carvings deal X% more". It now says "Skills that mark an enemy deal X% more."
+  - The Ossuarist was called "hard to kill", which is untrue with life 105 against the Warden's 100. He is now "Slow. Buries the dead around him, then mends and fights from their graves."
+  - The mend tag by the life orb said "+N". It now says "+N life from shards" until the one-time line has explained it, then "+N life".
+- **End screen.** After a plain night the screen offers "Again as the Warden" (or whichever class you played), "Choose class" (the title, opened on the class choice) and "Title". A practice or daily night keeps its own buttons.
+- **Touch.** Key caps (1 to 3, R, B, Esc) are hidden on touch screens unless a pad is in use.
+- **Layout.**
+  - The edge arrow and its words used to sit inside the banner band. When they would, they now sit just under it, so the chain name never covers "Font".
+  - On a phone held upright, the elite or boss plate takes its own row under the top line, so "Its hide is closed. Blows glance off." no longer runs over the rite's name.
+- **Shared files touched.**
+  - New `rules/hold.ts` (+test). Changed `rules/run.ts` (the choice hold) and `rules/promise.test.ts` (Whetstone copy).
+  - `content/keepsakes.ts` and `content/content.test.ts` (Whetstone), and `content/classes.ts` (Ossuarist).
+  - `game/flow.ts` (`toClasses`, `title({ choose })`, +test) and `game/shell.ts` (the 'classes' end action).
+  - `scenes/title.ts` (`choose` opens on the class choice) and `scenes/end.ts` (the buttons).
+  - `ui/shared.ts` (the `onEnd` action gains 'classes').
+  - `tests/e2e/night.spec.ts` and `tests/e2e/report.spec.ts`: the end button is matched as "Another night" or "Again as …".
+
+**Audio: the mix keeps its own budget (PM asked, w12).** `audio/night.test.ts` counted 27 sounds in one second once the hold moved the seeded night; the cap of 26 is a real limit, so the mixer now enforces it instead of the test hoping. `StartCap` (in `audio/limit.ts`) allows at most `STARTS_PER_SECOND` = 26 one-shots in any sliding second. Each sound leaves room for what matters more (`CAP_RESERVE` in `audio/index.ts`): the yard's noises go first, then states, blows, deaths, casts, the ground hazards landing, the payoffs, the rest of what must be heard. A warning (`warn.*`) leaves no room and, when a second is full, waits in `Deferred` and starts the moment there is room. It is never dropped, and nothing else starts while one waits. Tests: `StartCap` and `Deferred` in `limit.test.ts`; in `index.test.ts`, a flood of every sound keeps every second at 26 or fewer and plays the same warnings as a quiet yard, each less than a second late, and the warning gates fit the queue.
+
+**Proposed DECISIONS text (for the PM).**
+> D-0xx Choices wait for warnings. A level-up or reliquary choice never opens over a pending elite or Bell-Eater wind-up near the hero, nor in the 1.5 s after an elite or the Bell-Eater rises. It waits up to 2.5 s, with the night running. Gold on a level-up card marks the one best fit for your skills, with a plain reason. Other fits are told in plain colours.
