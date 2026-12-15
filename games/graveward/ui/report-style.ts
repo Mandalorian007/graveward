@@ -182,6 +182,11 @@ ${R} .gw-sheet > .gw-actions { background: #0c0e12; border-top: 1px solid var(--
   ${R} .gw-rrow .gw-rchains[data-none] { display: none; }
   ${R} .gw-rblow .gw-rbar { display: none; }
 }
+/* A laptop screen (768 tall): a full build with five pieces of gear and six chains still fits. */
+@media (max-height: 800px) {
+  ${R} > .gw-sheet { gap: calc(7 * var(--gw-u)); }
+  ${R} .gw-rplot { height: max(52px, calc(64 * var(--gw-u))); }
+}
 /* A short window (a phone held sideways): tighter, and the sheet scrolls under fixed buttons. */
 @media (max-height: 520px) {
   ${R} > .gw-sheet { gap: 6px; padding: 8px 14px 0; }

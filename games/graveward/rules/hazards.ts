@@ -28,7 +28,7 @@ export const STONE = {
   /** Radius of the circle it lands in. */
   r: 1.4,
   /** It hits this many times as hard as a Brute's touch, and knocks you this hard. */
-  damage: 2.4,
+  damage: 1.7,
   knock: 5,
   /** It aims this many seconds ahead of your walk (where you will be when it lands). */
   lead: 0.85,
@@ -49,7 +49,7 @@ export const EARTH = {
   windup: 1.0,
   r: 1.3,
   /** It hits this many times as hard as a shambler's touch. */
-  damage: 4.8,
+  damage: 3.4,
   /** Seconds it holds you fast, and how long the hands stay up. */
   hold: 0.55,
   up: 0.9,

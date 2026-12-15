@@ -541,7 +541,7 @@ export function modeFacts(id: ModeId): YardFacts {
   switch (id) {
     case 'night': {
       const f = yard('Ways to play', MODE_NAME.night, [
-        'Your skills cast themselves. You only move. Shards level you up and deal cards: a new skill, a rank, or a keepsake.',
+        'Your skills cast themselves. You only move. Shards level you up, mend you when you are badly hurt, and deal cards: a new skill, a rank, or a keepsake.',
         `Dawn comes at ${nightTime(NIGHT.dawn)}, and the Bell-Eater rises with it. Kill it and the night is won.`,
       ]);
       f.rows.push({ label: 'Dawn', value: nightTime(NIGHT.dawn) });

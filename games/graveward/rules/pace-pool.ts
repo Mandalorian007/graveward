@@ -9,14 +9,18 @@
  */
 import { botInput, kiteInput } from './bot';
 import { type Paced, pace } from './pace-night';
+import { plainChooser, plainDriver } from './plain';
+import type { ClassId } from './types';
 
-export type Driver = 'kite' | 'bot';
+/** The kiter, the bot, or the plain player (rules/plain.ts), who also picks its own cards. */
+export type Driver = 'kite' | 'bot' | 'plain';
 
 interface Job {
   /** Marks the job as ours (a test runner may run its own files on worker threads). */
   pacePool: true;
   driver: Driver;
   seeds: number[];
+  classId: ClassId;
 }
 interface Done {
   seeds: number[];
@@ -40,12 +44,21 @@ declare const process: {
 const threads = process.getBuiltinModule('node:worker_threads');
 
 function play(job: Job): Paced[] {
+  const classId = job.classId;
+  if (job.driver === 'plain') {
+    return job.seeds.map((s) => pace(s, plainDriver(s), { classId, choose: plainChooser(s) }));
+  }
   const drive = job.driver === 'kite' ? kiteInput : botInput;
-  return job.seeds.map((s) => pace(s, drive));
+  return job.seeds.map((s) => pace(s, drive, { classId }));
 }
 
 /** The nights of `seeds` driven by `driver`, on up to `ways` threads at once. */
-export function nights(driver: Driver, seeds: number[], ways = 4): Promise<Paced[]> {
+export function nights(
+  driver: Driver,
+  seeds: number[],
+  ways = 4,
+  classId: ClassId = 'warden',
+): Promise<Paced[]> {
   const n = Math.max(1, Math.min(ways, seeds.length));
   const parts: number[][] = Array.from({ length: n }, () => []);
   // Dealt round, so each thread gets early and late seeds alike.
@@ -56,7 +69,7 @@ export function nights(driver: Driver, seeds: number[], ways = 4): Promise<Paced
       (part) =>
         new Promise<void>((resolve, reject) => {
           const w = new threads.Worker(new URL(import.meta.url), {
-            workerData: { pacePool: true, driver, seeds: part },
+            workerData: { pacePool: true, driver, seeds: part, classId },
             execArgv: ['--import', 'tsx'],
           });
           w.on('message', (d) => {
