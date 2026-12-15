@@ -96,14 +96,29 @@ const result: RunResult = {
   bossSlain: false,
 };
 
-describe('stormwatch switched off (the committed default)', () => {
-  it('is committed switched off', () => {
-    // Turning Stormwatch on is a deliberate step with its own order: docs/stormwatch.md.
-    // Whoever sets the URL changes this line in the same commit, on purpose.
-    expect(STORMWATCH_HUB_URL).toBeNull();
+describe('stormwatch switched on (the committed hub)', () => {
+  it("is committed switched on, to exactly the makers' hub", () => {
+    // A tripwire. Turning Stormwatch on, moving it or switching it off (null, the kill switch)
+    // is a deliberate step with its own order: docs/stormwatch.md. Whoever changes the URL
+    // changes this line in the same commit, on purpose.
+    expect(STORMWATCH_HUB_URL).toBe('https://opulent-cat-636.convex.site');
     expect(STORMWATCH_GAME_ID).toBe('graveward');
   });
 
+  it('installs a client for an https hub, and sends nothing until a night is told', () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const storage = new MemoryStorage();
+    const sw = installStormwatch({ storage: { open: () => storage } } as never, HUB);
+    expect(sw).not.toBeNull();
+    expect(sw?.client.enabled).toBe(true);
+    expect(sw?.night({ classId: 'warden', mode: 'practice' })).toBeNull();
+    clients.push(sw?.client as unknown as (typeof clients)[number]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('stormwatch switched off (the kill switch: the hub URL null)', () => {
   it('builds nothing: no storage opened, no request', () => {
     const open = vi.fn(() => new MemoryStorage());
     const fetch = vi.fn();
@@ -129,7 +144,7 @@ describe('stormwatch switched off (the committed default)', () => {
         },
       },
     ) as never;
-    expect(installStormwatch(host)).toBeNull();
+    expect(installStormwatch(host, null)).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
 

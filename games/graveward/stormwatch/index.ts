@@ -3,13 +3,15 @@
  * entry (docs/stormwatch.md). Nothing else in the game imports a Stormwatch implementation or
  * the engine's `stormwatch` and `events` entries (scripts/check-boundaries.mjs holds that line).
  *
- *   - `STORMWATCH_HUB_URL` null (the committed default): `installStormwatch` returns null. No
- *     client is built, no storage is opened, nothing is sent, no control is shown, and the
- *     shell's hooks are a null check.
- *   - a hub URL: the real client (./real.ts), and a report (./night.ts) for each real night.
- *   - dev builds only: `?sw_hub=http://127.0.0.1:<port>` points the game at a fake hub on this
- *     machine (tests/e2e/stormwatch.spec.ts). Loopback addresses only; dropped from production
- *     builds with the rest of the dev routes (scripts/check-dist.mjs).
+ *   - `STORMWATCH_HUB_URL` null (the kill switch): `installStormwatch` returns null. No client
+ *     is built, no storage is opened, nothing is sent, no control is shown, and the shell's hooks
+ *     are a null check.
+ *   - a hub URL (committed: on): the real client (./real.ts), and a report (./night.ts) for each
+ *     real night, in production builds.
+ *   - dev builds never report to that hub. They report only when given
+ *     `?sw_hub=http://127.0.0.1:<port>`, a fake hub on this machine
+ *     (tests/e2e/stormwatch.spec.ts). Loopback addresses only; dropped from production builds
+ *     with the rest of the dev routes (scripts/check-dist.mjs).
  */
 import { uuidv7 } from '@thunderclap-engine/engine/events';
 import type { Host } from '@thunderclap-engine/engine/host';
@@ -71,13 +73,19 @@ export function stormwatchFor(
 
 /**
  * Build Stormwatch for this page, or return null when it is off. Null is what every caller
- * checks: `stormwatch?.night(…)`.
+ * checks: `stormwatch?.night(…)`. `committed` is the hub URL (tests pass null for the kill
+ * switch).
  */
-export function installStormwatch(host: Pick<Host, 'storage'>): Stormwatch | null {
-  let hubUrl: string | null = STORMWATCH_HUB_URL;
+export function installStormwatch(
+  host: Pick<Host, 'storage'>,
+  committed: string | null = STORMWATCH_HUB_URL,
+): Stormwatch | null {
+  let hubUrl = committed;
   let extra: Partial<RealClientOptions> = {};
   if (import.meta.env.DEV && typeof location !== 'undefined') {
+    // A dev server never reports to the real hub: only to a fake one on this machine, if asked.
     const local = devHub(location.search);
+    hubUrl = local;
     if (local) {
       hubUrl = local;
       // A fake hub answers at once: send soon and retry soon, so tests wait on state, not time.
