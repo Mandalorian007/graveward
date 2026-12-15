@@ -277,3 +277,48 @@ answers its own choices, so no panel ever opens) or on an armed panel. Nothing e
 **Repeats.** Before: 7/30 failed (4 workers, loaded; all timeouts), 0/40 and 0/30 at 2 workers
 (the window is narrow). After: 0/40 failed (2 workers, 4 CPU burners plus `pnpm check`), 0/30
 failed (4 workers, 4 burners).
+
+## w7-portrait: the upright phone plays full screen (2026-12-14)
+
+**Cause.** `game/shell.ts` gave the engine a 1920x1080 design and left the surface on its default
+`contain` fit. A 390x844 phone drew the night in a 390x219 strip at y=312, with the HUD and the
+touch stick squeezed into that strip. A sideways phone (844x390) had 75 px bars on each side.
+
+**Fix.**
+- `game/shell.ts`: `surface: { fit: 'fill', maxDpr: 2, maxPixels: 2560 * 1440 }`. The window is the
+  canvas. The backbuffer caps match the old ones (a 3x phone draws at 2x: 780x1688).
+- `scenes/framing.ts` (new, with a test): `framePull(aspect, 22)` moves the night camera back until
+  the short axis shows 8.5 m of ground each side of the focus. Every window from 16:9 down to
+  1.06:1 keeps 22 m. An upright phone pulls 2.3x (about 50 m). The reason for 8.5 m: a wraith lunges
+  from at most 8 m after a 0.9 s brace, so the whole brace is on screen, longer than the 0.5 s
+  `REACTION`. That is 1.85 s of a wraith's walk. Up and down the screen the phone shows about 33 m
+  ahead of the focus and 18 m behind (16:9: 14 m ahead, 8 m behind). The Warden is about 22 CSS px
+  per metre: 13.7 in the old strip, 48 on a 1366 laptop.
+- `scenes/night.ts`: applies the pull to the follow, boss and rise distances and the far plane, and
+  moves the fog out by the same distance so the hero's surroundings are lit as before.
+- `ui/style.ts`: a `max-aspect-ratio: 3/4` block. The two orbs sit in the bottom corners and the
+  skill bar gets its own row. Gear shows its pictures only. The gain note is wider and shorter. The
+  banner line wraps.
+- `ui/classes.ts`: removed the 1.9x canvas scale. It blew up the class choice once the canvas
+  filled the screen. `scenes/backdrop.ts`: on a tall canvas the class close-up stands at 9.5 m, so
+  the whole figure stands between the heading and the cards.
+- Title wordmark (`ui/style.ts`): the font size is capped at `(100vw - 40px) / 10.2`, down from
+  `(100vw - 32px) / 8.8`. That leaves room for a wide fallback face before the display font loads.
+  At 360, 390 and 430 the letters sit 49, 52 and 55 px in from the edges (Georgia: 39, 41, 44).
+  1366 is unchanged at 111 px. Headless Chromium never clipped it, even before the change; the
+  reported "RAVEWAR" crop was not reproduced.
+- `tests/e2e/portrait.spec.ts`: at 390x844 the canvas fills the viewport, the backbuffer is at most
+  2x, the HUD blocks stay clear of the Warden's projected box early and at 1:30, and a thumb drag on
+  the skill-bar row walks him. At 844x390 the canvas fills the screen. At 360x780 the wordmark's letters stay inside the screen.
+
+**Known and left.**
+- The director spawns just past the 16:9 footprint (`rules/view.ts`). On an upright phone some of
+  the dead rise in view at the top and bottom of the screen. That is true to the fiction, since
+  they rise from graves, but it is not the 16:9 behaviour. A shape-aware spawn edge would need a
+  rules contract change (PM).
+- Floats under the wider portrait gain note are not culled. `bands.toastWidth` stays 0.27.
+- Not seen on a real phone. The headless fps figure (about 18) comes from throttled rAF and is no
+  measurement. Boss-rise framing in portrait was not checked by eye.
+
+### Requests
+- PM: the portrait spawn edge above. `ui/bands.ts` could use a portrait toast width (hud lane).

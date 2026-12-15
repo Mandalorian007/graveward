@@ -46,6 +46,7 @@ import type {
 import { createHud, openChoice, type UiConfig } from '../ui';
 import { bandsFor } from '../ui/bands';
 import { shared } from '../ui/shared';
+import { framePull, NIGHT_FOV } from './framing';
 import { worldArt } from './world';
 
 /** Isometric camera: 45 degrees round, looking down ~52 degrees, this far from its focus. */
@@ -224,10 +225,21 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   if (devCam) (window as unknown as { __gwCam?: typeof devCam }).__gwCam = devCam;
 
   let viewH = 0;
+  /** How much further back the window's shape puts the camera (an upright phone; framing.ts). */
+  let pull = 1;
+  /** False until the first step: the camera starts at its distance, not easing out to it. */
+  let framed = false;
   const resize = () => {
     const { width, height } = ctx.surface.backbuffer;
     viewH = typeof window === 'undefined' ? 0 : window.innerHeight;
-    ctx.camera.setPerspective((40 * Math.PI) / 180, width / Math.max(1, height), 0.5, 160);
+    const aspect = width / Math.max(1, height);
+    pull = framePull(aspect, CAM_DIST);
+    // Far enough for the pulled-back camera to see the far fence on an upright phone.
+    ctx.camera.setPerspective(NIGHT_FOV, aspect, 0.5, 160 * pull);
+    if (!framed) {
+      camDist = CAM_DIST * pull;
+      prevCamDist = camDist;
+    }
   };
 
   const showPending = () => {
@@ -359,8 +371,9 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     camX += (h.x + leadX * (1 - rise) + offX - camX) * kf;
     camZ += (h.z + leadZ * (1 - rise) + offZ - camZ) * kf;
     prevCamDist = camDist;
+    framed = true;
     const base = run.view.bossPhase > 0 ? CAM_DIST_BOSS : CAM_DIST;
-    const want = base + (riseDist - base) * rise;
+    const want = (base + (riseDist - base) * rise) * pull;
     camDist += (want - camDist) * (1 - Math.exp(-ZOOM_EASE * (1 + rise) * dt));
   };
 
@@ -544,6 +557,14 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       // The art reads speeds off how far the blended view moved since its last frame, so its
       // clock is blended the same way: a walk cycle keeps its pace on any refresh rate.
       art.draw(frame, camera, view, alpha, time - (1 - alpha) * blendDt);
+      // The haze is set for a camera 22 m off; one pulled back for an upright phone moves it back
+      // with it, so the yard round the warden is as clear as on a wide screen (art sets it anew
+      // every frame).
+      if (pull > 1 && frame.lights) {
+        const back = dist - dist / pull;
+        frame.lights.fog.near += back;
+        frame.lights.fog.far += back;
+      }
       setDawnLook(ctx, art.dawn);
       perf?.end(SEC.art);
       perf?.begin();

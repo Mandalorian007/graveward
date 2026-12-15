@@ -564,8 +564,10 @@ const CSS = `
   width: 100%; height: 100%; max-height: none; overflow: visible; justify-content: flex-start;
   padding: calc(64 * var(--gw-u)) calc(26 * var(--gw-u)) calc(26 * var(--gw-u)); gap: calc(10 * var(--gw-u));
   text-shadow: 0 2px 6px #000, 0 0 3px #000; }
-/* Eight capitals at .2em apart need about 8.8em: never wider than the screen less its margins. */
-.gw-panel[data-panel="title"] .gw-title-word { font-size: min(max(40px, calc(104 * var(--gw-u))), calc((100vw - 32px) / 8.8));
+/* Nine capitals at .2em apart, with the indent, are about 8.6em in the display face and up to
+   9.2em in a wide fallback (Georgia) before it loads: at 10.2em to the width less its margins the
+   name fits a 360 px phone with room to spare, whatever face draws it. Desktop keeps 104u. */
+.gw-panel[data-panel="title"] .gw-title-word { font-size: min(max(30px, calc(104 * var(--gw-u))), calc((100vw - 40px) / 10.2));
   letter-spacing: .2em; text-indent: .2em; white-space: nowrap;
   text-shadow: 0 0 44px #cdb9ee40, 0 5px 14px #000, 0 0 3px #000; }
 .gw-panel[data-panel="title"] .gw-lede { color: var(--gw-bone); }
@@ -706,6 +708,22 @@ const CSS = `
   .gw-col .gw-legend-row { grid-template-columns: 120px 1fr; }
   .gw-panel[data-panel="settings"] .gw-field input[type="range"] { width: 150px; }
   .gw-panel[data-panel="end"] .gw-build { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* A phone held upright, in the night: the bottom row is wider than the screen, so the two orbs sit
+   at the corners and the skill bar takes its own row under them. Gear keeps its pictures, not its
+   names; the gained-item note and the banner line wrap to the width instead of running off it. */
+@media (max-aspect-ratio: 3/4) {
+  .gw-bottom { flex-wrap: wrap; justify-content: space-between; row-gap: 14px; padding: 0 8px 8px; }
+  .gw-bottom > .gw-mid { order: 2; flex: 1 0 100%; }
+  .gw-mid { --slot: min(50px, calc((100vw - 76px) / 7)); --slot-gap: 5px; gap: 5px; }
+  .gw-vow { margin-left: 6px; padding-left: 6px; }
+  .gw-vow > small { left: 6px; }
+  .gw-chip { width: auto; }
+  .gw-chip-name { display: none; }
+  .gw-gain { max-width: min(72%, 300px); padding: 6px 10px 7px 16px; }
+  .gw-line { white-space: normal; width: max-content; max-width: calc(100vw - 16px); box-sizing: border-box;
+    padding-left: 16px; padding-right: 16px; text-wrap: balance; }
+  .gw-line b { flex-wrap: wrap; }
 }
 @keyframes gw-deal-up { 0% { opacity: 0; transform: translateY(16px); } }
 @media (prefers-reduced-motion: reduce) {

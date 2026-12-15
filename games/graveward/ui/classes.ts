@@ -201,11 +201,8 @@ const CSS = `
 .gw-class-passive b { color: var(--gw-bone); }
 .gw-class-foot { display: flex; align-items: center; gap: calc(16 * var(--gw-u)); }
 @media (max-aspect-ratio: 1/1) {
-  /* The picture is a band across the middle of a tall screen: the heading above it, the cards below.
-     While the choice is open the band is drawn larger, up into the empty room under the heading, so
-     the figure is big enough to read. Nothing on this screen is picked through the picture. */
-  #app:has(.gw-panel[data-panel="class"]) > canvas { transform: translateY(-15vh) scale(1.9);
-    transform-origin: 50% 50%; transition: transform .5s ease; }
+  /* A tall screen: the heading above the figure, the cards below it. The picture fills the screen
+     (game/shell.ts), so it is not scaled up here as it was when it was a band between two bars. */
   .gw-panel[data-panel="class"] { align-items: center; justify-content: stretch;
     background: linear-gradient(180deg, transparent 62%, #05060acc 70%); }
   .gw-class-col { width: 100%; height: 100%; margin: 0; padding: 18px 10px 12px; justify-content: space-between; }
