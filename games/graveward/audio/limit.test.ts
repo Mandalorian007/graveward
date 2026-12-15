@@ -4,8 +4,10 @@ import {
   CrowdMeter,
   crowdBoost,
   crowdLevel,
+  Deferred,
   FrameBatch,
   RateGate,
+  StartCap,
   VoicePool,
 } from './limit';
 
@@ -287,5 +289,81 @@ describe('crowdLevel', () => {
     }
     // A few blows are already heard: the curve is steep at the bottom.
     expect(crowdLevel(10, 100)).toBeGreaterThan(0.3);
+  });
+});
+
+describe('StartCap', () => {
+  it('never lets more than its cap start in any one second, however the second is cut', () => {
+    const c = new StartCap(5);
+    let started = 0;
+    const at: number[] = [];
+    for (let i = 0; i < 400; i++) {
+      const now = i * 0.013;
+      if (c.allow(now)) {
+        c.take(now);
+        at.push(now);
+        started++;
+      }
+    }
+    expect(started).toBeGreaterThan(20);
+    for (const t of at) {
+      expect(at.filter((u) => u >= t && u < t + 1).length).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it('drops the least important first: a reserve leaves room for what matters more', () => {
+    const c = new StartCap(10);
+    // The crowd (reserve 6) fills up to 4, then is refused.
+    let crowd = 0;
+    while (c.allow(0, 6)) {
+      c.take(0);
+      crowd++;
+    }
+    expect(crowd).toBe(4);
+    // A payoff (reserve 2) still has room for 4 more, a warning (0) for the last 2.
+    let payoff = 0;
+    while (c.allow(0.1, 2)) {
+      c.take(0.1);
+      payoff++;
+    }
+    expect(payoff).toBe(4);
+    expect(c.allow(0.2, 0)).toBe(true);
+    c.take(0.2);
+    c.take(0.2);
+    expect(c.allow(0.2, 0)).toBe(false);
+    expect(c.count(0.2)).toBe(10);
+    // A second after the first starts, they have left the window.
+    expect(c.count(1.0)).toBe(6);
+    expect(c.allow(1.0, 2)).toBe(true);
+    expect(c.allow(1.0, 6)).toBe(false);
+  });
+
+  it('forgets starts from a clock that ran ahead (a restarted context)', () => {
+    const c = new StartCap(3);
+    for (let i = 0; i < 3; i++) c.take(50);
+    expect(c.allow(0.5)).toBe(true);
+    c.reset();
+    expect(c.count(50)).toBe(0);
+  });
+});
+
+describe('Deferred', () => {
+  it('keeps what waits in order, and says when it is full', () => {
+    const d = new Deferred(2);
+    expect(d.push(4, 1, -0.5, 1)).toBe(true);
+    expect(d.push(7, 0.5, 0.5, 1.2)).toBe(true);
+    expect(d.push(9, 1, 0, 1)).toBe(false);
+    expect(d.length).toBe(2);
+    let i = d.peek();
+    expect(d.key[i]).toBe(4);
+    expect(d.pan[i]).toBe(-0.5);
+    d.shift();
+    i = d.peek();
+    expect(d.key[i]).toBe(7);
+    expect(d.rate[i]).toBeCloseTo(1.2);
+    d.shift();
+    expect(d.peek()).toBe(-1);
+    d.shift();
+    expect(d.length).toBe(0);
   });
 });

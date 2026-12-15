@@ -346,3 +346,103 @@ export function crowdLevel(rate: number, full: number, knee = full / 40): number
   if (!(rate > 0)) return 0;
   return Math.min(1, Math.log1p(rate / knee) / Math.log1p(full / knee));
 }
+
+/**
+ * The whole mix's budget: at most `cap` one-shot starts in any `window` seconds (a sliding
+ * window, so no second of the night, however it is cut, holds more). Each start asks with a
+ * `reserve`, the room it must leave for what matters more: the least important sound stops
+ * first as the window fills, and a sound asked with a reserve of 0 is refused only when the
+ * window is full (the caller then defers it, see `Deferred`). A ring of the last `cap` start
+ * times: no allocation after construction.
+ */
+export class StartCap {
+  private readonly ring: Float64Array;
+  private head = 0;
+
+  constructor(
+    readonly cap: number,
+    readonly window = 1,
+  ) {
+    this.ring = new Float64Array(cap).fill(-1e9);
+  }
+
+  /** Starts in the window that ends at `now`. A start in the future (a restarted clock) is gone. */
+  count(now: number): number {
+    const from = now - this.window;
+    let n = 0;
+    for (let i = 0; i < this.cap; i++) {
+      const t = this.ring[i] as number;
+      if (t > from && t <= now) n++;
+    }
+    return n;
+  }
+
+  /** May a sound that leaves `reserve` starts for more important ones start at `now`? */
+  allow(now: number, reserve = 0): boolean {
+    return this.count(now) < this.cap - Math.max(0, reserve);
+  }
+
+  /** Spend one start at `now` (after `allow`). The ring's oldest entry is the one to go. */
+  take(now: number): void {
+    this.ring[this.head] = now;
+    this.head = (this.head + 1) % this.cap;
+  }
+
+  reset(): void {
+    this.ring.fill(-1e9);
+    this.head = 0;
+  }
+}
+
+/**
+ * Sounds that must never be dropped and found the window full: kept, in order, to start the
+ * moment there is room (a warning a fraction of a second late, never a warning lost). A fixed
+ * ring. When it is full, `push` reports false and the caller plays the sound at once rather
+ * than lose it; the warnings' own gates keep it from ever filling (tested in `index.test.ts`).
+ */
+export class Deferred {
+  readonly key: Int32Array;
+  readonly gain: Float32Array;
+  readonly pan: Float32Array;
+  readonly rate: Float32Array;
+  private head = 0;
+  private n = 0;
+
+  constructor(readonly size: number) {
+    this.key = new Int32Array(size);
+    this.gain = new Float32Array(size);
+    this.pan = new Float32Array(size);
+    this.rate = new Float32Array(size);
+  }
+
+  get length(): number {
+    return this.n;
+  }
+
+  push(key: number, gain: number, pan: number, rate: number): boolean {
+    if (this.n >= this.size) return false;
+    const i = (this.head + this.n) % this.size;
+    this.key[i] = key;
+    this.gain[i] = gain;
+    this.pan[i] = pan;
+    this.rate[i] = rate;
+    this.n++;
+    return true;
+  }
+
+  /** The oldest waiting slot (index into the arrays), or -1. */
+  peek(): number {
+    return this.n > 0 ? this.head : -1;
+  }
+
+  shift(): void {
+    if (this.n === 0) return;
+    this.head = (this.head + 1) % this.size;
+    this.n--;
+  }
+
+  clear(): void {
+    this.head = 0;
+    this.n = 0;
+  }
+}
