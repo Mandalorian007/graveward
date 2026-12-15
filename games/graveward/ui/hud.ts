@@ -149,6 +149,26 @@ const PAY_TIER_LOOK: readonly { size: number; life: number; rise: number }[] = [
 const PAY_FLOAT = STATE_ORDER.map((id) =>
   PAY_TIER_LOOK.map((t) => ({ crit: true, color: STATE_COLOR[id], ...t })),
 );
+/**
+ * While the Bell-Eater is up its warnings are the loudest thing on screen (D-020), so the numbers
+ * step down: smaller, dimmer, without the crit's pop and glow, and fewer at once. A chain's
+ * payoff keeps its state colour and its tiers, the one number still a little bigger than a hit,
+ * but no payoff is bigger than an ordinary hit's size away from the boss.
+ */
+export const BOSS_FLOAT_LIVE_MAX = 8;
+const BOSS_HIT_FLOAT = { crit: false, color: '#a39b88', size: 0.75 } as const;
+const BOSS_CRIT_FLOAT = { crit: false, color: '#c9c0ab', size: 0.95 } as const;
+const BOSS_CHIP_FLOAT = { crit: false, color: '#8a8476', size: 0.6, life: 0.5, rise: 24 } as const;
+const BOSS_PAY_SIZE: readonly number[] = [0.9, 0.95, 1, 1];
+const BOSS_PAY_FLOAT = STATE_ORDER.map((id) =>
+  PAY_TIER_LOOK.map((t, i) => ({
+    crit: false,
+    color: STATE_COLOR[id],
+    size: BOSS_PAY_SIZE[i] ?? 1,
+    life: t.life * 0.85,
+    rise: t.rise,
+  })),
+);
 /** The size tier for a chain's sum, given the running average hit (0 before any). */
 export function payTier(sum: number, avg: number): number {
   if (avg <= 0) return 1;
@@ -677,14 +697,14 @@ export function buildHud(ctx: HudCtx): HudView {
     cSum[c] = 0;
     cLeft[c] = 0;
     if (sum <= 0 || pay === 0 || share.config.damageNumbers === false) return;
-    if (floats.live >= FLOATS_LIVE_MAX + 4) return;
+    if (floats.live >= (bossIsBoss ? BOSS_FLOAT_LIVE_MAX + 2 : FLOATS_LIVE_MAX + 4)) return;
     if (numberBlocked(cX[c] ?? 0, cZ[c] ?? 0, true)) return;
     payHold = PAY_GAP;
     floatTokens -= 1;
     at[0] = cX[c] ?? 0;
     at[1] = 1.5;
     at[2] = cZ[c] ?? 0;
-    const tiers = PAY_FLOAT[pay - 1];
+    const tiers = (bossIsBoss ? BOSS_PAY_FLOAT : PAY_FLOAT)[pay - 1];
     const look = tiers?.[payTier(sum, hitAvg)];
     if (look) floats.spawn(numStr(Math.round(sum)), at, look);
   }
@@ -786,9 +806,10 @@ export function buildHud(ctx: HudCtx): HudView {
       const chip = !big && hitAvg > 0 && sum < hitAvg * CHIP_SHARE;
       if (!big) hitAvg = hitAvg === 0 ? sum : hitAvg + (sum - hitAvg) * 0.08;
       const live = floats.live;
+      const cap = bossIsBoss ? BOSS_FLOAT_LIVE_MAX : FLOATS_LIVE_MAX;
       const room = big
-        ? live < FLOATS_LIVE_MAX + 4 && floatTokens > -2
-        : floatTokens >= 1 && live < (chip ? FLOATS_CHIP_MAX : FLOATS_LIVE_MAX);
+        ? live < cap + (bossIsBoss ? 1 : 4) && floatTokens > -2
+        : floatTokens >= 1 && live < (chip ? Math.min(FLOATS_CHIP_MAX, cap >> 1) : cap);
       if (
         room &&
         share.config.damageNumbers !== false &&
@@ -798,7 +819,17 @@ export function buildHud(ctx: HudCtx): HudView {
         at[0] = mX[k] ?? 0;
         at[1] = 1.5;
         at[2] = mZ[k] ?? 0;
-        const opts = mCrit[k] === 1 ? CRIT_FLOAT : chip ? CHIP_FLOAT : HIT_FLOAT;
+        const opts = bossIsBoss
+          ? mCrit[k] === 1
+            ? BOSS_CRIT_FLOAT
+            : chip
+              ? BOSS_CHIP_FLOAT
+              : BOSS_HIT_FLOAT
+          : mCrit[k] === 1
+            ? CRIT_FLOAT
+            : chip
+              ? CHIP_FLOAT
+              : HIT_FLOAT;
         floats.spawn(numStr(Math.round(sum)), at, opts);
       }
       mSum[k] = 0;

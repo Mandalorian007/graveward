@@ -473,6 +473,64 @@ describe('HUD', () => {
     expect(spawn.mock.calls[0]![2].size).toBeGreaterThan(1.6);
   });
 
+  it('steps the numbers down under the Bell-Eater, below its warnings', () => {
+    const say = (boss: boolean) => {
+      const { spawn, view } = setup();
+      const over = boss ? { boss: BELL } : {};
+      view.update(model(over), CAM);
+      const hit = (enemyId: number, amount: number, crit: boolean, x: number): RunEvent => ({
+        type: 'hit',
+        enemyId,
+        x,
+        z: 0,
+        amount,
+        crit,
+        skill: 'hearse-wheel',
+      });
+      view.onEvents([hit(1, 40, false, 0), hit(2, 90, true, 20)], 2, CAM);
+      pass(view, 0.3, over);
+      pass(view, 1, over);
+      view.onEvents(
+        [
+          hit(900, 70, false, 40),
+          {
+            type: 'chain',
+            chainId: 'nailed-and-broken',
+            name: 'Nailed and broken',
+            from: 'coffin-nails',
+            to: 'hearse-wheel',
+            x: 40,
+            z: 0,
+            sx: 0,
+            sz: 0,
+            first: false,
+          },
+          hit(901, 900, false, 41),
+        ],
+        3,
+        CAM,
+      );
+      pass(view, 0.6, over);
+      const calls = spawn.mock.calls.map(
+        (c) => c[2] as { size: number; crit: boolean; color: string },
+      );
+      return { hit: calls[0]!, crit: calls[1]!, pay: calls[2]! };
+    };
+    const away = say(false);
+    const boss = say(true);
+    expect(boss.hit.size).toBeLessThan(away.hit.size);
+    expect(boss.crit.size).toBeLessThan(away.crit.size);
+    // No pop and no glow at the boss.
+    expect(boss.crit.crit).toBe(false);
+    expect(boss.pay.crit).toBe(false);
+    // The payoff keeps its state colour and stays the biggest number, but no bigger than a hit
+    // is away from the boss.
+    expect(boss.pay.color).toBe(STATE_COLOR.pinned);
+    expect(boss.pay.size).toBeGreaterThan(boss.hit.size);
+    expect(boss.pay.size).toBeLessThanOrEqual(away.hit.size);
+    expect(boss.pay.size).toBeLessThan(away.pay.size);
+  });
+
   it('sizes a chain payoff by what it dealt against an ordinary hit', () => {
     expect(payTier(20, 30)).toBe(0);
     expect(payTier(60, 30)).toBe(1);

@@ -54,6 +54,8 @@ export interface Hud {
   configure?(config: UiConfig): void;
   /** A one-off line explaining something new (a class's passive). False: not now, ask again. */
   tell(small: string, big: string, sub?: string, seconds?: number): boolean;
+  /** The HUD's root, for marks the scene adds over the world (the boss warning arrow). */
+  readonly root?: HTMLElement;
 }
 
 export function createHud(ctx: GwCtx): Hud {
@@ -61,6 +63,7 @@ export function createHud(ctx: GwCtx): Hud {
   resetUiNight(ctx);
   const view = buildHud(ctx as unknown as HudCtx);
   return {
+    root: view.root,
     update: (hud, camera, boss) => view.update(hud, camera, boss),
     onEvents: (events, count, camera) => view.onEvents(events, count, camera),
     show: () => view.show(),

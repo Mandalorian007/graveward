@@ -169,3 +169,92 @@ function fitBell(
   out.up = up;
   out.pull = pull;
 }
+
+/**
+ * While the Bell-Eater winds up an attack on an upright phone, the camera keeps the boss and the
+ * ground its warning covers on screen across its width (the short axis there; up and down the
+ * screen a phone sees 33 m ahead). `frameWarning` finds the focus across the screen and the pull
+ * back that do it, with the warden always kept in view.
+ *
+ * `pts` holds `n` discs as (across, up, radius) triples, metres from the warden: across is right
+ * on the screen (world (+x, +z) / sqrt 2), up is up the screen (world (+x, -z) / sqrt 2). The
+ * warden himself is always one of them (`WARN_HERO`). `side0` is where the focus would be across
+ * the screen and `focusUp` where it is up the screen; `dist` is the camera's distance and `pitch`
+ * its tilt. A ground point `u` m up the screen from the focus is `u cos(pitch)` further along the
+ * view, so the ground shows wider there: each disc is fitted at its own depth.
+ *
+ * For a camera `s` times further back, a disc fits when, with `k = tan(fov/2) aspect FILL`,
+ *   across + r - side <= k (s dist + c)   and   side - (across - r) <= k (s dist + c)
+ * where `c` is its depth past the focus. So every disc fits once `s` reaches
+ * (max R - min L) / (2 k dist), with R = across + r - k c and L = across - r + k c, and the focus
+ * is then free in [max R - k s dist, min L + k s dist]. Past `maxPull` it cannot all fit: the
+ * focus keeps the warden in view and leans as far toward the warning as that allows, and `fits`
+ * is false (the HUD's edge arrow then points at the attack).
+ */
+export interface WarnFrame {
+  /** Focus, metres across the screen (right) from the warden. */
+  side: number;
+  /** How many times further back than `dist` the camera stands. */
+  pull: number;
+  /** False when the warning would not fit even at `maxPull`. */
+  fits: boolean;
+}
+
+/** Metres kept round the warden: his body and a step of ground. */
+export const WARN_HERO = 2;
+/** Metres kept round the Bell-Eater's centre: its whole body. */
+export const WARN_BODY = 3;
+/** The part of the half-width a warning may use: the frame's edge is dark and the HUD's. */
+export const WARN_FILL = 0.88;
+/** The camera stands at most this many times further back to fit a warning. */
+export const WARN_MAX_PULL = 1.3;
+
+export function frameWarning(
+  out: WarnFrame,
+  pts: ArrayLike<number>,
+  n: number,
+  side0: number,
+  focusUp: number,
+  dist: number,
+  pitch: number,
+  aspect: number,
+  maxPull = WARN_MAX_PULL,
+): WarnFrame {
+  out.side = side0;
+  out.pull = 1;
+  out.fits = true;
+  if (!(dist > 0) || !(aspect > 0)) return out;
+  const k = TAN_HALF * aspect * WARN_FILL;
+  const cosP = Math.cos(pitch);
+  // The warden first.
+  let cw = -focusUp * cosP;
+  let maxR = WARN_HERO - k * cw;
+  let minL = -WARN_HERO + k * cw;
+  const heroR = maxR;
+  const heroL = minL;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i * 3] ?? 0;
+    const u = pts[i * 3 + 1] ?? 0;
+    const r = pts[i * 3 + 2] ?? 0;
+    cw = (u - focusUp) * cosP;
+    const R = a + r - k * cw;
+    const L = a - r + k * cw;
+    if (R > maxR) maxR = R;
+    if (L < minL) minL = L;
+  }
+  const need = (maxR - minL) / (2 * k * dist);
+  const s = Math.min(Math.max(need, 1), maxPull);
+  out.pull = s;
+  const reach = k * s * dist;
+  const lo = maxR - reach;
+  const hi = minL + reach;
+  if (lo <= hi + 1e-9) {
+    out.side = Math.min(Math.max(side0, lo), hi);
+    return out;
+  }
+  // Too wide: keep the warden, lean to the warning's middle as far as he allows.
+  out.fits = false;
+  const mid = (maxR + minL) * 0.5;
+  out.side = Math.min(Math.max(mid, heroR - reach), heroL + reach);
+  return out;
+}
