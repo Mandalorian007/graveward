@@ -967,7 +967,9 @@ export function bruteDead(): DeadBody {
   const flesh = surf(SURFACE.flesh, SURF_HIDE);
   const meat = surf(SURFACE.fleshDark, SURF_HIDE);
   const pale = surf(SURFACE.boneOld, SURF_HIDE);
-  const stone = surf(SURFACE.stone, SURF_STONE);
+  // The grave cross it carries is old weathered wood gone dark, not pale stone: a pale grey
+  // cross over every Brute's shoulder was the late night's biggest white bar (w14b).
+  const crossWood = surf(SURFACE.barkDark, SURF_STONE);
   const stoneD = surf(SURFACE.stoneDark, SURF_STONE);
   const ragD = surf(SURFACE.shroudDark, SURF_CLOTH);
   const hipY = 1.0;
@@ -1106,7 +1108,7 @@ export function bruteDead(): DeadBody {
     pale,
     J_FORE_L,
   );
-  // Right arm: bent up, its fist on the foot of a stone grave cross that rides the shoulder.
+  // Right arm: bent up, its fist on the foot of a wooden grave cross that rides the shoulder.
   k.bone(flesh, [-0.7, 1.92, -0.06], [-0.82, 1.5, 0.22], 0.17, 0.14, J_ARM_R, 6, 1.1);
   k.bone(flesh, [-0.82, 1.5, 0.22], [-0.68, 1.9, 0.5], 0.14, 0.16, J_FORE_R, 6, 1.2);
   k.tube(
@@ -1132,12 +1134,12 @@ export function bruteDead(): DeadBody {
     ];
     k.prim(
       box({ size: [0.17, len, 0.13] }),
-      stone,
+      crossWood,
       limb(a[0], a[1], a[2], b[0], b[1], b[2]),
       J_FORE_R,
     );
     const c = mid(0.72);
-    k.prim(box({ size: [0.78, 0.17, 0.13] }), stone, trs(c[0], c[1], c[2], pitch), J_FORE_R);
+    k.prim(box({ size: [0.78, 0.17, 0.13] }), crossWood, trs(c[0], c[1], c[2], pitch), J_FORE_R);
     // The clod of earth it came up with.
     const f = mid(0.03);
     k.tube(

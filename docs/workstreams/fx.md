@@ -539,3 +539,37 @@ In the browser, Lamplighter on seed 4242, t ≈ 550-600, steered into the press 
 
 **Proposed DECISIONS text (for the PM)**
 > D-0xx Skill signatures and the yard family. Each skill owns a shape, a motion and a material, listed in `fx/signature.ts`. No two skills share all three. Skills never draw near-white silver or storm bars or white-hot cores, and a state colour appears only where the skill applies that state. Shrines, their effects and the gifts carried from them use the yard sigil (`SHAPE_RUNE`) and column in yard cyan `#7fd3e6`, which no skill uses.
+
+## Wave 14b (2026-12-15): faint is not distinct; the last white bars go (branch ws/w14-skillfx)
+
+**Problem.** The PM's review of the w14 sheet: Deathwatch, Pallbearers, Funeral March, Fence Line, Restless Hound and the Passing Bell were hard to find at contact-sheet scale. Dimming a skill is not giving it identity. The Brutes' crosses and the level, union and vow pillar were still white bars.
+
+**Changed** (identity comes from size, silhouette, a dark underlay and motion, not brightness)
+- Passing Bell: 1.4× bigger, with a dark disc behind it, a stronger bronze halo, and two bronze sound-arcs that beat out from its sides.
+- Pallbearers: full-height hooded shades (0.86 × 2.05) with a lit ash rim, two points in the hood and a shadow pool under each.
+- Funeral March: the coffin goes under a black pall with a bronze hem. Bronze footfalls trail behind it. Its bearers are bronze, against Pallbearers' ash.
+- Deathwatch: bigger beetles on a dark dial, 12 bone hour marks, and one hand sweeping a full turn between bites (a clock).
+- Fence Line: black wrought-iron pickets, each tipped with a rust spearhead glow. The baseline furrow and rust strip are stronger.
+- Restless Hound: 1.2× bigger (HOUND_SIZE 1.75), with a larger shadow, an ash rim round its body, two bone eyes and a dark wake on the chase.
+- Level, union and vow: a new `F_CROWN` flash, a ring of six turning tallow flame-tongues with rising motes, and a tallow ring. Boss death uses it too. The silver pillar and the white `pSilver` burst are gone. The burst is now `pTallow`. F_PILLAR stays for the Named state only.
+- art (`art/dead-bodies.ts`): the Brute's grave cross is dark weathered wood (`SURFACE.barkDark`), not pale stone.
+- Shrine models: none exist. `art/yard.ts` only clears clutter round the shrine spots, and fx draws the whole shrine. So there was no model trim to recolour, and the fx shrine is already yard cyan.
+
+**Budgets**, re-measured:
+- `hero.test.ts`: 15 of 15 pass.
+- Rule-off self-test, seed 3 late night "around mean": 0.117 against the 0.114 trip line (0.116 on 7f58f3a). No bound was changed.
+- Busiest-light rows: seed 3 light 1.30, feet 2.44, press 0.01.
+
+**Shots** are in `docs/design/screens/local/w14b-skillfx/{before,after}/`:
+- `contact-sheet.png` and one png per mode.
+- The late pair `lamplighter-4242-{1366x768,390x844}-after(-b).png`, on seed 4242 at t 515.
+- `before/` is the w14 "after" set, so its files keep the `-after` suffix.
+
+**Still wrong, worst first**
+1. Restless Hound is still the hardest skill to find at a glance. It is a bone skeleton dog among bone skeletons; the eyes and rim help, but up close it is told apart by shape only.
+2. The Funeral March footfalls scatter in the dev frame rather than reading as a path, because the fake coffin turns.
+3. Pallbearers' shades read pale bone-ash at 1366. They are figures, not bars, but they are the palest skill left.
+4. The rule-off self-test headroom is still about 3%.
+
+**Proposed DECISIONS text (for the PM)**
+> D-0xx amends D-028. A skill carries its identity by silhouette size, shape, a dark underlay and motion, never by brightness or white. Every skill must be findable and nameable in a quiet frame at 1366x768 and at 390x844. The Brutes' grave crosses are dark weathered wood. Level-up, union, vow and boss death use a tallow crown (`F_CROWN`, tallow particles), not a white pillar; the pillar is kept for the Named state.

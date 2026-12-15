@@ -14,7 +14,7 @@
  */
 import type { SkillActor } from '../rules/types';
 import type { GlowBatch, ViewBasis } from './batch';
-import { ringDashes, SHAPE_ARC, SHAPE_DISC, SHAPE_RING, SHAPE_STAR } from './glow';
+import { ringDashes, SHAPE_ARC, SHAPE_BEAM, SHAPE_DISC, SHAPE_RING, SHAPE_STAR } from './glow';
 import { TINT } from './palette';
 
 const TAU = Math.PI * 2;
@@ -86,13 +86,20 @@ export function createVowFx(o: {
         const x = a.x + Math.sin(ang) * rr;
         const z = a.z + Math.cos(ang) * rr;
         dark.color(0.02, 0.015, 0.012, 0.95, 0).shape(SHAPE_DISC, 0.35);
-        dark.ground(x, 0.06, z, 0.14, 0.2, ang + Math.PI / 2);
-        glow.rgb(TINT.bone, 1.4, 0.5, 0.3).shape(SHAPE_STAR, 0, 0);
-        glow.bill(b, x, 0.14, z, 0.12, 0.12);
+        dark.ground(x, 0.08, z, 0.26, 0.36, ang + Math.PI / 2);
+        glow.rgb(TINT.bone, 1.6, 0.6, 0.3).shape(SHAPE_STAR, 0, 0);
+        glow.bill(b, x, 0.16, z, 0.16, 0.16);
       }
-      // A soft shadow so the knot reads on any ground.
-      dark.color(0, 0, 0, 0.35, 0).shape(SHAPE_DISC, 0.7);
-      dark.ground(a.x, 0.03, a.z, 1, 1, 0);
+      // w14b: the swarm sits on a watch face, so it is found and named at a glance. A dark dial
+      // under the knot, twelve bone hour marks round it, and one hand sweeping a full turn
+      // between bites: the death-watch beetle's tick, made a clock.
+      dark.color(0, 0, 0, 0.55, 0).shape(SHAPE_DISC, 0.7);
+      dark.ground(a.x, 0.03, a.z, 1.55, 1.55, 0);
+      glow.rgb(TINT.bone, 1.6, 0.6, 0.25).shape(SHAPE_RING, 0.12, 0, 12);
+      glow.ground(a.x, 0.05, a.z, 1.35, 1.35, 0);
+      const hand = ph * TAU;
+      glow.rgb(TINT.bone, 1.8, 0.75, 0.3).shape(SHAPE_BEAM, 0, 0);
+      glow.strip(a.x, a.z, a.x + Math.sin(hand) * 1.2, a.z + Math.cos(hand) * 1.2, 0.06, 0.05);
       // The tick: a ring of old bone at each bite, larger and hotter as the elite weakens.
       const flash = (1 - ph) ** 3;
       const rr = 0.6 + 0.5 * ph + 0.9 * weak;
