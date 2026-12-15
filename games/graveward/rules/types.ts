@@ -676,6 +676,17 @@ export interface RunUnlocks {
  * While `pending` is non-null the run does not advance; the scene shows the choice and calls
  * `choose`.
  */
+/**
+ * The shape of the player's window, for the rules' idea of what is on screen (additive, w8).
+ * `aspect` is width / height; `pull` is how many times further back than its usual distance the
+ * night camera stands for that shape (scenes/framing.ts `framePull`, at least 1). The default,
+ * when a scene never says, is the reference 16:9 screen: `{ aspect: 16 / 9, pull: 1 }`.
+ */
+export interface ViewShape {
+  aspect: number;
+  pull: number;
+}
+
 export interface Run {
   readonly view: RunView;
   readonly build: BuildState;
@@ -691,6 +702,14 @@ export interface Run {
    * so a stand-in run need not have it; `createRun`'s run always does.
    */
   result?(): RunResult;
+  /**
+   * The window's shape (additive, w8). The director raises the dead just past the edge of this
+   * window, not the reference one, so an upright phone does not see them climb out at its top and
+   * bottom. Pure: the night is the same for the same steps and the same calls. Never called, the
+   * night is exactly what it was. A bad shape (not finite, aspect <= 0, pull < 1) means the default,
+   * and so does an unpulled shape within 1% of 16:9 (1366x768).
+   */
+  setView?(shape: ViewShape): void;
 }
 
 // ------------------------------------------------------------ C7: constants ----

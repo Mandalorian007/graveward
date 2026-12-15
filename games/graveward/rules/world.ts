@@ -26,6 +26,7 @@ import type {
   Trait,
 } from './types';
 import { ENEMY_KINDS, STATE_BIT } from './types';
+import { type Footprint, REFERENCE_FOOTPRINT } from './view';
 import { ARENA_RADIUS } from './yard';
 
 /** The marks the Rite of the Bound Dead reads: Pinned, Named or in candlelight. */
@@ -396,6 +397,11 @@ export class World {
    * here and nowhere else, so a test (or a larger map) can change it.
    */
   yardRadius: number = ARENA_RADIUS;
+  /**
+   * What the player's window shows (`rules/view.ts`): the reference 16:9 screen until the scene
+   * says otherwise (`Run.setView`). The director raises the dead just past its edge.
+   */
+  frame: Footprint = REFERENCE_FOOTPRINT;
   readonly ground = new GroundPool();
   readonly actors = new ActorPool();
   readonly shards = new Shards();

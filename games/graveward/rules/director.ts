@@ -30,7 +30,7 @@ import { collide } from './motion';
 import type { Random } from './rng';
 import type { Telegraph } from './types';
 import { ENEMY_KINDS } from './types';
-import { edgeDistance, screenReach, VIEW } from './view';
+import { VIEW } from './view';
 import { BOSS_HIDE, type World } from './world';
 import { ARENA_RADIUS, clampToYard, YARD_OBSTACLES, yardClearWalk } from './yard';
 
@@ -374,7 +374,7 @@ export class Director {
     for (let i = 0; i < v.count; i++) {
       if (v.phase[i] === PHASE_DYING) continue;
       alive++;
-      if (screenReach(v.x[i]! - cx, v.z[i]! - cz, dist) <= 1) seen++;
+      if (this.w.frame.reach(v.x[i]! - cx, v.z[i]! - cz, dist) <= 1) seen++;
     }
     this.seen = seen;
     return alive;
@@ -417,7 +417,7 @@ export class Director {
     const deep = count > NIGHT.ringRow;
     for (let k = 0; k < count; k++) {
       const a = a0 + (k / count) * Math.PI * 2;
-      let d = Math.min(NIGHT.ringMost, edgeDistance(a) * scale - NIGHT.ringInset);
+      let d = Math.min(NIGHT.ringMost, this.w.frame.edgeDistance(a) * scale - NIGHT.ringInset);
       if (deep && k % 2 === 1) d += NIGHT.ringGap;
       d += this.rng.range(-0.25, 0.25);
       p.x = h.x + Math.sin(a) * d;
@@ -436,14 +436,15 @@ export class Director {
     // A side with ground to stand on: the first of a few that falls inside the fence.
     let a = this.rng.range(0, Math.PI * 2);
     for (let tries = 0; tries < 8; tries++) {
-      const d = edgeDistance(a) * scale + NIGHT.edgeMin;
+      const d = this.w.frame.edgeDistance(a) * scale + NIGHT.edgeMin;
       if (this.inYard(cx + Math.sin(a) * d, cz + Math.cos(a) * d, cx, cz)) break;
       a = this.rng.range(0, Math.PI * 2);
     }
     for (let k = 0; k < count; k++) {
       const ak = a + this.rng.range(-NIGHT.packSpread, NIGHT.packSpread);
       const d =
-        edgeDistance(ak) * scale + this.rng.range(NIGHT.edgeMin, NIGHT.edgeMin + NIGHT.packDepth);
+        this.w.frame.edgeDistance(ak) * scale +
+        this.rng.range(NIGHT.edgeMin, NIGHT.edgeMin + NIGHT.packDepth);
       p.x = cx + Math.sin(ak) * d;
       p.z = cz + Math.cos(ak) * d;
       collide(p, KIND_STATS[who]!.r + 0.3, this.w.yardRadius - 0.5);
@@ -471,7 +472,7 @@ export class Director {
       if (v.states[i] !== 0 || v.hp01[i]! < 1) continue;
       const dx = v.x[i]! - cx;
       const dz = v.z[i]! - cz;
-      const far = edgeDistance(Math.atan2(dx, dz)) * scale + NIGHT.strayPast;
+      const far = this.w.frame.edgeDistance(Math.atan2(dx, dz)) * scale + NIGHT.strayPast;
       if (dx * dx + dz * dz <= far * far) continue;
       const p = this.edgePoint();
       v.x[i] = p.x;
@@ -541,7 +542,8 @@ export class Director {
         walking && this.rng.next() < NIGHT.aheadShare
           ? heading + this.rng.range(-NIGHT.aheadArc, NIGHT.aheadArc)
           : this.rng.range(0, Math.PI * 2);
-      const d = edgeDistance(a) * scale + shift + this.rng.range(NIGHT.edgeMin, NIGHT.edgeMax);
+      const d =
+        this.w.frame.edgeDistance(a) * scale + shift + this.rng.range(NIGHT.edgeMin, NIGHT.edgeMax);
       p.x = h.x + this.leadX + Math.sin(a) * d;
       p.z = h.z + this.leadZ + Math.cos(a) * d;
       // Ground with a straight walk to the hero: never behind the yard's edge.

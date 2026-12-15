@@ -66,7 +66,7 @@ import type {
   SlotView,
 } from './types';
 import { ENEMY_KINDS } from './types';
-import { onScreen, VIEW } from './view';
+import { DEFAULT_VIEW_SHAPE, Footprint, REFERENCE_FOOTPRINT, VIEW, type ViewShape } from './view';
 import { emptyFlags, HERO, readFlags, World } from './world';
 import { ARENA_RADIUS, districtAt, YARD_DISTRICTS, yardDepth } from './yard';
 
@@ -86,6 +86,8 @@ export const MAX_STEP = 1 / 30;
 export const MAX_FRAME = 0.25;
 /** Undrained events are dropped past this many (a caller that never drains cannot grow memory). */
 const EVENT_CAP = 8192;
+/** How near 16:9 an unpulled window may be and still be framed as the reference screen. */
+const VIEW_SNAP = 0.01;
 
 /**
  * "A Grave Knight's cleave", "A Wraith's lunge", "The Bell-Eater's slam", "A shambler's touch", "A Brute's thrown
@@ -386,7 +388,7 @@ export function createSim(opts: RunOptions): {
       const dx = v.x[i]! - h.x;
       const dz = v.z[i]! - h.z;
       if (dx * dx + dz * dz <= reach * reach) near++;
-      if (onScreen(dx, dz, dist)) seen++;
+      if (w.frame.onScreen(dx, dz, dist)) seen++;
     }
     crowd.near = near;
     crowd.onScreen = seen;
@@ -757,6 +759,23 @@ export function createSim(opts: RunOptions): {
       }
       noteCodex();
       syncView();
+    },
+    setView(shape: ViewShape) {
+      // A window too odd to frame (zero, negative, not a number) is the reference screen.
+      const ok =
+        Number.isFinite(shape.aspect) &&
+        shape.aspect > 0 &&
+        Number.isFinite(shape.pull) &&
+        shape.pull >= 1;
+      // A desktop a hair off 16:9 (1366x768 is 1.7786) is the reference screen too: its edge is
+      // under a centimetre away, and its nights stay the nights they always were.
+      const near =
+        ok &&
+        shape.pull === 1 &&
+        Math.abs(shape.aspect / DEFAULT_VIEW_SHAPE.aspect - 1) < VIEW_SNAP;
+      const s = ok && !near ? shape : DEFAULT_VIEW_SHAPE;
+      if (w.frame.is(s)) return;
+      w.frame = REFERENCE_FOOTPRINT.is(s) ? REFERENCE_FOOTPRINT : new Footprint(s);
     },
     drainEvents(out: RunEvent[]) {
       out.length = 0;

@@ -322,3 +322,80 @@ touch stick squeezed into that strip. A sideways phone (844x390) had 75 px bars 
 
 ### Requests
 - PM: the portrait spawn edge above. `ui/bands.ts` could use a portrait toast width (hud lane).
+
+## w8-portrait2: the dead rise out of sight on an upright phone (2026-12-14)
+
+**Cause.** The rules' idea of the screen (`rules/view.ts`) was a fixed 16:9 footprint at 22 m. An
+upright phone's camera stands about 50 m back and shows 33 m ahead of the focus and 18 m behind,
+but only 8.5 m to each side. So the director's "just past the edge" (14 m ahead, 8 m behind) was
+inside the phone's view: in a bot night on seeds 13 and 21, 921 of 2496 and 962 of 2454 of those
+rises in the first five minutes landed on the phone's screen. The same footprint sank "strays"
+13 m behind a walking hero and raised them ahead, which emptied the band below him.
+
+**Fix.**
+- `rules/view.ts`: a `Footprint` class (one per window shape: `reach`, `onScreen`, `edgeDistance`,
+  `edgeRange`). `REFERENCE_FOOTPRINT` is the old 16:9 table, built the same way, so the old free
+  functions (`screenReach`, `onScreen`, `edgeDistance`, `edgeRange`) return the same numbers. A
+  pulled window gets a finer edge table (`ceil(pull)` squared times 96 directions). With 96 the
+  phone's long thin corners let 9 of 2548 rises cut inside.
+- `rules/world.ts`: `World.frame`, the current footprint (the reference one by default).
+- `rules/director.ts`: every edge and in-sight count reads `w.frame`. That covers edge rises,
+  packs, rings, strays and the in-sight floor. `rules/hazards.ts`: a brute's stone ("only from on
+  screen") reads it too. `rules/run.ts`: the crowd-on-screen tally reads it, and `setView` is here.
+- `scenes/night.ts`: on every resize, `run.setView({ aspect, pull })` with the same `pull` the camera
+  uses (`framePull`). Dev only: `__gwCam.shape` is what was last sent.
+- `ui/hud.ts`: the toast band follows the real gain note. When the note shows (and on a resize while
+  it shows), its rect is measured once, and a single `live` bands object takes
+  `max(toastWidth, its width)` and `max(toastBottom, its bottom)`. Floats and the boss pointer
+  use `live`. The cost is one layout read per gain, none per frame. `ui/bands.ts` is unchanged.
+
+**Contract addition (PM: please fold into architecture.md C6/C2).** In `rules/types.ts`:
+```ts
+export interface ViewShape { aspect: number; pull: number }
+interface Run { /* ... */ setView?(shape: ViewShape): void }
+```
+- `aspect` is width / height. `pull` is the camera's distance over its usual distance (>= 1).
+- When it is never called, the night is the reference 16:9 screen, exactly as before.
+- A bad shape (not finite, aspect <= 0, pull < 1) also means the reference screen.
+- It is pure: the same steps and the same `setView` calls give the same night.
+- Proposed DECISIONS text: "D-0xx: The scene tells the run the window's shape (`Run.setView`).
+  The director raises the dead just past the edge of the player's real screen, so an upright phone
+  never sees them rise at its top and bottom. Unset is the 16:9 reference, and seeds and tests
+  are unchanged."
+
+**Proof.**
+- `rules/frame.test.ts`:
+  - The reference table equals a freshly built 16:9 one.
+  - Seed 13 for 150 s gives the same night step for step with no call, with the default shape, with
+    `{16/9, 1}` and with a nonsense shape.
+  - At 390x844 (seeds 13 and 21, 300 s), 0 of about 2400 edge rises land on the phone's screen. Told
+    nothing, the same nights put over 30% there.
+- Bot fingerprints (seeds 1, 7, 13 and 21, full nights, every enemy position folded) are
+  byte-identical before and after when nothing is told.
+- Bot nights at phone shape against the reference, seeds 1 to 12: 9 against 8 reached dawn, with
+  similar kills. In the lower band of the phone (6 m or more behind the focus), the dead on
+  screen went from 11.8, 15.5 and 11.9 to 21.1, 20.4 and 15.5 (seeds 13, 21 and 5).
+- `ui/hud.test.ts`: under a measured 72%-wide note, a number at (0.7, 0.4) is not drawn. Unmeasured,
+  it is.
+- `tests/e2e/portrait.spec.ts`: at 390x844 the rules were told an aspect of 0.46 and a pull over 2.
+- An unpulled window within 1% of 16:9 (1366x768 is 1.7786) counts as the reference screen, so
+  desktop nights are the nights they were. Without that snap, seed 7 at 1366x768 became a different
+  night, and its dawn report ran 12 px past its box (`report.spec.ts` "a dawn"). The report sheet can
+  overflow on a long enough night at 1366x768. That is a report layout weakness for its owner, and
+  this lane does not fix it. Landscape phones (844x390) now use their real aspect and see a little
+  more at the sides. Their rises move by up to a metre, still just past the real edge. The shots
+  look the same.
+
+**Hero framing upright (considered, left as it is).** The Warden stands at y 0.50. That is the
+middle of the HUD-free band (`bands` 0.20 to 0.79; the middle is 0.495). From him there is 11.6 m of
+open ground down to the bottom HUD, 16.9 m up to the top band, and 8.5 m at the sides. Moving him
+down to fill the space below breaks the 8.5 m rule. At 3 m down there would be 8.6 m below and
+8.2 m at the sides, so the camera would have to pull back and he would shrink. Moving him up makes
+the band below larger. The band was empty because of the 16:9 footprint (rises at 9 to 11 m, strays
+sunk at 13 m), not because of the framing. With the fix, the dead walk in from 18 m or more behind.
+
+**Known and left.**
+- In-sight rises (rings, the floor's rim) are on screen by design. On a phone the rim's top edge is
+  near the top HUD.
+- Boss-rise framing is the scene's own and the rules do not model it (as before).
+- Not seen on a real phone.
