@@ -201,6 +201,17 @@ const CSS = `
   border-top: 1px solid var(--gw-line); padding-top: calc(10 * var(--gw-u)); }
 .gw-mode-foot .gw-hint { text-align: left; margin: 0; }
 .gw-mode-foot .gw-actions { margin: 0; }
+/* The daily night has little to say: one centred block, not a sheet stretched to the corners. */
+.gw-panel[data-panel="daily"] { justify-content: center; }
+.gw-panel[data-panel="daily"] .gw-mode { height: auto; max-height: 100%; max-width: max(320px, calc(860 * var(--gw-u)));
+  gap: calc(16 * var(--gw-u)); padding-top: calc(24 * var(--gw-u)); padding-bottom: calc(24 * var(--gw-u)); }
+.gw-panel[data-panel="daily"] .gw-mode-body { flex: 0 1 auto; gap: calc(14 * var(--gw-u)); }
+.gw-panel[data-panel="daily"] .gw-mode-head { align-items: center; text-align: center; }
+.gw-panel[data-panel="daily"] .gw-mode-head .gw-dusk-kicker { justify-content: center; text-indent: .42em; }
+.gw-panel[data-panel="daily"] .gw-mode-head .gw-dusk-kicker::before { display: block; }
+.gw-panel[data-panel="daily"] .gw-mode-head .gw-banner { text-align: center; text-indent: .2em; }
+.gw-panel[data-panel="daily"] .gw-mode-foot .gw-actions { margin-left: auto; }
+.gw-panel[data-panel="daily"] .gw-daily-best, .gw-panel[data-panel="daily"] .gw-daily-note { justify-content: center; text-align: center; }
 .gw-daily-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(16 * var(--gw-u)); align-content: start; }
 .gw-daily-card { border: 1px solid var(--gw-bronze-dim); border-radius: 6px; background: linear-gradient(180deg, #161a21f2, #0c0e12f5);
   padding: calc(16 * var(--gw-u)) calc(18 * var(--gw-u)); display: flex; flex-direction: column; gap: calc(6 * var(--gw-u)); }
