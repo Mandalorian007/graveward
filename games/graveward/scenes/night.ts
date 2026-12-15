@@ -28,7 +28,7 @@ import type { NightProbe } from '../game/dev';
 import { CAM_YAW, screenToWorld } from '../game/input';
 import { warmPaint } from '../game/paintwarm';
 import { type Perf, SEC } from '../game/perf';
-import { applyNightLook, setDawnLook } from '../game/post';
+import { applyNightLook, setDawnLook, warmPostPasses } from '../game/post';
 import { createSmooth } from '../game/smooth';
 import { botChoice, botInput } from '../rules/bot';
 import { createRun, nightCodex } from '../rules/run';
@@ -612,6 +612,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       // Paint every look the HUD and panels can take while the screen is still. The title does
       // this first, so here it does nothing unless the night was entered without a title.
       warmPaint(document);
+      warmPostPasses(ctx);
       sound.setMood('night');
       if (probe) {
         probe.seed = opts.seed;

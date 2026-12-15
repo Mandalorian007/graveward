@@ -341,6 +341,76 @@ What it was and what changed:
 Files outside this lane, touched additively: `art/index.ts`, `art/dead.ts`, `art/dead-rig.ts`
 (art), `fx/index.ts` (fx), `scenes/codex.ts`, `scenes/title.ts`, `game/shell.ts` (shell).
 
+### Boss hitches (`ws/w13-perf`)
+The report: at the Bell-Eater (about 10:00, 1366x768) p99 51 ms, max 219 ms, 19 frames over
+50 ms; at 0:30 max 151 ms, 4 over 50 ms. Target: p99 under 20 ms, nothing over 50 ms after the
+night's first second.
+
+Tool: `node scripts/perf-boss.mjs --case early|late|boss --flow dev|real --seed N` against a dev
+server (`--port`, default 5820). It reports frame intervals, main-thread work per frame, long
+tasks, every pipeline made (with scene and night time), heap rate and machine load;
+`--trace` writes a Chrome trace, `--profile` a CPU profile.
+
+#### Causes, by weight
+1. **The machine, not the game.** This box ran at load 15 to 76 (other agents' builds and
+   browsers). Main-thread work per frame stays at p50 1.5 to 2.5 ms, but frames wait for the
+   CPU: in the trace, long tasks of 46 to 73 ms wall held 4 to 9 ms of thread time. Interleaved
+   runs (real flow, seed 3, speed 16) show the hitches follow the load, not the window:
+
+   | window | load | fps | p99 ms | max ms | over 50 ms |
+   |---|---|---|---|---|---|
+   | boss | 23 | 54.6 | 66.7 | 441 | 25 |
+   | late (no boss) | 17 | 60.0 | 18.7 | 19.9 | 0 |
+   | boss | 19 | 46.4 | 86.4 | 191 | 75 |
+   | late (no boss) | 30 | 34.0 | 268 | 520 | 122 |
+
+   On a quiet machine before any change the boss ran p99 18.3, max 18.6 to 20.7, none over
+   50 ms, and 0:30 ran p99 18.6, max about 19.
+2. **Nine engine post passes compiled mid-night.** `PostStack` makes its lazy passes (fxaa,
+   outline, ao, ao-blur, dof, taa, ssr, motion-blur, upscale) one a frame, 120 post frames after
+   it was made: about 1.6 to 1.9 s into the first night at real speed. Each is a synchronous
+   pipeline build. This was the 0:30 spike's cause (and the 1-2 s ones). Every game material and
+   fx pipeline was already warm (pipeline log: none made after the night's first half second
+   other than these nine).
+3. **Boss-only DOM churn.** The Bell-Eater's name mark and the off-screen arrows moved by
+   `left`/`top` every frame: a layout plus a repaint of `.gw-threat` and `.gw-threat-text` each
+   frame (about 1100 paints each in 30 s) and about +35 ms/s of style, layout, layerize and
+   hit-test that only the boss window had.
+4. Garbage: about 16 MB/s, minor GC 116 ms over 30 s, no long pauses. In Node the boss frames'
+   art draw made about 250 kB a frame of boxed numbers; `Math.hypot` in `art/dead.ts` was a
+   third of it.
+
+#### Fixes
+- `game/post.ts` `warmPostPasses(ctx)`: `PostStack.warmAll()` (public) when `coldPasses > 0`.
+  Called from the title's idle warm-up (with `warmPaint`) and on night entry. Now: 44 pipelines
+  made, 0 after the night's first half second (early real flow, seed 3).
+- `.gw-hud` is a size container; `.gw-threat` and `.gw-warnarrow` move by
+  `transform: translate(Xcqw, Ycqh)` with `will-change: transform` (`ui/style.ts`,
+  `ui/threat-mark.ts`, `ui/warn-arrow.ts`). Same place, same look, no layout. Checked by
+  screenshot (`docs/design/screens/local/w13-perf/boss-marks-*.png`) and by each mark's rect.
+- `art/dead.ts`: three per-frame `Math.hypot` calls are a plain `Math.sqrt` (a quarter less
+  garbage in the boss draw in Node).
+- Guard: `game/prewarm.test.ts` plays seed 1 with the bot on a fake device into the Bell-Eater
+  fight (fx and art drawn at 0-2 s, 28-34 s, 300-304 s and 24 s of the boss) and fails if any
+  pipeline is made after the first second. Checked by mutation: with `art/dead.ts`'s warm frames
+  set to 0 it fails and names the brute, wraith, bell-eater and grave-knight pipelines.
+
+#### After (seed 3; the machine stayed loaded, so the load is part of each row)
+| case | load | fps | p99 ms | max ms | over 50 ms | pipelines after 0.5 s | work p50 ms |
+|---|---|---|---|---|---|---|---|
+| before, boss (reported) | ? | | 51 | 219 | 19 | 9 | |
+| before, 0:30 (reported) | ? | | | 151 | 4 | 9 | |
+| after, early real flow | 72 | 28.5 | 205.7 | 583 | 263 | 0 | 1.5 |
+| after, boss dev flow | 47 | 20.2 | 267.2 | 483 | 217 | 0 | 2.5 |
+
+The after rows are starvation (work p50 of 1.5 to 2.5 ms against 17 to 32 ms intervals; the
+worst frames did 2 to 14 ms of work). They prove only that nothing is compiled mid-night. The
+p99 target must be re-measured on a quiet machine: `node scripts/perf-boss.mjs --case boss`
+and `--case early --flow real`, load under 4.
+
+Files outside this lane, touched: `ui/style.ts`, `ui/warn-arrow.ts`, `ui/threat-mark.ts` (HUD),
+`scenes/title.ts`, `scenes/night.ts`, `game/post.ts` (shell), `art/dead.ts` (art).
+
 ## Requests
 - **HUD lane:** consider a lower cap on live damage numbers (now up to 64, 14 new a frame).
 - **Rules lane:** `moveEnemies` and `stepShards` make about 36 kB of boxed numbers a step
@@ -354,9 +424,18 @@ Files outside this lane, touched additively: `art/index.ts`, `art/dead.ts`, `art
 - **Fx lane:** `fx/hero.test.ts` "would catch it: with the rule off" fails on main 838731e
   (3 against 3), the same on this branch; `pnpm check` is red on it alone.
 - ~~**Fx lane:** `trail-additive` is made at first use~~: warmed, done in `ws/w5-hitch`.
+- **HUD lane:** `ui/pointer.ts` still moves by `left`/`top` (its test reads `style.left`);
+  it could use the same `cqw`/`cqh` transform as the threat marks. The `gw-low` and `gw-rage`
+  box-shadow animations repaint the orb every frame (about 670 paints in 30 s); an opacity
+  animation on a pre-shadowed layer would not.
 - **Art lane:** the dev scenes (`scenes/dev/*`) still build their own yard; harmless (dev only).
 
 ## Upstream asks
+- `PostStack` warms its lazy passes during play by default (`warmAfterFrames` 120), which
+  compiles nine pipelines in the first seconds of play. Warm them at creation or idle, or
+  document `warmAll()` for load screens. Workaround: `game/post.ts` `warmPostPasses`.
+- The pipeline warmer's `draw(0)` scratch passes make Chrome warn "vertexCount 0" in the
+  console. A one-vertex draw into the 1x1 target would be silent.
 - The loop should pace from the frame callback's timestamp, or `createGame` should expose
   `loop.frames: 'external'` as `composeGame` does. Workaround: `game/pacing.ts` wraps the host.
 - `createFloats` should hide a finished label without dropping its layer (opacity, not

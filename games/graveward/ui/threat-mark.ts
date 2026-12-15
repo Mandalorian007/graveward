@@ -164,14 +164,11 @@ export function createThreatMarks(doc: Document): ThreatMarks {
   const move = (mk: Mark, x01: number, y01: number) => {
     const x = Math.round(x01 * 1000);
     const y = Math.round(y01 * 1000);
-    if (x !== mk.px) {
-      mk.px = x;
-      mk.root.style.left = `${x / 10}%`;
-    }
-    if (y !== mk.py) {
-      mk.py = y;
-      mk.root.style.top = `${y / 10}%`;
-    }
+    if (x === mk.px && y === mk.py) return;
+    mk.px = x;
+    mk.py = y;
+    // A composited move in the HUD's size-container units: no layout (style.ts `.gw-hud`).
+    mk.root.style.transform = `translate(${x / 10}cqw, ${y / 10}cqh)`;
   };
 
   return {
