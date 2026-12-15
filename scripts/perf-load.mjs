@@ -387,7 +387,7 @@ function summarise(r) {
     engine: r.marks['gw:engine'] ?? null,
     world: r.measures['gw:world'] ?? null,
     sound: r.measures['gw:sound'] ?? null,
-    ready,
+    ready: r.marks['gw:ready'] ?? null,
     firstTitleFrame,
     titleShown: e.titleShown ?? null,
     title: e.titleArmed ?? null,
