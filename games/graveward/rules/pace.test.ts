@@ -3,197 +3,34 @@
  * back) and by the bot, and the dead on screen, the dead alive, the levels, the loose shards and
  * the warden's life are held to the table in docs/design/game-design.md ("The night"). Also here:
  * where the dead rise (just past the edge of the screen), how the warden gets up to speed, and
- * the small rules of the pacing pass (caskets spaced, the rite sworn before the night).
+ * the small rules of the pacing pass (caskets spaced, the rite sworn before the night). The
+ * nights themselves are played in pace-night.ts; the danger (thirty-two kiters) is in
+ * pace-danger.test.ts and the players who do not look in pace-still.test.ts, so all three run side
+ * by side.
  */
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { LULL_SCREEN, NIGHT_EVENTS, NIGHT_STAGES } from '../content/night';
 import { botChoice, botInput, kiteInput } from './bot';
 import { NIGHT } from './director';
-import { K_BRUTE, K_SHAMBLER, K_WRAITH, KIND_STATS, PHASE_DYING } from './enemies';
+import { K_BRUTE, K_SHAMBLER, K_WRAITH, KIND_STATS } from './enemies';
+import { BUCKETS, DT, median, mid, type Paced, pace } from './pace-night';
+import { nights as play } from './pace-pool';
 import { createSim, RELIQUARY_GAP, ritesFor } from './run';
-import type { Run, RunInput } from './types';
+import type { RunInput } from './types';
 import { edgeDistance, edgeRange, onScreen, screenReach, VIEW } from './view';
 import { HERO, SHARD_GATHER } from './world';
 import { ARENA_RADIUS, mapX, mapZ, YARD_HOME_RADIUS } from './yard';
 
-const DT = 1 / 60;
-/** Bucket starts in seconds; the last bucket ends at dawn. */
-const BUCKETS = [0, 10, 30, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600];
-
-interface Paced {
-  end: number;
-  /** Per bucket: mean dead on screen, mean dead alive, most on screen, least life (0..1). */
-  on: number[];
-  alive: number[];
-  peak: number[];
-  low: number[];
-  /** Level at 15 s, 90 s and dawn (0 when the night ended first). */
-  lvl15: number;
-  lvl90: number;
-  lvl600: number;
-  firstKill: number;
-  mostShards: number;
-  mostAlive: number;
-  /**
-   * Per minute: the fewest dead in the camera's frame during that minute's lull (after 0:20),
-   * or -1 when the night ended first. The frame leads the walk, as the camera does.
-   */
-  lull: number[];
-  /** The mean in the camera's frame from 0:20 to 3:00. */
-  early: number;
-  /** Times life fell under half from 6:00 on (counted again only after it is back over 70%). */
-  dips: number;
-}
-
-function pace(
-  seed: number,
-  drive: (run: Run, out: RunInput) => RunInput,
-  o: { yard?: number; until?: number } = {},
-): Paced {
-  const sim = createSim({ seed, classId: 'warden' });
-  if (o.yard) {
-    // A far larger yard: the fence moves out and nothing else is told.
-    sim.w.yardRadius = o.yard;
-    sim.run.view.arenaRadius = o.yard;
-  }
-  const until = o.until ?? NIGHT.dawn - 0.5;
-  let under = false;
-  const input: RunInput = { moveX: 0, moveZ: 0 };
-  const n = BUCKETS.length - 1;
-  const sum = { on: new Array<number>(n).fill(0), alive: new Array<number>(n).fill(0) };
-  const count = new Array<number>(n).fill(0);
-  const out: Paced = {
-    end: 0,
-    on: [],
-    alive: [],
-    peak: new Array<number>(n).fill(0),
-    low: new Array<number>(n).fill(1),
-    lvl15: 0,
-    lvl90: 0,
-    lvl600: 0,
-    firstKill: -1,
-    mostShards: 0,
-    mostAlive: 0,
-    lull: new Array<number>(10).fill(-1),
-    early: 0,
-    dips: 0,
-  };
-  let next = 0.5;
-  let b = 0;
-  // The camera's lead, eased as the scene eases it.
-  let leadX = 0;
-  let leadZ = 0;
-  let lastX = sim.w.hero.x;
-  let lastZ = sim.w.hero.z;
-  const ease = 1 - Math.exp(-VIEW.leadEase * DT);
-  let nextQuarter = 20;
-  let earlySum = 0;
-  let earlyN = 0;
-  while (sim.w.time < until) {
-    const p = sim.run.pending;
-    if (p?.kind === 'ended') break;
-    if (p) {
-      const c = botChoice(sim.run);
-      if (!c) throw new Error('the bot has no answer');
-      sim.run.choose(c);
-      continue;
-    }
-    sim.run.step(drive(sim.run, input), DT);
-    const t = sim.w.time;
-    const hud = sim.run.hud();
-    {
-      const h = sim.run.view.hero;
-      leadX += (((h.x - lastX) / DT) * VIEW.lead - leadX) * ease;
-      leadZ += (((h.z - lastZ) / DT) * VIEW.lead - leadZ) * ease;
-      lastX = h.x;
-      lastZ = h.z;
-      if (t >= nextQuarter && t < NIGHT.dawn) {
-        nextQuarter += 0.25;
-        const e = sim.run.view.enemies;
-        let framed = 0;
-        for (let i = 0; i < e.count; i++) {
-          if (e.phase[i] === PHASE_DYING) continue;
-          if (onScreen(e.x[i]! - h.x - leadX, e.z[i]! - h.z - leadZ)) framed++;
-        }
-        if (t < 180) {
-          earlySum += framed;
-          earlyN++;
-        }
-        const m = Math.floor(t / 60);
-        if (60 - (t - m * 60) <= NIGHT_STAGES[m]!.lull) {
-          out.lull[m] = out.lull[m]! < 0 ? framed : Math.min(out.lull[m]!, framed);
-        }
-      }
-    }
-    while (b + 1 < n && t >= BUCKETS[b + 1]!) b++;
-    out.low[b] = Math.min(out.low[b]!, hud.hp01);
-    if (t >= 360) {
-      if (hud.hp01 < 0.5 && !under) {
-        under = true;
-        out.dips++;
-      } else if (hud.hp01 > 0.7) under = false;
-    }
-    if (out.firstKill < 0 && hud.kills > 0) out.firstKill = t;
-    if (t <= 15) out.lvl15 = hud.level;
-    if (t <= 90) out.lvl90 = hud.level;
-    if (t < next) continue;
-    next += 1;
-    const v = sim.run.view;
-    const e = v.enemies;
-    let alive = 0;
-    let on = 0;
-    for (let i = 0; i < e.count; i++) {
-      if (e.phase[i] === PHASE_DYING) continue;
-      alive++;
-      if (onScreen(e.x[i]! - v.hero.x, e.z[i]! - v.hero.z)) on++;
-    }
-    sum.on[b]! += on;
-    sum.alive[b]! += alive;
-    count[b]!++;
-    out.peak[b] = Math.max(out.peak[b]!, on);
-    out.mostShards = Math.max(out.mostShards, v.shards.count);
-    out.mostAlive = Math.max(out.mostAlive, e.count);
-  }
-  out.end = sim.w.time;
-  out.early = earlyN > 0 ? earlySum / earlyN : 0;
-  // A minute the night ended in does not count.
-  for (let m = 0; m < 10; m++) if (out.end < (m + 1) * 60 - 1) out.lull[m] = -1;
-  if (out.end < 15) out.lvl15 = 0;
-  if (out.end < 90) out.lvl90 = 0;
-  if (out.end >= NIGHT.dawn - 1) out.lvl600 = sim.run.hud().level;
-  for (let i = 0; i < n; i++) {
-    out.on.push(count[i]! > 0 ? sum.on[i]! / count[i]! : -1);
-    out.alive.push(count[i]! > 0 ? sum.alive[i]! / count[i]! : -1);
-  }
-  return out;
-}
-
-const median = (a: number[]) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)]!;
-/** The median over the nights that played the whole bucket. */
-function mid(nights: Paced[], pick: (p: Paced) => number[], b: number): number {
-  const got = nights.filter((p) => p.end >= BUCKETS[b + 1]! - 1).map((p) => pick(p)[b]!);
-  return got.length > 0 ? median(got) : -1;
-}
-
-/** One kiter night per seed, played once for every test that asks. */
-const kited = new Map<number, Paced>();
-function kiteNight(seed: number): Paced {
-  let p = kited.get(seed);
-  if (!p) {
-    p = pace(seed, kiteInput);
-    kited.set(seed, p);
-  }
-  return p;
-}
-
 describe('the curve of the night', () => {
   const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+  let kites: Paced[] = [];
   let bots: Paced[] = [];
-  const kite = () => SEEDS.map(kiteNight);
-  const bot = () => {
-    if (bots.length === 0) bots = SEEDS.map((s) => pace(s, botInput));
-    return bots;
-  };
+  // Played once, side by side on worker threads (pace-pool.ts).
+  beforeAll(async () => {
+    [kites, bots] = await Promise.all([play('kite', SEEDS), play('bot', SEEDS)]);
+  }, 900_000);
+  const kite = () => kites;
+  const bot = () => bots;
 
   /**
    * Dead on screen (mean over the bucket, median over seeds), least and most. The table in the
@@ -253,26 +90,27 @@ describe('the curve of the night', () => {
     }
   }, 600_000);
 
-  it('brings the kiter to level 22 or more by dawn, with the shards coming along', () => {
-    const dawn = kite().filter((p) => p.lvl600 > 0);
-    // Measured: 5 of 8 kiters see 10:00 (they never use a font), at levels 23 to 27.
-    expect(dawn.length).toBeGreaterThanOrEqual(4);
-    expect(median(dawn.map((p) => p.lvl600))).toBeGreaterThanOrEqual(22);
+  it('keeps the shards coming along', () => {
+    // (How many see dawn, and at what level, is held over thirty-two seeds in pace-danger: one
+    // set of eight sees 3 to 5 dawns, too few to say.)
     for (const p of kite()) expect(p.mostShards).toBeLessThan(30);
     expect(SHARD_GATHER.most).toBeLessThan(30);
   }, 600_000);
 
   /**
    * A lull is fewer, not none. The fewest dead in frame during each minute's lull, after 0:20:
-   * [worst seed, median seed] for minutes 1 to 5. Measured kiter / bot: worst 23/25, 24/24,
-   * 27/37, 37/33, 48/38; median 30/30, 34/35, 41/40, 41/47, 53/54. (Round 1: six at 1:00.)
+   * [worst seed, median seed] for minutes 1 to 5. The worst of eight is an extreme, so it swings:
+   * over the six sets of eight in seeds 1 to 48, kiter / bot, the worst ran 20-29 / 19-28,
+   * 20-34 / 25-35, 27-35 / 30-37, 23-43 / 25-40 and 37-46 / 31-53, and the floor is the mean less
+   * two standard deviations of those. The median of eight holds still: 30-34 / 29-35, 34-38 /
+   * 36-39, 38-42 / 39-42, 43-47 / 44-50 and 50-57 / 51-57. (Round 1: six at 1:00.)
    */
   const LULL: [number, number][] = [
-    [18, 25],
-    [20, 29],
-    [23, 35],
-    [28, 37],
-    [34, 46],
+    [16, 25],
+    [18, 29],
+    [25, 35],
+    [21, 37],
+    [28, 46],
   ];
 
   it('never empties the screen in a lull: 25 of the dead at minute one, twice that by five', () => {
@@ -298,94 +136,6 @@ describe('the curve of the night', () => {
     expect(NIGHT_STAGES[0]!.screen * LULL_SCREEN).toBeGreaterThanOrEqual(25);
     expect(NIGHT_STAGES[4]!.screen * LULL_SCREEN).toBeGreaterThanOrEqual(60);
   });
-});
-
-/**
- * Round 4 measured (median lows, minutes 1 to 10): 93, 76, 74, 72, 70, 66, 50, 55, 49, 47%.
- * Round 3: danger. A walking warden who keeps the dead behind them (the kiter) is the measure,
- * over sixteen seeds: eight was few enough that one night moved every number.
- * Measured: dawn on 8 of 16; deaths at 3:36, 4:39, 4:53, 5:24, 8:11, 8:21, 9:39 and 9:44;
- * lowest life in minutes 2 to 10, median of those still up: 74, 62, 78, 74, 73, 71, 82, 69, 56%.
- */
-describe('the danger of the night', () => {
-  const SEEDS = Array.from({ length: 16 }, (_, k) => k + 1);
-  const nights = () => SEEDS.map(kiteNight);
-  const won = (p: Paced) => p.end >= NIGHT.dawn - 1;
-
-  it('costs a walking warden life in every minute from the second: 55 to 90% at the lowest, and more late', () => {
-    const all = nights();
-    for (let b = 4; b <= 11; b++) {
-      const low = mid(all, (p) => p.low, b);
-      // From 6:00 the headstones and the earth come whatever you kill: in minutes 7 to 10 the
-      // lows go deeper (the brief's two dips under half live there).
-      const late = b >= 8;
-      expect(low, `minute ${b - 1}`).toBeGreaterThanOrEqual(late ? 0.35 : 0.55);
-      expect(low, `minute ${b - 1}`).toBeLessThanOrEqual(late ? 0.85 : 0.9);
-    }
-    // The last minute is the worst of the night for those still standing.
-    expect(mid(all, (p) => p.low, 11)).toBeLessThan(0.7);
-  }, 900_000);
-
-  it('sends about half of them to dawn', () => {
-    const n = nights().filter(won).length;
-    // 50 to 65% of sixteen.
-    expect(n).toBeGreaterThanOrEqual(8);
-    expect(n).toBeLessThanOrEqual(11);
-  }, 900_000);
-
-  it('spreads the deaths over 4:00 to dawn: no minute takes more than three, the middle takes some', () => {
-    const ends = nights()
-      .filter((p) => !won(p))
-      .map((p) => p.end);
-    const per = new Array<number>(10).fill(0);
-    for (const e of ends) {
-      expect(e).toBeGreaterThanOrEqual(240);
-      per[Math.min(9, Math.floor(e / 60))]!++;
-    }
-    expect(Math.max(...per)).toBeLessThanOrEqual(3);
-    expect(per.filter((c) => c > 0).length).toBeGreaterThanOrEqual(4);
-    // Not only the last minutes: the middle of the night kills too.
-    expect(ends.filter((e) => e >= 330 && e < 480).length).toBeGreaterThanOrEqual(1);
-    expect(ends.filter((e) => e >= 480).length).toBeGreaterThanOrEqual(2);
-  }, 900_000);
-
-  it('brings most who see 6:00 under half life after it, many of them twice', () => {
-    // The brief asks two on the median; the median night has one, and a third have two or more.
-    // See the round 4 log.
-    const late = nights().filter((p) => p.end >= 360);
-    const dips = late.map((p) => p.dips);
-    expect(median(dips)).toBeGreaterThanOrEqual(1);
-    expect(dips.filter((d) => d >= 2).length * 3).toBeGreaterThanOrEqual(late.length);
-  }, 900_000);
-
-  it('lets a blind keyboard player, walking a fixed loop of short legs, live past 4:00', () => {
-    // Eight headings, 1.1 s each, round one way then the other: no looking at the screen.
-    const loop = (run: Run, out: RunInput) => {
-      const leg = Math.floor(run.hud().time / 1.1);
-      const block = Math.floor(leg / 13);
-      const dir = block % 2 ? -1 : 1;
-      const hd = ((((leg % 13) * dir + block * 5) % 8) + 8) % 8;
-      const a = (hd * Math.PI) / 4;
-      out.moveX = Math.cos(a);
-      out.moveZ = Math.sin(a);
-      return out;
-    };
-    const ends = Array.from({ length: 8 }, (_, k) => pace(k + 1, loop).end);
-    expect(median(ends)).toBeGreaterThan(240);
-  }, 900_000);
-
-  it('kills a warden who stands still between 0:30 and 2:00, on every seed', () => {
-    const stand = (_: Run, out: RunInput) => {
-      out.moveX = 0;
-      out.moveZ = 0;
-      return out;
-    };
-    for (let seed = 1; seed <= 8; seed++) {
-      const end = pace(seed, stand, { until: 130 }).end;
-      expect(end, `seed ${seed}`).toBeGreaterThan(30);
-      expect(end, `seed ${seed}`).toBeLessThan(120);
-    }
-  }, 900_000);
 });
 
 describe('a far larger yard', () => {

@@ -181,10 +181,13 @@ describe('twenty bot nights', () => {
       .sort((a, b) => a - b);
     expect(fights.length).toBeGreaterThanOrEqual(5);
     // Measured 28 s at the least and 56 s in the middle (it was 11 s and 91 s before the hide).
+    // Over 60 nights: 29 s at the least, 44 s in the middle; the median of a set of twenty ran
+    // 40, 68 and 42 s on nights 1-20, 21-40 and 41-60 (seven to eleven fights each, a long tail),
+    // so the band is 30 to 100 s, wide enough for one set's swing.
     expect(fights[0]!).toBeGreaterThanOrEqual(20);
     const median = fights[Math.floor(fights.length / 2)]!;
-    expect(median).toBeGreaterThanOrEqual(40);
-    expect(median).toBeLessThanOrEqual(90);
+    expect(median).toBeGreaterThanOrEqual(30);
+    expect(median).toBeLessThanOrEqual(100);
   }, 600_000);
 
   it('offer the union on every night that holds both halves, and earn the vow more often', () => {

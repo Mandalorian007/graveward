@@ -1,163 +1,36 @@
 /**
- * Nothing fx draws may hide the Warden. Real bot nights (the busy seeds), the game camera, and a
- * probe that casts a grid of rays through a box round him and evaluates every glow quad they
- * cross (hero.ts): the share of the box washed out or blacked out must stay small on every
- * frame, late at night and through the Bell-Eater's rise. `FX_LOG=1` prints the numbers.
+ * Nothing fx draws may hide the Warden. Real bot nights, the game camera, and a probe that casts
+ * a grid of rays through a box round him and evaluates every glow quad they cross (hero.ts): the
+ * share of the box washed out or blacked out must stay small on every frame, late at night and
+ * through the Bell-Eater's rise, on every seed from 1 to 8 (seeds 5-8 in hero-late.test.ts, so
+ * the two files run side by side). `FX_LOG=1` prints the numbers.
  */
 import { WARDEN_HEIGHT } from '@game/art';
-import { ParticleSystem } from '@thunderclap-engine/engine/fx';
-import { Lights, Renderer } from '@thunderclap-engine/engine/render';
-import { createFakeDevice, fakeRendererGpu } from '@thunderclap-engine/engine/testing';
 import { describe, expect, it } from 'vitest';
-import { botChoice, botInput } from '../rules/bot';
-import { createSim } from '../rules/run';
-import type { RunEvent, RunInput } from '../rules/types';
-import { createBasis, readBasis } from './batch';
-import { SHAPE_DISC, SHAPE_RING, SHAPE_STAR } from './glow';
+import { createBasis } from './batch';
+import { SHAPE_BEAM, SHAPE_DISC, SHAPE_RING, SHAPE_SIGIL, SHAPE_STAR } from './glow';
 import { HERO_HALF_H, HeroGuard, HeroProbe, shapeAlpha } from './hero';
-import { createFxOn } from './index';
+import { CAM_DIST, CAM_PITCH, heroNights, LIGHT_MAX, logSeen, night, WINDOWS } from './hero-night';
 
-const CAM_DIST = 22;
-const CAM_PITCH = (52 * Math.PI) / 180;
-const CAM_YAW = Math.PI / 4;
+const nights = heroNights('seeds 1-4', [1, 2, 3, 4]);
 
-/** The most of the box round the Warden fx may wash out or black out on any one frame. */
-const SHARE_MAX = 0.25;
-/** The most on average over a window. */
-const SHARE_MEAN = 0.03;
-/** The most light fx's point lights may throw on his chest (1 = a full-strength white light). */
-const LIGHT_MAX = 1.4;
-
-interface Seen {
-  frames: number;
-  max: number;
-  mean: number;
-  /** Frames with more than a tenth of the box gone. */
-  over: number;
-  light: number;
-  /** What covered him on the worst frame (probe.by). */
-  worst: string;
-}
-
-function night(seed: number, from: number, seconds: number, guard: boolean): Seen {
-  const fake = createFakeDevice();
-  const r = new Renderer(fakeRendererGpu(fake));
-  const particles = new ParticleSystem(r, { space: 'world', capacity: 8192, blend: 'additive' });
-  const fx = createFxOn(r, particles);
-  r.camera.setPerspective((40 * Math.PI) / 180, 16 / 9, 0.5, 160);
-  const basis = createBasis();
-  const probe = new HeroProbe(basis);
-  fx.setProbe(probe);
-  fx.setGuard(guard);
-  const sim = createSim({ seed, classId: 'warden' });
-  const run = sim.run;
-  const input: RunInput = { moveX: 0, moveZ: 0 };
-  const events: RunEvent[] = [];
-  const lights = new Lights();
-  const eye = [0, 0, 0];
-  const at = [0, 0, 0];
-  const out: Seen = { frames: 0, max: 0, mean: 0, over: 0, light: 0, worst: '' };
-  const end = from + seconds;
-  for (let step = 0; step < end * 60 * 2; step++) {
-    const p = run.pending;
-    if (p) {
-      if (p.kind === 'ended') break;
-      const c = p.kind === 'dawn' ? ({ kind: 'stay' } as const) : botChoice(run);
-      if (!c) break;
-      run.choose(c);
-      continue;
-    }
-    sim.w.hero.hp = sim.w.hero.hpMax;
-    run.step(botInput(run, input), 1 / 60);
-    const n = run.drainEvents(events);
-    const t = run.hud().time;
-    if (t >= end) break;
-    if (t < from - 1) continue;
-    const v = run.view;
-    fx.onEvents(events, n);
-    fx.update(1 / 60);
-    particles.update(1 / 60);
-    const flat = CAM_DIST * Math.cos(CAM_PITCH);
-    eye[0] = v.hero.x - flat * Math.sin(CAM_YAW);
-    eye[1] = CAM_DIST * Math.sin(CAM_PITCH);
-    eye[2] = v.hero.z + flat * Math.cos(CAM_YAW);
-    at[0] = v.hero.x;
-    at[2] = v.hero.z;
-    r.camera.lookAt(eye, at);
-    // The probe reads the same camera fx is about to.
-    readBasis(r.camera, basis);
-    const frame = r.beginFrame(t, 1 / 60);
-    lights.points.length = 0;
-    frame.lights = lights;
-    fx.draw(frame, r.camera, v, 1);
-    r.endFrame();
-    if (t < from) continue;
-    const share = probe.share();
-    out.frames++;
-    out.mean += share;
-    if (share > out.max) {
-      out.max = share;
-      out.worst = `t ${t.toFixed(2)}`;
-      for (let i = 0; i < probe.by.length; i++) {
-        if (probe.by[i]! > 1) out.worst += ` ${i}:${probe.by[i]!.toFixed(0)}`;
-      }
-    }
-    if (share > 0.1) out.over++;
-    let lit = 0;
-    for (const l of lights.points) {
-      const d = Math.hypot(
-        l.position[0]! - v.hero.x,
-        l.position[1]! - WARDEN_HEIGHT * 0.6,
-        l.position[2]! - v.hero.z,
-      );
-      const f = Math.max(0, 1 - d / l.radius);
-      lit += Math.max(l.color[0]!, l.color[1]!, l.color[2]!) * f * f;
-    }
-    out.light = Math.max(out.light, lit);
-  }
-  expect(fake.errors).toEqual([]);
-  fx.dispose();
-  out.mean /= Math.max(1, out.frames);
-  return out;
-}
-
-const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env;
-const log = (what: string, s: Seen) => {
-  if (!env?.FX_LOG) return;
-  console.log(
-    `${what}: frames ${s.frames} share max ${s.max.toFixed(2)} mean ${s.mean.toFixed(3)} ` +
-      `over a tenth ${s.over} light ${s.light.toFixed(2)} worst ${s.worst}`,
-  );
-};
-
-describe('nothing hides the Warden', () => {
-  const seeds = (env?.FX_SEEDS ?? '1,4').split(',').map(Number);
-  for (const seed of seeds) {
-    for (const [name, from, seconds] of [
-      ['late night', 545, 25],
-      ['the Bell-Eater', 598, 22],
-    ] as const) {
-      it(`seed ${seed}, ${name}: fx never covers more than a small share of him`, () => {
-        const s = night(seed, from, seconds, true);
-        log(`seed ${seed} ${name}`, s);
-        expect(s.frames).toBeGreaterThan(600);
-        expect(s.max).toBeLessThanOrEqual(SHARE_MAX);
-        expect(s.mean).toBeLessThanOrEqual(SHARE_MEAN);
-        expect(s.light).toBeLessThanOrEqual(LIGHT_MAX);
-      }, 180_000);
-    }
-  }
-
-  // Seed 4's late night: since pacing round 3 its crowd is the busiest of the seeds tried (1-5),
-  // so the guard has the most to cut there (guard off: 41 frames over a tenth, on: 35).
-  it('would catch it: with the rule off, the same night covers him', () => {
-    const off = night(4, 545, 25, false);
-    const on = night(4, 545, 25, true);
-    log('seed 4 late night, guard off', off);
-    expect(off.light).toBeGreaterThan(LIGHT_MAX);
+describe('nothing hides the Warden: the test would catch it', () => {
+  // Seed 3 is among the busiest round him. With the rule off (no cut, no warning drawn under him)
+  // the same night bleaches his chest (light near 5 against a bound of 1.4) and covers a tenth of
+  // him on dozens of frames, not a handful. The worst single frame (0.2 to 0.4 off) moves with the
+  // skills in play, so the catch rests on what does not: the light and the count of bad frames.
+  it('with the rule off, the same night covers him past the bound', () => {
+    const off = night(3, WINDOWS, false).seen;
+    const on = nights.get(3) ?? night(3, WINDOWS, true).seen;
+    for (let i = 0; i < WINDOWS.length; i++) logSeen(`seed 3 ${WINDOWS[i]![0]}, rule off`, off[i]!);
     // (The probe itself is shown to see a covering quad in 'the probe sees a disc over him'.)
-    expect(off.over).toBeGreaterThan(on.over);
-  }, 180_000);
+    for (let i = 0; i < WINDOWS.length; i++) {
+      expect(off[i]!.light).toBeGreaterThan(2 * LIGHT_MAX);
+      expect(off[i]!.over).toBeGreaterThan(4 * on[i]!.over + 10);
+      expect(off[i]!.mean).toBeGreaterThan(2 * on[i]!.mean);
+      expect(off[i]!.max).toBeGreaterThan(on[i]!.max);
+    }
+  }, 120_000);
 });
 
 describe('the hero guard', () => {
@@ -206,6 +79,42 @@ describe('the hero guard', () => {
     expect(guard.keep(bill(0, y, 0, 2.4, 2.4), prm(SHAPE_DISC, 0.9), true)).toBeLessThan(0.2);
     expect(guard.keep(bill(0, y, 0, 2.4, 2.4), prm(SHAPE_STAR, 0), true)).toBeLessThan(0.5);
     expect(guard.keep(bill(6, y, -6, 2.4, 2.4), prm(SHAPE_DISC, 0.9), true)).toBe(1);
+  });
+
+  it('cuts a short bright link or a sigil lying over him, though each is small next to him', () => {
+    const y = WARDEN_HEIGHT * 0.5;
+    // A link of a chain crossing his chest, and a sigil hovering between him and the camera.
+    expect(guard.keep(bill(0.1, y, 0.1, 0.3, 0.75), prm(SHAPE_BEAM, 0.5), true)).toBeLessThan(0.4);
+    const near = bill(cam.bx * 4, y + 1 + cam.by * 4, cam.bz * 4, 1.1, 1.4);
+    expect(guard.keep(near, prm(SHAPE_SIGIL, 0), true)).toBeLessThan(0.4);
+    // The same link a step to his side is left alone.
+    expect(guard.keep(bill(1.6, y, -1.6, 0.3, 0.75), prm(SHAPE_BEAM, 0.5), true)).toBe(1);
+  });
+
+  it('sends a warning on the ground that reaches him under him, and leaves a far one on top', () => {
+    const ring = new Float32Array([3, 0, 0, 0, 0, 1, 0, 0.09, 0, 0, 3, 0]);
+    expect(guard.under(ring)).toBe(true);
+    const far = new Float32Array([3, 0, 0, 8, 0, 1, 0, 0.09, 0, 0, 3, -8]);
+    expect(guard.under(far)).toBe(false);
+    // Only flat marks: a billboard over him is cut, not moved.
+    expect(guard.under(bill(0, WARDEN_HEIGHT * 0.5, 0, 1, 1))).toBe(false);
+  });
+
+  it("sends the Bell-Eater's charge lane and a slam's rim under him when they cross him", () => {
+    // A strip as GlowBatch.strip lays it: 1.4 m wide, from (-6, 2) to (6, -2), through his feet.
+    const strip = (ax: number, az: number, bx: number, bz: number, hw: number) => {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const len = Math.hypot(dx, dz);
+      const px = (-dz / len) * hw * 2;
+      const pz = (dx / len) * hw * 2;
+      return new Float32Array([px, 0, dx, (ax + bx) / 2, 0, 1, 0, 0.05, pz, 0, dz, (az + bz) / 2]);
+    };
+    expect(guard.under(strip(-6, 2, 6, -2, 0.7))).toBe(true);
+    // One segment of a slam's rim line, passing a step from him.
+    expect(guard.under(strip(0.6, -1, 0.6, 1, 0.3))).toBe(true);
+    // The same lane twelve metres off is left on top, where the crowd cannot hide it.
+    expect(guard.under(strip(-6, 14, 6, 10, 0.7))).toBe(false);
   });
 
   it('lets a thin ring round his feet through nearly whole', () => {

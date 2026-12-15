@@ -579,3 +579,63 @@ Requests:
 - QA/HUD: `codex.spec.ts`, "a pad turns pages with the bumpers", failed once in a full e2e run (section still on "skills"). It then passed 15 of 15 on its own and in a full re-run, so it is a flake, not this lane's.
 
 Gate: `NODE_ENV=development pnpm check` 808/808, `pnpm build` ok, `pnpm test:e2e` 39 passed (on the second run; see the flake above).
+
+# Wave 5 (w5-robust, 2026-12-14): robust guards
+
+## Robust guards
+
+The balance and pace tests were held on 8 or 16 seeds, and one seed set's swing alone could cross
+their bounds, so an unrelated branch failed them. Measured on main 0f9415f over seed sets 1-16,
+17-32 and 33-48 (kiter), sets of 8 for the curve, and nights 1-20, 21-40 and 41-60 for the bot.
+Each bound below is now centred on the larger sample, with about two standard errors of margin.
+
+| Test (file) | Statistic | Sets measured | 48 / 60 | Old sample, bound | New sample, bound |
+| --- | --- | --- | --- | --- | --- |
+| danger: dawn (pace-danger) | dawn count | 8, 7, 7 of 16 | 22 of 48 | 16, 8..11 | 32, 9..20 |
+| danger: deaths spread | most deaths in one minute | 3, 5, 3 | 9 of 26 | 16, max ≤ 3 | 32, max ≤ half the deaths |
+| danger: middle and late deaths | deaths in 5:30-8:00 / after 8:00 | 3-4 / 4-6 of 16 | 10 / 15 | 16, ≥ 1 / ≥ 2 | 32, ≥ 2 / ≥ 4 |
+| danger: lows minutes 3-6 | median low life | min 5: 0.85, 0.92, 0.87 | 0.89 | 16, 0.55..0.90 | 32, 0.55..0.95 |
+| danger: low minute 10 | median low life | 0.45, 0.17, 0.53 | 0.45 | 16, 0.35..0.85 and < 0.7 | 32, < 0.7 only |
+| danger: dips | night share with 2+ dips | 0.40, 0.40, 0.40 | 0.40 | 16, ≥ 1/3 | 32, ≥ 1/4 |
+| curve: kiter dawn (pace) | dawns of 8 | 3 to 5 | 22 of 48 | 8, ≥ 4 | moved to danger (32) |
+| curve: lull worst, min 1-5 | fewest in frame, worst of 8 | kiter 20-29, 20-34, 27-35, 23-43, 37-46; bot 19-28, 25-35, 30-37, 25-40, 31-53 | 19, 20, 27, 23, 31 | 8, 18/20/23/28/34 | 8, 16/18/25/21/28 (mean less 2 sd of the six sets) |
+| curve: lull median, min 1-5 | median of 8 | 29-35, 34-39, 38-42, 43-50, 50-57 | 30, 36, 39, 46, 53 | 8, 25/29/35/37/46 | unchanged |
+| stand still (pace-still) | dead by 2:00 | 15, 11, 10 of 16 | 36 of 48 | 8, every seed < 2:00 | 24, ≥ 14, median < 1:30, none < 0:30 |
+| stand still (review) | dead by 2:00 | | 36 of 48 | 10, every seed | 10, ≥ 5, none < 0:30 |
+| bot nights: fight (sim) | median Bell-Eater fight | 40, 68, 42 s | 44 s | 20, 40..90 s | 20, 30..100 s |
+| hero cover (fx/hero) | worst share of him covered | seeds 2, 3, 6, 8 over 0.25 | | seeds 1 and 4, max ≤ 0.25 | seeds 1-8, every window, max ≤ 0.25 |
+
+Held as they were (every set well inside): dead on screen and alive rails, first kill, levels at
+0:15 and 1:30, shards, the loop walker (median 5:04 to 5:47 on every set of eight), the bot nights'
+dawn, lived, union and vow counts, and the dawn level (24 or 25 on every set).
+
+**Speed.** The kiter and bot nights for the curve and the danger are now played on worker threads
+(`rules/pace-pool.ts`, four at a time, loaded through tsx), and the shared night recorder moved to
+`rules/pace-night.ts`, so pace.test, pace-danger.test and pace-still.test run side by side. 32 kiter
+nights take 34 s instead of 140 s in a row. Full suite, under the same shared load: 118.7 s before,
+130 s after; the long pole is now `sim.test` "twenty bot nights" (86 s), untouched.
+
+**Broken changes, tried locally and not committed.**
+- All damage to the Warden halved (`World.hurt`): five tests fail (danger lows, dawn 21 of 32 over
+  20, deaths spread, stand still median 1:32, bot nights won 14 over 13).
+- Enemy contact damage halved (`dmgScale` only): one fails (minute 5 low 0.951). Contact is not
+  what kills the kiter; the elites' and hazards' blows are.
+- The Gravedigger's Arc's damage doubled: no balance test fails; only promise.test's card text
+  check (42 against 21) catches it. The night holds the crowd to the stage's count, so the kiter's
+  dawn (15 of 32) and level (25) do not move. A skill's balance needs its own guard (Request).
+
+## Hero cover (fx, this lane's other half)
+
+Seeds 1-8 failed the 0.25 bound at the Bell-Eater on 2, 3, 6 and 8 (to 0.33). Causes: short bright
+chain links on the top layer, each under the cut alone; a Named sigil hanging between camera and
+Warden (the guard had no perspective); warnings on the ground drawn on top at his feet (the
+Bell-Eater's charge lane, slam and toll rims, Knight lanes, earth rings). Now the guard projects
+each quad onto the plane through him, and a top-layer ground mark that reaches him is drawn in the
+depth-tested glow batch instead (under his body, still over the crowd's floor). Worst after: 0.16;
+the skills lane's seed 1 at the Bell-Eater, 0.31 before, is 0.13 with this fix.
+
+## Requests
+- A per-skill balance guard (damage per second on a fixed dummy crowd, per rank), so doubling one
+  skill fails a test that is about balance.
+- `sim.test` "twenty bot nights" is the suite's long pole (86 s): its nights could go through a
+  pool like `pace-pool.ts`.

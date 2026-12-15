@@ -98,6 +98,11 @@ class BatchBase {
   probe: HeroProbe | null = null;
   /** This batch ignores depth (it draws over everything). */
   onTop = false;
+  /**
+   * Where a ground mark of this (on-top) batch goes when it reaches the Warden: a depth-tested
+   * batch of the same blend, so he stands over it rather than under it (hero.ts `under`).
+   */
+  under: BatchBase | null = null;
   /** This batch is alpha-blended (it darkens), not additive. */
   darkens = false;
 
@@ -143,6 +148,15 @@ class BatchBase {
       return;
     }
     const g = this.guard;
+    const u = this.under;
+    if (u !== null && g?.under(this.m)) {
+      u.m.set(this.m);
+      u.tint.set(this.tint);
+      u.prm.set(this.prm);
+      u.ip.emissive = this.ip.emissive;
+      u.push();
+      return;
+    }
     const keep = g === null ? 1 : g.keep(this.m, this.prm, this.onTop);
     if (keep < 1) {
       const a = this.tint[3]!;
