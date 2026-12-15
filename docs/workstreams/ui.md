@@ -282,3 +282,10 @@ I swept every menu and panel at 390x844, 844x390, 1366x768 and 1920x1080. Screen
 - Gear copy is now written from each piece's own `params` and `mods` in `content/gear.ts`. `SOURCE` entries take `text`/`cost` as functions, and `GEAR` resolves them to strings, so consumers are unchanged and the resolved strings are byte-identical to before. The coverage test now fails when gear copy says a number (digits, percents, or words like "twice", "a third", "ten") that the piece's data does not hold.
 - Not done: the daily rule copy ("a fifth faster", "1:30") still hardcodes its numbers.
 - Branch was not merged with main: auto mode blocks `git merge main`. This work is on top of 4120982.
+
+## Wave 8: copy fixes (2026-12-14)
+- Chain banner: a union that cashes in its own state no longer names itself twice ("Breaking Wheel sets it up. Breaking Wheel sets it off."). The line comes from `chainHalvesLine` in `ui/copy.ts`, which names the two skills the union joins ("Coffin Nails and Hearse Wheel, joined, set it up and set it off."). A unit test runs every union and vow against every skill, on both ends, and fails if a line names one skill twice.
+- Daily rules: `content/daily.ts` writes each line from its own `params` (and `PLAIN_FIRST_KNIGHT`, held equal to the director's `firstElite` by a test). The coverage test now also reads daily copy, including clock times such as "1:30" and "a fifth", and fails on any number the rule's data does not hold.
+- `tests/e2e/codex.spec.ts`: the pad press is held and released across animation frames, not 120 ms of wall clock.
+- `index.html`: an inline SVG favicon (a bone headstone on iron, bronze ground line), so the site no longer asks for `/favicon.ico`.
+- Shared files touched: `ui/hud.ts` (calls `chainHalvesLine`), `content/daily.ts`, `index.html`, `tests/e2e/codex.spec.ts`.

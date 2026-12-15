@@ -35,6 +35,7 @@ import { bandsFor, type HudBands } from './bands';
 import {
   CHAIN_COUNT,
   chainCopy,
+  chainHalvesLine,
   clock,
   eliteName,
   GEAR_SLOTS,
@@ -1208,9 +1209,7 @@ export function buildHud(ctx: HudCtx): HudView {
                 2,
                 FIRST_CHAIN_SECONDS,
                 c ? c.state : null,
-                SKILLS[e.from] && SKILLS[e.to]
-                  ? `${skillName(e.from)} sets it up. ${skillName(e.to)} sets it off.`
-                  : '',
+                chainHalvesLine(e.from, e.to),
               );
               if (up) chainNextAt[index] = ran + TAG_REPEAT;
             } else {

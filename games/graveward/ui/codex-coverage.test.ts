@@ -17,12 +17,13 @@ import {
   SIGN_NAME,
   STATE_LORE,
 } from '../content/codex';
-import { NIGHT_RULES } from '../content/daily';
+import { NIGHT_RULES, PLAIN_FIRST_KNIGHT } from '../content/daily';
 import { GEAR, GEAR_IDS, pct } from '../content/gear';
 import { KEEPSAKES } from '../content/keepsakes';
 import { RITES } from '../content/rites';
 import { CHAINS, SKILLS } from '../content/skills';
 import { seededSave } from '../game/codex-seed';
+import { NIGHT } from '../rules/director';
 import { createRun, deathText } from '../rules/run';
 import { SHRINE_PLACES } from '../rules/shrines';
 import { ATTACKS } from '../rules/tally';
@@ -191,6 +192,7 @@ function saidNumbers(line: string): number[] {
   const WORD: Record<string, number> = {
     twice: 2,
     half: 0.5,
+    fifth: 0.2,
     third: 1 / 3,
     quarter: 0.25,
     'three quarters': 0.75,
@@ -206,10 +208,11 @@ function saidNumbers(line: string): number[] {
   };
   const out: number[] = [];
   const re =
-    /(\d+(?:\.\d+)?)(%?)|\b(three quarters|twice|half|third|quarter|two|three|four|five|six|seven|eight|nine|ten)\b/g;
+    /(\d+):(\d\d)|(\d+(?:\.\d+)?)(%?)|\b(three quarters|twice|half|third|quarter|fifth|two|three|four|five|six|seven|eight|nine|ten)\b/g;
   for (const m of line.matchAll(re)) {
-    if (m[1]) out.push(Number(m[1]) / (m[2] ? 100 : 1));
-    else out.push(WORD[m[3]!]!);
+    if (m[1]) out.push(Number(m[1]) * 60 + Number(m[2]));
+    else if (m[3]) out.push(Number(m[3]) / (m[4] ? 100 : 1));
+    else out.push(WORD[m[5]!]!);
   }
   return out;
 }
@@ -250,6 +253,29 @@ describe('codex coverage: gear copy reads its own numbers', () => {
       1 / 3,
       0.75,
     ]);
+  });
+});
+
+describe('codex coverage: daily rules read their own numbers', () => {
+  it('says no number its params do not hold', () => {
+    for (const r of Object.values(NIGHT_RULES)) {
+      const v = Object.values(r.params).filter((x): x is number => typeof x === 'number');
+      const can = new Set<number>([PLAIN_FIRST_KNIGHT]);
+      for (const a of v) for (const c of [a, a - 1, 1 - a]) can.add(c);
+      for (const n of saidNumbers(r.text)) {
+        const ok = [...can].some((c) => Math.abs(c - n) <= 0.011 * Math.max(1, Math.abs(n)));
+        expect(ok, `${r.id} says ${n} ("${r.text}") but its data does not hold it`).toBe(true);
+      }
+    }
+  });
+
+  it('measures the early knight from the plain night', () => {
+    expect(PLAIN_FIRST_KNIGHT).toBe(NIGHT.firstElite);
+    expect(NIGHT_RULES['early-knight'].text).toBe(
+      'The first Grave Knight rises at 1:30, not 2:30.',
+    );
+    expect(NIGHT_RULES['quick-dead'].text).toBe('The common dead walk a fifth faster all night.');
+    expect(saidNumbers('rises at 1:30, a fifth')).toEqual([90, 0.2]);
   });
 });
 

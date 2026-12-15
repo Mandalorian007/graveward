@@ -3,7 +3,19 @@
  * and read from the pause menu without the night moving on.
  */
 import { expect, test } from './fixtures';
-import { armed, autoPick, boot, button, DEV_URL, gw, panel, screen, shot, tap } from './helpers';
+import {
+  armed,
+  autoPick,
+  boot,
+  button,
+  DEV_URL,
+  frames,
+  gw,
+  panel,
+  screen,
+  shot,
+  tap,
+} from './helpers';
 
 const night = (q: string) => `${DEV_URL}?scene=night&${q}`;
 
@@ -227,11 +239,15 @@ test('a pad turns pages with the bumpers and B goes back', async ({ page }) => {
     };
     navigator.getGamepads = () => [pad as unknown as Gamepad];
   });
+  // Held and released across frames, like tap(): the game reads the pad once a frame, so a
+  // wall-clock hold can fall between frames on a loaded machine.
   const press = async (b: number) => {
     await page.evaluate((n) => (window as unknown as { __pad: Set<number> }).__pad.add(n), b);
-    await page.waitForTimeout(120);
+    await frames(page);
+    await frames(page);
     await page.evaluate((n) => (window as unknown as { __pad: Set<number> }).__pad.delete(n), b);
-    await page.waitForTimeout(120);
+    await frames(page);
+    await frames(page);
   };
   await boot(page, DEV_URL);
   const codex = await openSeeded(page, 'some');
