@@ -12,8 +12,11 @@
  * first.
  * Oath, No Trespass: the dead that walk into a standing fence are speared on it: hurt, and
  * Pinned.
+ * Awakened Oath, Driven Deep (Tallow): each second a row stands, its pickets drive up again and
+ * spear what is on them, at `driven` of the burst's damage.
  *
- * Actors: one 'row' per standing row. x,z = its middle, y = how many pickets, yaw = the way the
+ * Actors: one 'row' per standing row. x,z = its middle, y = how many pickets (plus 0..0.4 while
+ * Driven Deep drives them up again), yaw = the way the
  * row runs, t = 0..1 of its standing time, scale = half its length (m).
  */
 import { F_ELITE, K_BRUTE } from '../enemies';
@@ -51,6 +54,9 @@ export const FENCE = {
   secondGap: 1.9,
   /** No Trespass: walking into the fence does this share of the row's damage. */
   contact: 0.5,
+  /** Driven Deep: seconds between drives, and the share of the burst's damage each one does. */
+  driveEvery: 1,
+  driven: 0.6,
   maxRows: 8,
 } as const;
 
@@ -73,7 +79,30 @@ export function createFence(): SkillRuntime {
   const count = new Uint8Array(MAX);
   const ttl = new Float32Array(MAX);
   const life = new Float32Array(MAX);
+  /** Driven Deep: seconds to the row's next drive. */
+  const drive = new Float32Array(MAX);
   let n = 0;
+
+  /** Everything standing on row k is speared: hurt, and held on the picket. */
+  const spear = (w: World, k: number, dmg: number) => {
+    const x = cx[k]!;
+    const z = cz[k]!;
+    const ax = ux[k]!;
+    const az = uz[k]!;
+    const h = half[k]!;
+    const v = w.en.view;
+    const c = w.grid.query(w.en, x, z, h + FENCE.spear + 0.3, w.q0);
+    for (let q = 0; q < c; q++) {
+      const i = w.q0[q]!;
+      const dx = v.x[i]! - x;
+      const dz = v.z[i]! - z;
+      const along = dx * ax + dz * az;
+      const across = dx * az - dz * ax;
+      const r = w.en.r[i]!;
+      if (Math.abs(along) > h + 0.3 + r || Math.abs(across) > FENCE.spear + r) continue;
+      if (!w.hit(i, dmg, 'fence-line')) w.pin(i, FENCE.pin, 'fence-line');
+    }
+  };
 
   const erupt = (
     w: World,
@@ -101,19 +130,8 @@ export function createFence(): SkillRuntime {
     count[k] = pickets;
     ttl[k] = stand;
     life[k] = stand;
-    // Everything standing on the row is speared: hurt, and held on the picket.
-    const v = w.en.view;
-    const c = w.grid.query(w.en, x, z, h + FENCE.spear + 0.3, w.q0);
-    for (let q = 0; q < c; q++) {
-      const i = w.q0[q]!;
-      const dx = v.x[i]! - x;
-      const dz = v.z[i]! - z;
-      const along = dx * ax + dz * az;
-      const across = dx * az - dz * ax;
-      const r = w.en.r[i]!;
-      if (Math.abs(along) > h + 0.3 + r || Math.abs(across) > FENCE.spear + r) continue;
-      if (!w.hit(i, dmg, 'fence-line')) w.pin(i, FENCE.pin, 'fence-line');
-    }
+    drive[k] = FENCE.driveEvery;
+    spear(w, k, dmg);
   };
 
   const rt: SkillRuntime = {
@@ -121,7 +139,8 @@ export function createFence(): SkillRuntime {
     cooldown01: 0,
     step(w: World, s: OwnedSkill, dt: number) {
       const rank = rankOf(s);
-      const oath = oathOf(s) !== null;
+      const oath = oathOf(s) === 'oath';
+      const driven = oathOf(s) === 'awakened';
       const h = w.hero;
       const v = w.en.view;
       const en = w.en;
@@ -197,8 +216,18 @@ export function createFence(): SkillRuntime {
             count[k] = count[n]!;
             ttl[k] = ttl[n]!;
             life[k] = life[n]!;
+            drive[k] = drive[n]!;
           }
           continue;
+        }
+        if (driven) {
+          drive[k]! -= dt;
+          if (drive[k]! <= 0) {
+            // Driven Deep: the pickets drive up again (the burst's sound and dust once more).
+            drive[k]! += FENCE.driveEvery;
+            spear(w, k, dmg * FENCE.driven);
+            w.cast('fence-line', cx[k]!, cz[k]!, Math.atan2(ux[k]!, uz[k]!));
+          }
         }
         const x = cx[k]!;
         const z = cz[k]!;
@@ -233,7 +262,8 @@ export function createFence(): SkillRuntime {
           'fence-line',
           'row',
           x,
-          count[k]!,
+          // Driven Deep: a fraction on the count while the pickets drive up again.
+          count[k]! + (driven ? 0.4 * Math.max(0, 1 - (FENCE.driveEvery - drive[k]!) / 0.15) : 0),
           z,
           Math.atan2(ax, az),
           1 - ttl[k]! / life[k]!,

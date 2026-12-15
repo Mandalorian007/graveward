@@ -4,7 +4,7 @@ import { cardText } from '../../content/cards';
 import { GEAR, GEAR_IDS, isGearId } from '../../content/gear';
 import { KEEPSAKES } from '../../content/keepsakes';
 import { RITES } from '../../content/rites';
-import { chains, maxRank, SKILLS } from '../../content/skills';
+import { chains, maxRank, SKILLS, unionOf } from '../../content/skills';
 import { createRandom, type Random } from '../rng';
 import type { BuildState, Card, KeepsakeId, OwnedSkill, SkillId } from '../types';
 import { printNight } from './deal-print';
@@ -88,7 +88,8 @@ function checkHand(b: BuildState, hand: readonly Card[]): void {
             (s) =>
               chains(id, s.id) ||
               (id === 'ossuary-choir' && SKILLS[s.id].school === 'candle') ||
-              (s.id === 'ossuary-choir' && SKILLS[id].school === 'candle'),
+              (s.id === 'ossuary-choir' && SKILLS[id].school === 'candle') ||
+              (unionOf(id) !== null && unionOf(id) === unionOf(s.id)),
           )
           .map((s) => s.id);
         expect(c.chainsWith).toEqual(expected);
@@ -144,7 +145,7 @@ function checkBuild(b: BuildState): void {
   for (const s of b.skills) {
     expect(s.rank).toBeGreaterThanOrEqual(1);
     expect(s.rank).toBeLessThanOrEqual(maxRank(s.id));
-    if (s.rank === 6 && s.id !== 'funeral-march') expect(s.oath).not.toBeNull();
+    if (s.rank === 6 && SKILLS[s.id].special !== 'union') expect(s.oath).not.toBeNull();
     if (s.oath === 'awakened') expect(SKILLS[s.id].awakened).not.toBeNull();
   }
   for (const k of b.keepsakes) {
@@ -298,12 +299,15 @@ describe('dealCards: property-style over seeds', () => {
       b.skills[0]!.oath = 'oath';
       for (const c of dealCards(b, 10, createRandom(seed))) {
         if (c.kind !== 'skill') continue;
-        if (['hearse-wheel', 'pallbearers', 'murder-of-ravens'].includes(c.skill!)) chained++;
+        // Hearse Wheel is left out: it is also the other half of Breaking Wheel, so the union
+        // weight lifts it on top of the chain.
+        if (['pallbearers', 'murder-of-ravens'].includes(c.skill!)) chained++;
         if (['gravediggers-arc', 'passing-bell', 'last-words'].includes(c.skill!)) plain++;
       }
     }
-    expect(chained / plain).toBeGreaterThan(1.25);
-    expect(chained / plain).toBeLessThan(1.8);
+    const ratio = chained / 2 / (plain / 3);
+    expect(ratio).toBeGreaterThan(1.25);
+    expect(ratio).toBeLessThan(1.8);
   });
 
   it('always offers something you own on level 2', () => {
@@ -953,8 +957,10 @@ describe('gear', () => {
 });
 
 describe('rites', () => {
-  it('offers all three at dusk; a rite is taken once', () => {
-    expect(dealRites(createRandom(1))).toEqual(['salt', 'open-gate', 'mourning']);
+  it('offers three of the five at dusk; a rite is taken once', () => {
+    const dusk = dealRites(createRandom(1));
+    expect(dusk).toHaveLength(3);
+    expect(new Set(dusk).size).toBe(3);
     const b = build();
     applyRite(b, 'mourning');
     applyRite(b, 'mourning');
@@ -963,14 +969,23 @@ describe('rites', () => {
 });
 
 describe('keepsakes', () => {
-  it('each keepsake keys exactly the Awakened Oaths the pitch gives it', () => {
+  it('each keepsake keys exactly the Awakened Oaths the pitch and waves 4 and 6 give it', () => {
     const keys = Object.values(SKILLS)
       .filter((s) => s.awakened)
       .map((s) => [s.id, s.awakened!.needs]);
     expect(keys).toEqual([
       ['gravediggers-arc', 'whetstone'],
+      ['coffin-nails', 'spare-nails'],
+      ['hearse-wheel', 'spare-nails'],
       ['vigil-candles', 'tallow'],
+      ['passing-bell', 'tallow'],
+      ['last-words', 'whetstone'],
       ['pallbearers', 'black-ribbon'],
+      ['grasping-plot', 'tallow'],
+      ['murder-of-ravens', 'black-ribbon'],
+      ['fence-line', 'tallow'],
+      ['censer', 'whetstone'],
+      ['restless-hound', 'black-ribbon'],
     ]);
     expect(Object.keys(KEEPSAKES)).toHaveLength(4);
   });

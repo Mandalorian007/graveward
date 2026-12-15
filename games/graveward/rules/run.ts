@@ -9,7 +9,8 @@
 
 import { NIGHT_RULES } from '../content/daily';
 import { GEAR } from '../content/gear';
-import { CHAIN_IDS } from '../content/skills';
+import { MIDNIGHT_RITE, RITES } from '../content/rites';
+import { CHAIN_IDS, isVowSkill } from '../content/skills';
 import {
   applyCard,
   applyGear,
@@ -20,12 +21,16 @@ import {
   canReroll,
   computeModifiersInto,
   createBuild,
+  DEATHWATCH_SECONDS,
   dealCards,
   dealRites,
+  earnVow,
   emptyModifiers,
+  heldVow,
   rerollCards,
   rollReliquary,
-  VOW_SKILL,
+  UNMARKED_SEALS,
+  vowReady,
 } from './build';
 import { createGearFx } from './build/gear-effects';
 import { Director, NIGHT } from './director';
@@ -128,6 +133,8 @@ export function ritesFor(seed: string | number): RiteId[] {
   return dealRites(createRandom(seed).fork('rites'));
 }
 
+/** Rite of the Quiet Hour: seconds a shard may lie before it fades. */
+const QUIET_FADE = RITES['quiet-hour'].params.fadeAfter ?? 8;
 /** How near (metres) the dead must stand to count as met: about what the camera shows. */
 export const MET_RANGE = 14;
 /** How often (seconds of the night) the codex looks around for kinds not yet met. */
@@ -236,10 +243,10 @@ export function createSim(opts: RunOptions): {
       if (!rt) {
         rt = createSkill(s.id);
         runtimes.set(s.id, rt);
-        if (s.id === VOW_SKILL) w.emit({ type: 'vow', skill: s.id });
+        if (isVowSkill(s.id)) w.emit({ type: 'vow', skill: s.id });
       }
-      // The choir sings last, so it hears every cast this step.
-      if (s.id === VOW_SKILL) choir = { s, rt };
+      // The vow acts last: the choir hears every cast this step.
+      if (isVowSkill(s.id)) choir = { s, rt };
       else order.push({ s, rt });
     }
     if (choir) order.push(choir);
@@ -270,7 +277,13 @@ export function createSim(opts: RunOptions): {
     w.flags = readFlags(mods, flags);
     syncLife();
     syncSkills();
+    // Ossuary Choir is earned by the build itself: say so the moment it is.
+    if (!choirAnnounced && !practice && heldVow(build) === null && vowReady(build)) {
+      choirAnnounced = true;
+      w.emit({ type: 'vow-earned', skill: 'ossuary-choir' });
+    }
   };
+  let choirAnnounced = false;
   rebuild();
 
   // ---------------------------------------------------------------- codex ----
@@ -349,11 +362,15 @@ export function createSim(opts: RunOptions): {
   let plateT = 0;
   const gearFx = createGearFx();
   let won = false;
+  const riteRng = rng.fork('rites');
+  /** The second rite has been offered (see `openNext`). Never in a practice yard. */
+  let midnightDone = practice || !!yard;
   if (!practice && !yard) {
-    const dealt = dealRites(rng.fork('rites'));
+    const dealt = dealRites(riteRng);
     for (const r of dealt) seenRites.add(r);
     // The rite may be sworn before the night (the dusk step); then no choice opens at 0:00.
-    if (opts.rite && dealt.includes(opts.rite)) {
+    if (opts.rite) {
+      seenRites.add(opts.rite);
       applyRite(build, opts.rite);
       rebuild();
     } else pending = { kind: 'rite', rites: dealt };
@@ -362,8 +379,8 @@ export function createSim(opts: RunOptions): {
   let nextReliquary = 0;
   if (boon.casket) w.reliquariesOwed++;
   let canRerollNow = false;
-  /** The union has been carried to you once (see `openNext`). */
-  let unionBrought = false;
+  /** Unions already carried to you once (see `openNext`). */
+  const unionsBrought: SkillId[] = [];
 
   /** The dead still standing within `reach` metres of the warden, and those on screen. */
   const crowd = { near: 0, onScreen: 0 };
@@ -447,6 +464,21 @@ export function createSim(opts: RunOptions): {
       pending = { kind: 'dawn', nextExitAt: exitIdx < exits.length ? exits[exitIdx]! : null };
       return;
     }
+    // The midnight rite: a second pick, once an elite has fallen near midnight (or a little
+    // after midnight whatever happened), from the rites you did not take.
+    if (
+      !midnightDone &&
+      w.time >= MIDNIGHT_RITE.at &&
+      (w.elitesSlain > 0 || w.time >= MIDNIGHT_RITE.latest)
+    ) {
+      midnightDone = true;
+      const rites = dealRites(riteRng, build.rites);
+      if (rites.length > 0) {
+        for (const r of rites) seenRites.add(r);
+        pending = { kind: 'rite', rites, midnight: true };
+        return;
+      }
+    }
     while (levelsOwed > 0) {
       levelsOwed--;
       offer(dealCards(build, level, cardRng));
@@ -454,8 +486,9 @@ export function createSim(opts: RunOptions): {
     }
     // The union does not wait for the next elite: the moment both halves hold their Oaths, a
     // reliquary is carried to you with it inside (once; turn it down and it waits in the next).
-    if (!unionBrought && w.reliquariesOwed === 0 && availableUnion(build)) {
-      unionBrought = true;
+    const ready = availableUnion(build);
+    if (ready && !unionsBrought.includes(ready) && w.reliquariesOwed === 0) {
+      unionsBrought.push(ready);
       w.reliquariesOwed++;
     }
     // Two caskets never open back to back: the second waits `RELIQUARY_GAP` seconds of play.
@@ -527,6 +560,11 @@ export function createSim(opts: RunOptions): {
   };
 
   // ----------------------------------------------------------------- step ----
+  /** A vow earned by deed: recorded once, and announced when the vow slot is still open. */
+  const deed = (vow: SkillId) => {
+    if (earnVow(build, vow) && heldVow(build) === null) w.emit({ type: 'vow-earned', skill: vow });
+  };
+
   const stepShards = (dt: number) => {
     const sh = w.shards;
     const v = sh.view;
@@ -537,6 +575,14 @@ export function createSim(opts: RunOptions): {
       const dz = h.z - v.z[i]!;
       const d = Math.hypot(dx, dz);
       sh.age[i]! += dt;
+      // Rite of the Quiet Hour: a shard left lying too long fades away.
+      if (w.flags.quietHour && !v.homing[i]) {
+        if (sh.age[i]! >= QUIET_FADE) {
+          sh.remove(i);
+          continue;
+        }
+        v.fade![i] = sh.age[i]! / QUIET_FADE;
+      }
       if (d <= XP.collect) {
         const xp = sh.xp[i]!;
         sh.remove(i);
@@ -611,6 +657,11 @@ export function createSim(opts: RunOptions): {
     }
     shrines.step(dt);
     stepShards(dt);
+    // Vows earned by deed: three open graves sealed, 90 s in candlelight with the dead close.
+    if (!practice) {
+      if (w.gravesSealed >= UNMARKED_SEALS) deed('unmarked-grave');
+      if (w.candleTime >= DEATHWATCH_SECONDS) deed('deathwatch');
+    }
     compactDead(w);
     if (w.lifeDirty) syncLife();
 
@@ -679,7 +730,7 @@ export function createSim(opts: RunOptions): {
       for (let pass = 0; pass < 2; pass++) {
         for (let j = 0; j < build.skills.length; j++) {
           const s = build.skills[j]!;
-          if ((s.id === VOW_SKILL) !== (pass === 1)) continue;
+          if (isVowSkill(s.id) !== (pass === 1)) continue;
           const k = at++;
           let slot = slots[k];
           if (!slot) {

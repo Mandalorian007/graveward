@@ -39,6 +39,10 @@ export interface Paced {
   early: number;
   /** Times life fell under half from 6:00 on (counted again only after it is back over 70%). */
   dips: number;
+  /** Damage dealt per skill over the night (the tally's), unions and vows included. */
+  damage: Record<string, number>;
+  /** Cards the bot took per skill (new skill, rank, Oath, endless), and unions joined. */
+  picks: Record<string, number>;
 }
 
 export function pace(
@@ -73,6 +77,8 @@ export function pace(
     lull: new Array<number>(10).fill(-1),
     early: 0,
     dips: 0,
+    damage: {},
+    picks: {},
   };
   let next = 0.5;
   let b = 0;
@@ -91,6 +97,11 @@ export function pace(
     if (p) {
       const c = botChoice(sim.run);
       if (!c) throw new Error('the bot has no answer');
+      let took: string | undefined;
+      if (c.kind === 'card' && p.kind === 'level-up') {
+        took = p.cards.find((k) => k.id === c.cardId)?.skill;
+      } else if (c.kind === 'union' && p.kind === 'reliquary') took = p.union ?? undefined;
+      if (took) out.picks[took] = (out.picks[took] ?? 0) + 1;
       sim.run.choose(c);
       continue;
     }
@@ -151,6 +162,7 @@ export function pace(
     out.mostAlive = Math.max(out.mostAlive, e.count);
   }
   out.end = sim.w.time;
+  for (const k of sim.w.tally.stats(0, sim.w.chainCount).skills) out.damage[k.id] = k.damage;
   out.early = earlyN > 0 ? earlySum / earlyN : 0;
   // A minute the night ended in does not count.
   for (let m = 0; m < 10; m++) if (out.end < (m + 1) * 60 - 1) out.lull[m] = -1;

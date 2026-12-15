@@ -52,6 +52,11 @@ export const SKILL_SOUND: Readonly<Record<SkillId, { cast: SoundName; hit: Sound
   'fence-line': { cast: 'cast.fence', hit: 'hit.fence' },
   censer: { cast: 'cast.censer', hit: 'hit.censer' },
   'restless-hound': { cast: 'cast.hound', hit: 'hit.hound' },
+  'carrion-verdict': { cast: 'cast.verdict', hit: 'hit.ravens' },
+  'breaking-wheel': { cast: 'cast.breaking', hit: 'hit.wheel' },
+  'unmarked-grave': { cast: 'cast.pit', hit: 'hit.plot' },
+  // Each bite is a cast: the deathwatch's tick, faster as its elite weakens.
+  deathwatch: { cast: 'cast.deathwatch', hit: 'hit.nails' },
 };
 
 export const KILL_SOUND: Readonly<Record<EnemyKind, SoundName>> = {
@@ -241,6 +246,10 @@ export function routeEvent(
       return 1;
     case 'vow':
       set(a, 'vow', 1, 1, 0, 0, false);
+      return 1;
+    case 'vow-earned':
+      // A quieter, higher promise: the vow itself comes with the next level.
+      set(a, 'vow', 0.6, 1.5, 0, 0, false);
       return 1;
     case 'boss':
       set(

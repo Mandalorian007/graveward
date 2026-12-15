@@ -266,6 +266,8 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
 
   const drawFence = (a: SkillActor, dt: number) => {
     const n = Math.max(2, Math.round(a.y));
+    // Driven Deep: y's fraction (0..0.4) is how hard the pickets are driving up again right now.
+    const drv = clamp01((a.y - Math.round(a.y)) / 0.4);
     const half = a.scale > 0 ? a.scale : 2;
     const sx = Math.sin(a.yaw);
     const cz = Math.cos(a.yaw);
@@ -285,8 +287,8 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
       const z = a.z + cz * off;
       nails.color(IRON_TINT[0], IRON_TINT[1], IRON_TINT[2], 1, 0.05);
       // Head down in the earth, point to the sky.
-      spike(x, -0.2 - (1 - rise) * tall, z, a.yaw, -HALF_PI, tall, 3.1);
-      if (t < 0.05) {
+      spike(x, -0.2 - (1 - rise) * tall + drv * 0.4, z, a.yaw, -HALF_PI, tall, 3.1);
+      if (t < 0.05 || drv > 0.5) {
         kit.dust(x, 0.2, z, rate(0, 30, dt));
         kit.bone(x, 0.3, z, rate(1, 14, dt));
       }
@@ -301,7 +303,7 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
       spike(x0, 1.35 * up, z0, a.yaw, 0, len, 1.5);
     }
     // The line it holds, on the ground: brightest as it erupts, then a faint trace.
-    const flash = 1 - clamp01(t / 0.08);
+    const flash = Math.max(1 - clamp01(t / 0.08), drv * 0.8);
     glow.rgb(NEUTRAL.silver, 0.5 + 1.6 * flash, (0.1 + 0.7 * flash) * sink, 0.2 + flash);
     glow.shape(SHAPE_BEAM, 0.6, flash, 0);
     glow.strip(

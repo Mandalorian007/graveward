@@ -9,6 +9,8 @@
  * 4 +40% damage, and the smoke hangs twice as long · 5 the chain lets out: the censers swing
  * 50% wider.
  * Oath, Ashes to Ashes: anything that dies in the smoke bursts into a cloud of it.
+ * Awakened Oath, Live Coals (Whetstone): each turn, the censer flings a coal into the thickest
+ * crowd within `coalReach`; it strikes all there and bursts into a cloud of smoke.
  *
  * Actors: 'censer' (x,y,z = the bowl, yaw = the way it flies, t = 0..1 round the circle,
  * scale = the chain's length in metres); 'smoke' and 'smoke-lit' (a puff or cloud: x,z, t = 0..1
@@ -47,6 +49,9 @@ export const CENSER = {
   cloudRadius: 1.7,
   cloudLife: 2.6,
   cloudsPerStep: 3,
+  /** Live Coals: how far the coal is flung, and its blow as a share of the bowl's. */
+  coalReach: 8,
+  coalMul: 3,
   max: 2,
 } as const;
 
@@ -123,7 +128,7 @@ export function createCenser(): SkillRuntime {
     cooldown01: 0,
     step(w: World, s: OwnedSkill, dt: number) {
       const rank = rankOf(s);
-      const oath = oathOf(s) !== null;
+      const oath = oathOf(s) === 'oath';
       const h = w.hero;
       const en = w.en;
       const v = en.view;
@@ -142,6 +147,17 @@ export function createCenser(): SkillRuntime {
         angle -= TAU;
         w.cast('censer', h.x, h.z, h.yaw);
         w.noteCandleCast('censer', h.x, h.z, h.yaw);
+        if (oathOf(s) === 'awakened') {
+          // Live Coals: a coal into the thickest of the dead, bursting into smoke where it lands.
+          const t = w.densest(h.x, h.z, CENSER.coalReach);
+          if (t >= 0) {
+            const cx = v.x[t]!;
+            const cz = v.z[t]!;
+            const n = w.grid.query(en, cx, cz, CENSER.cloudRadius, w.q0);
+            for (let q = 0; q < n; q++) w.hit(w.q0[q]!, dmg * CENSER.coalMul, 'censer');
+            addSmoke(w, cx, cz, CENSER.cloudRadius, life);
+          }
+        }
       }
       rt.cooldown01 = 1 - angle / TAU;
       puffT -= dt;

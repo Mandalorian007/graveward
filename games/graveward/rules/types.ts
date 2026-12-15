@@ -29,7 +29,15 @@ export type SkillId =
   /** Union of Passing Bell + Pallbearers (both at rank 6). Takes one slot, frees the other. */
   | 'funeral-march'
   /** Vow: unlocked mid-night by taking two Bone skills to rank 6. */
-  | 'ossuary-choir';
+  | 'ossuary-choir'
+  /** Union of Last Words + Murder of Ravens (both at rank 6). */
+  | 'carrion-verdict'
+  /** Union of Coffin Nails + Hearse Wheel (both at rank 6). */
+  | 'breaking-wheel'
+  /** Vow: earned by sealing three open graves in one night. */
+  | 'unmarked-grave'
+  /** Vow: earned by a full minute inside candlelight. */
+  | 'deathwatch';
 
 /** The four chain states. Each owns one colour and one mark (STATE_COLOR); nothing else may use it. */
 export type StateId = 'grave' | 'pinned' | 'candlelight' | 'named';
@@ -40,8 +48,8 @@ export type GearSlot = 'weapon' | 'helm' | 'armor' | 'boots' | 'relic';
 /** Ten items, two per slot. Ids are owned by content/gear.ts (rules-build lane). */
 export type GearId = string;
 
-/** Three Rites in the first build; one pick at dusk. */
-export type RiteId = 'salt' | 'open-gate' | 'mourning';
+/** Rites: one pick at dusk, a second at midnight. */
+export type RiteId = 'salt' | 'open-gate' | 'mourning' | 'quiet-hour' | 'bound-dead';
 
 export type EnemyKind = 'shambler' | 'wraith' | 'brute' | 'grave-knight' | 'bell-eater';
 
@@ -76,6 +84,11 @@ export interface BuildState {
   banishes: number;
   /** Card ids banished this night: never offered again. */
   banished: string[];
+  /**
+   * Vows earned this night by deed (Unmarked Grave, Deathwatch), in the order earned. The run
+   * writes it; the deal reads it. Ossuary Choir is earned from the build itself (`vowReady`).
+   */
+  vowsEarned?: SkillId[];
 }
 
 /**
@@ -187,6 +200,11 @@ export interface ShardView {
   homing: Uint8Array;
   /** What each shard is worth. Late in the night shards gather, so one can hold many kills. */
   xp: Float32Array;
+  /**
+   * Rite of the Quiet Hour: how near each shard is to fading away (0 fresh .. 1 gone). Always 0
+   * without the rite.
+   */
+  fade?: Float32Array;
 }
 
 export interface Shrine {
@@ -323,6 +341,8 @@ export type RunEvent =
   | { type: 'grave-sealed'; x: number; z: number }
   | { type: 'union'; skill: SkillId }
   | { type: 'vow'; skill: SkillId }
+  /** A vow was earned (not yet taken): the HUD says so in one line. */
+  | { type: 'vow-earned'; skill: SkillId }
   /** The Bell-Eater: it rises at dawn, enrages once below half life (`rage`), and dies. */
   | { type: 'boss'; phase: 'rise' | 'rage' | 'dead' }
   | { type: 'dawn' }
@@ -394,7 +414,7 @@ export interface Card {
 export type Pending =
   | { kind: 'level-up'; cards: Card[] }
   | { kind: 'reliquary'; items: GearId[]; union: SkillId | null }
-  | { kind: 'rite'; rites: RiteId[] }
+  | { kind: 'rite'; rites: RiteId[] /** The second pick, at midnight. */; midnight?: boolean }
   | { kind: 'dawn'; nextExitAt: number | null }
   | { kind: 'ended'; result: RunResult };
 

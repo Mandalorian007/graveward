@@ -8,6 +8,8 @@
  * close by.
  * Oath, Unkindness: the flock leaves you and circles the Named, diving at it without pause
  * until it dies.
+ * Awakened Oath, Feast (Black Ribbon): each kill by the flock calls another raven for eight
+ * seconds, up to twelve in all.
  */
 import type { OwnedSkill } from '../types';
 import { STATE_BIT } from '../types';
@@ -34,6 +36,9 @@ export const RAVENS = {
   /** Unkindness: seconds a raven waits between dives at the Named, and how far the flock goes. */
   unkindPause: 0.3,
   unkindReach: 26,
+  /** Feast: seconds a called raven stays, and the most ravens there can be. */
+  feastFor: 8,
+  feastMax: 12,
 } as const;
 
 const RANK_DAMAGE = [
@@ -41,7 +46,7 @@ const RANK_DAMAGE = [
   [4, 1.4],
 ] as const;
 
-const MAX = RAVENS.max;
+const MAX = RAVENS.feastMax;
 
 export function createRavens(): SkillRuntime {
   const id = new Uint32Array(MAX);
@@ -55,6 +60,9 @@ export function createRavens(): SkillRuntime {
   const target = new Uint32Array(MAX);
   let n = 0;
   let angle = 0;
+  /** Feast: seconds left for each raven a kill called (0 is a free place). */
+  const feastT = new Float32Array(MAX);
+  let feasting = false;
 
   /** One raven strikes enemy i: Named are called out, the Pinned are pecked harder. */
   const strike = (w: World, i: number, dmg: number, pinnedMul: number): boolean => {
@@ -80,7 +88,16 @@ export function createRavens(): SkillRuntime {
         w.hero.z,
       );
     }
-    return w.hit(i, amount, 'murder-of-ravens', crit);
+    const killed = w.hit(i, amount, 'murder-of-ravens', crit);
+    if (killed && feasting) {
+      for (let k = 0; k < MAX; k++) {
+        if (feastT[k]! <= 0) {
+          feastT[k] = RAVENS.feastFor;
+          break;
+        }
+      }
+    }
+    return killed;
   };
 
   /** The Named nearest the hero within the flock's reach, or -1. */
@@ -125,9 +142,20 @@ export function createRavens(): SkillRuntime {
       const rank = rankOf(s);
       const oath = oathOf(s);
       const h = w.hero;
+      feasting = oath === 'awakened';
+      let called = 0;
+      for (let k = 0; k < MAX; k++) {
+        if (feastT[k]! > 0) {
+          feastT[k]! -= dt;
+          called++;
+        }
+      }
       const want = Math.min(
         MAX,
-        RAVENS.count + (rank >= 3 ? RAVENS.countMore : 0) + w.mods.extraSummons,
+        Math.min(
+          RAVENS.max,
+          RAVENS.count + (rank >= 3 ? RAVENS.countMore : 0) + w.mods.extraSummons,
+        ) + (feasting ? called : 0),
       );
       while (n < want) {
         id[n] = w.uid();
@@ -144,7 +172,7 @@ export function createRavens(): SkillRuntime {
       const pinnedMul = rank >= 4 ? RAVENS.pinnedMulHigh : RAVENS.pinnedMul;
       const v = w.en.view;
       // Unkindness: while something is Named the flock circles it, not you.
-      const prey = oath !== null ? findNamed(w) : -1;
+      const prey = oath === 'oath' ? findNamed(w) : -1;
       const cx = prey >= 0 ? v.x[prey]! : h.x;
       const cz = prey >= 0 ? v.z[prey]! : h.z;
       angle += RAVENS.orbitSpeed * dt;
@@ -241,6 +269,7 @@ export function createRavens(): SkillRuntime {
     },
     dispose() {
       n = 0;
+      feastT.fill(0);
     },
   };
   return rt;

@@ -28,6 +28,9 @@ import type {
 import { ENEMY_KINDS, STATE_BIT } from './types';
 import { ARENA_RADIUS } from './yard';
 
+/** The marks the Rite of the Bound Dead reads: Pinned, Named or in candlelight. */
+const MARKED = STATE_BIT.pinned | STATE_BIT.named | STATE_BIT.candlelight;
+
 type EventOf<T extends RunEvent['type']> = Extract<RunEvent, { type: T }>;
 
 /**
@@ -95,6 +98,10 @@ export const SKILL_ORDER: readonly SkillId[] = [
   'fence-line',
   'censer',
   'restless-hound',
+  'carrion-verdict',
+  'breaking-wheel',
+  'unmarked-grave',
+  'deathwatch',
 ];
 
 export function skillIndex(id: SkillId): number {
@@ -187,6 +194,7 @@ export class Shards {
     z: new Float32Array(SHARD_CAP),
     homing: new Uint8Array(SHARD_CAP),
     xp: this.xp,
+    fade: new Float32Array(SHARD_CAP),
   };
   readonly vel = new Float32Array(SHARD_CAP);
   /** Seconds this shard has lain on the ground. */
@@ -223,6 +231,7 @@ export class Shards {
     this.xp[i] = xp;
     this.vel[i] = 0;
     this.age[i] = 0;
+    v.fade![i] = 0;
   }
 
   remove(i: number): void {
@@ -235,6 +244,7 @@ export class Shards {
     this.xp[i] = this.xp[last]!;
     this.vel[i] = this.vel[last]!;
     this.age[i] = this.age[last]!;
+    v.fade![i] = v.fade![last]!;
   }
 }
 
@@ -263,7 +273,10 @@ export interface Flags {
   wardingNail: boolean;
   sextonsLedger: boolean;
   openGate: boolean;
+  salt: boolean;
   mourning: boolean;
+  quietHour: boolean;
+  boundDead: boolean;
 }
 
 export function emptyFlags(): Flags {
@@ -289,14 +302,17 @@ export function emptyFlags(): Flags {
     wardingNail: false,
     sextonsLedger: false,
     openGate: false,
+    salt: false,
     mourning: false,
+    quietHour: false,
+    boundDead: false,
   };
 }
 
 /**
  * Reads the build's flags (C13 `Modifiers.flags`: a gear id, or `rite:<id>`) into `out` without
- * allocating. Called when the build changes, never per step. Salt has no flag here: it is pure
- * numbers and `computeModifiers` already applied it.
+ * allocating. Called when the build changes, never per step. Salt's numbers are applied by
+ * `computeModifiers`; its flag here is read only by the director (it raises more of the dead).
  */
 export function readFlags(mods: Modifiers, out: Flags): Flags {
   const f = mods.flags;
@@ -321,7 +337,10 @@ export function readFlags(mods: Modifiers, out: Flags): Flags {
   out.wardingNail = f.includes(GEAR['warding-nail'].flag);
   out.sextonsLedger = f.includes(GEAR['sextons-ledger'].flag);
   out.openGate = f.includes(RITES['open-gate'].flag);
+  out.salt = f.includes(RITES.salt.flag);
   out.mourning = f.includes(RITES.mourning.flag);
+  out.quietHour = f.includes(RITES['quiet-hour'].flag);
+  out.boundDead = f.includes(RITES['bound-dead'].flag);
   return out;
 }
 
@@ -335,6 +354,8 @@ const P = {
   maskShards: GEAR['epitaph-mask'].params.shards ?? 3,
   mourningDamage: RITES.mourning.params.damagePerElite ?? 0.1,
   mourningLife: RITES.mourning.params.lifePerElite ?? 0.1,
+  boundMarked: RITES['bound-dead'].params.marked ?? 1.4,
+  boundUnmarked: RITES['bound-dead'].params.unmarked ?? 0.85,
   boots: GEAR['restless-boots'].params,
   axeUnder: GEAR['headsmans-axe'].params.under ?? 0.34,
   crownLit: GEAR['crown-of-tapers'].params.lit ?? 0.7,
@@ -434,9 +455,11 @@ export class World {
   /** Hero's storm and pyre gifts. */
   stormT = 0;
   pyreT = 0;
-  /** Seconds the hero has stood in candlelight this night, and whether in it now. */
+  /** Seconds the hero has stood in candlelight with the dead close this night; in light now. */
   candleTime = 0;
   heroLit = false;
+  /** Open graves the hero has sealed this night (Unmarked Grave is earned at three). */
+  gravesSealed = 0;
   /** Named deaths this step, for Last Words' Oath. */
   readonly namedDeaths: NamedDeath[] = [];
   namedDeathCount = 0;
@@ -677,6 +700,8 @@ export class World {
     if (v.phase[i] === PHASE_DYING) return false;
     let dmg = amount;
     if (v.states[i]! & STATE_BIT.named) dmg *= 1 + this.namedBonus;
+    // Rite of the Bound Dead: the marked (Pinned, Named, in candlelight) break easily.
+    if (this.flags.boundDead) dmg *= v.states[i]! & MARKED ? P.boundMarked : P.boundUnmarked;
     if (!(dmg > 0)) return false;
     if (this.en.flags[i]! & F_BOSS) {
       // The Bell-Eater's hide: only so much gets through each second (`BOSS_HIDE`).

@@ -12,6 +12,8 @@
  * Ranks (content/skills.ts): 2 +40% damage · 3 a second hound · 4 +40% damage, and the hound
  * bites again as it lets go · 5 each hound drags two more of the dead along with its prey.
  * Oath, Marrow Pack: whatever a hound kills gets up as one more hound for a single hunt.
+ * Awakened Oath, Wild Hunt (Black Ribbon): the hounds stop dragging. Each hunt, a hound runs
+ * down `wild` of the dead in turn, biting each, then comes back to heel.
  *
  * Actors: 'hound'. x,z, y = 0, yaw = heading, scale = 0..1 as it claws out or crumbles (else 1),
  * t = what it is doing: 0 standing at heel, 0.2 trotting, 0.4 running prey down, 0.6 dragging,
@@ -52,6 +54,8 @@ export const HOUND = {
   crumble: 0.4,
   /** Seconds dropped prey stays dazed in front of you. */
   daze: 2,
+  /** Wild Hunt: the dead each hound bites in one hunt. */
+  wild: 8,
 } as const;
 
 const RANK_DAMAGE = [
@@ -64,6 +68,7 @@ export const USED_BY_HOUND = 4;
 
 const MAX = HOUND.max;
 const HELD = 1 + HOUND.pack;
+const WILD = HOUND.wild;
 
 const IDLE = 0;
 const CHASE = 1;
@@ -83,6 +88,9 @@ export function createHound(): SkillRuntime {
   const mode = new Uint8Array(MAX);
   const t = new Float32Array(MAX);
   const moving = new Uint8Array(MAX);
+  /** Wild Hunt: bites left in this hunt, and the dead already bitten in it (never twice). */
+  const left = new Uint8Array(MAX);
+  const ran = new Uint32Array(MAX * WILD);
   /** Enemy ids in its jaws (0 = none); the first is the prey it chases. */
   const prey = new Uint32Array(MAX * HELD);
 
@@ -97,6 +105,7 @@ export function createHound(): SkillRuntime {
       yaw[k] = w.hero.yaw;
       mode[k] = single ? RISE : IDLE;
       t[k] = single ? HOUND.rise : 0;
+      left[k] = HOUND.wild;
       for (let p = 0; p < HELD; p++) prey[k * HELD + p] = 0;
       return k;
     }
@@ -112,6 +121,11 @@ export function createHound(): SkillRuntime {
     } else mode[k] = IDLE;
   };
 
+  const bitten = (k: number, eid: number): boolean => {
+    for (let p = 0; p < HOUND.wild - left[k]!; p++) if (ran[k * WILD + p] === eid) return true;
+    return false;
+  };
+
   const claimed = (eid: number): boolean => {
     for (let k = 0; k < MAX; k++) {
       if (!live[k]) continue;
@@ -124,7 +138,7 @@ export function createHound(): SkillRuntime {
    * The prey for a hound at (fx, fz): the Named first, then the toughest of the common dead
    * within reach of you (the nearest of equals), then an elite if nothing else stands.
    */
-  const pick = (w: World, fx: number, fz: number): number => {
+  const pick = (w: World, fx: number, fz: number, hunter = -1): number => {
     const v = w.en.view;
     const h = w.hero;
     let best = -1;
@@ -132,7 +146,7 @@ export function createHound(): SkillRuntime {
     const c = w.grid.query(w.en, h.x, h.z, HOUND.reach, w.q2);
     for (let q = 0; q < c; q++) {
       const i = w.q2[q]!;
-      if (claimed(v.id[i]!)) continue;
+      if (claimed(v.id[i]!) || (hunter >= 0 && bitten(hunter, v.id[i]!))) continue;
       const d = Math.hypot(v.x[i]! - fx, v.z[i]! - fz);
       let score = d - Math.min(w.en.hpMax[i]!, 400) * 0.5;
       if (w.en.flags[i]! & F_ELITE) score = d + 1e4;
@@ -184,7 +198,8 @@ export function createHound(): SkillRuntime {
     cooldown01: 0,
     step(w: World, s: OwnedSkill, dt: number) {
       const rank = rankOf(s);
-      const oath = oathOf(s) !== null;
+      const oath = oathOf(s) === 'oath';
+      const wild = oathOf(s) === 'awakened';
       const h = w.hero;
       const en = w.en;
       const v = en.view;
@@ -221,6 +236,7 @@ export function createHound(): SkillRuntime {
           if (i < 0) continue;
           prey[k * HELD] = v.id[i]!;
           mode[k] = CHASE;
+          left[k] = HOUND.wild;
           hunting = true;
           w.cast('restless-hound', x[k]!, z[k]!, yaw[k]!);
         }
@@ -291,6 +307,17 @@ export function createHound(): SkillRuntime {
               break;
             }
             if (!run(k, v.x[i]!, v.z[i]!, HOUND.speed, HOUND.jaws + en.r[i]!, dt)) break;
+            if (wild) {
+              // Wild Hunt: bite, and run on to the next (never the same one again).
+              ran[k * WILD + HOUND.wild - left[k]!] = v.id[i]!;
+              left[k] = left[k]! - 1;
+              bite(w, k, i);
+              prey[base] = 0;
+              const next = left[k]! > 0 ? pick(w, x[k]!, z[k]!, k) : -1;
+              if (next < 0) rest(k);
+              else prey[base] = v.id[next]!;
+              break;
+            }
             if (bite(w, k, i) || en.flags[i]! & F_ELITE || en.pinT[i]! > 0) {
               rest(k);
               break;

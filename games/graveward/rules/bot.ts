@@ -5,15 +5,9 @@
  * and keeps off the fence and the stones. Cards are picked by a simple score.
  */
 import { GEAR, isGearId } from '../content/gear';
-import {
-  gearMatches,
-  gearUsable,
-  skillSlotsUsed,
-  towardUnion,
-  towardVow,
-  VOW_SKILL,
-} from './build';
-import type { Card, Choice, GearId, Run, RunInput, Telegraph } from './types';
+import { isVowSkill } from '../content/skills';
+import { gearMatches, gearUsable, skillSlotsUsed, towardUnion, towardVow } from './build';
+import type { Card, Choice, GearId, RiteId, Run, RunInput, Telegraph } from './types';
 import { districtAt, YARD_DISTRICTS, YARD_HOME_RADIUS, YARD_OBSTACLES, yardDepth } from './yard';
 
 /** Enemy kinds by index: 3 Grave Knight, 4 Bell-Eater. */
@@ -262,7 +256,8 @@ export function kiteInput(run: Run, out: RunInput): RunInput {
 export function scoreCard(run: Run, c: Card): number {
   const owned = skillSlotsUsed(run.build);
   const chains = c.chainsWith.length;
-  // A sensible player works toward the union and the vow once half of one is in hand.
+  // A sensible player works toward the union once one half is sworn (`unionAim`), and toward the
+  // vow once half of it is in hand.
   const aim =
     c.skill && c.kind !== 'endless'
       ? (towardUnion(c.skill, run.build) ? 2.5 : 0) + (towardVow(c.skill, run.build) ? 2.5 : 0)
@@ -276,7 +271,7 @@ export function scoreCard(run: Run, c: Card): number {
       return 6.5 + chains * 1.5 + (c.rank ?? 0) * 0.3 + aim;
     case 'skill':
       // The vow is earned, costs no slot, and waits in every hand: take it.
-      if (c.skill === VOW_SKILL) return 11;
+      if (c.skill !== undefined && isVowSkill(c.skill)) return 11;
       // Wide first: a fourth and fifth skill before any one of them goes deep.
       return (owned < 3 ? 9 : owned < 5 ? 8 : 4) + chains * 2.5 + aim;
     case 'keepsake':
@@ -314,6 +309,17 @@ function pickGear(run: Run, items: readonly GearId[]): GearId {
   }
   return best;
 }
+/** The order the bot takes rites in. */
+const BOT_RITES: readonly RiteId[] = ['mourning', 'salt', 'quiet-hour', 'bound-dead', 'open-gate'];
+/**
+ * At midnight the bot sometimes reaches for the rites it would otherwise never take, so the sims
+ * play them: by its kill count (fixed per seed), one night in three each.
+ */
+const BOT_MIDNIGHT: readonly (readonly RiteId[])[] = [
+  ['bound-dead', ...BOT_RITES],
+  ['open-gate', ...BOT_RITES],
+  BOT_RITES,
+];
 
 export function botChoice(run: Run): Choice | null {
   const p = run.pending;
@@ -335,8 +341,12 @@ export function botChoice(run: Run): Choice | null {
     case 'reliquary':
       if (p.union) return { kind: 'union' };
       return p.items.length > 0 ? { kind: 'gear', gearId: pickGear(run, p.items) } : null;
-    case 'rite':
-      return { kind: 'rite', rite: p.rites.includes('mourning') ? 'mourning' : p.rites[0]! };
+    case 'rite': {
+      // Mourning at dusk (always offered); at midnight, now and then a rite it would pass over.
+      const order = run.build.rites.length > 0 ? BOT_MIDNIGHT[run.hud().kills % 3]! : BOT_RITES;
+      const rite = order.find((r) => p.rites.includes(r)) ?? p.rites[0]!;
+      return { kind: 'rite', rite };
+    }
     case 'dawn':
       return { kind: 'leave' };
     case 'ended':

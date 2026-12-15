@@ -690,7 +690,7 @@ export function ritePanel(
   if (!second) {
     p.dataset.dusk = '';
     p.append(el(doc, 'div', 'gw-dusk-kicker', 'Dusk'));
-  }
+  } else p.dataset.midnight = '';
   p.append(el(doc, 'h2', 'gw-heading', second ? 'Midnight rite' : 'Choose a rite'));
   p.append(
     el(
@@ -698,7 +698,7 @@ export function ritePanel(
       'p',
       'gw-lede',
       second
-        ? 'A rite changes one rule for the rest of the night. Choose one.'
+        ? 'It is midnight. A second rite joins your first for the rest of the night.'
         : 'One rule of tonight is yours to change. Then the night begins.',
     ),
   );

@@ -16,7 +16,7 @@ import {
   KEEPSAKES,
 } from '../content/keepsakes';
 import { DEALT_RITES, RITES } from '../content/rites';
-import { DEALT_SKILLS, maxRank, SKILLS } from '../content/skills';
+import { DEALT_SKILLS, maxRank, SKILLS, UNION_PARTS, VOWS } from '../content/skills';
 import { SKILL_SLOTS } from '../rules/build';
 import type { DailyNight } from '../rules/daily';
 import type {
@@ -48,6 +48,8 @@ export interface YardPicks {
   minute: number;
   cantDie: boolean;
   cards: boolean;
+  /** The vow in its own slot (none when absent). */
+  vow?: SkillId;
 }
 
 export const defaultYardPicks = (): YardPicks => ({
@@ -117,6 +119,8 @@ export function yardFrom(p: YardPicks): YardSetup {
     const oath = v >= 7 ? 'awakened' : v === 6 ? 'oath' : null;
     skills.push({ id, rank: Math.min(v, 6) as OwnedSkill['rank'], oath, endless: 0 });
   }
+  // The vow sits in its own slot, kept last.
+  if (p.vow) skills.push({ id: p.vow, rank: 1, oath: null, endless: 0 });
   return {
     build: {
       skills,
@@ -153,9 +157,30 @@ export function skillLevelText(id: SkillId, v: number): string {
     : s.blurb;
 }
 
-/** True when both halves of Funeral March hold their Oaths: the union comes as the night opens. */
+/** The unions whose halves both hold their Oaths: each comes to you as the night opens. */
+export function yardUnions(p: YardPicks): SkillId[] {
+  const out: SkillId[] = [];
+  for (const [u, parts] of Object.entries(UNION_PARTS)) {
+    if (parts && (p.skills[parts[0]] ?? 0) >= 6 && (p.skills[parts[1]] ?? 0) >= 6) {
+      out.push(u as SkillId);
+    }
+  }
+  return out;
+}
+
+/** True when some union's halves both hold their Oaths. */
 export function yardHasUnion(p: YardPicks): boolean {
-  return (p.skills['passing-bell'] ?? 0) >= 6 && (p.skills.pallbearers ?? 0) >= 6;
+  return yardUnions(p).length > 0;
+}
+
+/** The yard sheet's line about the unions on their way, or nothing. */
+export function yardUnionNote(p: YardPicks): string {
+  return yardUnions(p)
+    .map((u) => {
+      const [a, b] = UNION_PARTS[u]!;
+      return `${SKILLS[a].name} and ${SKILLS[b].name} hold their Oaths: their union, ${SKILLS[u].name}, comes to you as the night opens.`;
+    })
+    .join(' ');
 }
 
 // ---------------------------------------------------------------------------- the look ----
@@ -326,11 +351,7 @@ export function yardPanel(o: YardPanelOptions): PanelView {
   const rows: (() => void)[] = [];
   const refresh = () => {
     for (const r of rows) r();
-    sayNote(
-      yardHasUnion(p)
-        ? 'Passing Bell and Pallbearers hold their Oaths: their union comes to you as the night opens.'
-        : '',
-    );
+    sayNote(yardUnionNote(p));
   };
 
   /** One row: glyph, name, a slider and what it is set to. */
@@ -539,6 +560,25 @@ export function yardPanel(o: YardPanelOptions): PanelView {
       ],
     );
   }
+  carry.append(el(doc, 'div', 'gw-section', 'Vow'));
+  slider(
+    carry,
+    'vow',
+    skillGlyph(doc, p.vow ?? VOWS[0]!),
+    'Vow',
+    VOWS.length,
+    () => (p.vow ? VOWS.indexOf(p.vow) + 1 : 0),
+    (v) => {
+      if (v === 0) delete p.vow;
+      else p.vow = VOWS[v - 1]!;
+      return true;
+    },
+    (v) => (v === 0 ? 'None' : SKILLS[VOWS[v - 1]!].name),
+    (v) =>
+      v === 0
+        ? ['Vow', 'None. A vow is earned in a night and sits in its own slot.']
+        : [SKILLS[VOWS[v - 1]!].name, SKILLS[VOWS[v - 1]!].blurb],
+  );
   carry.append(el(doc, 'div', 'gw-section', 'Gear'));
   for (const slot of GEAR_SLOTS) {
     const items = Object.values(GEAR).filter((g) => g.slot === slot);

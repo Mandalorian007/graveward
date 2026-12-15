@@ -50,6 +50,7 @@ import { HeroGuard, type HeroProbe } from './hero';
 import { createFxMeshes } from './meshes';
 import { NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
 import { actorDraw } from './parts';
+import { createVowFx } from './vows';
 import { createWave4 } from './wave4';
 import { createWeight, type Feel, WEIGHT } from './weight';
 
@@ -842,6 +843,12 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
 
   // ------------------------------------------------------------- draw pieces ----
   const b = basis;
+  const vows = createVowFx({
+    glow,
+    dark,
+    basis,
+    dust: (x, y, z, perSecond, dt) => emit(pDust, x, y, z, rate(15, perSecond, dt)),
+  });
 
   const addLight = (
     x: number,
@@ -1247,7 +1254,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         const bob = Math.sin(time * 2.2 + ph * 7) * 0.1;
         const s = (0.85 + 0.3 * Math.min(1, rad)) * grow;
         const sy = h + 0.75 + s * 0.65 + bob;
-        top.rgb(named, 2, 1, 2).shape(SHAPE_SIGIL, 0, 0.5);
+        // Drawn over everything, so beside the Warden it burns low: a thick crowd (the Rite of
+        // Salt's) with a ring of the Named round him stacked their sigils into a plate across him.
+        top.rgb(named, 2, 0.35 + 0.65 * guard.away(x, z, 0.8, 3), 2).shape(SHAPE_SIGIL, 0, 0.5);
         top.bill(b, x, sy, z, s, s * 1.3);
         glow.rgb(named, 1.4, 0.4 * grow, 0.8).shape(SHAPE_BEAM, 0, 0);
         glow.beam(b, x, h * 0.6, z, x, sy - s * 0.6, z, 0.12);
@@ -1479,6 +1488,30 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         // Dark iron and wood, lit by its own fire: a glowing white hoop rolling through the
         // Warden hid him. Near him the fire burns low.
         const wn = 0.35 + 0.65 * guard.away(a.x, a.z, 1, 4);
+        if (a.skill === 'breaking-wheel') {
+          // The Breaking Wheel is bare iron and wood with no fire: only the nail points round its
+          // rim catch the light, small and hard, so the Warden stays plain beneath it.
+          wheels.color(0.5, 0.46, 0.42, 1, 0).put(a.x, r, a.z, a.yaw, 0, 0, r * 2, r * 2, r * 2);
+          const sy = Math.sin(a.yaw);
+          const cy = Math.cos(a.yaw);
+          for (let k = 0; k < 8; k++) {
+            const q = spin + (k / 8) * TAU;
+            const sq = Math.sin(q);
+            const cq = Math.cos(q);
+            // A glint at each spike tip, brightest on the upper rim where it faces the moon.
+            const up = 0.35 + 0.65 * clamp01(cq * 0.5 + 0.5);
+            glow.rgb(NEUTRAL.silver, 1, 0.55 * up * wn, 0.5 * up * wn).shape(SHAPE_STAR, 0, 0.5);
+            glow.bill(
+              b,
+              a.x + sy * sq * r * 1.08,
+              r + cq * r * 1.08,
+              a.z + cy * sq * r * 1.08,
+              0.2,
+              0.2,
+            );
+          }
+          break;
+        }
         wheels.color(0.75, 0.68, 0.62, 1, 0.08).put(a.x, r, a.z, a.yaw, 0, 0, r * 2, r * 2, r * 2);
         // Pale corpse-fire wreathing the rim (red would read as Named, orange as Candlelight).
         for (let k = 0; k < 5; k++) {
@@ -1632,6 +1665,12 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       case 'smoke':
       case 'hound':
         wave4.draw(kind, a, dtd, time);
+        break;
+      case 'pit':
+        vows.pit(a, time, dtd);
+        break;
+      case 'swarm':
+        vows.swarm(a, time);
         break;
       default: {
         // An unknown part still shows: a glowing shape at the actor.
@@ -1984,9 +2023,18 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       // were a white blob on top of him.
       const near = guard.away(x, z, 0.5, 2.6);
       const home = s.homing[i] ? 1 : 0;
-      const size = (0.34 + 0.5 * worth + 0.12 * home) * (home ? 0.35 + 0.65 * near : 1);
+      // Rite of the Quiet Hour: over its last seconds a left shard shrinks and gutters out.
+      const fade = s.fade ? Math.max(0, (s.fade[i]! - 0.5) * 2) : 0;
+      const gutter = fade > 0 ? (1 - fade) * (0.55 + 0.45 * Math.sin(time * (9 + 18 * fade))) : 1;
+      const size =
+        (0.34 + 0.5 * worth + 0.12 * home) * (home ? 0.35 + 0.65 * near : 1) * (1 - 0.55 * fade);
       shards
-        .rgb(NEUTRAL.shard, 0.3 + 0.8 * worth + 0.9 * home * near, 1, 0.04 + 0.3 * home * near)
+        .rgb(
+          NEUTRAL.shard,
+          (0.3 + 0.8 * worth + 0.9 * home * near) * gutter,
+          1,
+          0.04 + 0.3 * home * near,
+        )
         .put(x, y + 0.2 * worth, z, time * (2 + 6 * home) + ph * TAU, 0, 0, size, size, size);
       if (s.homing[i] && near > 0.5) {
         // A streak behind it toward where it came from (away from the hero).
