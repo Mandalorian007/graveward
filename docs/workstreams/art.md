@@ -1024,3 +1024,71 @@ The windows ran into the end screen on both builds, because the bot's night ende
 
 ### Shared files touched
 `art/dead-rig.ts`, `art/dead.ts`, `art/hero-mark.ts`, `art/index.ts`, `art/art.test.ts`, `art/dead.test.ts`, `scenes/framing.ts`, `scenes/framing.test.ts`, `scenes/night.ts`, `scenes/dev/art.ts`, `tests/e2e/portrait.spec.ts`.
+
+## Wave 13: the hero and what kills him at 380 dead, the dark scenery, the brazier glare, the headstone circle (branch ws/w13-art)
+
+### What changed
+- **Deep press** (`art/dead.ts`, `art/dead-rig.ts`). A second pocket row carries `deep`, 0..1. It counts the risen dead within 3.6 m of the hero: nothing below 8, full at 20, eased like the pocket and snapped when the pocket is toggled. With `deep` the pocket's radius grows up to 1.4x, its reach up to 1.35x, and its most thinned share goes from 0.72 to `POCKET_DEEP_MAX` 0.9. A body is never wholly gone.
+- **Strikers stay whole** (`art/dead.ts`, `art/dead-rig.ts`). Any of the dead that is touching the hero (within its own radius + `HERO.r` + 0.45 m), or a Brute winding up within 5 m, is flagged per instance (`uv[1] = -1`). The pocket thins it at most `POCKET_STRIKER_MAX` 0.25. What hits him is drawn; what stands in front of him and is not hitting him thins. The Bell-Eater is never thinned, as before.
+- **His outline darkens with the press** (`art/rig.ts`, `art/warden.ts`, `art/ossuarist.ts`, `art/lamplighter.ts`, `art/index.ts`). The no-depth ghost of the hero draws at its own alpha times `1 + GHOST_PRESS * deep` (1.2), at most 1. It is sent as one row only when it moves.
+- **Scenery thins over the dead, not just over the hero** (`art/occupancy.ts`, new; `art/yard.ts`, `art/index.ts`). A 32 x 32 bit grid of 1.25 m cells round the hero (40 m, more than a laptop screen) marks the cells each live body covers, padded by 0.35 m. It is sent each frame as one 144-byte uniform to the stone material. `fs_stone` follows each pixel's line of sight down to chest height, as the hero clearing does. Where that lands on a marked cell (bilinear over four cells, so the edge is soft), tall stone and trees thin under the same D-019 rule: only above `CLEAR_LOW`, at most `CLEAR_MAX` 0.8, and a roof up to `CLEAR_ROOF_MAX` 0.96. Headstones and low walls stay whole. A far yew, an obelisk or a crypt roof between the eye and a crowd is now a sparse screen.
+- **Brazier glare** (`art/yard.ts`, `art/lights.ts`, `art/yard-ground.ts`). The white disc came from the flame's own glow (core 5.5, tongue 4, coals 3) blooming, and from the point light sitting 0.9 m over the bowl, which overlit the bowl stone and the ground at its foot.
+  - The flame glow is now 1.5 / 1.3 / 0.9.
+  - The light sits `BRAZIER_LIGHT_LIFT` 1.7 m over the fire, so the pool is wider and softer.
+  - The ground gets a soft cap like the stone's: identity below 0.275, then rolling off toward `GROUND_LIT_MAX` 0.55 with the hue kept (`groundShoulder` is the CPU mirror).
+- **Thrown headstone circle** (`fx/hazards.ts`, `fx/index.ts`, `fx/batch.ts`). The cause: the moment it lands, the rules apply the hit and `drawStone` switched to a dim fading ring under the crowd. So the frame of the blow, and the death screen taken after it, showed almost no circle.
+  - The landed stone now holds its whole WARN ring, over the crowd and on the ground, for `HIT_HOLD` 0.5 s, then fades.
+  - As a safety net the tier marks and flashes, drawn before the warnings, now stop 320 instances short of the glow and top caps (64 for the dark one), so a flood cannot crowd a warning out.
+  - `FxStats.onTop` counts what draws over everything, for the test.
+- Dev only: `__gwCam.crowd()` now also returns `deep` and `strikers`.
+
+### Measured
+"Covered" is the share of the hero's body box (feet to 1.8 m) that the dead cover, from a flat magenta key. Each comparison is paired frames with the pocket off and then on.
+- **Still horde of 380**, `?scene=art&mode=horde`, 8 pairs:
+  - 1366x768: was 21% off and 6% on (max 10%). Now 18% off and **2% on (max 5%)**.
+  - 390x844 at DPR 3: was 19% off and 4% on. Now 19% off and **2% on (max 5%)**.
+- **Live Lamplighter, seed 4242, bot, 8:30 to 9:10** (14 pairs, 2.2 m press about 4 to 7):
+  - 1366x768, t=546: off 42% (max 68%), **on 19% (max 55%)**. Before wave 13 the same run gave on 17% (max 38%) with a lighter press. With deep about 0.6 and about 4 strikers kept whole, the 19% includes the strikers we now draw on purpose. Mark visible: mean 106%, min 73% (was min 45%).
+  - 390x844 at DPR 3, t=545: off 21%, **on 15% (max 54%)**; before wave 13, on 16% (max 66%). Mark visible: mean 79%, min 58%.
+  - Live bot runs vary a lot from run to run; the still horde is the clean measure.
+- **Brazier**: the bowl and the ground at its foot went from blown white (`brazier-nocap.png`) to a warm pool with the flame readable (`brazier-cap4.png`).
+- **Frame rate**: not measured cleanly. The machine's load average was 26 to 62 from other agents. Paired runs at DPR 2, t≈540, same load: before 17.8 fps, after 20.2 fps, so no sign of a regression. Earlier, at load 26, after ran 48 fps. The new per-frame work is a cell fill over the crowd (no allocation) and a 144-byte upload.
+- Shots (git-ignored) in `docs/design/screens/local/w13-art/`: 1366x768 and 390x844 at 8:30+, pocket off and on, the key frames, the horde, and the brazier before and after. Read cold: the Lamplighter's lantern and cloak show inside the ring in the thickest press at both sizes; the Brutes swinging at him are whole; the obelisks over the crowd at the phone's top-left and bottom are stippled.
+
+### Tests
+- `art/press.test.ts` (new):
+  - the deep pocket is wider and deeper, but never above 0.9;
+  - strikers stay at 0.25 or less;
+  - the ghost alpha follows the press, is at most 1, and is sent only when it changes;
+  - the ground shoulder is the identity below the knee and never goes past the cap.
+- `art/occupancy.test.ts` (new):
+  - cells are marked under bodies and not beyond;
+  - the dying and bodies off the grid are not marked, and the grid clears when off;
+  - the grid covers 36 m or more in 256 bytes or less;
+  - the stone shader uses it;
+  - a 400 crowd fills and draws with 0 ArrayBuffer allocations.
+- `fx/stone-ring.test.ts` (new):
+  - a stone 3 m from the hero draws at least 20 strips on top through its flight, at the blow and up to `HIT_HOLD` after. This fails on the old code: 0 strips right after landing.
+  - ten stones, at his feet and 14 m out, over a crowd of 400 all draw their rings.
+- The fake device's upload bounds in `art.test.ts` and `dead.test.ts` gain +2 byte views (the cell grid and the ghost row). ArrayBuffers are still 0.
+- Gate:
+  - `pnpm check`: typecheck, lint (5 warnings, all in other lanes' files), boundaries and public all pass.
+  - The full unit run timed out 12 long-night tests at a load average of about 50. The 8 files they belong to pass when run alone, one file at a time (81/81).
+  - `pnpm build`: Stormwatch is ON.
+  - `pnpm test:e2e`: 60 passed and 1 failed. The failure was stormwatch "Link Discord" (390), which passed when rerun alone (2/2).
+
+### Proposed decision (for the PM)
+> D-019 amended (wave 13):
+> 1. In a deep press (8 or more of the dead within 3.6 m, full at 20) the pocket in front of the hero widens up to 1.4x and thins up to 90% of a body's pixels. The dead touching him, and a Brute winding up near him, thin at most 25%, so what hits him is always seen. His outline over the crowd darkens up to 2.2x its alpha, at most whole.
+> 2. The clearing also opens over the dead wherever they stand on screen. Tall scenery (above chest height) between the eye and a body thins under the same caps as round the hero (80%, roofs 96%). Headstones and low walls never thin.
+> 3. Ground light has a soft cap (rolling off from 0.275 to 0.55, hue kept), like stone's. Brazier flames glow at about a quarter of their old strength, and the light sits 1.7 m over the fire.
+> 4. A thrown headstone's circle holds, whole and over the crowd, for half a second after the blow, so the frame of a death to it shows the circle that dealt it.
+
+### Still wrong
+- At 1366x768, a busy late frame still hides much of the hero under our own fx: a toll banner and damage numbers over his head, and the cast skill shapes. Those belong to the fx and UI lanes.
+- The occupancy grid is per 1.25 m cell, so a lone skeleton behind a crypt clears a patch about 2.5 m wide. It is soft-edged and capped, but in a sparse yard it reads as a smudge of stipple more than an outline.
+- Frame rate needs a clean run on a quiet machine before it ships.
+- The brazier glow cut also dims the fire's bloom in the distance; the fires still read, but less as beacons.
+
+### Shared files touched
+`art/dead-rig.ts`, `art/dead.ts`, `art/rig.ts`, `art/warden.ts`, `art/ossuarist.ts`, `art/lamplighter.ts`, `art/index.ts`, `art/lights.ts`, `art/yard.ts`, `art/yard-ground.ts`, `art/occupancy.ts` (new), `art/art.test.ts`, `art/dead.test.ts`, `art/press.test.ts` (new), `art/occupancy.test.ts` (new), `fx/hazards.ts`, `fx/index.ts`, `fx/batch.ts`, `fx/stone-ring.test.ts` (new), `scenes/night.ts` (dev hook only).

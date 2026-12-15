@@ -23,7 +23,7 @@ import { createHeroMark, REACH_RING_WGSL, reachDashes } from './hero-mark';
 import { type LamplighterBody, lamplighterBody } from './lamplighter-body';
 import { HERO_LAYER } from './lights';
 import { FIRE, LAMP } from './palette';
-import { createGhostMaterial, createRigMaterial } from './rig';
+import { createGhostMaterial, createRigMaterial, ghostPresser } from './rig';
 import { WARDEN_BODY_ORDER, WARDEN_GHOST_ORDER } from './warden';
 
 const HURT_FLASH = 0.25;
@@ -71,6 +71,7 @@ export function createLamplighter(renderer: Renderer): Lamplighter {
     body.joints,
     LAMP.coat,
   );
+  const ghostPress = ghostPresser({ ...body.look, ghost: GHOST_ALPHA }, ghostMat);
   const ghostMesh = renderer.createMesh({
     ...lamplighterBody(true).geometry,
     label: 'gw-lamplighter-ghost',
@@ -179,6 +180,7 @@ export function createLamplighter(renderer: Renderer): Lamplighter {
       mark.draw(frame, hero.x, hero.z, yaw, 1 - fall);
       if (model.showThrough && ash <= 0) {
         ghost.set(0, m, inst);
+        ghostPress.update();
         frame.list(ghost);
       }
       list.set(0, m, inst);

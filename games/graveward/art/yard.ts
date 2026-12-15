@@ -60,7 +60,9 @@ import {
   Transform,
   WGSL_PBR,
 } from '@thunderclap-engine/engine/render';
+import { KIND_STATS } from '../rules/enemies';
 import { createRandom, type Random } from '../rules/rng';
+import type { EnemyView } from '../rules/types';
 import {
   BELL_GRAVE,
   districtAt,
@@ -76,6 +78,7 @@ import {
 } from '../rules/yard';
 import { limb, Parts, sheet, trs } from './geo';
 import { HERO_LAYER, HERO_LIGHT_OFFSET } from './lights';
+import { createOccupancy, fillOccupancy, OCC_BYTES, OCC_WGSL } from './occupancy';
 import { FIRE, GLOW, lin, mul, type Rgb, SURFACE } from './palette';
 import {
   createGround,
@@ -88,6 +91,16 @@ import {
 } from './yard-ground';
 
 export { bakeGround, GATE_ANGLE, pathAt } from './yard-ground';
+
+/**
+ * How brightly a brazier's fire glows (emissive): the tallest tongue, the others, the coals.
+ * At 5.5, 4 and 3 (before wave 13) the bloom turned the whole fire into a white disc 60 px
+ * across beside the fonts, which read as a blown-out light and hid the dead under it; at these
+ * it is a fire, yellow at the heart and orange round it, and the bloom is a glow, not a disc.
+ */
+export const FLAME_CORE_GLOW = 1.5;
+export const FLAME_TONGUE_GLOW = 1.3;
+export const FLAME_COAL_GLOW = 0.9;
 
 /** Height of a brazier's fire above the ground. */
 export const BRAZIER_FIRE_Y = 1.25;
@@ -135,6 +148,11 @@ export interface Yard {
    * does round the hero (it opens and closes over `CLEAR_FADE_S`). Set before `draw`.
    */
   bossAt(x: number, z: number, up: boolean): void;
+  /**
+   * Where the dead stand this frame (`occupancy.ts`): tall stone and trees over them thin as the
+   * clearing round the hero does. Set before `draw`.
+   */
+  occupy(e: EnemyView, hx: number, hz: number): void;
   /** How open the Bell-Eater's clearing is, 0..1 (for tests and the dev probe). */
   readonly bossClear: number;
   /** (`fx`, `fz`) is where the Warden stands: fires and mist are drawn round him. */
@@ -198,6 +216,7 @@ export const STONE_LIT_MAX = 4;
 
 export const STONE_WGSL = /* wgsl */ `
 ${WGSL_PBR}
+${OCC_WGSL}
 
 @group(1) @binding(1) var gwSamp: sampler;
 @group(1) @binding(2) var gwSoil: texture_2d<f32>;
@@ -327,8 +346,14 @@ fn gw_ign(p: vec2f) -> f32 {
   let near_boss = (1.0 - smoothstep(${CLEAR_BOSS_R.toFixed(2)}, ${CLEAR_BOSS_R_EDGE.toFixed(2)},
     length(lands - in.world))) * in.size.x;
   let roof = smoothstep(${CLEAR_ROOF_LOW.toFixed(2)}, ${CLEAR_ROOF_HIGH.toFixed(2)}, P.y);
-  let clear = max(near_hero, near_boss) * tall
-    * mix(${CLEAR_MAX.toFixed(2)}, ${CLEAR_ROOF_MAX.toFixed(2)}, max(roof, core));
+  // And over the dead wherever they stand (occupancy.ts): a far yew or a crypt between the
+  // eye and the crowd thins as it does over the hero, so nothing coming is hidden.
+  let crowd = gw_occ(lands);
+  let clear = max(
+    max(near_hero, near_boss) * tall
+      * mix(${CLEAR_MAX.toFixed(2)}, ${CLEAR_ROOF_MAX.toFixed(2)}, max(roof, core)),
+    crowd * tall * mix(${CLEAR_MAX.toFixed(2)}, ${CLEAR_ROOF_MAX.toFixed(2)}, roof),
+  );
   let dpr = max(globals.targetSize.x / max(globals.logicalSize.x, 1.0), 1.0);
   let dith = gw_ign(floor(in.clip.xy / dpr));
   if (open * 1.2 > dith + 0.1 || clear > dith) { discard; }
@@ -2111,6 +2136,8 @@ const GROUND_DRAW = {
 } as const;
 /** Stone and iron: the clearing round the Bell-Eater (x, z, strength) and the art clock (w). */
 const PROP_PARAMS = new Float32Array(4);
+/** Each kind's body radius, for the crowd's cells (`occupancy.ts`). */
+const OCC_RADIUS: readonly number[] = KIND_STATS.map((k) => k.r);
 const PROP_DRAW = { castShadow: true, params: PROP_PARAMS as ArrayLike<number> };
 
 /** Which tree stands at each of the rules' tree spots, by district. */
@@ -2204,7 +2231,10 @@ export function createYard(renderer: Renderer): Yard {
     aux: true,
     textures: 2,
     sampler: 'linear-mip-repeat',
+    uniformBytes: OCC_BYTES,
   });
+  const occ = createOccupancy();
+  stoneMat.setUniforms(occ.buffer);
   stoneMat.setTexture(0, ground.soil);
   stoneMat.setTexture(1, ground.soilNormal);
 
@@ -2270,6 +2300,10 @@ export function createYard(renderer: Renderer): Yard {
     layers: YARD_LAYER.all,
     get bossClear() {
       return bossClear;
+    },
+    occupy(e, hx, hz) {
+      fillOccupancy(occ, e, OCC_RADIUS, hx, hz, true);
+      stoneMat.setUniforms(occ.buffer);
     },
     bossAt(x, z, up) {
       bossUp = up;
@@ -2344,12 +2378,12 @@ export function createYard(renderer: Renderer): Yard {
             flameM,
           );
           flameParams.tint = k === 0 ? coreTint : fireTint;
-          flameParams.emissive = k === 0 ? 5.5 * f : 4 * f;
+          flameParams.emissive = (k === 0 ? FLAME_CORE_GLOW : FLAME_TONGUE_GLOW) * f;
           flames.set(n++, flameM, flameParams);
         }
         trs(o.x, BRAZIER_FIRE_Y - 0.05, o.z, 0, seed, 0, 0.95, 0.12, 0.95, flameM);
         flameParams.tint = coalTint;
-        flameParams.emissive = 3 + Math.sin(time * 2.1 + seed);
+        flameParams.emissive = FLAME_COAL_GLOW * (1 + 0.3 * Math.sin(time * 2.1 + seed));
         flames.set(n++, flameM, flameParams);
       }
       if (layers & YARD_LAYER.fire) frame.list(flames);

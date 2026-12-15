@@ -37,9 +37,14 @@ const HEADER_ROWS = 7;
 const JOINT_ROWS = 4;
 /** The row after the joints: where the hero stands and how thin the dead round him are drawn. */
 const POCKET_ROW = HEADER_ROWS + DEAD_MAX_JOINTS * JOINT_ROWS;
-const UNIFORM_FLOATS = (POCKET_ROW + 1) * 4;
-/** Byte offset of the pocket row in the crowd uniform block (`setDeadPocket`). */
+const UNIFORM_FLOATS = (POCKET_ROW + 2) * 4;
+/**
+ * Byte offset of the pocket rows in the crowd uniform block: hero x, hero z, strength, dev key;
+ * then how deep the press is (0..1, `POCKET_DEEP_*`) and three spare floats.
+ */
 export const POCKET_OFFSET = POCKET_ROW * 16;
+/** Floats in the pocket rows (`POCKET_OFFSET`). */
+export const POCKET_FLOATS = 8;
 
 /**
  * The pocket round the hero (problem 1 of the wave-11 critic pass: from about 7:00 he was lost
@@ -64,6 +69,21 @@ export const POCKET_REACH = 2.4;
 export const POCKET_REACH_EDGE = 3.2;
 /** The share of a body's pixels let through at the heart of the pocket. */
 export const POCKET_MAX = 0.72;
+/**
+ * A deep press (wave 13: at 8:30 and on, 300 to 380 of the dead, the hero was a ring and the
+ * Lamplighter fell to something no one could see). As the press round him deepens (`deep`, 0..1,
+ * from dead.ts) the pocket widens by `POCKET_DEEP_R` of its radius, reaches `POCKET_DEEP_REACH`
+ * further out on the ground and lets through up to `POCKET_DEEP_MAX` at its heart.
+ */
+export const POCKET_DEEP_R = 0.4;
+export const POCKET_DEEP_REACH = 0.35;
+export const POCKET_DEEP_MAX = 0.9;
+/**
+ * The ones striking him (in touch reach, or a Brute winding up near him; flagged per instance by
+ * a charge below zero) thin by no more than this: whatever is hurting him is always drawn near
+ * whole, so a death is never to something unseen. His outline is drawn over them.
+ */
+export const POCKET_STRIKER_MAX = 0.25;
 
 /** Vertex tags (colour alpha). Marks are in `STATE_BIT` order. */
 export const TAG_BODY = 1;
@@ -141,6 +161,7 @@ struct Dead {
   misc: vec4f,  // ink, ribs per metre, share with no left arm
   joints: array<DeadJoint, ${DEAD_MAX_JOINTS}>,
   pocket: vec4f, // hero x, hero z, strength (0 = none), dev key (1 = flat magenta, to measure)
+  pocket2: vec4f, // deep press 0..1, spare
 };
 @group(1) @binding(0) var<uniform> rig: Dead;
 @group(1) @binding(1) var deadSamp: sampler;
@@ -304,6 +325,9 @@ fn dead_ign(p: vec2f) -> f32 {
 
 // 0..POCKET_MAX: how much of this fragment is let through so the hero shows (see POCKET_R).
 fn dead_pocket(P: vec3f) -> f32 {
+  let deep = rig.pocket2.x;
+  let pr = 1.0 + ${POCKET_DEEP_R.toFixed(2)} * deep;
+  let reach = 1.0 + ${POCKET_DEEP_REACH.toFixed(2)} * deep;
   let H = vec3f(rig.pocket.x, 0.0, rig.pocket.y);
   let dir = normalize(camera.camera_pos.xyz - H);
   let rel = P - H;
@@ -312,10 +336,10 @@ fn dead_pocket(P: vec3f) -> f32 {
   let s = clamp(dot(q, axis) / max(dot(axis, axis), 1e-4), 0.0, ${POCKET_TALL.toFixed(2)});
   let d = length(q - axis * s);
   let toward = dot(rel.xz, normalize(dir.xz));
-  let core = 1.0 - smoothstep(${POCKET_R.toFixed(2)}, ${POCKET_R_EDGE.toFixed(2)}, d);
+  let core = 1.0 - smoothstep(${POCKET_R.toFixed(2)} * pr, ${POCKET_R_EDGE.toFixed(2)} * pr, d);
   let front = smoothstep(-${POCKET_BEHIND.toFixed(2)}, 0.0, toward);
-  let near = 1.0 - smoothstep(${POCKET_REACH.toFixed(2)}, ${POCKET_REACH_EDGE.toFixed(2)}, length(rel.xz));
-  return core * front * near * ${POCKET_MAX.toFixed(2)};
+  let near = 1.0 - smoothstep(${POCKET_REACH.toFixed(2)} * reach, ${POCKET_REACH_EDGE.toFixed(2)} * reach, length(rel.xz));
+  return core * front * near * mix(${POCKET_MAX.toFixed(2)}, ${POCKET_DEEP_MAX.toFixed(2)}, deep);
 }
 
 @fragment fn fs_dead(in: VSOut, @builtin(front_facing) front: bool) -> FragOut {
@@ -324,7 +348,10 @@ fn dead_pocket(P: vec3f) -> f32 {
   if (rig.pocket.z > 0.0) {
     // The pocket round the hero: a stipple, in screen pixels, so it holds still as they walk.
     let dpr = max(globals.targetSize.x / max(globals.logicalSize.x, 1.0), 1.0);
-    if (dead_pocket(in.worldPos) * rig.pocket.z > dead_ign(floor(in.clip.xy / dpr))) { discard; }
+    var thin = dead_pocket(in.worldPos) * rig.pocket.z;
+    // One striking him keeps its body (a charge below zero flags it).
+    if (in.tangent.w < -0.5) { thin = min(thin, ${POCKET_STRIKER_MAX.toFixed(2)}); }
+    if (thin > dead_ign(floor(in.clip.xy / dpr))) { discard; }
   }
   var n = normalize(in.normal);
   if (!front) { n = -n; }
@@ -335,7 +362,7 @@ fn dead_pocket(P: vec3f) -> f32 {
   let tag = ta & 15;
   let surface = ta >> 4;
   let lp = in.tangent.xyz;
-  let charge = in.tangent.w;
+  let charge = max(in.tangent.w, 0.0);
   let joint = in.local.x;
   var base = in.color.rgb;
   var rough = rig.surf.x;
@@ -559,6 +586,8 @@ export function pocketThin(
   hx: number,
   hz: number,
   eye: readonly [number, number, number],
+  deep = 0,
+  striker = false,
 ): number {
   const ss = (a: number, b: number, v: number) => {
     const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -586,10 +615,13 @@ export function pocketThin(
   const d = Math.hypot(qx - ax * s, qy - ay * s, qz - az * s);
   const hl = Math.hypot(dx, dz);
   const toward = (rx * dx + rz * dz) / hl;
-  const core = 1 - ss(POCKET_R, POCKET_R_EDGE, d);
+  const pr = 1 + POCKET_DEEP_R * deep;
+  const reach = 1 + POCKET_DEEP_REACH * deep;
+  const core = 1 - ss(POCKET_R * pr, POCKET_R_EDGE * pr, d);
   const front = ss(-POCKET_BEHIND, 0, toward);
-  const near = 1 - ss(POCKET_REACH, POCKET_REACH_EDGE, Math.hypot(rx, rz));
-  return core * front * near * POCKET_MAX;
+  const near = 1 - ss(POCKET_REACH * reach, POCKET_REACH_EDGE * reach, Math.hypot(rx, rz));
+  const thin = core * front * near * (POCKET_MAX + (POCKET_DEEP_MAX - POCKET_MAX) * deep);
+  return striker ? Math.min(thin, POCKET_STRIKER_MAX) : thin;
 }
 
 /** Pack a look and a joint table into the crowd uniform block. */

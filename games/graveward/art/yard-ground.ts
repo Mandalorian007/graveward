@@ -659,7 +659,25 @@ const districtIndex = (id: string): number => YARD_DISTRICTS.findIndex((d) => d.
 /** How far the lake behind the mere reaches from the mere's middle. */
 export const LAKE_REACH = 84;
 
-const GROUND_WGSL = /* wgsl */ `
+/**
+ * The most light one pixel of ground may give back, as a soft shoulder (wave 13: brazier light
+ * blew a patch of the ground white beside the fonts, and the white patch hid the dead in it).
+ * Below about half of this the ground is lit as before; above it the light rolls off toward the
+ * cap, keeping its hue, so a brazier's pool is a warm pool and never a white disc. The dead, the
+ * hero and the stone keep their own caps (dead-rig.ts, rig.ts, `STONE_LIT_MAX`).
+ */
+export const GROUND_LIT_MAX = 0.55;
+/** The share of `GROUND_LIT_MAX` below which the ground is lit exactly as before. */
+export const GROUND_KNEE = 0.5;
+
+/** `fs_ground`'s shoulder on the CPU, for the tests: what a lit value `m` comes back as. */
+export function groundShoulder(m: number): number {
+  const knee = GROUND_LIT_MAX * GROUND_KNEE;
+  const room = GROUND_LIT_MAX - knee;
+  return m <= knee ? m : knee + room * (1 - Math.exp(-(m - knee) / room));
+}
+
+export const GROUND_WGSL = /* wgsl */ `
 ${WGSL_PBR}
 
 @group(1) @binding(1) var gwSamp: sampler;
@@ -826,9 +844,15 @@ fn gw_in(m: vec2f, i: i32) -> f32 {
 
   let n = normalize(vec3f(nxz.x, 1.0, nxz.y));
   let v = normalize(camera.camera_pos.xyz - in.worldPos);
-  let lit = engine_pbr_layers(
+  let raw = engine_pbr_layers(
     c, 0.0, rough, n, v, in.worldPos, ao, vec3f(0.0), engine_instance_layers(in.flags),
   );
+  // A soft cap (GROUND_LIT_MAX): the brightest channel rolls off toward it, the hue is kept.
+  let peak = max(max(raw.r, raw.g), max(raw.b, 1e-5));
+  let knee = ${(GROUND_LIT_MAX * GROUND_KNEE).toFixed(3)};
+  let room = ${(GROUND_LIT_MAX * (1 - GROUND_KNEE)).toFixed(3)};
+  let soft = select(peak, knee + room * (1.0 - exp(-(peak - knee) / room)), peak > knee);
+  let lit = raw * (soft / peak);
   var o: FragOut;
   o.color = vec4f(
     lit + engine_fog(sheen + beam, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos), 1.0);

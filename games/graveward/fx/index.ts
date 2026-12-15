@@ -87,6 +87,8 @@ export const FX_LIGHTS = 6;
 export interface FxStats {
   /** Glow, dark and solid instances drawn. */
   instances: number;
+  /** Of those, drawn over everything (the warnings' outlines over the crowd, wave 13). */
+  onTop: number;
   /** Instances a full batch turned away (0 in any sane frame). */
   dropped: number;
   /** Chain arcs alive. */
@@ -122,6 +124,12 @@ const TAU = Math.PI * 2;
 const HALF_PI = Math.PI / 2;
 /** Flashes that must show: chains, pillars, shrine and boss effects. */
 const MAJOR = 48;
+/**
+ * Room kept free in the glow and top batches (and the dark one) for the warnings, which are drawn
+ * after the tier marks and flashes: ten headstones in the air at once take about 260 quads of each.
+ */
+const WARN_ROOM = 320;
+const WARN_ROOM_DARK = 64;
 /** Flashes that may be dropped under load: kill puffs, crit stars. */
 const MINOR = 64;
 const FLASHES = MAJOR + MINOR;
@@ -400,6 +408,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   let lightsUsed = 0;
   const stats: FxStats = {
     instances: 0,
+    onTop: 0,
     dropped: 0,
     chains: 0,
     flashes: 0,
@@ -2402,8 +2411,16 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       bossUp = boss;
       const by = stats.coverBy;
       hushOwn(boss);
+      // The warnings come next and must never find the batches full (a headstone with no circle,
+      // wave 13): what comes first leaves them room.
+      glow.limit = glow.cap - WARN_ROOM;
+      top.limit = top.cap - WARN_ROOM;
+      dark.limit = dark.cap - WARN_ROOM_DARK;
       drawTier(view, dtd);
       drawFlashes();
+      glow.limit = Number.POSITIVE_INFINITY;
+      top.limit = Number.POSITIVE_INFINITY;
+      dark.limit = Number.POSITIVE_INFINITY;
       by[0] = coverNow();
       hushOwn(false);
       for (let i = 0; i < view.telegraphs.length; i++) drawTelegraph(view.telegraphs[i]!, dtd);
@@ -2439,6 +2456,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       if (particles) frame.drawable(particles);
       top.draw(frame);
       stats.instances = glow.n + top.n + dark.n;
+      stats.onTop = top.n;
       stats.dropped = glow.dropped + top.dropped + dark.dropped;
       stats.cover = glow.cover + top.cover + dark.cover;
       for (let i = 0; i < solids.length; i++) {

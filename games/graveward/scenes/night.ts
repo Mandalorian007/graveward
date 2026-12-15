@@ -314,7 +314,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
           if (o.key !== undefined) markDev.key = o.key;
           if (o.lift !== undefined) liftOn = o.lift;
           if (o.press !== undefined) markDev.press = o.press;
-          return { pocket: art.crowd.pocket, drawn: art.crowd.drawn };
+          const c = art.crowd;
+          return { pocket: c.pocket, deep: c.deep, strikers: c.strikers, drawn: c.drawn };
         },
       }
     : null;

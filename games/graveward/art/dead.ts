@@ -16,8 +16,9 @@ import type {
 } from '@thunderclap-engine/engine/render';
 import { KIND_STATS } from '../rules/enemies';
 import type { EnemyView } from '../rules/types';
+import { HERO } from '../rules/world';
 import { type DeadBody, deadKinds } from './dead-bodies';
-import { createDeadMaterial, POCKET_OFFSET, packDead } from './dead-rig';
+import { createDeadMaterial, POCKET_FLOATS, POCKET_OFFSET, packDead } from './dead-rig';
 import { trs } from './geo';
 
 /**
@@ -57,6 +58,20 @@ const POCKET_FROM = 1;
 const POCKET_FULL = 5;
 const POCKET_EASE = 4;
 const POCKET_BIG = 0.6;
+/**
+ * The deep press (wave 13): how many of the risen dead stand within `DEEP_NEAR` m of him, from
+ * `DEEP_FROM` (0) to `DEEP_FULL` (1), eased like the pocket. It widens the pocket and lets more
+ * through (`POCKET_DEEP_*` in dead-rig.ts), and it thickens his outline (`setGhostPress`).
+ */
+const DEEP_NEAR = 3.6;
+const DEEP_FROM = 8;
+const DEEP_FULL = 20;
+/**
+ * A striker: risen and within its touch reach of him (the rules' reach plus `STRIKE_SLACK` m), or
+ * a Brute winding up within `STRIKE_WIND` m. It keeps its body in the pocket.
+ */
+const STRIKE_SLACK = 0.45;
+const STRIKE_WIND = 5;
 
 const TABLE = 4096; // power of two, well above the live count
 const MASK = TABLE - 1;
@@ -78,6 +93,10 @@ export interface Crowd {
   readonly rising: Float32Array;
   /** 0..1: how open the pocket round the hero is now (also the mark's weight in a press). */
   readonly pocket: number;
+  /** 0..1: how deep the press round him is (a wider pocket, a stronger outline). */
+  readonly deep: number;
+  /** How many of the dead are drawn as strikers this frame (dev, for the measures). */
+  readonly strikers: number;
   /** Dev: false draws the press whole, as before the pocket (before-and-after measures). */
   pocketOn: boolean;
   /** Dev: true draws the dead in a flat key colour (the pocket measure counts what they cover). */
@@ -176,7 +195,10 @@ export function createCrowd(renderer: Renderer): Crowd {
   const fill = new Int32Array(bodies.length);
   let drawn = 0;
   let pocket = 0;
-  const pocketRow = new Float32Array(4);
+  let deep = 0;
+  let strikers = 0;
+  const pocketRow = new Float32Array(POCKET_FLOATS);
+  const strikeR = KIND_STATS.map((k) => k.r + HERO.r + STRIKE_SLACK);
   // The strength last sent to each kind: a closed pocket is sent once, not every frame.
   const pocketSent = new Float32Array(bodies.length);
   let keySent = 0;
@@ -193,6 +215,12 @@ export function createCrowd(renderer: Renderer): Crowd {
     },
     get pocket() {
       return Math.max(0, pocket);
+    },
+    get deep() {
+      return deep;
+    },
+    get strikers() {
+      return strikers;
     },
     pocketOn: true,
     keyed: false,
@@ -219,6 +247,8 @@ export function createCrowd(renderer: Renderer): Crowd {
       // pale and the hero is lost in it. The more there are, the softer each flash.
       const crowdFlash = drawn <= FLASH_CROWD ? 1 : Math.max(0.35, FLASH_CROWD / drawn);
       let pressed = 0;
+      let close = 0;
+      strikers = 0;
       for (let i = 0; i < e.count; i++) {
         const k = e.kind[i];
         const list = lists[k];
@@ -226,8 +256,11 @@ export function createCrowd(renderer: Renderer): Crowd {
         const id = e.id[i];
         const x = e.x[i];
         const z = e.z[i];
-        if (e.phase[i] === 1 && (x - hx) ** 2 + (z - hz) ** 2 < POCKET_NEAR * POCKET_NEAR)
-          pressed++;
+        const d2 = (x - hx) ** 2 + (z - hz) ** 2;
+        if (e.phase[i] === 1) {
+          if (d2 < POCKET_NEAR * POCKET_NEAR) pressed++;
+          if (d2 < DEEP_NEAR * DEEP_NEAR) close++;
+        }
         const s = slotOf(id, x, z);
         const moved = Math.hypot(x - tX[s], z - tZ[s]);
         // A teleport (a respawn reusing an id) is not a stride.
@@ -399,7 +432,13 @@ export function createCrowd(renderer: Renderer): Crowd {
         pose[2] = dissolve;
         pose[3] = reach;
         uv[0] = (id * 0.754877) % 1;
-        uv[1] = k === BOSS ? Math.max(rage, bossRise) : 0;
+        // A striker is flagged with a charge below zero (only the boss carries a charge).
+        const striker =
+          k !== BOSS &&
+          ph === 1 &&
+          (d2 < strikeR[k] * strikeR[k] || (brute > 0 && d2 < STRIKE_WIND * STRIKE_WIND));
+        if (striker) strikers++;
+        uv[1] = k === BOSS ? Math.max(rage, bossRise) : striker ? -1 : 0;
         uv[2] = ph === 1 ? states & 15 : 0;
         uv[3] = flinch;
         // Wear: each a shade of its own, and the hurt fade toward ash-grey. Never a state hue.
@@ -430,11 +469,17 @@ export function createCrowd(renderer: Renderer): Crowd {
           ? smooth01((pressed - POCKET_FROM) / (POCKET_FULL - POCKET_FROM))
           : 0;
       // Dev: switched back on, it snaps to the press (a before-and-after pair of frames).
+      const wantDeep =
+        this.pocketOn && sil <= 0 ? smooth01((close - DEEP_FROM) / (DEEP_FULL - DEEP_FROM)) : 0;
+      const snap = !this.pocketOn || pocket < 0;
       if (!this.pocketOn) pocket = -1;
       else if (pocket < 0) pocket = want;
       else pocket += (want - pocket) * Math.min(1, dt * POCKET_EASE);
+      deep += (wantDeep - deep) * (snap ? 1 : Math.min(1, dt * POCKET_EASE));
+      if (deep < 1e-3) deep = 0;
       pocketRow[0] = hx;
       pocketRow[1] = hz;
+      pocketRow[4] = deep;
       const p = Math.max(0, pocket);
       const key = this.keyed ? 1 : 0;
       // The boss is never thinned: its row stays the zeros its rig was packed with.

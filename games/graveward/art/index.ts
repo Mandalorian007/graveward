@@ -17,6 +17,7 @@ import { setMarkPress, setMarkView } from './hero-mark';
 import { createLamplighter, type Lamplighter } from './lamplighter';
 import {
   ART_POINT_LIGHTS,
+  BRAZIER_LIGHT_LIFT,
   BRAZIER_POWER,
   createNightLights,
   GRAVE_LIGHT_POWER,
@@ -26,6 +27,7 @@ import {
 } from './lights';
 import { createOssuarist, type Ossuarist } from './ossuarist';
 import { FIRE, GLOW } from './palette';
+import { setGhostPress } from './rig';
 import { createWarden, type Warden } from './warden';
 import { BRAZIER_FIRE_Y, createYard, FIRE_RANGE, type Yard } from './yard';
 
@@ -89,7 +91,7 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
     const o = yard.braziers[i];
     const p = braziers[i].position as Float32Array;
     p[0] = o.x;
-    p[1] = BRAZIER_FIRE_Y + 0.9;
+    p[1] = BRAZIER_FIRE_Y + BRAZIER_LIGHT_LIFT;
     p[2] = o.z;
   }
   const brazierCol = braziers.map((b) => b.color as Float32Array);
@@ -149,6 +151,7 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
         }
       }
       if (!bellUp) yard.bossAt(0, 0, false);
+      yard.occupy(view.enemies, view.hero.x, view.hero.z);
       yard.draw(frame, time, view.hero.x, view.hero.z);
 
       // Braziers: an uneven flicker, the sum of two sines and a fast jitter. Only the nearest
@@ -174,6 +177,7 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
       setMarkView(camera.projection);
       // The press round him, as the crowd last drew it: the mark grows heavier in it.
       setMarkPress(crowd.pocket);
+      setGhostPress(crowd.deep);
       if (art.showHero && art.heroClass === 'lamplighter') {
         lamplighter ??= createLamplighter(renderer);
         lamplighter.draw(frame, hero, dt);
