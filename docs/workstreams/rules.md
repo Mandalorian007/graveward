@@ -688,3 +688,12 @@ Requests:
 - QA/HUD: `codex.spec.ts`, "a pad turns pages with the bumpers", failed once in a full e2e run (section still on "skills"). It then passed 15 of 15 on its own and in a full re-run, so it is a flake, not this lane's.
 
 Gate: `NODE_ENV=development pnpm check` 808/808, `pnpm build` ok, `pnpm test:e2e` 39 passed (on the second run; see the flake above).
+
+### 2026-12-14 · Wave 5, follow-up (main 0f9415f merged)
+
+- **Merge.** `main` (0f9415f) merged into ws/w5-skills2. The only conflict was this log; both sides are kept.
+- **What covers the Warden on seed 1.** It is not this lane's skills. `FX_SEEDS=1`, the Bell-Eater window: share max 0.31, mean 0.031. With every wave-4 skill draw switched off, the numbers are the same (0.31 / 0.031). The worst frame (t 617) is the boss's charge-telegraph lane drawn on top (slot 25, 6 of 14 samples) and on-top beams (slot 18, 4 of 14). In a local trial, drawing that lane depth-tested while the Warden stands in it made 11 of 11 pass. That trial was reverted, because another lane owns the occlusion fix.
+- **Fall toast (shared file, shell lane).** The "You would have fallen" notice now has a class, `gw-fall-toast` (`game/shell.ts`, one line). `game/styles.ts` adds `FALL_CSS`, which moves only that toast to the right edge under the toast band (`--gw-band-toast-bottom`), or to the top of the band on short frames. It clears the clock, the slain count and the centre hint card at 1280×720 and at 844×390. Other toasts are unchanged.
+- **Why Grasping Plot is taken 18 of 20 times (not retuned).** The pick comes from the bot's chain scoring. `scoreCard` gives a skill card +2.5 per chain partner and a rank card +1.5. Grasping Plot uses Fresh graves, which the starting skill leaves, and it leaves Pinned, which most of the pool uses, so it scores high from the first level-up. Its 53% share comes from depth and power: a mean rank of 5.6 means Potter's Field, and each death on a plot leaves a grave that feeds the next plot (see the 41 to 58% note above). Scoring decides that it is picked; the oath's feedback decides how much damage it does.
+
+Gate: `pnpm build` ok, `pnpm test:e2e` 39 passed, `NODE_ENV=development pnpm check` 868/869. The one failure is `fx/hero.test` seed 1, the Bell-Eater, from existing telegraphs (above); it fails the same way on main with seeds 2, 3 and 5, per the PM.

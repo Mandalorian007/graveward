@@ -218,6 +218,7 @@ export function startShell(
             fallToast = ui.toasts.show(`You would have fallen${n}. Can't die is on.`, {
               duration: 2600,
             });
+            fallToast.element.classList.add('gw-fall-toast');
           },
           sound: sound(),
           probe,
