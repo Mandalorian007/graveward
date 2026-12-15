@@ -1125,3 +1125,29 @@ Proposed for DECISIONS.md (PM writes):
 
 ### Gate
 `NODE_ENV=development pnpm check`: pass (73 files, 1020 tests, including both Ossuarist parity files and the fx hero test for him on seeds 1-8). `pnpm build`: pass, check-dist ok. `pnpm test:e2e`: 46 pass, none skipped.
+
+### On main (ws/oss-int): light round his feet
+- **Failure.** After the merge with the readability lane, "light round his feet" failed for him on seed 5 at the Bell-Eater: 0.140 against 0.12. Every other seed and window passed.
+- **Cause.** His own light stacked up round his feet, from three sources that the near-hero hush did not reach.
+  - **Candles.** That seed's build has Vigil Candles and the Ossuary Choir. Gravekeeper graves open inside 3.2 m of him, and "A light for the dead" lights a candle on each grave he passes. So three sorts of candle stood round him at once: his own at his feet, the Choir's 1.8 m behind him, and the ones lit on his graves. On average 25 candles were alive, against 9 for the Lamplighter on the same seed.
+    - Candle flames were not hushed.
+    - Their rims were hushed only to 0.5.
+    - The rims stopped quieting at 0.25 per candle.
+    - In all, candles gave 0.044 of the light round him, before the soot pool.
+  - **Chains.** Both rings of a chain flash were unhushed: the one where it starts and the one where it lands (0.033). "A light for the dead" starts its chain at the hero.
+  - **The Choir.** The chorister's bone figure stands 1.8 m behind him (0.014).
+  - For comparison, the Warden on the same seed is at 0.061.
+- **Fix, in `fx/index.ts` only. No bound moved.**
+  - A new `hushAt(x, z, floor)` uses the same falloff as `hush` (full strength from about 3 m). It is applied to:
+    - the candle flame (floor 0.4)
+    - the fresh grave's wisp (0.5)
+    - the chorister's body (0.5)
+  - Both chain rings are hushed like a ring flash (floor 0.4).
+  - Candle rims near him are hushed to 0.35 (it was 0.5). Past 12 candles, a rim may fade to 0.15 each (it was 0.25). The Lamplighter's usual 8 or 9 candles are not touched by that.
+  - Away from him everything draws as before. Every mark still shows; it is only quieter at his feet.
+- **Numbers, light round his feet, worst window.**
+  - Ossuarist seed 5 at the Bell-Eater: 0.140 before, 0.112 after.
+  - Ossuarist seeds 1-8: worst 0.112 (seed 5). Every other window is 0.094 or under.
+  - Warden seeds 1-8 (`hero.test.ts`, `hero-late.test.ts`): worst 0.085 (seed 3 at the Bell-Eater). The Lamplighter has no test of her own; probed on seed 5 before the fix, she is at 0.050.
+  - With the guard off, Warden seed 3 still goes over, as the test needs: 0.137 and 0.142.
+- **Codex.** The codex lane's yard page for him reads right at 1366x768 and 390x844: his feel line, Life 110, pace 4.8 metres a second, the four Bone starters and Gravekeeper. Screenshots are in `docs/design/screens/local/oss-int/`.
