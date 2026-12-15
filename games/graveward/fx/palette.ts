@@ -39,9 +39,8 @@ export const NEUTRAL = {
   /** Storm shrine lightning: a cold white with the faintest cyan, never Pinned's blue. */
   storm: hex('#dff6ff'),
   /**
-   * Enemy warnings (telegraphs): ash-white, with a white-hot rim from the shader. What makes a
-   * warning unmistakable is its shape (a filled area on soot), not a hue: every strong hue is
-   * taken by a state, the UI or the hero.
+   * A blow that has landed on the hero (the hurt arc at his feet, the ring on whoever bit him):
+   * ash-white and brief. What is still coming is drawn in `WARN`, not this.
    */
   danger: hex('#f2e9da'),
   /** The soot a warning is drawn on, and the Bell-Eater's rage smoke (alpha-blended). */
@@ -52,3 +51,15 @@ export const NEUTRAL = {
   wax: hex('#efe6d2'),
   white: hex('#ffffff'),
 } as const;
+
+/**
+ * The one warning colour (w12): every enemy warning on the ground, and nothing else, is drawn in
+ * it. A hot grave-light violet, sRGB `WARN_HEX`. Its OKLCh hue (~316°) sits in the widest gap
+ * the colour language leaves: about 52° from Pinned's blue and from Named's crimson, and far from
+ * Fresh graves, Candlelight, UI gold, the three classes' cloth and the pale whites the hero's own
+ * rings and arcs are drawn in (`warn-hue.test.ts`). A warning is this hue with a solid rim and a
+ * fill closing in from the rim; the hero's own rings are pale, dashed and faint (D-019).
+ */
+export const WARN_HEX = '#d066f5';
+/** `WARN_HEX`, linear. */
+export const WARN: RGBA = hex(WARN_HEX);

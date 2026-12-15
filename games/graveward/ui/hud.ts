@@ -14,7 +14,12 @@
  * one-shot flashes); nothing here reads layout.
  */
 
-import type { AnchorCamera, Floats } from '@thunderclap-engine/engine/ui';
+import {
+  type AnchorCamera,
+  type Anchors,
+  createFloats,
+  type Floats,
+} from '@thunderclap-engine/engine/ui';
 import { attackWords } from '../content/codex';
 import { SKILLS } from '../content/skills';
 import type {
@@ -70,6 +75,11 @@ export interface HudCtx {
   ui: {
     layers: { hud: HTMLElement };
     floats(camera?: () => AnchorCamera, opts?: { max?: number; life?: number }): Floats;
+    /**
+     * The overlay's anchors. Given, the numbers float in their own layer, clipped round the HUD
+     * and the hero (see `NUMBER_PAD`); without it (a test), they go on `floats`.
+     */
+    anchors?(camera?: () => AnchorCamera): Anchors;
   };
 }
 
@@ -108,10 +118,27 @@ const CHIP_SHARE = 0.7;
 const CHAIN_MARKS = 6;
 const CHAIN_MARK_R2 = 3.5 * 3.5;
 const CHAIN_MARK_SECONDS = 0.45;
-/** Numbers keep off the Warden (the middle of the frame), so you can always see yourself. */
+/**
+ * Numbers keep off the hero, so you can always see yourself: nothing is born where it would sit
+ * or rise over the hero's pocket, the hero and `POCKET_M` metres round, `POCKET_H` tall. Until
+ * the hero's place is known, the middle of the frame stands in for it.
+ */
+const POCKET_M = 1;
+const POCKET_H = 2.3;
 const HERO_BOX_X = 0.045;
 const HERO_BOX_TOP = 0.36;
 const HERO_BOX_BOTTOM = 0.57;
+/** A chain's payoff born in the pocket is moved out to this far from the hero, not dropped. */
+const PAY_NUDGE_M = 2.4;
+/**
+ * The number layer is clipped round every HUD piece (life orb, Guard, skill bar, the top row,
+ * notes and marks) and the pocket, padded by this many px, so a number that drifts with the
+ * camera after it is born still never crosses them. The clip is re-measured every `CLIP_EVERY`
+ * seconds, and redrawn only when a hole moved.
+ */
+const NUMBER_PAD = 8;
+const CLIP_EVERY = 0.2;
+const HOLE_MAX = 16;
 const LINE_SECONDS = 3.2;
 /** The first time a chain fires it is named big and stays; after that, small and brief. */
 const FIRST_CHAIN_SECONDS = 4.5;
@@ -127,27 +154,29 @@ const HIT_COLOR = '#d9cfb8';
 const CRIT_COLOR = '#fffaf0';
 /** Shared spawn options: the engine reads them and keeps nothing, so a hit allocates nothing. */
 const HIT_FLOAT = { crit: false, color: HIT_COLOR, size: 1 } as const;
-const CRIT_FLOAT = { crit: true, color: CRIT_COLOR, size: 1.6 } as const;
+/** A crit is whiter and a touch bigger, never as big as a chain's payoff, and does not pop. */
+const CRIT_FLOAT = { crit: false, color: CRIT_COLOR, size: 1.12 } as const;
 const CHIP_FLOAT = { crit: false, color: '#c2bba8', size: 0.8, life: 0.6, rise: 30 } as const;
 /**
  * A chain's payoff is the one number that wears a state's colour: it is that state being
  * spent, so the colour tells the truth (D-010: no other hue). It is the chain's whole damage in
- * one number, and its size grows with that sum against an ordinary hit (`PAY_TIER_SHARE`): a
- * payoff worth a hit is a little bigger than one, a payoff worth many hits is the biggest number
- * on the screen and stays longest.
+ * one number, and its size grows a little with that sum against an ordinary hit
+ * (`PAY_TIER_SHARE`), capped at `PAY_SIZE_MAX` times an ordinary hit (critic w11, problem 5:
+ * big numbers hid the fight). Its colour and its longer life say it, not its size; no pop.
  */
 const STATE_ORDER: readonly StateId[] = ['grave', 'pinned', 'candlelight', 'named'];
 /** Upper bounds of the sum over the running average hit, for each size tier but the last. */
 export const PAY_TIER_SHARE: readonly number[] = [1.5, 3, 6];
+export const PAY_SIZE_MAX = 1.3;
 const PAY_TIER_LOOK: readonly { size: number; life: number; rise: number }[] = [
-  { size: 1.35, life: 0.9, rise: 40 },
-  { size: 1.75, life: 1, rise: 46 },
-  { size: 2.15, life: 1.15, rise: 52 },
-  { size: 2.6, life: 1.3, rise: 58 },
+  { size: 1.12, life: 0.9, rise: 40 },
+  { size: 1.18, life: 1, rise: 44 },
+  { size: 1.24, life: 1.1, rise: 48 },
+  { size: PAY_SIZE_MAX, life: 1.2, rise: 52 },
 ];
 /** `PAY_FLOAT[state][tier]`, made once: spawning one allocates nothing. */
 const PAY_FLOAT = STATE_ORDER.map((id) =>
-  PAY_TIER_LOOK.map((t) => ({ crit: true, color: STATE_COLOR[id], ...t })),
+  PAY_TIER_LOOK.map((t) => ({ crit: false, color: STATE_COLOR[id], ...t })),
 );
 /**
  * While the Bell-Eater is up its warnings are the loudest thing on screen (D-020), so the numbers
@@ -626,7 +655,45 @@ export function buildHud(ctx: HudCtx): HudView {
   // ----- floats
   let cam: AnchorCamera | null = null;
   const camFn = () => cam as AnchorCamera;
-  const floats = ctx.ui.floats(camFn, { max: 48, life: 0.8 });
+  // The numbers' own layer, over the HUD and the same size, clipped round it (`NUMBER_PAD`).
+  const numberLayer = el(doc, 'div', 'gw-numbers');
+  numberLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden';
+  host.append(numberLayer);
+  const anchorsOf = ctx.ui.anchors?.bind(ctx.ui);
+  const floats = anchorsOf
+    ? createFloats({ layers: { hud: numberLayer }, anchors: anchorsOf }, camFn, {
+        max: 48,
+        life: 0.8,
+      })
+    : ctx.ui.floats(camFn, { max: 48, life: 0.8 });
+  /** Holes in the number layer, as fractions of the frame: left, top, right, bottom. */
+  const holes = new Float32Array(HOLE_MAX * 4);
+  let holeN = 0;
+  /** The holes the clip was last drawn with, in whole px. */
+  const drawn = new Int32Array(HOLE_MAX * 4);
+  let drawnN = -1;
+  let clipLeft = 0;
+  /** The hero's pocket on screen, fractions of the frame (shown 0 until the hero is known). */
+  const pocket = new Float32Array(4);
+  let pocketShown = false;
+  let heroX = 0;
+  let heroZ = 0;
+  let heroKnown = false;
+  /** The last projection, as fractions of the frame (see `project`). */
+  let px01 = 0;
+  let py01 = 0;
+  // The pieces a number must never cross. The edge mark keeps its own box (`pointer.box`).
+  const HUD_PIECES: readonly HTMLElement[] = [
+    carried,
+    centre,
+    right,
+    life.wrap,
+    mid,
+    guard.wrap,
+    gain,
+    line,
+    tag,
+  ];
   const at = new Float32Array(3);
   // Merge table: one row per target being hit (see MERGE_SLOTS).
   const mId = new Int32Array(MERGE_SLOTS).fill(-1);
@@ -650,16 +717,70 @@ export function buildHud(ctx: HudCtx): HudView {
   let payHold = 0;
   let hitAvg = 0;
 
-  /** True when a number born at this world point would sit in a band the HUD owns. */
-  function numberBlocked(x: number, z: number, big: boolean): boolean {
+  /** Projects a world point to fractions of the frame (`px01`, `py01`); false behind the eye. */
+  function project(x: number, y: number, z: number): boolean {
     const m = cam?.viewProjection;
     if (!m) return false;
-    const w = (m[3] ?? 0) * x + (m[7] ?? 0) * 1.5 + (m[11] ?? 0) * z + (m[15] ?? 0);
+    const w = (m[3] ?? 0) * x + (m[7] ?? 0) * y + (m[11] ?? 0) * z + (m[15] ?? 0);
     if (w <= 1e-6) return false;
-    const px = (m[0] ?? 0) * x + (m[4] ?? 0) * 1.5 + (m[8] ?? 0) * z + (m[12] ?? 0);
-    const py = (m[1] ?? 0) * x + (m[5] ?? 0) * 1.5 + (m[9] ?? 0) * z + (m[13] ?? 0);
-    const x01 = (px / w) * 0.5 + 0.5;
-    const y01 = 0.5 - (py / w) * 0.5;
+    const px = (m[0] ?? 0) * x + (m[4] ?? 0) * y + (m[8] ?? 0) * z + (m[12] ?? 0);
+    const py = (m[1] ?? 0) * x + (m[5] ?? 0) * y + (m[9] ?? 0) * z + (m[13] ?? 0);
+    px01 = (px / w) * 0.5 + 0.5;
+    py01 = 0.5 - (py / w) * 0.5;
+    return true;
+  }
+
+  /** Where the hero's pocket sits on screen this moment (`pocket`). Allocates nothing. */
+  function measurePocket(): void {
+    pocketShown = false;
+    if (!heroKnown) return;
+    let l = 2;
+    let t = 2;
+    let r = -1;
+    let b = -1;
+    for (let i = 0; i < 8; i++) {
+      const x = heroX + (i & 1 ? POCKET_M : -POCKET_M);
+      const z = heroZ + (i & 2 ? POCKET_M : -POCKET_M);
+      const y = i & 4 ? POCKET_H : 0;
+      if (!project(x, y, z)) return;
+      if (px01 < l) l = px01;
+      if (px01 > r) r = px01;
+      if (py01 < t) t = py01;
+      if (py01 > b) b = py01;
+    }
+    pocket[0] = l;
+    pocket[1] = t;
+    pocket[2] = r;
+    pocket[3] = b;
+    pocketShown = true;
+  }
+
+  /** True when a number's box (its start and its whole rise) meets this rectangle. */
+  function meets(x01: number, y01: number, l: number, t: number, r: number, b: number): boolean {
+    return (
+      x01 + NUMBER_HALF_W > l &&
+      x01 - NUMBER_HALF_W < r &&
+      y01 + NUMBER_HALF_H > t &&
+      y01 - FLOAT_RISE - NUMBER_HALF_H < b
+    );
+  }
+
+  /** True when a number born at this world point would sit over the hero's pocket. */
+  function inPocket(x: number, z: number): boolean {
+    if (!project(x, 1.5, z)) return false;
+    if (!pocketShown) {
+      const off = px01 > 0.5 ? px01 - 0.5 : 0.5 - px01;
+      return off < HERO_BOX_X && py01 > HERO_BOX_TOP && py01 < HERO_BOX_BOTTOM;
+    }
+    return meets(px01, py01, pocket[0]!, pocket[1]!, pocket[2]!, pocket[3]!);
+  }
+
+  /** True when a number born at this world point would sit in a band the HUD owns. */
+  function numberBlocked(x: number, z: number): boolean {
+    if (inPocket(x, z)) return true;
+    if (!project(x, 1.5, z)) return false;
+    const x01 = px01;
+    const y01 = py01;
     // Where it starts and where it ends its rise: not in a band.
     if (y01 - FLOAT_RISE < bands.top) return true;
     const off = x01 > 0.5 ? x01 - 0.5 : 0.5 - x01;
@@ -669,7 +790,11 @@ export function buildHud(ctx: HudCtx): HudView {
     }
     if (gainLeft > 0 && x01 > 1 - live.toastWidth && y01 - FLOAT_RISE < live.toastBottom)
       return true;
-    if (!big && off < HERO_BOX_X && y01 > HERO_BOX_TOP && y01 < HERO_BOX_BOTTOM) return true;
+    // Every HUD piece as it is really laid out (the orbs, the skill bar, the top row).
+    for (let i = 0; i < holeN; i++) {
+      const o = i * 4;
+      if (meets(x01, y01, holes[o]!, holes[o + 1]!, holes[o + 2]!, holes[o + 3]!)) return true;
+    }
     // The edge mark ("Font 21 m"): a number never rises over its words.
     const pb = pointer.box;
     if (pb.shown && x01 > pb.left - NUMBER_HALF_W && x01 < pb.right + NUMBER_HALF_W) {
@@ -698,12 +823,34 @@ export function buildHud(ctx: HudCtx): HudView {
     cLeft[c] = 0;
     if (sum <= 0 || pay === 0 || share.config.damageNumbers === false) return;
     if (floats.live >= (bossIsBoss ? BOSS_FLOAT_LIVE_MAX + 2 : FLOATS_LIVE_MAX + 4)) return;
-    if (numberBlocked(cX[c] ?? 0, cZ[c] ?? 0, true)) return;
+    let x = cX[c] ?? 0;
+    let z = cZ[c] ?? 0;
+    // A payoff on top of the hero is moved out of the pocket, away from the hero, not lost.
+    if (heroKnown && inPocket(x, z)) {
+      let dx = x - heroX;
+      let dz = z - heroZ;
+      const d = Math.hypot(dx, dz);
+      if (d < 0.05) {
+        dx = 1;
+        dz = 0;
+      } else {
+        dx /= d;
+        dz /= d;
+      }
+      x = heroX + dx * PAY_NUDGE_M;
+      z = heroZ + dz * PAY_NUDGE_M;
+      // Straight out may still rise over the hero (out toward the eye): go to the side.
+      if (inPocket(x, z)) {
+        x = heroX + (dz >= 0 ? 1 : -1) * PAY_NUDGE_M;
+        z = heroZ;
+      }
+    }
+    if (numberBlocked(x, z)) return;
     payHold = PAY_GAP;
     floatTokens -= 1;
-    at[0] = cX[c] ?? 0;
+    at[0] = x;
     at[1] = 1.5;
-    at[2] = cZ[c] ?? 0;
+    at[2] = z;
     const tiers = (bossIsBoss ? BOSS_PAY_FLOAT : PAY_FLOAT)[pay - 1];
     const look = tiers?.[payTier(sum, hitAvg)];
     if (look) floats.spawn(numStr(Math.round(sum)), at, look);
@@ -810,11 +957,7 @@ export function buildHud(ctx: HudCtx): HudView {
       const room = big
         ? live < cap + (bossIsBoss ? 1 : 4) && floatTokens > -2
         : floatTokens >= 1 && live < (chip ? Math.min(FLOATS_CHIP_MAX, cap >> 1) : cap);
-      if (
-        room &&
-        share.config.damageNumbers !== false &&
-        !numberBlocked(mX[k] ?? 0, mZ[k] ?? 0, big)
-      ) {
+      if (room && share.config.damageNumbers !== false && !numberBlocked(mX[k] ?? 0, mZ[k] ?? 0)) {
         floatTokens -= 1;
         at[0] = mX[k] ?? 0;
         at[1] = 1.5;
@@ -836,6 +979,83 @@ export function buildHud(ctx: HudCtx): HudView {
       mCrit[k] = 0;
       mHold[k] = MERGE_NEXT;
     }
+  }
+
+  /**
+   * Measures every HUD piece and the pocket into `holes` (merged where they meet, so the clip's
+   * even-odd fill never turns an overlap back on), and redraws the number layer's clip when a
+   * hole has moved. Runs every `CLIP_EVERY`, not every frame; reads layout, so never per hit.
+   */
+  function measureHoles(): void {
+    const box = numberLayer.getBoundingClientRect();
+    const fw = box.width;
+    const fh = box.height;
+    holeN = 0;
+    if (fw > 1 && fh > 1) {
+      for (const piece of HUD_PIECES) {
+        if (holeN >= HOLE_MAX - 1) break;
+        if (piece === gain && gainLeft <= 0) continue;
+        if (piece === line && lineLeft <= 0) continue;
+        if (piece === tag && tagLeft <= 0) continue;
+        const r = piece.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) continue;
+        const o = holeN * 4;
+        holes[o] = (r.left - box.left - NUMBER_PAD) / fw;
+        holes[o + 1] = (r.top - box.top - NUMBER_PAD) / fh;
+        holes[o + 2] = (r.right - box.left + NUMBER_PAD) / fw;
+        holes[o + 3] = (r.bottom - box.top + NUMBER_PAD) / fh;
+        holeN++;
+      }
+    }
+    measurePocket();
+    if (pocketShown && holeN < HOLE_MAX) {
+      const o = holeN * 4;
+      for (let j = 0; j < 4; j++) holes[o + j] = pocket[j]!;
+      holeN++;
+    }
+    // Merge any two holes that meet, until none do.
+    for (let merged = true; merged; ) {
+      merged = false;
+      for (let i = 0; i < holeN && !merged; i++) {
+        for (let j = i + 1; j < holeN && !merged; j++) {
+          const a = i * 4;
+          const b = j * 4;
+          if (
+            holes[a]! < holes[b + 2]! &&
+            holes[b]! < holes[a + 2]! &&
+            holes[a + 1]! < holes[b + 3]! &&
+            holes[b + 1]! < holes[a + 3]!
+          ) {
+            holes[a] = Math.min(holes[a]!, holes[b]!);
+            holes[a + 1] = Math.min(holes[a + 1]!, holes[b + 1]!);
+            holes[a + 2] = Math.max(holes[a + 2]!, holes[b + 2]!);
+            holes[a + 3] = Math.max(holes[a + 3]!, holes[b + 3]!);
+            const last = (holeN - 1) * 4;
+            for (let q = 0; q < 4; q++) holes[b + q] = holes[last + q]!;
+            holeN--;
+            merged = true;
+          }
+        }
+      }
+    }
+    if (fw <= 1 || fh <= 1) return;
+    // The layer's own px (it may be scaled to the design size).
+    const lw = numberLayer.clientWidth || fw;
+    const lh = numberLayer.clientHeight || fh;
+    let same = drawnN === holeN;
+    for (let i = 0; i < holeN * 4; i++) {
+      const v = Math.round(holes[i]! * (i % 2 === 0 ? lw : lh));
+      if (drawn[i] !== v) same = false;
+      drawn[i] = v;
+    }
+    if (same) return;
+    drawnN = holeN;
+    let d = `M0 0H${lw}V${lh}H0Z`;
+    for (let i = 0; i < holeN; i++) {
+      const o = i * 4;
+      d += `M${drawn[o]} ${drawn[o + 1]}H${drawn[o + 2]}V${drawn[o + 3]}H${drawn[o]}Z`;
+    }
+    numberLayer.style.clipPath = `path(evenodd, '${d}')`;
   }
 
   // ----- caches
@@ -1348,6 +1568,19 @@ export function buildHud(ctx: HudCtx): HudView {
         tagLeft -= dt;
         if (tagLeft <= 0) flag(tag, 'show', false);
       }
+      const hero = bossView?.hero;
+      heroKnown = hero !== undefined;
+      if (hero) {
+        heroX = hero.x;
+        heroZ = hero.z;
+      }
+      clipLeft -= dt;
+      if (clipLeft <= 0) {
+        clipLeft = CLIP_EVERY;
+        measureHoles();
+      } else if (heroKnown) {
+        measurePocket();
+      }
       flushNumbers(dt);
       floats.update(dt);
       stepMend(dt);
@@ -1452,6 +1685,7 @@ export function buildHud(ctx: HudCtx): HudView {
     dispose() {
       win?.removeEventListener('resize', onResize);
       floats.dispose();
+      numberLayer.remove();
       root.remove();
     },
     refresh() {

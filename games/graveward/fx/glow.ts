@@ -26,7 +26,9 @@ export const SHAPE_WISP = 7;
 /**
  * Enemy warnings (rules `Telegraph`): a filled sector or circle, and a filled lane. No skill of
  * the hero's fills the ground, so a filled shape with a hard rim always means "this will hurt".
- * The fill (knob `k`, 0..1) creeps from the attacker to the rim: it lands when the fill is full.
+ * The fill (knob `k`, 0..1) closes in from the rim to the middle (a lane: from both long edges
+ * to its centre line): it lands when the fill meets in the middle. Drawn in the one warning
+ * colour (`WARN` in palette.ts), never white-hot, so it is never the hero's pale.
  */
 export const SHAPE_SECTOR = 8;
 export const SHAPE_LANE = 9;
@@ -37,6 +39,8 @@ export const SHAPE_LANE = 9;
 export const SHAPE_CUT = 10;
 /** Strength of a warning's hatching where it has filled; and the bars across its half width. */
 export const WARN_HATCH = 0.16;
+/** The flat wash of a warning where it has filled, under the hatching: "about to hit" reads. */
+export const WARN_FILL = 0.16;
 export const HATCH_BARS = 3.0;
 /**
  * The hatching is drawn stronger where its bars are small on screen: on a phone, and further yet
@@ -191,7 +195,7 @@ fn gw_hatch(p: vec2f) -> f32 {
     }
     case 8u: {
       // Warning sector: half-angle params.w about +v (4 or more: a whole circle), true to the
-      // edge (the rim is the reach). k = how far the fill has crept from the centre (0..1).
+      // edge (the rim is the reach). k = how far the fill has closed in from the rim (0..1).
       let half = in.params.w;
       let whole = step(3.5, half);
       let da = half - abs(atan2(p.x, p.y));
@@ -199,34 +203,34 @@ fn gw_hatch(p: vec2f) -> f32 {
       let inR = 1.0 - smoothstep(0.985, 1.0, r);
       let rim = 1.0 - smoothstep(0.0, 0.045, abs(r - 0.955));
       let side = (1.0 - smoothstep(0.0, 0.04, r * sin(clamp(da, 0.0, 1.57)))) * (1.0 - whole);
-      let front = (1.0 - smoothstep(0.0, 0.05, abs(r - k))) * step(0.02, k);
-      let fill = 1.0 - smoothstep(k - 0.02, k, r);
+      let front = (1.0 - smoothstep(0.0, 0.05, abs(r - (1.0 - k)))) * step(0.02, k) * (1.0 - smoothstep(0.85, 0.97, k));
+      let fill = smoothstep(1.0 - k - 0.02, 1.0 - k, r) * step(0.02, k);
       let line = max(max(rim, side), front * 0.8);
       // Danger fills and is hatched: what has filled is struck through with bars, so it never
       // reads as the hero's own clean, dashed rings.
       let hatch = gw_hatch(p) * step(0.02, k);
       // core below zero: the flat underlay (the whole area, no lines).
       let under = step(in.params.z, -0.5);
-      g = inA * inR * mix(max(line, 0.008 + 0.07 * fill + hatch * hb * (0.04 + WARN_HATCH * fill)), 1.0, under);
+      g = inA * inR * mix(max(line, 0.008 + ${WARN_FILL.toFixed(3)} * fill + hatch * hb * (0.04 + WARN_HATCH * fill)), 1.0, under);
       core = inA * inR * line;
     }
     case 9u: {
       // Warning lane: v runs from the attacker to the far end, params.w = width / length so the
-      // rim is as wide on every side. k = how far the fill has crept along it. Chevrons point
-      // the way the charge will go.
+      // rim is as wide on every side. k = how far the fill has closed in from both long edges
+      // to the centre line. Chevrons point the way the charge will go.
       let v = in.local.y;
       let ax = abs(p.x);
       let e = 0.14;
       let ev = e * in.params.w * 0.5;
       let rim = max(smoothstep(1.0 - e, 1.0 - e * 0.5, ax),
         max(smoothstep(1.0 - ev, 1.0 - ev * 0.5, v), smoothstep(ev, ev * 0.5, v)));
-      let front = (1.0 - smoothstep(0.0, ev, abs(v - k))) * step(0.02, k);
-      let fill = 1.0 - smoothstep(k - ev * 0.5, k, v);
+      let front = (1.0 - smoothstep(0.0, e, abs(ax - (1.0 - k)))) * step(0.02, k) * (1.0 - smoothstep(0.85, 0.97, k));
+      let fill = smoothstep(1.0 - k - e * 0.5, 1.0 - k, ax) * step(0.02, k);
       let ch = abs(fract(v / max(in.params.w, 0.01) * 0.5 + ax * 0.5) - 0.5);
       let chevron = (1.0 - smoothstep(0.06, 0.1, ch)) * step(0.02, k);
       let line = max(rim, front * 0.8);
       let under = step(in.params.z, -0.5);
-      g = mix(max(line, 0.008 + 0.07 * fill + chevron * hb * (0.04 + WARN_HATCH * fill)), 1.0, under);
+      g = mix(max(line, 0.008 + ${WARN_FILL.toFixed(3)} * fill + chevron * hb * (0.04 + WARN_HATCH * fill)), 1.0, under);
       core = line;
     }
     case 10u: {

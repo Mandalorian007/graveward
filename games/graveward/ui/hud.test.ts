@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { type RunEvent, type RunHud, STATE_COLOR, UI_GOLD } from '../rules/types';
-import { buildHud, type HudCtx, payTier } from './hud';
+import { buildHud, type HudCtx, PAY_SIZE_MAX, payTier } from './hud';
 import { configureUi } from './shared';
 
 const CAM = { viewProjection: new Float32Array(16), screen: { x: 0, y: 0, width: 1, height: 1 } };
@@ -470,7 +470,73 @@ describe('HUD', () => {
     expect(spawn).toHaveBeenCalledTimes(1);
     expect(spawn.mock.calls[0]![0]).toBe('210');
     expect(spawn.mock.calls[0]![2].color).toBe(STATE_COLOR.pinned);
-    expect(spawn.mock.calls[0]![2].size).toBeGreaterThan(1.6);
+    // A little bigger than a hit, never much: its colour says it (critic w11, problem 5).
+    expect(spawn.mock.calls[0]![2].size).toBeGreaterThan(1.1);
+    expect(spawn.mock.calls[0]![2].size).toBeLessThanOrEqual(PAY_SIZE_MAX);
+    expect(PAY_SIZE_MAX).toBeLessThanOrEqual(1.3);
+    expect(spawn.mock.calls[0]![2].crit).toBe(false);
+  });
+
+  it("keeps every number off the hero's pocket, moving a chain's payoff out of it", () => {
+    const { spawn, view } = setup();
+    // A camera that maps world x to screen x and world z to screen y (down), w = 1, scaled so
+    // a metre is a twentieth of the frame; the hero stands at (4, 0).
+    const vp = new Float32Array(16);
+    vp[0] = 0.1;
+    vp[9] = -0.1;
+    vp[15] = 1;
+    const cam = { viewProjection: vp, screen: CAM.screen };
+    const hero = { hero: { x: 4, z: 0 } };
+    const tick = () => {
+      const now = vi.spyOn(performance, 'now');
+      for (let i = 0; i < 8; i++) {
+        clockMs += 100;
+        now.mockReturnValue(clockMs);
+        view.update(model(), cam, hero);
+      }
+      now.mockRestore();
+    };
+    tick();
+    const hit = (enemyId: number, x: number, skill: 'hearse-wheel' | null = null): RunEvent => ({
+      type: 'hit',
+      enemyId,
+      x,
+      z: 0,
+      amount: 30,
+      crit: true,
+      skill,
+    });
+    // A crit on the hero: dropped. One well to the side: said.
+    view.onEvents([hit(1, 4.2), hit(2, -2)], 2, cam);
+    tick();
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(spawn.mock.calls[0]![1][0]).toBeCloseTo(-2);
+    // A chain's payoff on the hero is moved out of the pocket, not lost.
+    spawn.mockClear();
+    view.onEvents(
+      [
+        hit(3, 4.3, 'hearse-wheel'),
+        {
+          type: 'chain',
+          chainId: 'nailed-and-broken',
+          name: 'Nailed and broken',
+          from: 'coffin-nails',
+          to: 'hearse-wheel',
+          x: 4.3,
+          z: 0,
+          sx: 0,
+          sz: 0,
+          first: false,
+        },
+      ],
+      2,
+      cam,
+    );
+    tick();
+    expect(spawn).toHaveBeenCalledTimes(1);
+    const at = spawn.mock.calls[0]![1] as Float32Array;
+    expect(Math.hypot(at[0]! - 4, at[2]!)).toBeGreaterThan(2);
+    expect(spawn.mock.calls[0]![2].color).toBe(STATE_COLOR.pinned);
   });
 
   it('steps the numbers down under the Bell-Eater, below its warnings', () => {
@@ -658,7 +724,7 @@ describe('HUD', () => {
     expect(line.textContent).toContain('New chainToll for the flame');
   });
 
-  it('spawns damage numbers, crits bigger, and names a first chain once', () => {
+  it('spawns damage numbers, crits a little bigger, and names a first chain once', () => {
     const { layer, view, spawn, ctx } = setup();
     view.update(model(), CAM);
     const events: RunEvent[] = [
@@ -684,8 +750,8 @@ describe('HUD', () => {
     pass(view, 0.2);
     expect(spawn).toHaveBeenCalledTimes(2);
     expect(spawn.mock.calls[0]![0]).toBe('12');
-    expect(spawn.mock.calls[1]![2]).toMatchObject({ crit: true });
     expect(spawn.mock.calls[1]![2].size).toBeGreaterThan(spawn.mock.calls[0]![2].size);
+    expect(spawn.mock.calls[1]![2].size).toBeLessThan(PAY_SIZE_MAX);
     // Damage numbers stay out of the state hues and out of gold ("yours").
     const taken = [...Object.values(STATE_COLOR), UI_GOLD].map((c) => c.toLowerCase());
     for (const call of spawn.mock.calls) expect(taken).not.toContain(call[2].color.toLowerCase());

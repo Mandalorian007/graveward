@@ -1,16 +1,18 @@
 /**
  * The two warnings that do not come from an elite (rules/hazards.ts): a Brute's thrown headstone
  * and the hands from the earth. Both speak the warning language every other blow speaks (an exact
- * area on soot, ash-white, filling as it comes), so a player who has dodged a Knight's cleave
- * already knows how to read them. What differs is what lands in it:
+ * area on soot, in the warning colour with a solid rim, filling from the rim in as it comes), so
+ * a player who has dodged a Knight's cleave already knows how to read them. What differs is what
+ * lands in it:
  *
  * - **stone**: a grey slab tumbling on a high arc from the Brute's hands into the circle, then
  *   lying cracked in it for a moment.
  * - **earth**: a ragged ring of broken ground; the circle fills, then earth-dark hands of the
  *   buried come up through it and close. Not the Grasping Plot: that one is the Warden's, and
- *   has a Pinned rim and pale hands; this one has the warning's ash rim and the yard's own soil.
+ *   has a Pinned rim and pale hands; this one has the warning's violet rim and the yard's soil.
  *
- * No state hue appears here. Pooled: nothing allocates per frame.
+ * No state hue and no hero pale appear here, and nothing sparkles: a warning is never a pickup.
+ * Pooled: nothing allocates per frame.
  */
 import {
   box,
@@ -21,8 +23,8 @@ import {
 } from '@thunderclap-engine/engine/geom';
 import type { Telegraph } from '../rules/types';
 import type { GlowBatch, SolidBatch } from './batch';
-import { SHAPE_BEAM, SHAPE_CUT, SHAPE_DISC, SHAPE_RING, SHAPE_SECTOR } from './glow';
-import { NEUTRAL } from './palette';
+import { SHAPE_BEAM, SHAPE_DISC, SHAPE_RING, SHAPE_SECTOR } from './glow';
+import { NEUTRAL, WARN } from './palette';
 
 const SLAB: [number, number, number, number] = [0.36, 0.35, 0.33, 1];
 const MOSS: [number, number, number, number] = [0.14, 0.15, 0.11, 1];
@@ -69,43 +71,43 @@ const RELEASE = 0.3;
 const LIE = 1.4;
 const HOLD_UP = 0.9;
 
+/** How far a warning's lines are mixed toward white: barely, so the hue holds (fx/index.ts). */
+const CORE = 0.12;
+
 /**
  * A ground warning that reads in a crowd at a glance: a black band just outside the rim (it
- * cuts the circle out of the white bones around it), a thick ash rim drawn over everything, and
- * a dark cut that closes in from the rim over the warning, with an ash line on its front. When
- * the cut reaches the middle, it lands.
+ * cuts the circle out of the white bones around it), a thick solid rim in the warning colour,
+ * and a hatched fill in the same colour that closes in from the rim, with a line on its front.
+ * When the fill meets in the middle, it lands. Nothing about it is dashed or sparkles.
  */
-function groundWarning(tg: Telegraph, h: HazardDraw, k: number, cut: number): void {
+function groundWarning(tg: Telegraph, h: HazardDraw, k: number, soot: number): void {
   const { glow, top, dark } = h;
-  const d = NEUTRAL.danger;
+  const d = WARN;
   const beat = 0.5 + 0.5 * Math.sin(h.time * (8 + 22 * k * k));
   dark.color(0, 0, 0, 0.8, 0).shape(SHAPE_RING, 0.16);
   dark.ground(tg.x, 0.02, tg.z, tg.r * 1.2, tg.r * 1.2, 0);
-  dark.rgb(NEUTRAL.soot, 1, 0.55, 0).shape(SHAPE_SECTOR, 1, -1, WHOLE);
+  dark.rgb(NEUTRAL.soot, 1, soot, 0).shape(SHAPE_SECTOR, 1, -1, WHOLE);
   dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
-  dark.color(0.035, 0.026, 0.02, cut, 0).shape(SHAPE_CUT, k);
-  dark.ground(tg.x, 0.03, tg.z, tg.r, tg.r, 0);
-  if (k < 0.97) {
-    glow.rgb(d, 1, 0.55 + 0.35 * k, 0.6).shape(SHAPE_BEAM, 0.5, 0.6, 1);
-    glow.ringLine(tg.x, 0.05, tg.z, tg.r * (1 - k), 0.05);
-  }
+  // The fill: hatched, closing in from the rim, brighter as it comes.
+  glow.rgb(d, 0.85 + 0.75 * k * k, 0.9, 0.9).shape(SHAPE_SECTOR, k, CORE, WHOLE);
+  glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, 0);
   // The thick rim is on the ground, so the Warden standing on it is never washed out; a thin
   // line over everything keeps the circle whole through a crowd.
   const a = (0.65 + 0.3 * k) * (0.75 + 0.25 * beat);
-  glow.rgb(d, 1.3, a, 0.9).shape(SHAPE_BEAM, 0.5, 0.95, 1);
+  glow.rgb(d, 1.3, a, 0.9).shape(SHAPE_BEAM, 0.5, CORE, 1);
   glow.ringLine(tg.x, 0.05, tg.z, tg.r * 0.97, 0.2);
-  top.rgb(d, 1, 0.5 * a, 0.6).shape(SHAPE_BEAM, 0.5, 0.6, 1);
+  top.rgb(d, 1, 0.5 * a, 0.6).shape(SHAPE_BEAM, 0.5, CORE, 1);
   top.ringLine(tg.x, 0.05, tg.z, tg.r * 0.97, 0.05);
 }
 
 /** The headstone's circle, its flight, and the stone lying where it fell. */
 export function drawStone(tg: Telegraph, h: HazardDraw): void {
   const { glow, dark } = h;
-  const d = NEUTRAL.danger;
+  const d = WARN;
   const k = clamp01(tg.t);
   const landed = tg.t >= 1 && tg.grow > 0;
   if (!landed) {
-    groundWarning(tg, h, k, 0.9);
+    groundWarning(tg, h, k, 0.7);
     // The stone: held overhead while the Brute heaves, then a high arc into the circle.
     const hx = tg.x - Math.sin(tg.yaw) * tg.len;
     const hz = tg.z - Math.cos(tg.yaw) * tg.len;
@@ -128,7 +130,7 @@ export function drawStone(tg: Telegraph, h: HazardDraw): void {
   if (tg.grow < 0.05) h.dust(tg.x, 0.2, tg.z, 14);
   dark.color(0.02, 0.015, 0.012, 0.85 * (1 - g), 0).shape(SHAPE_DISC, 0.35);
   dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
-  glow.rgb(d, 1, 0.45 * (1 - g) * (1 - g), 0.3).shape(SHAPE_BEAM, 0.5, 0.2, 1);
+  glow.rgb(d, 1, 0.45 * (1 - g) * (1 - g), 0.3).shape(SHAPE_BEAM, 0.5, CORE, 1);
   glow.ringLine(tg.x, 0.05, tg.z, tg.r, 0.08);
   const sink = 0.2 + 0.7 * g * g;
   h.stones.color(1, 1, 1, 1, 0).put(tg.x, 0.45 - sink, tg.z, tg.yaw + 0.4, 0.35, -0.25, 1, 1, 1);
@@ -146,12 +148,12 @@ const FAR = 2;
  * lengthen as the ring fills, like a trap's jaws closing. No other warning has claws, so the
  * eye finds it in a lit crowd and the headstone circle is never mistaken for it. Being on top,
  * every piece fades out near the Warden (the hero guard's `away`), so it never draws over him.
- * Ash-white, the warning's own colour; nothing allocates.
+ * In the warning's own colour; nothing allocates.
  */
 function earthTeeth(tg: Telegraph, h: HazardDraw, k: number): void {
   const { top, dark } = h;
   const g = top.guard;
-  const d = NEUTRAL.danger;
+  const d = WARN;
   const beat = 0.5 + 0.5 * Math.sin(h.time * (8 + 22 * k * k));
   const a = (0.75 + 0.25 * k) * (0.7 + 0.3 * beat);
   // The second rim, segment by segment, so the part near him can fade alone.
@@ -164,7 +166,7 @@ function earthTeeth(tg: Telegraph, h: HazardDraw, k: number): void {
     const qz = tg.z + Math.sin(i * step) * rr;
     const f = g === null ? 1 : g.away((px + qx) * 0.5, (pz + qz) * 0.5, NEAR, FAR);
     if (f > 0.01) {
-      top.rgb(d, 1.3, 0.6 * a * f, 0.9 * f).shape(SHAPE_BEAM, 0.5, 0.9, 1);
+      top.rgb(d, 1.3, 0.6 * a * f, 0.9 * f).shape(SHAPE_BEAM, 0.5, CORE, 1);
       top.strip(px, pz, qx, qz, 0.06, 0.07);
     }
     px = qx;
@@ -186,7 +188,7 @@ function earthTeeth(tg: Telegraph, h: HazardDraw, k: number): void {
     // The claw fades by its nearer end: no part of it lies over him.
     const f = g === null ? 1 : Math.min(g.away(ox, oz, NEAR, FAR), g.away(ix, iz, NEAR, FAR));
     if (f > 0.01) {
-      top.rgb(d, 1.5, a * f, 1.1 * f).shape(SHAPE_BEAM, 0.6, 0.9, 0);
+      top.rgb(d, 1.5, a * f, 1.1 * f).shape(SHAPE_BEAM, 0.6, CORE, 0);
       top.strip(ox, oz, ix, iz, 0.06, 0.15);
     }
   }
@@ -195,12 +197,12 @@ function earthTeeth(tg: Telegraph, h: HazardDraw, k: number): void {
 /** Hands from the earth: a ring the dark closes over, then hands of the buried come up and close. */
 export function drawEarth(tg: Telegraph, h: HazardDraw): void {
   const { glow, dark } = h;
-  const d = NEUTRAL.danger;
+  const d = WARN;
   const k = clamp01(tg.t);
   const up = tg.t >= 1 && tg.grow > 0;
   const n = 6;
   if (!up) {
-    groundWarning(tg, h, k, 0.94);
+    groundWarning(tg, h, k, 0.75);
     earthTeeth(tg, h, k);
     // Fingertips scratch at the surface as it fills.
     for (let i = 0; i < n; i++) {
@@ -219,7 +221,7 @@ export function drawEarth(tg: Telegraph, h: HazardDraw): void {
   if (tg.grow < 0.05) h.dust(tg.x, 0.2, tg.z, 18);
   dark.color(0.03, 0.022, 0.016, 0.9 * (1 - g * g), 0).shape(SHAPE_DISC, 0.3);
   dark.ground(tg.x, 0.025, tg.z, tg.r * 1.05, tg.r * 1.05, 0);
-  glow.rgb(d, 1, 0.5 * (1 - g), 0.3).shape(SHAPE_BEAM, 0.5, 0.2, 1);
+  glow.rgb(d, 1, 0.5 * (1 - g), 0.3).shape(SHAPE_BEAM, 0.5, CORE, 1);
   glow.ringLine(tg.x, 0.05, tg.z, tg.r, 0.08);
   const rise = g < 0.25 ? g / 0.25 : 1 - (g - 0.25) / 0.75;
   for (let i = 0; i < n; i++) {

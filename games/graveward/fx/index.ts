@@ -8,9 +8,10 @@
  * ash) and brief, so they punctuate; nothing fills the ground under the hero. A chain is the one
  * flash allowed to shout: an arc in the state's colour from the source to the target.
  *
- * Enemy warnings (telegraphs) are the one thing that fills the ground: a soot-backed, ash-white
- * area with a white-hot rim, exactly the area that will hurt, its fill creeping to the rim as the
- * blow comes. No hue: every strong hue belongs to a state, the UI or the Warden.
+ * Enemy warnings (telegraphs) are the one thing that fills the ground: a soot-backed area in the
+ * one warning colour (`WARN`, a violet no state, class or UI colour comes near) with a solid rim,
+ * exactly the area that will hurt, its fill closing in from the rim as the blow comes. The hero's
+ * own rings are pale, dashed and faint; nothing of his is ever drawn in `WARN`.
  *
  * Budget: one instance list per mesh or blend mode (17 draws at full load), two fixed flash
  * pools (a flood of kills can never push out a chain), the shared particle pool with a cap on
@@ -58,7 +59,7 @@ import {
   type HeroProbe,
 } from './hero';
 import { createFxMeshes } from './meshes';
-import { NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
+import { NEUTRAL, STATE_IDS, STATE_RGB, WARN } from './palette';
 import { actorDraw } from './parts';
 import { createVowFx } from './vows';
 import { createWave4 } from './wave4';
@@ -253,6 +254,11 @@ const STORM_SECONDS = 6;
 const PYRE_SECONDS = 4;
 /** A sector half-angle the shader reads as "the whole circle". */
 const WHOLE = 4;
+/**
+ * How far a warning's rim is mixed toward white: barely. The rim is solid and bright in its own
+ * colour; a white-hot rim read as the hero's pale (critic w11, problem 3).
+ */
+const WARN_CORE = 0.12;
 
 /** Hash an id to 0..1 (stable per enemy or actor, for phase offsets). */
 function hash01(n: number): number {
@@ -966,9 +972,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         } else if (e.phase === 'rage') {
           // Below half life: soot bursts off it and two hot rings go out. From here on it smokes.
           flash(F_DARK_RING, x, 0.04, z, 1.2, NEUTRAL.soot, 7);
-          flash(F_RING, x, 0.06, z, 0.9, NEUTRAL.danger, 9);
-          flash(F_RING, x, 0.06, z, 0.6, NEUTRAL.danger, 5);
-          flash(F_COLUMN, x, 0, z, 0.7, NEUTRAL.danger, 2.2, true);
+          flash(F_RING, x, 0.06, z, 0.9, WARN, 9);
+          flash(F_RING, x, 0.06, z, 0.6, WARN, 5);
+          flash(F_COLUMN, x, 0, z, 0.7, WARN, 2.2, true);
           emit(pSoot, x, 2.5, z, 60);
         } else {
           flash(F_RING, x, 0.06, z, 1.4, NEUTRAL.silver, 10);
@@ -1926,8 +1932,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
 
   /**
    * One enemy warning, drawn as the rules describe it: the exact area, on soot so it reads on any
-   * ground, ash-white with a white-hot rim. The fill creeps from the attacker to the rim and the
-   * whole shape brightens as it fills: it lands when the fill is full.
+   * ground, in the warning colour with a solid rim (never mixed to white, so it never reads as the
+   * hero's pale). The fill closes in from the rim and the whole shape brightens as it fills: it
+   * lands when the fill meets in the middle.
    */
   const hazardDraw: HazardDraw = {
     glow,
@@ -1941,7 +1948,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   const drawTelegraph = (tg: Telegraph, dtd: number) => {
     const k = clamp01(tg.t);
     const hot = 0.85 + 0.75 * k * k;
-    const d = NEUTRAL.danger;
+    const d = WARN;
     // The same outline again over everything, so a crowd standing on the warning cannot hide
     // it. It beats faster as the blow comes: slow at first, a hard flicker in the last third.
     const beat = 0.5 + 0.5 * Math.sin(time * (8 + 22 * k * k));
@@ -1963,18 +1970,18 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       case 'cleave': {
         dark.rgb(NEUTRAL.soot, 1, 0.78, 0).shape(SHAPE_SECTOR, 1, -1, tg.arc);
         dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, tg.yaw);
-        glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_SECTOR, k, 0.9, tg.arc);
+        glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_SECTOR, k, WARN_CORE, tg.arc);
         glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, tg.yaw);
-        top.rgb(d, 1.2, over, 0.8).shape(SHAPE_SECTOR, 0, 0.9, tg.arc);
+        top.rgb(d, 1.2, over, 0.8).shape(SHAPE_SECTOR, 0, WARN_CORE, tg.arc);
         top.ground(tg.x, 0.05, tg.z, tg.r, tg.r, tg.yaw);
         break;
       }
       case 'slam': {
         dark.rgb(NEUTRAL.soot, 1, 0.78, 0).shape(SHAPE_SECTOR, 1, -1, WHOLE);
         dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
-        glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_SECTOR, k, 0.9, WHOLE);
+        glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_SECTOR, k, WARN_CORE, WHOLE);
         glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, 0);
-        top.rgb(d, 1.2, over, 0.8).shape(SHAPE_BEAM, 0.5, 0.9, 1);
+        top.rgb(d, 1.2, over, 0.8).shape(SHAPE_BEAM, 0.5, WARN_CORE, 1);
         top.ringLine(tg.x, 0.05, tg.z, tg.r * 0.955, 0.035 * tg.r * 3);
         break;
       }
@@ -1984,9 +1991,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         const w = (2 * tg.r) / Math.max(0.1, tg.len);
         dark.rgb(NEUTRAL.soot, 1, 0.78, 0).shape(SHAPE_LANE, 1, -1, w);
         dark.strip(tg.x, tg.z, bx, bz, 0.025, tg.r);
-        glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_LANE, k, 0.9, w);
+        glow.rgb(d, hot, 0.9, 0.9 * hot).shape(SHAPE_LANE, k, WARN_CORE, w);
         glow.strip(tg.x, tg.z, bx, bz, 0.05, tg.r);
-        top.rgb(d, 1.2, over, 0.8).shape(SHAPE_LANE, 0, 0.9, w);
+        top.rgb(d, 1.2, over, 0.8).shape(SHAPE_LANE, 0, WARN_CORE, w);
         top.strip(tg.x, tg.z, bx, bz, 0.05, tg.r);
         break;
       }
@@ -2000,22 +2007,22 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
           // Its rim at 0.6: the toll is the Bell-Eater's own blow, and must out-shout every mark
           // of ours at the boss (hero.ts BOSS_OWN_LOUD) from the moment it shows.
-          glow.rgb(d, hot, 0.6, 0.5 * hot).shape(SHAPE_SECTOR, k, 0.9, WHOLE);
+          glow.rgb(d, hot, 0.6, 0.5 * hot).shape(SHAPE_SECTOR, k, WARN_CORE, WHOLE);
           glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, 0);
-          top.rgb(d, 1.1, over * 0.7, 0.6).shape(SHAPE_BEAM, 0.5, 0.9, 1);
+          top.rgb(d, 1.1, over * 0.7, 0.6).shape(SHAPE_BEAM, 0.5, WARN_CORE, 1);
           top.ringLine(tg.x, 0.05, tg.z, tg.r * 0.955, 0.3);
         } else {
           // The toll itself: the band that hurts, as wide as it hurts, drawn as a line so the
           // ground inside it is left alone, and once more over the crowd.
           const left = 1 - clamp01(tg.grow / Math.max(0.1, tg.r));
-          glow.rgb(d, 1, 0.3 + 0.4 * left, 0.4).shape(SHAPE_BEAM, 0.5, 0.2, 1);
+          glow.rgb(d, 1, 0.3 + 0.4 * left, 0.4).shape(SHAPE_BEAM, 0.5, WARN_CORE, 1);
           glow.ringLine(tg.x, 0.05, tg.z, tg.r, 0.2);
           const g = Math.max(0.3, tg.grow);
           dark.rgb(NEUTRAL.soot, 1, 0.6, 0).shape(SHAPE_BEAM, 0, 0, 1);
           dark.ringLine(tg.x, 0.03, tg.z, g - 0.2, 0.7);
-          glow.rgb(d, 1.5, 0.9, 1.1).shape(SHAPE_BEAM, 0.2, 0.7, 1);
+          glow.rgb(d, 1.5, 0.9, 1.1).shape(SHAPE_BEAM, 0.2, WARN_CORE, 1);
           glow.ringLine(tg.x, 0.06, tg.z, g - 0.2, 0.5);
-          top.rgb(d, 1.3, 0.55, 0.9).shape(SHAPE_BEAM, 0.5, 0.9, 1);
+          top.rgb(d, 1.3, 0.55, 0.9).shape(SHAPE_BEAM, 0.5, WARN_CORE, 1);
           top.ringLine(tg.x, 0.06, tg.z, g - 0.2, 0.3);
         }
         break;
@@ -2029,14 +2036,15 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       case 'rise': {
         // Not a blow: the earth where an elite is climbing out. A ring that tightens onto a dark
-        // patch (nothing fills, so it does not read as an attack), closed when it stands up.
+        // patch (nothing fills, so it does not read as an attack), closed when it stands up. One
+        // of theirs, so in the warning colour, never the hero's pale.
         dark.rgb(NEUTRAL.soot, 1, 0.75, 0).shape(SHAPE_DISC, 0.4);
         dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
-        glow.rgb(NEUTRAL.bone, 1, 0.7, 0.5);
-        ring(tg.x, 0.05, tg.z, tg.r, 0.08, 0, 'warn');
+        glow.rgb(WARN, 1, 0.7, 0.5);
+        ring(tg.x, 0.05, tg.z, tg.r, 0.08, WARN_CORE, 'warn');
         const r2 = tg.r * (2.4 - 1.4 * k);
-        glow.rgb(NEUTRAL.bone, 1.4, 0.3 + 0.6 * k, 0.8);
-        ring(tg.x, 0.05, tg.z, r2, 0.09, 0.3, 'warn');
+        glow.rgb(WARN, 1.3, 0.3 + 0.6 * k, 0.8);
+        ring(tg.x, 0.05, tg.z, r2, 0.09, WARN_CORE, 'warn');
         emit(pDust, tg.x, 0.2, tg.z, rate(5, 8, dtd));
         break;
       }
@@ -2174,13 +2182,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     const rage = view.bossPhase >= 2;
     const beat = (time * (rage ? 2.2 : 0.8)) % 1;
     const r = rad + 0.4 + beat * (rage ? 1.6 : 1.0);
-    glow.rgb(
-      rage ? NEUTRAL.danger : NEUTRAL.bone,
-      rage ? 1.8 : 1,
-      (rage ? 0.9 : 0.45) * (1 - beat),
-      rage ? 1.4 : 0.3,
-    );
-    ring(bossX, 0.05, bossZ, r, rage ? 0.14 : 0.08, rage ? 0.6 : 0, 'warn');
+    // Its ground is theirs: the warning colour, faint while calm, hard and fast in rage.
+    glow.rgb(WARN, rage ? 1.6 : 1, (rage ? 0.9 : 0.45) * (1 - beat), rage ? 1.4 : 0.3);
+    ring(bossX, 0.05, bossZ, r, rage ? 0.14 : 0.08, WARN_CORE, 'warn');
 
     // The hide. It lets only so much through a second: an iron band round its feet shows how
     // much it will still take, and empties as you cut. Spent, the band shuts into a dull closed
@@ -2210,8 +2214,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     // Rage: the ground under it stays scorched, so the change is seen even between beats.
     dark.rgb(NEUTRAL.soot, 1, 0.55, 0).shape(SHAPE_DISC, 0.5);
     dark.ground(bossX, 0.03, bossZ, rad + 2.2, rad + 2.2, 0);
-    glow.rgb(NEUTRAL.danger, 1.4, 0.5 + 0.3 * Math.sin(time * 13), 0.9);
-    ring(bossX, 0.045, bossZ, rad + 2.2, 0.1, 0.5, 'warn');
+    glow.rgb(WARN, 1.4, 0.5 + 0.3 * Math.sin(time * 13), 0.9);
+    ring(bossX, 0.045, bossZ, rad + 2.2, 0.1, WARN_CORE, 'warn');
     for (let k = 0; k < 5; k++) {
       // Soot billowing up its body: five puffs, each rising and thinning in turn.
       const u = (time * 0.55 + k / 5) % 1;
@@ -2228,7 +2232,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       );
     }
     emit(pSoot, bossX, h * 0.5, bossZ, rate(7, 26, dtd));
-    addLight(bossX, h * 0.6, bossZ, NEUTRAL.danger, 1.6 + 0.5 * Math.sin(time * 13), 7);
+    addLight(bossX, h * 0.6, bossZ, WARN, 1.6 + 0.5 * Math.sin(time * 13), 7);
   };
 
   /**

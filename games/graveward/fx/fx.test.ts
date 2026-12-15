@@ -288,7 +288,7 @@ describe('the state language', () => {
         expect(Math.min(d, 360 - d), `${name} against UI gold`).toBeGreaterThan(15);
       }
     }
-    // The warning colour is close to white: it is the filled shape that says danger, not a hue.
+    // A landed blow's flash is close to white; what is still coming is `WARN` (warn-hue.test).
     expect(hsv(NEUTRAL.danger).s).toBeLessThan(0.15);
   });
 
