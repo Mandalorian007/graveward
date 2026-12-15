@@ -34,11 +34,17 @@ function install(doc: Document): void {
   if (doc.getElementById(STYLE_ID)) return;
   const style = doc.createElement('style');
   style.id = STYLE_ID;
-  style.textContent = FACES.map(
-    (f) =>
-      `@font-face{font-family:'${f.family}';font-style:normal;font-display:swap;` +
-      `font-weight:${f.weight};src:url(${JSON.stringify(f.url)}) format('woff2')}`,
-  ).join('\n');
+  // index.html declares Cinzel 800 itself, for its loading screen: one face per weight.
+  const declared = new Set(
+    [...(doc.fonts ?? [])].map((f) => `${f.family.replace(/['"]/g, '')} ${f.weight}`),
+  );
+  style.textContent = FACES.filter((f) => !declared.has(`${f.family} ${f.weight}`))
+    .map(
+      (f) =>
+        `@font-face{font-family:'${f.family}';font-style:normal;font-display:swap;` +
+        `font-weight:${f.weight};src:url(${JSON.stringify(f.url)}) format('woff2')}`,
+    )
+    .join('\n');
   doc.head.append(style);
 }
 

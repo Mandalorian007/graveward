@@ -18,7 +18,9 @@ const shared = new WeakMap<object, WorldArtParts>();
 export function worldArt(ctx: GwCtx, dawn = 0): WorldArtParts {
   let art = shared.get(ctx.renderer);
   if (!art) {
+    performance.mark('gw:world');
     art = createWorldArt(ctx);
+    performance.measure('gw:world', 'gw:world');
     shared.set(ctx.renderer, art);
   } else {
     const post = ctx.renderer.post;

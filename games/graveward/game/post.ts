@@ -47,5 +47,9 @@ export function setDawnLook(ctx: GwCtx, dawn: number): void {
  */
 export function warmPostPasses(ctx: GwCtx): void {
   const post = ctx.renderer.post;
-  if (post instanceof PostStack && post.coldPasses > 0) post.warmAll();
+  if (post instanceof PostStack && post.coldPasses > 0) {
+    performance.mark('gw:warm-post');
+    post.warmAll();
+    performance.measure('gw:warm-post', 'gw:warm-post');
+  }
 }

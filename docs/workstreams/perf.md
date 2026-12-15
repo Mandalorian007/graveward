@@ -411,7 +411,71 @@ and `--case early --flow real`, load under 4.
 Files outside this lane, touched: `ui/style.ts`, `ui/warn-arrow.ts`, `ui/threat-mark.ts` (HUD),
 `scenes/title.ts`, `scenes/night.ts`, `game/post.ts` (shell), `art/dead.ts` (art).
 
+### First load (`ws/w14-load`, from main cd89ac5)
+
+The user: "initial game load is a bit slow". Measured with a new harness,
+`node scripts/perf-load.mjs` (cold browser per run; its own gzip server for `dist/`, since
+`vite preview` sends no gzip and GitHub Pages does; `--profile none|fast3g|both`, Fast 3G is
+562 ms RTT, 1.44 Mbit/s, CPU 4x; `--dist a,b` alternates two builds run by run; `--timeline`,
+`--cpu`, `--json`). The page presses "Begin the night" itself the moment the title is armed.
+
+#### Causes, by weight (main, CPU profile of an unminified build, nav to cards armed)
+1. The ground's paint (`paintGround`: bake, dais, soil, cobble sheets) ran on the main thread
+   inside the title's yard build: about 1.6 s of 2.5 s of `createWorldArt`. 4x on a slow CPU.
+2. Nothing on screen until every script had downloaded and the yard was built: FCP 1.6 s
+   unthrottled, 8 s on Fast 3G (a black page).
+3. Script download on a slow line (456 kB gzip, about 3.2 s on Fast 3G). Not changed.
+4. Sound rendering (`audio.prepare`, about 1 s of main thread, sliced) and the audio context
+   (about 0.4 s in one task at 1.5 s). Sliced or already deferred; not changed.
+
+#### Fixes
+- `art/ground-bake.ts`, `art/ground-worker.ts`, `art/ground-painted.ts`: the four sheets are
+  painted in four workers, started as the entry module runs, while the GPU comes up. The worker
+  is inlined (`?worker&inline`): a separate worker file cost a whole round trip (0.9 s on
+  Fast 3G). `createGround` takes what is painted and paints anything missing itself, so a
+  failed worker only costs time. `art/yard-ground.ts` (art lane) is split so the parts need no
+  yard: `bakeGroundBase` + `stainGround` (the alpha that needs the graves) + `paintGroundPart`;
+  the pixels are the same (test: `art/ground-painted.test.ts`).
+- `index.html`: the name, the lede and "Loading the graveyard" in HTML and CSS, laid out like
+  the title; Cinzel 800 is declared there too so the name is in its face (Vite gives it the
+  same hashed file as `game/fonts.ts`). `main.ts` removes it when the title is up, when WebGPU
+  is missing, and on a crash.
+- `performance.mark`s for the harness: `gw:main`, `gw:engine`, `gw:ground(-part)`, `gw:shell`,
+  `gw:ready`, `gw:world`, `gw:sound`, `gw:title`, `gw:night`, `gw:warm-post`, `gw:warm-paint`.
+
+#### Before and after (median of 5, alternating builds; load average in each run's row)
+| | main, none | after, none | main, Fast 3G | after, Fast 3G |
+|---|---|---|---|---|
+| first contentful paint | 1584 | 72 | 7984 | 808 |
+| title armed (Begin takes a click) | 1852 | 1207 | 8155 | 6083 |
+| class cards armed | 2280 | 1775 | 8778 | 6617 |
+| Begin to first night frame | 90 | 59 | 82 | 78 |
+| long tasks before the cards | 1554 | 706 | 4064 | 1539 |
+| pipelines more than 1 s into the night | 0 | 0 | 0 | 0 |
+| load average | 24 to 16 | 24 to 15 | 15 to 9 (one at 19) | 14 to 9 (one at 20) |
+
+Chunks: index 605.1 to 626.1 kB (gzip 205.7 to 212.1, the inlined worker); engine 621.9 and
+rules 188.8 unchanged; index.html 1.1 to 2.5 kB. Worker paint per part 60 to 110 ms.
+
+#### What remains, by harm
+1. Script download on a slow line: 3.9 s of Fast 3G before any code runs. Splitting the night,
+   codex, ossuary, fx and HUD out of the title's chunk (maybe 50 kB gzip) needs the flow's
+   scene factories to be async (`game/flow.ts`, `game/shell.ts`); the night chunk would load
+   behind the title.
+2. The rest of the yard build: about 1 s on a 4x CPU (`layHeadstones`, `outside`, `grass`,
+   `mergeGeometry`, `transformGeometry`). Same worker treatment for the geometry is possible.
+3. Sound rendering on the main thread (about 1 s, sliced) and the audio context (0.4 s, one task).
+4. About 1.4 s from engine up to title armed on Fast 3G: yard build, first frame, the 350 ms
+   arming.
+
+Files outside this lane, touched: `art/yard-ground.ts` (art), `index.html`, `main.ts`,
+`game/shell.ts`, `scenes/world.ts`, `game/post.ts`, `game/paintwarm.ts` (marks only).
+
 ## Requests
+- **Art lane:** `art/yard-ground.ts` is split into parts that need no yard (see "First load");
+  keep new ground layers either in a part or in `stainGround`, or the worker paint goes stale.
+- **Shell / PM:** async scene factories in `game/flow.ts` would let the night, codex and
+  ossuary load as their own chunk behind the title.
 - **HUD lane:** consider a lower cap on live damage numbers (now up to 64, 14 new a frame).
 - **Rules lane:** `moveEnemies` and `stepShards` make about 36 kB of boxed numbers a step
   (`Math.hypot`, numbers returned across calls). Not a frame-time problem today; left alone so
@@ -431,6 +495,10 @@ Files outside this lane, touched: `ui/style.ts`, `ui/warn-arrow.ts`, `ui/threat-
 - **Art lane:** the dev scenes (`scenes/dev/*`) still build their own yard; harmless (dev only).
 
 ## Upstream asks
+- `createRenderPipelineAsync` through the renderer (or an async `renderer.warm(list)`), so the
+  title's 33 pipelines compile off the main thread. Today only compute has an async path.
+- `audio.prepare` rendering in a worker (or an `OfflineAudioContext`), so sound rendering
+  does not share the main thread with the first title frames.
 - `PostStack` warms its lazy passes during play by default (`warmAfterFrames` 120), which
   compiles nine pipelines in the first seconds of play. Warm them at creation or idle, or
   document `warmAll()` for load screens. Workaround: `game/post.ts` `warmPostPasses`.

@@ -21,6 +21,7 @@ import { createGame, installCrashScreen } from '@thunderclap-engine/engine';
 import type { Scene } from '@thunderclap-engine/engine/core';
 import { createWebHost } from '@thunderclap-engine/engine/host';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
+import { paintGroundEarly } from './art/ground-bake';
 import { isClassId } from './content/classes';
 import type { GwCtx } from './game/ctx';
 import { createPacing } from './game/pacing';
@@ -30,6 +31,7 @@ import type { ClassId } from './rules/types';
 type DevSceneModule = { default: (ctx: GwCtx) => Scene<unknown, Frame, Camera> };
 
 async function main(root: HTMLElement): Promise<void> {
+  performance.mark('gw:main');
   const query = new URLSearchParams(location.search);
   let levers: DevLevers | null = null;
   let devScene: string | null = null;
@@ -55,10 +57,18 @@ async function main(root: HTMLElement): Promise<void> {
     engineOptions(root, { forceUnsupported: noGpu, host: pacing.host }),
   )) as GwEngine | null;
   // No WebGPU: the engine has already shown its screen.
-  if (!engine) return;
+  if (!engine) {
+    dropBootShell();
+    return;
+  }
+  performance.mark('gw:engine');
   pacing.attach(engine.loop);
+  // The ground's sheets, painted in workers since the script started: the title's yard needs them.
+  await ground;
+  performance.mark('gw:ground');
 
   const shell = startShell(engine, root, levers, pacing);
+  performance.mark('gw:shell');
 
   if (import.meta.env.DEV && devScene && devScene !== 'night') {
     const mods = import.meta.glob<DevSceneModule>('./scenes/dev/*.ts');
@@ -74,15 +84,25 @@ async function main(root: HTMLElement): Promise<void> {
   }
 
   engine.loop.start();
+  dropBootShell();
   root.dataset.ready = 'true';
+  performance.mark('gw:ready');
 }
 
+/** The HTML's own title and loading line (index.html), up until the game draws. */
+function dropBootShell(): void {
+  document.getElementById('gw-boot')?.remove();
+}
+
+// Start painting the ground first: it runs on other cores while the engine and the GPU come up.
+const ground = paintGroundEarly();
 const root = document.getElementById('app');
 if (!root) throw new Error('#app missing');
 // Which build this is, for a bug report and for the tests ("0.0.1+abc1234").
 root.dataset.version = __APP_VERSION__;
 main(root).catch((err: unknown) => {
   console.error(err);
+  dropBootShell();
   // The engine shows its own message for the cases it knows; anything else gets the crash card.
   if (root.querySelector('.engine-msg')) return;
   const card = installCrashScreen({ root, title: GAME_TITLE, reload: () => location.reload() });

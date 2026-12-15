@@ -42,6 +42,7 @@ import {
   YARD_DISTRICTS,
   YARD_OBSTACLES,
 } from '../rules/yard';
+import { takePaintedGround } from './ground-painted';
 import { GLOW, lin, type Rgb, SURFACE } from './palette';
 
 /** Ground plane size (metres): the map, and the haze's reach past it on every side. */
@@ -303,7 +304,21 @@ export function bakeGround(
   graves: readonly number[],
   stains: readonly number[] = [],
 ): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(BAKE_SIZE * BAKE_SIZE * 4);
+  const out = bakeGroundBase();
+  stainGround(out, graves, stains);
+  return out;
+}
+
+/**
+ * The bake's alpha (the dark dug earth round what stands on the ground), written into a bake
+ * from `bakeGroundBase`. Its own step because only it needs the yard's graves: the rest of the
+ * bake can be painted before the yard is laid out (in a worker, `art/ground-bake.ts`).
+ */
+export function stainGround(
+  out: Uint8Array,
+  graves: readonly number[],
+  stains: readonly number[] = [],
+): void {
   const dark = new Float32Array(BAKE_SIZE * BAKE_SIZE).fill(1);
   for (const o of YARD_OBSTACLES) {
     if (o.kind === 'pool') continue;
@@ -316,6 +331,12 @@ export function bakeGround(
     stain(dark, graves[g], graves[g + 1], 1.1, 1.8, graves[g + 2], 0.3, 0.55);
   for (let s = 0; s < stains.length; s += 3)
     stain(dark, stains[s], stains[s + 1], stains[s + 2], stains[s + 2], 0, 0.3, 0.6);
+  for (let i = 0, n = BAKE_SIZE * BAKE_SIZE; i < n; i++) out[i * 4 + 3] = dark[i] * 255;
+}
+
+/** The bake's turf (R), moss (G) and paths (B): everything but the graves' dark earth (A). */
+export function bakeGroundBase(): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(BAKE_SIZE * BAKE_SIZE * 4);
   const half = BAKE_SPAN / 2;
   const cast = YARD_DISTRICTS.map((d) => GROUND_CAST[d.id] ?? [0, 0]);
   for (let j = 0; j < BAKE_SIZE; j++) {
@@ -347,7 +368,6 @@ export function bakeGround(
       const moss = fbm(e * 0.42 + 17, n * 0.42 + 3, 2) + mossBias;
       out[at] = Math.min(1, Math.max(0, turf)) * 255;
       out[at + 1] = Math.min(1, Math.max(0, moss)) * 255;
-      out[at + 3] = dark[j * BAKE_SIZE + i] * 255;
     }
   }
   for (const [w, ...pts] of ROADS) {
@@ -624,7 +644,42 @@ export interface GroundSheets {
 }
 
 /** Paint every sheet (CPU, startup only). Exported for the test that times it. */
-export function paintGround(graves: readonly number[], stains: readonly number[]): GroundSheets {
+export function paintGround(
+  graves: readonly number[],
+  stains: readonly number[],
+  painted: Partial<GroundParts> = {},
+): GroundSheets {
+  const soil = painted.soil ?? paintGroundPart('soil');
+  const bake = painted.base?.bake ?? paintGroundPart('base').bake;
+  stainGround(bake, graves, stains);
+  return {
+    bake,
+    cobble: (painted.cobble ?? paintGroundPart('cobble')).cobble,
+    soil: soil.soil,
+    soilNormal: soil.soilNormal,
+    dais: (painted.dais ?? paintGroundPart('dais')).dais,
+  };
+}
+
+/**
+ * The ground's sheets in four independent parts, none of which needs the yard: `base` is the bake
+ * without its dark earth (`stainGround` adds that once the graves are known). Each is pure and
+ * takes about a quarter of the paint, so `art/ground-bake.ts` paints them in workers at boot.
+ */
+export interface GroundParts {
+  base: { bake: Uint8Array<ArrayBuffer> };
+  cobble: { cobble: Uint8Array<ArrayBuffer> };
+  soil: { soil: Uint8Array<ArrayBuffer>; soilNormal: Uint8Array<ArrayBuffer> };
+  dais: { dais: Uint8Array<ArrayBuffer> };
+}
+export type GroundPart = keyof GroundParts;
+export const GROUND_PARTS: readonly GroundPart[] = ['base', 'dais', 'soil', 'cobble'];
+
+export function paintGroundPart<K extends GroundPart>(part: K): GroundParts[K];
+export function paintGroundPart(part: GroundPart): GroundParts[GroundPart] {
+  if (part === 'base') return { bake: bakeGroundBase() };
+  if (part === 'cobble') return { cobble: bakeCobble() };
+  if (part === 'dais') return { dais: bakeDais() };
   const S = DETAIL_SIZE;
   const grassH = new Float32Array(S * S);
   const earthH = new Float32Array(S * S);
@@ -632,13 +687,7 @@ export function paintGround(graves: readonly number[], stains: readonly number[]
   const soilNormal = new Uint8Array(S * S * 4);
   packNormal(grassH, S, 2.2, soilNormal, 0, true);
   packNormal(earthH, S, 3.0, soilNormal, 2, true);
-  return {
-    bake: bakeGround(graves, stains),
-    cobble: bakeCobble(),
-    soil,
-    soilNormal,
-    dais: bakeDais(),
-  };
+  return { soil, soilNormal };
 }
 
 // ----------------------------------------------------------------- material --
@@ -878,7 +927,8 @@ export function createGround(
   stains: readonly number[],
 ): Ground {
   const t0 = performance.now();
-  const sheets = paintGround(graves, stains);
+  // Painted in workers at boot when there were any (art/ground-bake.ts); here, what is missing.
+  const sheets = paintGround(graves, stains, takePaintedGround());
   const paintMs = performance.now() - t0;
   const material = renderer.createMaterial({
     label: 'gw-ground',

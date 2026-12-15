@@ -240,3 +240,13 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - Homing shard tails are 0.6 m motes with no hot core.
 - **Why:** the user saw many skills as the same white bars, and they matched the map's shrine buffs.
 - **Open:** several skills are now faint in a busy frame. The Brutes' grey crosses and the level-up pillar are the remaining white bars.
+
+## D-029: First load: a loading screen at once, ground painted in workers
+- **Date:** 2026-12-15. **Status:** active.
+- **Decision:**
+  - `index.html` shows the name, the one-line pitch and "Loading the graveyard" from the first paint until the title is up, in the title's layout and face.
+  - The ground's four textures are painted in inlined workers at boot while the GPU comes up. If a worker fails, the main thread paints that part.
+  - The night's warm-up guarantee is unchanged: no pipeline is made more than 1 s into a night.
+  - `scripts/perf-load.mjs` is the cold-load measure: Fast 3G + 4x CPU and unthrottled, gzipped like Pages, median of 5.
+- **Why:** the user found the first load slow. Title clickable went from 1.85 s to 1.21 s unthrottled and from 8.2 s to 6.1 s on Fast 3G. Content now shows at 72 ms instead of 1.6 s.
+- **Open:** script download (462 kB gzip) is the largest remaining cost; splitting the night out needs async scene loading in `game/flow.ts`.

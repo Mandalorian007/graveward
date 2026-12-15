@@ -19,10 +19,78 @@
         position: fixed;
         inset: 0;
       }
+      /* The name and a loading line, shown by the HTML alone while the scripts download and the
+         yard is built (main.ts removes it when the title is up). Laid out like the title so the
+         name does not jump; the game's own face replaces Georgia when it loads. */
+      /* The title's face for the name, fetched with the scripts (the same file game/fonts.ts
+         declares; Vite gives both the one hashed name). */
+      @font-face {
+        font-family: 'Cinzel';
+        font-style: normal;
+        font-weight: 800;
+        font-display: swap;
+        src: url('./node_modules/@fontsource/cinzel/files/cinzel-latin-800-normal.woff2')
+          format('woff2');
+      }
+      #gw-boot {
+        position: fixed;
+        inset: 0;
+        z-index: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        box-sizing: border-box;
+        --u: clamp(0.62px, min(calc(100vw / 1280), calc(100vh / 720)), 1.7px);
+        padding: calc(64 * var(--u)) 20px calc(40 * var(--u));
+        gap: calc(10 * var(--u));
+        background: radial-gradient(ellipse 80% 60% at 50% 60%, #12151b 0, #07080c 100%);
+        color: #eadfc8;
+        font-family: 'Alegreya Sans', 'Gill Sans', system-ui, sans-serif;
+        text-align: center;
+        pointer-events: none;
+      }
+      #gw-boot h1 {
+        margin: 0;
+        font: 800 min(max(30px, calc(104 * var(--u))), calc((100vw - 40px) / 10.2)) / 1
+          'Cinzel', Georgia, serif;
+        letter-spacing: 0.2em;
+        text-indent: 0.2em;
+        white-space: nowrap;
+        text-transform: uppercase;
+        text-shadow: 0 5px 14px #000;
+      }
+      #gw-boot p {
+        margin: 0;
+        font-size: max(15px, calc(22 * var(--u)));
+      }
+      #gw-boot .wait {
+        margin-top: auto;
+        color: #a49d8f;
+        font-size: max(14px, calc(18 * var(--u)));
+        animation: gw-boot-pulse 1.6s ease-in-out infinite alternate;
+      }
+      @keyframes gw-boot-pulse {
+        from {
+          opacity: 0.45;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #gw-boot .wait {
+          animation: none;
+        }
+      }
     </style>
   </head>
   <body>
     <main id="app"></main>
+    <div id="gw-boot" aria-live="polite">
+      <h1>Graveward</h1>
+      <p>One night in a graveyard. Your skills cast themselves. You only move.</p>
+      <p class="wait">Loading the graveyard</p>
+    </div>
     <script type="module" src="./games/graveward/main.ts"></script>
   </body>
 </html>
