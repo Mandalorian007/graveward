@@ -9,8 +9,8 @@
  *   and it differs from its three rivals in the slot by silhouette or by value (pale, mid or
  *   black), never by a detail.
  * - Nothing glows (`uv.y` stays 0): a candle on him is a wax stub, a lantern is shut.
- * - No violet and no state colour. Gear is steel, iron, wood, leather, wax, bone and linen: the
- *   world's greys. His violet stays on his cloth alone, and every kit leaves the cape, the
+ * - No red and no state colour. Gear is steel, iron, wood, leather, wax, bone and linen: the
+ *   world's greys. His red stays on his cloth alone, and every kit leaves the cape, the
  *   tabard and the pennon in view (`hero.test.ts` counts both for every item).
  *
  * Where each slot shows:
@@ -152,7 +152,7 @@ export function addKit(f: KitFrame, kit: WardenKit | undefined): void {
   const wood = mul(lin(SURFACE.wood), 1.15);
   // The dead are bone-pale, so nothing he wears is: in a crowd at 8:00, under candles, a pale
   // piece read as one of them. His "pale" gear is a dim, dirty tone well under the bone of the
-  // dead, so he stays the one dark, steel-and-violet figure in the middle of the pack.
+  // dead, so he stays the one dark, steel-and-red figure in the middle of the pack.
   const wax = mul(lin(SURFACE.bone), 0.5);
   const bone = mul(lin(SURFACE.bone), 0.45);
   const linen = mul(lin(SURFACE.boneOld), 0.4);

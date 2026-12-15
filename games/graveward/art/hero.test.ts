@@ -2,7 +2,8 @@
  * The Warden must be found at a glance from every side. The night's camera looks down on him at
  * 52 degrees, so when he walks up the screen it sees his back: once that was a cloak and nothing
  * else, and he was lost. This draws his model from the game camera at eight facings (a small
- * software rasteriser, no GPU) and counts what is in view: bright steel, his violet, and anything that glows (nothing may).
+ * software rasteriser, no GPU) and counts what is in view: bright steel, his red, his brass, and
+ * anything that glows (nothing may).
  */
 import { describe, expect, it } from 'vitest';
 import { GEAR, GEAR_IDS, GEAR_SLOTS } from '../content/gear';
@@ -11,6 +12,12 @@ import { KIT_ITEMS, kitKey, kitSkips, type WardenKit } from './gear';
 import { WARDEN_BODY_ORDER, WARDEN_GHOST_ORDER } from './warden';
 
 const PITCH = (52 * Math.PI) / 180;
+
+/** His red (linear vertex colour): red far over green and blue. */
+const isRed = (r: number, g: number, b: number): boolean => r > g * 2.5 && r > b * 2.5;
+/** His brass: warm, red over blue, but with real green in it (not red, not grey steel). */
+const isBrass = (r: number, g: number, b: number): boolean =>
+  r > b * 2.5 && g > b * 1.6 && r <= g * 2.5;
 const N = 128;
 /** Metres the raster spans. */
 const SPAN = 4.4;
@@ -18,9 +25,10 @@ const SPAN = 4.4;
 interface Seen {
   total: number;
   steel: number;
-  violet: number;
+  red: number;
+  brass: number;
   glow: number;
-  /** What each pixel shows: 0 nothing, 1 bright, 2 violet, 3 glow, 4 dark. */
+  /** What each pixel shows: 0 nothing, 1 bright, 2 red, 3 glow, 4 dark, 5 brass. */
   map: Uint8Array;
 }
 
@@ -55,7 +63,8 @@ function look(yaw: number, kit?: WardenKit): Seen {
     const gr = v[i * 12 + 9];
     const b = v[i * 12 + 10];
     if (v[i * 12 + 7] > 0) return 3;
-    if (b > gr * 1.4 && r > gr) return 2;
+    if (isRed(r, gr, b)) return 2;
+    if (isBrass(r, gr, b)) return 5;
     const lum = 0.2126 * r + 0.7152 * gr + 0.0722 * b;
     return lum > 0.16 ? 1 : 4;
   };
@@ -87,12 +96,13 @@ function look(yaw: number, kit?: WardenKit): Seen {
       }
     }
   }
-  const seen: Seen = { total: 0, steel: 0, violet: 0, glow: 0, map: kind };
+  const seen: Seen = { total: 0, steel: 0, red: 0, brass: 0, glow: 0, map: kind };
   for (let o = 0; o < kind.length; o++) {
     if (kind[o] === 0) continue;
     seen.total++;
     if (kind[o] === 1) seen.steel++;
-    else if (kind[o] === 2) seen.violet++;
+    else if (kind[o] === 2) seen.red++;
+    else if (kind[o] === 5) seen.brass++;
     else if (kind[o] === 3) seen.glow++;
   }
   return seen;
@@ -103,19 +113,25 @@ describe('the Warden from the game camera', () => {
   const seen = facings.map((deg) => look((deg * Math.PI) / 180));
 
   it.each(facings.map((deg, i) => [deg, i] as const))(
-    'facing %i: steel and violet are in view, and nothing on him glows',
+    'facing %i: steel and red are in view, and nothing on him glows',
     (_deg, i) => {
       const s = seen[i];
       expect(s.total).toBeGreaterThan(400);
       // Pale steel is what marks him out from the dead: at least a quarter of him, always.
       expect(s.steel / s.total).toBeGreaterThan(0.25);
-      // His violet is in view from every side, and never the whole of him.
-      expect(s.violet / s.total).toBeGreaterThan(0.08);
-      expect(s.violet / s.total).toBeLessThan(0.55);
+      // His red is in view from every side, and never the whole of him.
+      expect(s.red / s.total).toBeGreaterThan(0.08);
+      expect(s.red / s.total).toBeLessThan(0.55);
+      // His brass is a trim: a glint, never a colour of its own.
+      expect(s.brass / s.total).toBeLessThan(0.08);
       // Nothing on him is a light: no part of his body feeds the bloom.
       expect(s.glow).toBe(0);
     },
   );
+
+  it('shows a glint of brass (the pommel) from some side', () => {
+    expect(seen.some((f) => f.brass > 0)).toBe(true);
+  });
 
   it('is about as large on screen from behind as from the front', () => {
     const totals = seen.map((s) => s.total);
@@ -124,7 +140,7 @@ describe('the Warden from the game camera', () => {
 
   it('draws his hidden shape before his lit body, and both after the world', () => {
     // The lit body must paint over the see-through shape: the other way round, the shape lies
-    // over him as a violet wash at every facing.
+    // over him as a pale wash at every facing.
     expect(WARDEN_GHOST_ORDER).toBeGreaterThan(0);
     expect(WARDEN_BODY_ORDER).toBeGreaterThan(WARDEN_GHOST_ORDER);
   });
@@ -138,13 +154,13 @@ describe('the Warden from the game camera', () => {
     for (let o = 0; o < a.map.length; o++) if (a.map[o] !== b.map[o]) n++;
     return n;
   };
-  /** The violets a body is painted with (cloth only, on the plain Warden). */
-  const violets = (kit?: WardenKit): Set<string> => {
+  /** Where a body is painted his red (cloth only, on the plain Warden). */
+  const reds = (kit?: WardenKit): Set<string> => {
     const v = wardenBody(false, kit).geometry.vertices;
     const out = new Set<string>();
     for (let i = 0; i < v.length; i += 12) {
       const [r, g, b] = [v[i + 8], v[i + 9], v[i + 10]];
-      if (b > g * 1.25 && r > g) out.add(v[i + 7] < 0 ? 'cloth' : 'solid');
+      if (isRed(r, g, b)) out.add(v[i + 7] < 0 ? 'cloth' : 'solid');
     }
     return out;
   };
@@ -163,7 +179,7 @@ describe('the Warden from the game camera', () => {
   });
 
   it.each(GEAR_IDS.map((id) => [id] as const))(
-    '%s: is seen from every side, does not glow, and keeps violet for his cloth',
+    '%s: is seen from every side, does not glow, and keeps red for his cloth',
     (id) => {
       const kit = wearing(id);
       // The item changes what the camera sees of him, by more than a detail: at the side it
@@ -173,14 +189,14 @@ describe('the Warden from the game camera', () => {
         const s = look((facings[i] * Math.PI) / 180, kit);
         expect(s.glow).toBe(0);
         expect(s.steel / s.total).toBeGreaterThan(0.25);
-        expect(s.violet / s.total).toBeGreaterThan(0.08);
-        expect(s.violet / s.total).toBeLessThan(0.55);
+        expect(s.red / s.total).toBeGreaterThan(0.08);
+        expect(s.red / s.total).toBeLessThan(0.55);
         most = Math.max(most, differ(s, seen[i]));
       }
       expect(most).toBeGreaterThan(40);
-      // No part of the gear is violet: the only violet on him is still cloth and his shield's
+      // No part of the gear is red: the only red on him is still cloth and his shield's
       // field, as on the plain Warden.
-      expect(violets(kit)).toEqual(violets());
+      expect(reds(kit)).toEqual(reds());
       // And no vertex of it is a light.
       const v = wardenBody(false, kit).geometry.vertices;
       for (let i = 7; i < v.length; i += 12) expect(v[i]).toBeLessThanOrEqual(0);
@@ -204,7 +220,7 @@ describe('the Warden from the game camera', () => {
     }
   });
 
-  it('a full kit still shows steel and violet from every side', () => {
+  it('a full kit still shows steel and red from every side', () => {
     const kits: WardenKit[] = [0, 1, 2, 3].map((n) => {
       const kit: Record<string, string> = {};
       for (const slot of GEAR_SLOTS) {
@@ -217,8 +233,8 @@ describe('the Warden from the game camera', () => {
         const s = look((deg * Math.PI) / 180, kit);
         expect(s.glow).toBe(0);
         expect(s.steel / s.total, kitKey(kit)).toBeGreaterThan(0.25);
-        expect(s.violet / s.total, kitKey(kit)).toBeGreaterThan(0.08);
-        expect(s.violet / s.total, kitKey(kit)).toBeLessThan(0.55);
+        expect(s.red / s.total, kitKey(kit)).toBeGreaterThan(0.08);
+        expect(s.red / s.total, kitKey(kit)).toBeLessThan(0.55);
       }
     }
   });

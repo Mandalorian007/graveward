@@ -831,3 +831,40 @@ Captures are in `screens/local/w4-class2/`, which is git-ignored.
   `panel-gear-390.png`, `panel-gear-1366.png`.
 - Still wrong: at 8:00 with Lamplighter's candles the scene is busy; the Warden reads, but only
   just. Small pieces (relics) read at 7 m, not at 22 m.
+
+## 2026-12-14: the Warden of the look reference (branch ws/w7-look)
+The owner said "the main class was purple, not the warden". The target is the knight in `docs/design/pitch-demo.html` (lines 511–536): steel armour, gold trim, a deep red cloak, a blue-white blade with a cold glow, a shield, and a warm light on him. Captures are in `screens/local/w7-look/`, which is git-ignored: `before-*`, `pitch-demo-*`, `a-*` (the pitch's own cloak), `b-*` and `after-*`, each at 1366 and 390.
+
+- **Cloak `#7e171b`, with its dark edge `#3e0c0e`** (`HERO_HEX`). The pitch's `#6e1418` turned grey-brown under the moon at night (`a-*`). This one is a little brighter, and the rig now holds his cloth hue at 0.85 (it was 0.6), so it stays red at night and does not turn orange by a fire. In OKLab it is 0.30 from Named. Named is far lighter (by more than 0.25 in L) and far more saturated: Named is a hot pink-red mark, and he is a dark wine-red cape.
+- **Brass `#a97c4c`** (`BRASS_HEX`, new). It replaces the pitch's gold `#d9b15f`, which is 0.07 from Candlelight and 0.10 from UI_GOLD in OKLab. Brass has under half of Candlelight's chroma and sits 0.26 from UI_GOLD. It is on the sword's pommel only. The e2e hero spec counts bright, hue-free steel pixels per facing (floor 600). Brass on the comb, the cross guard, the buckle or a shield boss each cost enough to fail at 45°: the lavender trim it replaced had counted as pale, and the dark red that took its place on the shield edge and hem does not. Final counts per facing, 0° to 315°: 701, 607, 688, 609, 732, 705, 642, 618. That is deterministic, but the 45° and 135° margins are thin.
+- **Blade edge `#e4e7ec`** (`SURFACE.blade`): a near-neutral cold white sheen on the steel, and no glow. The pitch's glow `#7fb4ff` is 0.07 from Pinned.
+- **Steel `#8a8f98`** stays as it is, and so do the shield, the scale and the outline. The outline picks up a breath of the new red.
+- **Tests that reserved violet now reserve the red.**
+  - `art/palette.test.ts`: OKLab distance from every state, gold and bone; a lightness ceiling; and no world, fire or brass colour within 20° of his hue.
+  - `art/hero.test.ts`: red takes over violet's per-facing bounds (0.08–0.55), with a brass cap, and brass must show from at least one side.
+  - `art/lamplighter.test.ts`: hue gaps from his red and brass, and OKLab distances between the two main colours.
+  - `fx/fx.test.ts`: no fx colour within 20° of his red.
+
+### Proposed D-010 amendment (for the PM)
+> D-010 (amended): the Warden is the look reference's knight: pale steel (`#8a8f98`), a deep wine-red cloak and shield field (`#7e171b`, dark `#3e0c0e`), and an old-brass pommel (`#a97c4c`). Nothing on him glows. His red is told apart from Named by value and chroma, not by hue: no world or fx colour may sit within 20° of his hue, and his cloak stays below OKLab L 0.45. Violet is retired. The pitch's gold, blade glow and warm hero light are not used (see the conflicts below).
+
+### Conflicts with the rules (bent, flagged)
+1. **His red is near Named's hue and the health orb's blood** (`--gw-blood #b5261a`, 0.12 in OKLab). D-004 keeps blood red "in the HUD orb only". The cloak is darker and in the world rather than the HUD, but it is a red that the world now holds outside the orb. The PM should rule on this.
+2. **No warm light on the hero.** The pitch's `0xffb060` point light would pool like Candlelight (D-004 says only Candlelight pools warm light), and light near him belongs to w6-read. `art/lights.ts` is unchanged.
+3. **No blade glow.** It sits near Pinned, and "nothing on him glows" (`hero.test.ts`).
+4. **Trim is duller and far smaller than in the pitch** (the pommel only). It stays clear of Candlelight and UI_GOLD and keeps the e2e bright-steel floor. More brass needs the e2e floor lowered or brighter steel elsewhere; that is a PM call.
+
+### The third class: the Ossuarist (proposal)
+**Tarnished verdigris, `#2e5a5e`** (OKLab L 0.44, C 0.05, hue 203). It is the old copper of reliquary fittings, with bone carrying the school. In OKLab it is 0.39 from grave green, 0.30 from Pinned, 0.36 from Named, 0.46 from UI_GOLD and 0.32 from bone. It is far round the wheel from his red (and from her olive, 0.12 in OKLab, with a 100° hue gap). The red and olive arcs are taken, violet is retired, and bone belongs to the dead, so a dark, low-chroma cold green-blue is what is left. Check it against grave wisps and the Pinned ring in a night before adopting it.
+
+### Requests
+- Layout lane: at 390x844 the night is a 16:9 band in a tall page, so he is small (as before).
+- PM: rule on conflict 1, and write D-010.
+
+### Still wrong
+- His red cape and Named marks have not been seen in the same frame. That is the likeliest confusion.
+- From behind at night, the cape is a dark red mass. It reads, but by shape more than colour.
+
+### Not verified
+- Frame rate (only colours changed; no new draws or lights).
+- A Named elite standing next to him.

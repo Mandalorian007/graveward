@@ -5,7 +5,7 @@
  * elements placed by percentage, so they never stretch or shrink out of reading size.
  *
  * Colour (D-004): life is the HUD's blood red, the dead are bone, marks are bone told apart by
- * shape. No state hue, no gold, no violet.
+ * shape. No state hue, no gold, no Warden red.
  */
 import { clock } from './copy';
 import { el } from './dom';

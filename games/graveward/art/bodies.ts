@@ -20,7 +20,7 @@ import {
 } from '@thunderclap-engine/engine/geom';
 import { addKit, kitSkips, type WardenKit } from './gear';
 import { limb, Parts, sheet, trs } from './geo';
-import { GLOW, HERO, lin, mul, type Rgb, SURFACE } from './palette';
+import { BRASS, GLOW, HERO, lin, mul, type Rgb, SURFACE } from './palette';
 import type { Joint, RigLook } from './rig';
 
 export const J_STILL = 0;
@@ -139,16 +139,18 @@ export function bake(g: Geometry, height: number, sky = 0.2, feet = 0.12): Geome
 // ---------------------------------------------------------------- the warden --
 
 /**
- * The Warden, read from above at 40 to 100 px, from every side. The rule for him is that no
- * facing shows one colour only: pale steel and his violet are both in view whichever way he
- * turns (`hero.test.ts` counts them).
+ * The Warden, read from above at 40 to 100 px, from every side. He is the knight of the look
+ * reference (`pitch-demo.html`): steel plate, a deep red cloak, an old brass pommel. The rule for him
+ * is that no facing shows one colour only: pale steel and his red are both in view whichever way
+ * he turns (`hero.test.ts` counts them).
  *
- * - Front: a beaked helm with a lit sight, layered pauldrons, a breastplate, a violet tabard,
- *   the heater shield with his device on the left, the long bright sword on the right.
- * - Back: the violet cape hangs between the pauldrons and is narrower than they are, so the
+ * - Front: a beaked helm with a lit sight and a steel comb, layered pauldrons, a breastplate, a
+ *   red tabard, the heater shield with his steel device on the left, the long bright sword with a
+ *   brass pommel on the right.
+ * - Back: the red cape hangs between the pauldrons and is narrower than they are, so the
  *   helm, both shoulders, both arms, the shield's rim, the sword and the greaves below its hem
- *   stay steel around it. A pale braid edges the hem.
- * - Above all of it: the plume on the helm and the pennon on his back-standard, both violet,
+ *   stay steel around it. A darker band of the same red edges the hem.
+ * - Above all of it: the plume on the helm and the pennon on his back-standard, both red,
  *   both streaming when he runs.
  */
 export function wardenBody(smooth = false, kit?: WardenKit): Body {
@@ -188,7 +190,8 @@ export function wardenBody(smooth = false, kit?: WardenKit): Body {
   const leather = lin(SURFACE.leather);
   const cloak = HERO.cloak;
   const cloakD = HERO.cloakDark;
-  const cloakL = HERO.cloakLight;
+  /** Old brass, on the sword's pommel only: anything larger costs him bright steel. */
+  const brass = BRASS.brass;
   const hipY = 0.98;
   const kneeY = 0.53;
   const shY = 1.5;
@@ -400,7 +403,7 @@ export function wardenBody(smooth = false, kit?: WardenKit): Body {
       (u, v, o) => capeAt(u, braid + v * (1 - braid), o),
       (_u, v) => braid + v * (1 - braid),
     ),
-    cloakL,
+    cloakD,
     J_SPINE,
   );
   // The mantle the cape hangs from: a dark yoke across the back of the neck.
@@ -429,8 +432,8 @@ export function wardenBody(smooth = false, kit?: WardenKit): Body {
     0.16,
   );
   // Helm: an eight-sided sallet with an edge down the brow, drawn out to a tail behind; a dark
-  // pointed visor with a black sight; a bright band at the brim and a bright
-  // comb; and a plume of his colour that runs back off the crown.
+  // pointed visor with a black sight; a bright band at the brim and a steel
+  // comb; and a plume of his red that runs back off the crown.
   const hy = 1.75;
   const helmM = trs(0, hy, -0.01, 0, 0, 0, 1, 1, 1.16);
   if (!skip.helm) {
@@ -499,8 +502,8 @@ export function wardenBody(smooth = false, kit?: WardenKit): Body {
     p.add(F(ball(0.072, 0)), M, trs(ex, wrY - 0.055, 0.005, 0, 0, 0, 1, 1.15, 1.05), fore);
   }
   // The shield on the left forearm: a heater with a bright rim, a dark steel face, and his
-  // device on it: a grave cross on a pale-edged field of violet. At rest its top points forward; the bent
-  // arm stands it up, its face out and to the sky.
+  // device on it: a steel grave cross on a dark-edged field of red. At rest its top points
+  // forward; the bent arm stands it up, its face out and to the sky.
   const heater = (k: number): number[] => [
     -0.21 * k,
     0.27 * k,
@@ -530,9 +533,9 @@ export function wardenBody(smooth = false, kit?: WardenKit): Body {
   };
   p.add(cut(heater(1.04), 0.035, 0.012), T, face(0), J_FORE_L);
   p.add(cut(heater(0.86), 0.03, 0.01), Sd, face(0.02), J_FORE_L);
-  p.add(cut(heater(0.6), 0.03, 0.008), cloakL, face(0.034), J_FORE_L);
+  p.add(cut(heater(0.6), 0.03, 0.008), cloakD, face(0.034), J_FORE_L);
   p.add(cut(heater(0.52), 0.03, 0.008), cloak, face(0.044), J_FORE_L);
-  // The device: a grave cross in bright steel on the violet field.
+  // The device: a grave cross in bright steel on the red field.
   const dev = face(0.075);
   const onFace = (ax: number, ay: number, w: number, h: number): void => {
     // Outline x runs up the body and outline y forward: a box laid in the plane of the face.
@@ -557,8 +560,8 @@ export function wardenBody(smooth = false, kit?: WardenKit): Body {
     transformGeometry(g, trs(rx, ry, 0));
     p.add(g, Sd, face(0.04), J_FORE_L);
   }
-  // The sword in the right hand: a wheel pommel, a long grip, a wide cross, and a broad
-  // blade.
+  // The sword in the right hand: a brass wheel pommel, a long grip, a wide steel cross, and a
+  // broad blade.
   const gx = -shX - 0.03;
   const gy = wrY - 0.055;
   const lie = 1.66; // the blade points forward and a little down at rest; the arm raises it
@@ -569,7 +572,12 @@ export function wardenBody(smooth = false, kit?: WardenKit): Body {
     const pommel = on(-0.15);
     const cross = on(0.11);
     seg(p, leather, on(-0.13), on(0.1), 0.024, 0.024, J_FORE_R, 6);
-    p.add(F(ball(0.044, 0)), T, trs(pommel[0], pommel[1], pommel[2], 0, 0, 0, 0.6, 1, 1), J_FORE_R);
+    p.add(
+      F(ball(0.044, 0)),
+      brass,
+      trs(pommel[0], pommel[1], pommel[2], 0, 0, 0, 0.6, 1, 1),
+      J_FORE_R,
+    );
     p.add(
       F(box({ size: [0.36, 0.05, 0.045] })),
       T,
@@ -582,7 +590,7 @@ export function wardenBody(smooth = false, kit?: WardenKit): Body {
     const bladeLen = 1.16;
     const b0 = on(0.12);
     const bladeM = trs(b0[0], b0[1], b0[2], lie);
-    const edgeC = mul(lin(SURFACE.steel), 1.0);
+    const edgeC = lin(SURFACE.blade);
     p.add(
       F(
         cut(
