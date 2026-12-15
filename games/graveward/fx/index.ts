@@ -368,6 +368,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   top.measure = basis;
   dark.measure = basis;
   top.onTop = true;
+  // A warning on the ground that reaches the Warden is drawn under him, not over him.
+  top.under = glow;
   dark.darkens = true;
   // Nothing may hide the Warden: every glow quad is dimmed by how much of him it would cover.
   const guard = new HeroGuard(basis);

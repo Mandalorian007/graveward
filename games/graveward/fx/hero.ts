@@ -65,39 +65,86 @@ export class HeroGuard {
   }
 
   /**
-   * What share of its alpha a quad keeps (1 = untouched). `m` is the instance's 3x4 matrix, `prm`
-   * its shape params, `onTop` whether its batch ignores depth.
+   * Where a quad lands on the plane through the Warden facing the camera, seen from the eye (so a
+   * quad nearer the camera is drawn larger and further out, as the screen shows it). Fills
+   * `px`/`py` (its middle's offset from his) and `pw`/`ph` (its half extent); false when it
+   * misses the box or stands behind the eye.
    */
-  keep(m: Float32Array, prm: Float32Array, onTop: boolean): number {
-    if (!this.on) return 1;
+  private place(m: Float32Array): boolean {
     const b = this.basis;
-    const dx = m[3]! - this.x;
-    const dy = m[7]! - this.y;
-    const dz = m[11]! - this.z;
+    const hd = -((this.x - b.ex) * b.bx + (this.y - b.ey) * b.by + (this.z - b.ez) * b.bz);
+    const qd = -((m[3]! - b.ex) * b.bx + (m[7]! - b.ey) * b.by + (m[11]! - b.ez) * b.bz);
+    if (qd <= 0.05 || hd <= 0.05) return false;
+    const s = hd / qd;
+    const qx = m[3]! - b.ex;
+    const qy = m[7]! - b.ey;
+    const qz = m[11]! - b.ez;
+    const hx = this.x - b.ex;
+    const hy = this.y - b.ey;
+    const hz = this.z - b.ez;
+    this.px = (qx * b.rx + qy * b.ry + qz * b.rz) * s - (hx * b.rx + hy * b.ry + hz * b.rz);
+    this.py = (qx * b.ux + qy * b.uy + qz * b.uz) * s - (hx * b.ux + hy * b.uy + hz * b.uz);
     const ar = m[0]! * b.rx + m[4]! * b.ry + m[8]! * b.rz;
     const au = m[0]! * b.ux + m[4]! * b.uy + m[8]! * b.uz;
     const cr = m[2]! * b.rx + m[6]! * b.ry + m[10]! * b.rz;
     const cu = m[2]! * b.ux + m[6]! * b.uy + m[10]! * b.uz;
-    const hw = (Math.abs(ar) + Math.abs(cr)) * 0.5;
-    const hh = (Math.abs(au) + Math.abs(cu)) * 0.5;
-    const ox = hw + HERO_HALF_W - Math.abs(dx * b.rx + dy * b.ry + dz * b.rz);
-    if (ox <= 0) return 1;
-    const oy = hh + HERO_HALF_H - Math.abs(dx * b.ux + dy * b.uy + dz * b.uz);
-    if (oy <= 0) return 1;
+    this.pw = (Math.abs(ar) + Math.abs(cr)) * 0.5 * s;
+    this.ph = (Math.abs(au) + Math.abs(cu)) * 0.5 * s;
+    this.pa = Math.abs(ar * cu - au * cr) * s * s;
+    return (
+      this.pw + HERO_HALF_W - Math.abs(this.px) > 0 && this.ph + HERO_HALF_H - Math.abs(this.py) > 0
+    );
+  }
+  private px = 0;
+  private py = 0;
+  private pw = 0;
+  private ph = 0;
+  private pa = 0;
+
+  /**
+   * Whether a quad drawn over everything should be drawn depth-tested instead: a mark flat on
+   * the ground whose quad reaches the Warden. Drawn under him, his body hides the part behind
+   * him and the rest of the warning still shows round his feet.
+   */
+  under(m: Float32Array): boolean {
+    if (!this.on) return false;
+    if (m[5]! <= 0.9) return false;
+    return this.place(m);
+  }
+
+  /**
+   * What share of its alpha a quad keeps (1 = untouched). `m` is the instance's 3x4 matrix, `prm`
+   * its shape params, `onTop` whether its batch ignores depth.
+   *
+   * Two measures, the larger wins: how much of the box round him the quad would fill (a cloud or
+   * a plate across him), and how much of the quad itself lies over him (a short bright link of a
+   * chain, a sigil hovering in front of him: small next to him, but solid where it sits).
+   */
+  keep(m: Float32Array, prm: Float32Array, onTop: boolean): number {
+    if (!this.on) return 1;
+    if (!this.place(m)) return 1;
+    const b = this.basis;
     if (!onTop) {
       // Depth-tested: the ground never covers him, nor does anything standing behind him.
       if (m[5]! > 0.9) return 1;
+      const dx = m[3]! - this.x;
+      const dy = m[7]! - this.y;
+      const dz = m[11]! - this.z;
       if (dx * b.bx + dy * b.by + dz * b.bz < -HERO_HALF_W) return 1;
     }
-    const area = Math.abs(ar * cu - au * cr);
-    const bound = 4 * hw * hh;
+    const hw = this.pw;
+    const hh = this.ph;
+    const ox = Math.min(hw + HERO_HALF_W - Math.abs(this.px), 2 * HERO_HALF_W, 2 * hw);
+    const oy = Math.min(hh + HERO_HALF_H - Math.abs(this.py), 2 * HERO_HALF_H, 2 * hh);
+    const bound = Math.max(4 * hw * hh, 1e-6);
+    const solid = Math.min(1, this.pa / bound);
     const lit = fillOf(Math.round(prm[0]!), prm[1]!, prm[2]!, prm[3]!);
-    const share =
-      ((Math.min(ox, 2 * HERO_HALF_W, 2 * hw) * Math.min(oy, 2 * HERO_HALF_H, 2 * hh)) /
-        (4 * HERO_HALF_W * HERO_HALF_H)) *
-      Math.min(1, area / Math.max(bound, 1e-6)) *
-      lit;
-    return 1 - (1 - GUARD_FLOOR) * smooth(0.03, 0.3, share);
+    const over = ox * oy;
+    const share = (over / (4 * HERO_HALF_W * HERO_HALF_H)) * solid * lit;
+    // The quad's own share over him counts once it covers at least a sliver of the box.
+    const own = (over / bound) * smooth(0.004, 0.02, share);
+    const cut = Math.max(smooth(0.03, 0.3, share), smooth(0.3, 0.7, own));
+    return 1 - (1 - GUARD_FLOOR) * cut;
   }
 
   /** How much a point light at (x, y, z) may keep: lights are capped where they would bleach him. */
