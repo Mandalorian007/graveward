@@ -393,3 +393,32 @@ Probe (the new test), after: worst frame 18% of the box (seed 1), mean 1.2 to 2.
 
 **Requests**
 - PM: write the decision above into `docs/DECISIONS.md`.
+
+## Wave 12 integration (2026-12-15): the rule-off self-test on the combined night (branch ws/w12-int)
+
+**Failure.** On main + w12-threat (burst cap, damage ramp, level-up hold from w12-ui), `fx/hero.test.ts` "the test would catch it" failed: with the rule off, seed 3's Bell-Eater window covered a tenth of the Warden on only 7 frames, against a bound of `4 x on + 10` = 10. The combined night gives him a different build there. Rule off, that window's worst frame is the boss's charge lane drawn on top (probe slot 25, lane on top), plus a few chain links (slot 18, beam on top). His chest light is still 5.95 against a bound of 1.4, so the guard's work there is the light and not cover.
+
+**Measured** (rule off / rule on, w12-int, `night(seed, WINDOWS, guard)`):
+
+| seed, window | over a tenth | light | mean share | worst frame | ground mean |
+|---|---|---|---|---|---|
+| 1 late | 174 / 4 | 3.89 / 1.21 | 0.0423 / 0.0084 | 0.31 / 0.11 | 0.100 / 0.066 |
+| 1 Bell-Eater | 105 / 0 | 2.26 / 0.96 | 0.0274 / 0.0018 | 0.38 / 0.09 | 0.068 / 0.047 |
+| 2 late | 32 / 1 | 2.41 / 0.89 | 0.0172 / 0.0043 | 0.20 / 0.11 | 0.061 / 0.035 |
+| 2 Bell-Eater | 57 / 0 | 2.36 / 0.78 | 0.0164 / 0.0011 | 0.27 / 0.07 | 0.057 / 0.039 |
+| 3 late | 25 / 1 | 5.79 / 1.30 | 0.0243 / 0.0095 | 0.16 / 0.11 | 0.122 / 0.067 |
+| 3 Bell-Eater | 7 / 0 | 5.95 / 1.30 | 0.0093 / 0.0012 | 0.13 / 0.07 | 0.069 / 0.044 |
+| 4 late | 75 / 9 | 4.22 / 1.27 | 0.0233 / 0.0061 | 0.31 / 0.18 | 0.063 / 0.038 |
+| 4 Bell-Eater | 18 / 0 | 0.96 / 0.40 | 0.0099 / 0.0005 | 0.16 / 0.04 | 0.046 / 0.034 |
+| 5 late | 113 / 7 | 2.23 / 0.92 | 0.0361 / 0.0074 | 0.44 / 0.11 | 0.085 / 0.058 |
+| 5 Bell-Eater | 16 / 0 | 0.90 / 0.50 | 0.0141 / 0.0006 | 0.16 / 0.04 | 0.066 / 0.046 |
+| 6 late | 22 / 0 | 3.97 / 0.80 | 0.0188 / 0.0056 | 0.20 / 0.09 | 0.068 / 0.045 |
+| 6 Bell-Eater | 49 / 0 | 1.26 / 0.39 | 0.0161 / 0.0006 | 0.24 / 0.07 | 0.068 / 0.047 |
+
+No seed is the busiest on every axis. Seed 3 has the most light and the only ground mean near `AROUND_MEAN` (0.122 against 0.12). Seed 1 has by far the most covered frames.
+
+**Fix** (`fx/hero.test.ts`). The self-test is now two cases, and every catch is still asserted per window:
+- Seed 3 checks light > 2 x `LIGHT_MAX` (5.79 / 5.95 against 2.8), mean > 2 x rule-on, worst frame > rule-on, ground > 1.3 x rule-on (0.122 / 0.069 against 0.087 / 0.057), and its busiest ground mean > 0.95 x `AROUND_MEAN`.
+- Seed 1, the busiest of 1-6 by count, checks covered frames > 4 x rule-on + 10 (174 / 105 against 26 / 10, margins 6.7x and 10x), plus the mean and worst-frame catches.
+
+The count catch has the same form and factor as before. No rule-on bound moved (`SHARE_MAX`, `SHARE_MEAN`, `LIGHT_MAX`, `AROUND_MEAN`), and the heroNights tests are unchanged.

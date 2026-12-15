@@ -1280,3 +1280,43 @@ Now Brute stone is the top killer for the plain player (telegraphed: a 1.0 s rin
 ### Requests
 - **w12-warn / UI lane:** the threat marks follow the `warn-arrow` look. If that look changes, change `.gw-threat` with it.
 - **Art lane:** review the Brute pose in `art/dead.ts`.
+
+## 2026-12-15: lantern mend on the combined w12 branch (ws/w12-int)
+
+**Request** (w12-threat, above): the burst cap lets the plain Lamplighter see dawn on 19 of 30 nights (D-018 target about 10 to 15). The threat lane measured lantern `mend` 0.75 at 12/17/12 (W/L/O). This branch is main (with w12-ui's level-up hold) plus w12-threat, so I measured again here.
+
+**Before** (lantern mend 1.5; seeds 1–30; dawns, and McNemar Warden-only / other-only against the allowance):
+
+| driver | Warden | Lamplighter | Ossuarist | W vs L | W vs O |
+|---|---|---|---|---|---|
+| plain | 12 (median 8:36) | 19 (10:00) | 13 (9:02) | 2/9, allow 7 (at the edge) | 6/7, allow 8 |
+| bot | 24 | 26 | 26 | 3/5, allow 6 | — |
+| kite | 17 | 23 | 20 | 2/8, allow 7 | 3/6, allow 6 |
+
+**Lantern sweep, plain Lamplighter, seeds 1–30** (other levers unchanged unless named):
+
+| mend | 1.5 | 1.25 | 1.0 | 0.75 | 0.6 | 0.5 | 0.4 | 0.25 | 0.1 | 0 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| dawn | 19 | 19 | 19 | 18 | 17 | 17 | 17 | 16 | 15 | 15 |
+
+The other body levers only move seeds around, with no trend: slow 0.3 / 0.15 / 0.1 / 0 gave 20 / 19 / 24 / 20, speed 5.8 / 5.6 / 5.2 / 5.0 / 4.8 gave 20 / 22 / 22 / 19 / 21, reach 2.8 gave 19, and life 60 / 90 / 100 gave 23 / 19 / 18. Lower life or speed even raises her dawns, because the cap is a share of life. On 30 seeds, one setting to the next moves her by ±3, which is about one binomial SD.
+
+**Sixty seeds** (1–60), plain, to tell the trend from noise: Warden 20, Ossuarist 30, and Lamplighter 37 / 33 / 32 / 29 at mend 1.5 / 0.75 / 0.5 / 0.1. Seen over 60, Warden against Lamplighter is 4/21 at mend 1.5 (allowance 10), so plain parity would fail. At 0.75 it is 5/18 (allowance 10), and at 0.1 it is 7/16. Warden against Ossuarist is 9/19 (allowance 11). The plain Warden is the low one on seeds 31–60 (8 of 30).
+
+**Change.** Lantern `mend` 1.5 → **0.75** (`content/classes.ts`), the threat lane's proposal. On 30 seeds no lantern trim short of removing the mend reaches 10–15: 0.1 and 0 give 15, and 0.25 gives 16. A mend of 0.1 life a second would make the passive's line ("Candlelight you stand in mends you") and its mend sound a lie, so that is a design call (see For the PM). At 0.75 the mend is still felt, about 8 life over 10 s in candlelight, and the trend over 60 seeds is real (37 → 33).
+
+**After** (lantern mend 0.75, seeds 1–30):
+
+| driver | Warden | Lamplighter | Ossuarist | W vs L |
+|---|---|---|---|---|
+| plain | 12 | 18 (10:00) | 13 | 3/9, allow 7 |
+| bot | 24 | 25 | 26 | 4/5, allow 6 |
+| kite | 17 | 22 | 20 | 2/7, allow 6 |
+
+No test bound moved. `pace-plain` (dawn ≤ 22, median ≥ 7:30, nobody before 5:00, McNemar), the 32-seed class-parity tests and `class.test.ts` (which reads `lantern.mend`) pass.
+
+**Gate:** `NODE_ENV=development pnpm check` passes (96 files, 1257 tests). `pnpm build` passes (Stormwatch is ON). `pnpm test:e2e`: 61 passed.
+
+### For the PM
+- The plain Lamplighter is still above the D-018 target on 30 seeds (18). Getting her to 15 or below through the lantern needs a mend of 0.1 or less, which in effect removes half her passive. What carries her is not her body: life, speed, slow and reach are flat. The next lever is likely her candle starters (Vigil Candles and Passing Bell, already suspected in w5). That belongs to a skill-balance pass, not this class trim.
+- Proposed D-016 amendment: "Lantern mend 0.75 a second (w12: the burst cap removed what killed her)."
