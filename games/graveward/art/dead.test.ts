@@ -7,8 +7,10 @@ import { KIND_CAPACITY } from './dead';
 import { deadKinds } from './dead-bodies';
 import {
   DEAD_MAX_JOINTS,
+  POCKET_MAX,
   packDead,
   paintDeadNoise,
+  pocketThin,
   TAG_A,
   TAG_B,
   TAG_BODY,
@@ -131,8 +133,9 @@ describe('the crowd', () => {
     const frame = renderer.beginFrame(t, 1 / 60);
     const counts = countAllocs(() => art.draw(frame, renderer.camera, horde.view, 1, t));
     renderer.endFrame();
-    // One byte view per instance list uploaded by the fake device; the crowd allocates nothing.
-    expect(counts.typedArrays).toBeLessThanOrEqual(10);
+    // One byte view per instance list (and per kind's pocket row, four, while the press round
+    // the Warden is thick) uploaded by the fake device; the crowd allocates nothing.
+    expect(counts.typedArrays).toBeLessThanOrEqual(10 + 4);
     expect(counts.arrayBuffers).toBe(0);
     expect(fake.errors).toEqual([]);
     expect(KIND_CAPACITY.length).toBe(ENEMY_KINDS.length);
@@ -168,5 +171,31 @@ describe('the surface paint sheet', () => {
     expect(maxR).toBeLessThanOrEqual(Math.ceil(0.875 * 255));
     expect(maxG - minG).toBeGreaterThan(150);
     expect(seam).toBeLessThanOrEqual(inner + 2);
+  });
+});
+
+describe('the pocket round the hero', () => {
+  // The night camera: 22 m out, 52 degrees down, looking up the screen along (+x, -z).
+  const pitch = (52 * Math.PI) / 180;
+  const back = (22 * Math.cos(pitch)) / Math.SQRT2;
+  const eye = [3 - back, 22 * Math.sin(pitch), 5 + back] as const;
+  const at = (toward: number, side: number, y: number) =>
+    [3 - (toward - side) / Math.SQRT2, y, 5 + (toward + side) / Math.SQRT2] as const;
+
+  it('thins the dead between the camera and his body most', () => {
+    expect(pocketThin(at(1, 0, 1.2), 3, 5, eye)).toBeCloseTo(POCKET_MAX, 1);
+    expect(pocketThin(at(0.4, 0.3, 0.6), 3, 5, eye)).toBeGreaterThan(POCKET_MAX * 0.8);
+  });
+
+  it('never makes a body wholly gone', () => {
+    for (const p of [at(0, 0, 1), at(1, 0, 1.2), at(0.5, 0.5, 2)]) {
+      expect(pocketThin(p, 3, 5, eye)).toBeLessThanOrEqual(POCKET_MAX);
+    }
+  });
+
+  it('leaves the dead behind him, beside him far off and away from him whole', () => {
+    expect(pocketThin(at(-1.5, 0, 1), 3, 5, eye)).toBe(0);
+    expect(pocketThin(at(0, 2.5, 1), 3, 5, eye)).toBe(0);
+    expect(pocketThin(at(4, 0, 1), 3, 5, eye)).toBe(0);
   });
 });

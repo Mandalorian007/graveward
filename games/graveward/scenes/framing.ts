@@ -74,6 +74,40 @@ function lineM(ndcY: number, pitch: number): number {
   return 1 / Math.tan(pitch - Math.atan(ndcY * TAN_HALF));
 }
 /**
+ * Where the warden stands on a wide screen (problem 7 of the wave-11 critic pass). The skill bar
+ * and the two orbs fill the bottom of the frame (`bands.bottom` down, about 130 px of a 768 px
+ * laptop) and the top band holds only small corner blocks and the plate, so a camera centred on
+ * him saw far less of the yard south of him than north, and the dead from the south were under
+ * the HUD until they were on him. The focus moves down the screen so that his feet stand at the
+ * middle of the play the HUD leaves (`liftY`: half the top band counted, all of the bottom one).
+ *
+ * The answer is in metres down the screen from the warden (world (-x, +z) / sqrt 2), at camera
+ * distance `dist` and tilt `pitch`. An upright phone already sees 18 m behind him with its orbs
+ * in the corners, so the lift fades out as the window's `pull` (framePull) grows past
+ * `LIFT_PULL_FADE` over 1; it is whole on any window from 16:9 down to square.
+ */
+export function heroLift(
+  dist: number,
+  pitch: number,
+  bands: { readonly top: number; readonly bottom: number },
+  pull: number,
+): number {
+  if (!(dist > 0)) return 0;
+  const fade = Math.min(1, Math.max(0, 1 - (pull - 1) / LIFT_PULL_FADE));
+  if (fade <= 0) return 0;
+  const y01 = liftY(bands);
+  return lineK(1 - 2 * y01, pitch) * dist * fade;
+}
+
+/** How much of the window's pull over 1 fades the lift out (an upright phone pulls 2.3). */
+export const LIFT_PULL_FADE = 0.3;
+
+/** Where the warden's feet stand, 0..1 down the frame: the middle of the play the HUD leaves. */
+export function liftY(bands: { readonly top: number; readonly bottom: number }): number {
+  return (bands.top * 0.5 + bands.bottom) * 0.5;
+}
+
+/**
  * After the rise the camera only leans toward the Bell-Eater, so it can end up under the skill
  * bar (bottom centre, below `bands.bottom`) or under the boss plate (the top band). This moves
  * the focus up or down the screen just far enough that its feet stand `BELL_FEET` above the bar

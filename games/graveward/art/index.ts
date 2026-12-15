@@ -13,7 +13,7 @@ import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { GwCtx } from '../game/ctx';
 import type { ClassId, RunView } from '../rules/types';
 import { type Crowd, createCrowd } from './dead';
-import { setMarkView } from './hero-mark';
+import { setMarkPress, setMarkView } from './hero-mark';
 import { createLamplighter, type Lamplighter } from './lamplighter';
 import {
   ART_POINT_LIGHTS,
@@ -172,6 +172,8 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
 
       const hero = view.hero;
       setMarkView(camera.projection);
+      // The press round him, as the crowd last drew it: the mark grows heavier in it.
+      setMarkPress(crowd.pocket);
       if (art.showHero && art.heroClass === 'lamplighter') {
         lamplighter ??= createLamplighter(renderer);
         lamplighter.draw(frame, hero, dt);

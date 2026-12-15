@@ -6,6 +6,9 @@ import {
   clearOfBar,
   framePull,
   frameWarning,
+  heroLift,
+  LIFT_PULL_FADE,
+  liftY,
   NIGHT_FOV,
   SIDE_REACH,
   sideReach,
@@ -232,5 +235,28 @@ describe('frameWarning', () => {
       // It leans toward the attack.
       expect(Math.sign(out.side)).toBe(Math.sign(a));
     }
+  });
+});
+
+describe('the hero clear of the HUD on a wide screen', () => {
+  it('lifts him to the middle of the play the HUD leaves', () => {
+    const y = liftY(HUD_BANDS);
+    expect(y).toBeLessThan(HUD_BANDS.centre + 0.25);
+    expect(y).toBeLessThan(0.5);
+    expect(y).toBeGreaterThan(HUD_BANDS.top);
+    // The focus moves down the screen by that much ground, so his feet land at y.
+    const down = heroLift(BASE, PITCH, HUD_BANDS, 1);
+    expect(down).toBeGreaterThan(0);
+    const g = ground(BASE);
+    // Roughly: half the frame's ground times how far off centre he stands.
+    expect(down).toBeGreaterThan((0.5 - y) * g.behind * 2 * 0.5);
+    expect(down).toBeLessThan((0.5 - y) * g.ahead * 2 * 1.5);
+  });
+
+  it('keeps an upright phone centred (its frame is already pulled back)', () => {
+    expect(heroLift(BASE, PITCH, HUD_BANDS, 2.3)).toBe(0);
+    expect(heroLift(BASE, PITCH, HUD_BANDS, 1 + LIFT_PULL_FADE)).toBe(0);
+    const half = heroLift(BASE, PITCH, HUD_BANDS, 1 + LIFT_PULL_FADE / 2);
+    expect(half).toBeCloseTo(heroLift(BASE, PITCH, HUD_BANDS, 1) / 2, 5);
   });
 });

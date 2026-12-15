@@ -35,7 +35,35 @@ import type { Joint, RigLook } from './rig';
 export const DEAD_MAX_JOINTS = 12;
 const HEADER_ROWS = 7;
 const JOINT_ROWS = 4;
-const UNIFORM_FLOATS = (HEADER_ROWS + DEAD_MAX_JOINTS * JOINT_ROWS) * 4;
+/** The row after the joints: where the hero stands and how thin the dead round him are drawn. */
+const POCKET_ROW = HEADER_ROWS + DEAD_MAX_JOINTS * JOINT_ROWS;
+const UNIFORM_FLOATS = (POCKET_ROW + 1) * 4;
+/** Byte offset of the pocket row in the crowd uniform block (`setDeadPocket`). */
+export const POCKET_OFFSET = POCKET_ROW * 16;
+
+/**
+ * The pocket round the hero (problem 1 of the wave-11 critic pass: from about 7:00 he was lost
+ * under a carpet of the dead). The dead that stand between him and the camera, or beside him,
+ * are drawn as a stipple where they cover him or his mark, so his body and his mark sit in a clear
+ * pocket of the press. They are all still there, still drawn and still hitting him: a body in
+ * the pocket keeps `1 - POCKET_MAX` of its pixels, so its shape, its state mark and its
+ * flash all read, only thinner. Their shadows are whole.
+ *
+ * Measured on the screen at the hero's depth (metres across and up the view from his feet): a
+ * fragment thins when it lies within `POCKET_R` of the line from his feet to `POCKET_TALL` up
+ * (his body, and the mark round his feet, which the camera sees as about 1 m by 0.8), fading out
+ * by `POCKET_R_EDGE`; and when it stands no more than `POCKET_BEHIND` behind him (the ones behind
+ * him are hidden by him, not the other way round), and within `POCKET_REACH` of him on the ground
+ * (fading by `POCKET_REACH_EDGE`), so a far giant never thins.
+ */
+export const POCKET_R = 1.15;
+export const POCKET_R_EDGE = 1.55;
+export const POCKET_TALL = 2.1;
+export const POCKET_BEHIND = 0.5;
+export const POCKET_REACH = 2.4;
+export const POCKET_REACH_EDGE = 3.2;
+/** The share of a body's pixels let through at the heart of the pocket. */
+export const POCKET_MAX = 0.72;
 
 /** Vertex tags (colour alpha). Marks are in `STATE_BIT` order. */
 export const TAG_BODY = 1;
@@ -112,6 +140,7 @@ struct Dead {
   bands: vec4f, // legs top, chest bottom, chest top, head bottom
   misc: vec4f,  // ink, ribs per metre, share with no left arm
   joints: array<DeadJoint, ${DEAD_MAX_JOINTS}>,
+  pocket: vec4f, // hero x, hero z, strength (0 = none), dev key (1 = flat magenta, to measure)
 };
 @group(1) @binding(0) var<uniform> rig: Dead;
 @group(1) @binding(1) var deadSamp: sampler;
@@ -269,9 +298,34 @@ fn dead_fogged(c: vec3f, wp: vec3f) -> vec3f {
   return engine_fog(c, wp) - engine_fog(vec3f(0.0), wp);
 }
 
+fn dead_ign(p: vec2f) -> f32 {
+  return fract(52.9829189 * fract(dot(p, vec2f(0.06711056, 0.00583715))));
+}
+
+// 0..POCKET_MAX: how much of this fragment is let through so the hero shows (see POCKET_R).
+fn dead_pocket(P: vec3f) -> f32 {
+  let H = vec3f(rig.pocket.x, 0.0, rig.pocket.y);
+  let dir = normalize(camera.camera_pos.xyz - H);
+  let rel = P - H;
+  let q = rel - dir * dot(rel, dir);
+  let axis = vec3f(0.0, 1.0, 0.0) - dir * dir.y;
+  let s = clamp(dot(q, axis) / max(dot(axis, axis), 1e-4), 0.0, ${POCKET_TALL.toFixed(2)});
+  let d = length(q - axis * s);
+  let toward = dot(rel.xz, normalize(dir.xz));
+  let core = 1.0 - smoothstep(${POCKET_R.toFixed(2)}, ${POCKET_R_EDGE.toFixed(2)}, d);
+  let front = smoothstep(-${POCKET_BEHIND.toFixed(2)}, 0.0, toward);
+  let near = 1.0 - smoothstep(${POCKET_REACH.toFixed(2)}, ${POCKET_REACH_EDGE.toFixed(2)}, length(rel.xz));
+  return core * front * near * ${POCKET_MAX.toFixed(2)};
+}
+
 @fragment fn fs_dead(in: VSOut, @builtin(front_facing) front: bool) -> FragOut {
   let ribs = dead_ribs(in.tangent.xyz);
   if (dead_cut(in, ribs)) { discard; }
+  if (rig.pocket.z > 0.0) {
+    // The pocket round the hero: a stipple, in screen pixels, so it holds still as they walk.
+    let dpr = max(globals.targetSize.x / max(globals.logicalSize.x, 1.0), 1.0);
+    if (dead_pocket(in.worldPos) * rig.pocket.z > dead_ign(floor(in.clip.xy / dpr))) { discard; }
+  }
   var n = normalize(in.normal);
   if (!front) { n = -n; }
   let v = normalize(camera.camera_pos.xyz - in.worldPos);
@@ -486,10 +540,57 @@ fn dead_fogged(c: vec3f, wp: vec3f) -> vec3f {
   var o: FragOut;
   o.color = vec4f(lit, 1.0);
   o.emissive = vec4f(dead_fogged(glow, in.worldPos), 1.0);
+  if (rig.pocket.w > 0.5) {
+    // Dev only: a flat key colour, so a script can count the hero's pixels the dead cover.
+    o.color = vec4f(1.0, 0.0, 1.0, 1.0);
+    o.emissive = vec4f(0.0, 0.0, 0.0, 1.0);
+  }
   engine_write_aux(&o, vec2f(rig.surf.x, rig.surf.y), engine_velocity(in));
   return o;
 }
 `;
+
+/**
+ * `dead_pocket` on the CPU, for the tests: how much of a body's surface at `p` (world) is let
+ * through, for a hero at (hx, 0, hz) and a camera at `eye`.
+ */
+export function pocketThin(
+  p: readonly [number, number, number],
+  hx: number,
+  hz: number,
+  eye: readonly [number, number, number],
+): number {
+  const ss = (a: number, b: number, v: number) => {
+    const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  };
+  let dx = eye[0] - hx;
+  let dy = eye[1];
+  let dz = eye[2] - hz;
+  const dl = Math.hypot(dx, dy, dz);
+  dx /= dl;
+  dy /= dl;
+  dz /= dl;
+  const rx = p[0] - hx;
+  const ry = p[1];
+  const rz = p[2] - hz;
+  const rd = rx * dx + ry * dy + rz * dz;
+  const qx = rx - dx * rd;
+  const qy = ry - dy * rd;
+  const qz = rz - dz * rd;
+  const ax = -dx * dy;
+  const ay = 1 - dy * dy;
+  const az = -dz * dy;
+  const aa = Math.max(ax * ax + ay * ay + az * az, 1e-4);
+  const s = Math.min(POCKET_TALL, Math.max(0, (qx * ax + qy * ay + qz * az) / aa));
+  const d = Math.hypot(qx - ax * s, qy - ay * s, qz - az * s);
+  const hl = Math.hypot(dx, dz);
+  const toward = (rx * dx + rz * dz) / hl;
+  const core = 1 - ss(POCKET_R, POCKET_R_EDGE, d);
+  const front = ss(-POCKET_BEHIND, 0, toward);
+  const near = 1 - ss(POCKET_REACH, POCKET_REACH_EDGE, Math.hypot(rx, rz));
+  return core * front * near * POCKET_MAX;
+}
 
 /** Pack a look and a joint table into the crowd uniform block. */
 export function packDead(look: DeadLook, joints: readonly DeadJoint[]): Float32Array<ArrayBuffer> {

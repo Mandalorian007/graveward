@@ -42,6 +42,9 @@ interface ArtStats {
   simTime: number;
   simEnded: boolean;
   bossPhase: number;
+  /** The crowd's dev levers (`pocketOn`, `keyed`) and the hero drawn, for the pocket measure. */
+  crowd?: { pocketOn: boolean; keyed: boolean; readonly pocket: number };
+  hero?: { readonly x: number; readonly z: number };
 }
 
 declare global {
@@ -143,6 +146,10 @@ export default function artScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     simTime: 0,
     simEnded: false,
     bossPhase: 0,
+    crowd: art.crowd,
+    get hero() {
+      return view().hero;
+    },
   };
   window.__gwArt = stats;
 
