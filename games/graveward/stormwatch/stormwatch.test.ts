@@ -96,14 +96,29 @@ const result: RunResult = {
   bossSlain: false,
 };
 
-describe('stormwatch switched off (the committed default)', () => {
-  it('is committed switched off', () => {
-    // Turning Stormwatch on is a deliberate step with its own order: docs/stormwatch.md.
-    // Whoever sets the URL changes this line in the same commit, on purpose.
-    expect(STORMWATCH_HUB_URL).toBeNull();
+describe('stormwatch switched on (the committed hub)', () => {
+  it("is committed switched on, to exactly the makers' hub", () => {
+    // A tripwire. Turning Stormwatch on, moving it or switching it off (null, the kill switch)
+    // is a deliberate step with its own order: docs/stormwatch.md. Whoever changes the URL
+    // changes this line in the same commit, on purpose.
+    expect(STORMWATCH_HUB_URL).toBe('https://opulent-cat-636.convex.site');
     expect(STORMWATCH_GAME_ID).toBe('graveward');
   });
 
+  it('installs a client for an https hub, and sends nothing until a night is told', () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const storage = new MemoryStorage();
+    const sw = installStormwatch({ storage: { open: () => storage } } as never, HUB);
+    expect(sw).not.toBeNull();
+    expect(sw?.client.enabled).toBe(true);
+    expect(sw?.night({ classId: 'warden', mode: 'practice' })).toBeNull();
+    clients.push(sw?.client as unknown as (typeof clients)[number]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('stormwatch switched off (the kill switch: the hub URL null)', () => {
   it('builds nothing: no storage opened, no request', () => {
     const open = vi.fn(() => new MemoryStorage());
     const fetch = vi.fn();
@@ -129,7 +144,7 @@ describe('stormwatch switched off (the committed default)', () => {
         },
       },
     ) as never;
-    expect(installStormwatch(host)).toBeNull();
+    expect(installStormwatch(host, null)).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -286,5 +301,70 @@ describe('stormwatch with a hub (tests only)', () => {
     expect(delivered.map((e) => e.type)).toEqual(['graveward.night_begun']);
     // The same event, under the same id: the hub dedupes by it.
     expect(delivered[0]?.event_id).toBe(tried);
+  });
+});
+
+describe('Link Discord through the real client (tests only)', () => {
+  const b64url = (s: string) => btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const tokenFor = (pid: string) =>
+    `${b64url(JSON.stringify({ acc: 'acc-1', pid, gid: 'graveward' }))}.sig`;
+  function page(hash = '') {
+    const p = {
+      location: {
+        href: `https://game.test/${hash}`,
+        hash,
+        assign: vi.fn(),
+      },
+      history: { state: null, replaceState: vi.fn() },
+    };
+    return p;
+  }
+  const linkHub: Route = (call) =>
+    call.path === '/v1/me'
+      ? json(200, {
+          account: { id: 'acc-1', name: 'Lantern', avatar: null },
+          member: true,
+          wardrobe: [],
+        })
+      : call.path === '/v1/unlink'
+        ? json(200, { ok: true })
+        : accept(call);
+
+  it('is signed out with nothing in the URL, and asks the hub nothing', async () => {
+    const hub = fakeHub(linkHub);
+    const client = real(new MemoryStorage(), hub, { page: page() });
+    expect(await client.completeSignIn()).toEqual({ status: 'none' });
+    expect(client.linked()).toBeNull();
+    expect(hub.calls).toEqual([]);
+  });
+
+  it('takes the session the hub sends back, learns the name, and unlinks', async () => {
+    const storage = new MemoryStorage();
+    const hub = fakeHub(linkHub);
+    const p = page();
+    const client = real(storage, hub, { page: p });
+    p.location.hash = `#sw_session=${tokenFor(client.playerId as string)}`;
+    expect(await client.completeSignIn()).toEqual({ status: 'linked', name: 'Lantern' });
+    expect(client.linked()).toEqual({ name: 'Lantern' });
+    // The token leaves the address bar.
+    expect(p.history.replaceState).toHaveBeenCalled();
+    expect(hub.calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /v1/me']);
+
+    await client.unlink();
+    expect(client.linked()).toBeNull();
+    expect(hub.calls.at(-1)?.path).toBe('/v1/unlink');
+  });
+
+  it('refuses a session made for another device', async () => {
+    const hub = fakeHub(linkHub);
+    const p = page(`#sw_session=${tokenFor('someone-else')}`);
+    const client = real(new MemoryStorage(), hub, { page: p });
+    expect(await client.completeSignIn()).toEqual({ status: 'error', code: 'wrong_player' });
+    expect(client.linked()).toBeNull();
+  });
+
+  it('switched off, the client links nothing and asks nothing', async () => {
+    expect(await noopClient.completeSignIn()).toEqual({ status: 'none' });
+    expect(noopClient.linked()).toBeNull();
   });
 });

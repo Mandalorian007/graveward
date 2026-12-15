@@ -104,3 +104,9 @@ The PM writes this file, and only the PM. It is append-only: a later entry super
   - Guards: `check:boundaries` allows network entry points only under `stormwatch/`; `check-dist` allows no address off the game's origin except the hub's; a unit tripwire holds the URL at `null`; an e2e runs a whole night on the production build with no request off its origin.
   - `tier` is counted from the result's marks, so `RunResult` is unchanged.
 - **Why:** players get rewards on the hub (first dawn, Last Bell, dawns per class, night XP) without the game ever depending on the network. Linking Discord comes before any player-facing launch.
+
+## D-013: Stormwatch switched on, with Link Discord
+
+The owner approved switching Stormwatch on. Production builds report `night_begun` and `night_ended` (with `daily: true` only on the daily night; the practice yard sends nothing) to the hub at `https://opulent-cat-636.convex.site`, game id `graveward`, from the Pages origin. Dev servers never reach the real hub: they use a loopback `?sw_hub=` stand-in, and e2e routes every request to the hub origin. `check-dist` fails if Stormwatch is on and no built file names the hub.
+
+Link Discord ships with it, as in last-rune D-055: the last title entry ("Link Discord", or "Linked as <name>" which opens Settings) and one Discord row in Settings with Unlink. Linking always asks first and keeps the save. Setting the URL back to `null` is the kill switch: no hub calls and no Discord UI anywhere.

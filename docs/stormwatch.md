@@ -1,26 +1,43 @@
 # Stormwatch
 
 Stormwatch is the makers' Discord hub: it takes game events and turns them into titles, XP and
-cosmetics in Discord. Graveward has the client for it, **built switched off**. This page says what
-the client does, what a hub operator must do before it can be switched on, how to switch it on,
-how to check it as a player, and how to switch it off again.
+cosmetics in Discord. Graveward has the client for it, and it is **switched on**: production
+builds report nights to `https://opulent-cat-636.convex.site` (the hub's Convex `.site` host,
+game id `graveward`). This page says what the client does, what a hub operator must do, how it was
+switched on, how to check it as a player, and how to switch it off again.
 
 > **A hub deploy touches live data.** Everything under "What the hub needs" is work in the
 > Stormwatch repo and a deploy to its live deployment. That is the user's to do or to approve,
 > never an agent's on its own. Nothing in this repo talks to a real hub, in any test.
 
-No hub address is written in this repo. Wherever one is needed, this page says `<hub url>`.
+The one hub address in this repo is the switch below. Elsewhere this page says `<hub url>`.
 
 ## The switch
 
 `games/graveward/stormwatch/config.ts`:
 
 ```ts
-export const STORMWATCH_HUB_URL: string | null = null;
+export const STORMWATCH_HUB_URL: string | null = 'https://opulent-cat-636.convex.site';
 export const STORMWATCH_GAME_ID = 'graveward';
 ```
 
-While the constant is `null` (as committed):
+As committed it is on. In a production build each real night is told to that hub (below); the
+practice yard is not. A dev server (`pnpm dev`, the e2e dev server) never reports to it: only to a
+fake hub on this machine when given `?sw_hub=` (below).
+
+Proved by `games/graveward/stormwatch/stormwatch.test.ts` (unit, including a tripwire that pins
+the committed value to exactly that URL, so any change to it fails a test),
+`tests/e2e/stormwatch.spec.ts` (a whole night on the production build sends exactly one
+`night_begun` and one `night_ended` with the contract's fields to that origin and nothing else
+leaves the game's origin; the practice yard sends nothing), and `pnpm build`'s `check-dist`, which
+prints `Stormwatch is ON: the build reports to https://opulent-cat-636.convex.site` and fails on
+any other absolute address in the bundle.
+
+**No e2e test speaks to the live hub.** `tests/e2e/fixtures.ts` routes every request to the
+committed hub's origin, from every page of every spec, to a stand-in that answers as the hub does
+and records what it got (the `liveHub` fixture). Nothing reaches the network.
+
+While the constant is `null` (the kill switch):
 
 - `installStormwatch` returns `null` without reading the host, so no night is reported and the
   hooks in the shell are skipped (`report?.…`);
@@ -29,11 +46,10 @@ While the constant is `null` (as committed):
 - there is no Stormwatch word or control anywhere in the game;
 - the dev override below does nothing in a production build.
 
-Proved by `games/graveward/stormwatch/stormwatch.test.ts` (unit, including a tripwire that the
-committed value is `null`), `tests/e2e/stormwatch.spec.ts` (a whole night on the production build,
-from the title to the end screen: zero requests off the game's origin, no Stormwatch text, no
-keys), and `pnpm build`'s `check-dist`, which fails on any absolute address in the bundle other
-than the hub's and prints which way the switch is set.
+Proved by the unit tests (`installStormwatch(host, null)` reads nothing and builds nothing) and,
+once the URL is null, by `tests/e2e/stormwatch.spec.ts`, which then runs its switched-off night
+instead (zero requests off the game's origin, no Stormwatch text, no keys); `check-dist` then
+prints `Stormwatch is off` and allows no address off the origin at all.
 
 The engine's Stormwatch code is still in the bundle while off (it is imported, not run). That is
 expected: code shipped, never called.
@@ -83,10 +99,29 @@ when it begins. Events wait in the engine's outbox (`thunderclap:events:*`), whi
 and retries with backoff when the hub is down or busy; the engine gives each event its own id once,
 and keeps it through retries, so the hub dedupes a resend. No scene and no rule knows the hub exists.
 
-Not built yet: **Link Discord** (a settings section to tie the player id to a Discord name, as
-Hearthwild has). Events are counted for the device's player id without it. Building it means a
-`stormwatch/ui.ts` and a settings section from the UI lane, and must come before going live if
-players are to see their grants under their Discord name.
+## Link Discord
+
+Built to match The Last Rune (`games/graveward/stormwatch/ui.ts`, through the engine client's
+sign-in, `me()` and `unlink()`). Optional, never automatic, never a gate:
+
+- **Title menu**, last entry. Signed out: "Link Discord", with one line on what it gives. Linked:
+  "Linked as <name>", which opens Settings.
+- **Settings**, a Discord heading and one row under Sound (so the panel is no taller, even on a
+  phone held sideways). Signed out: what it gives, and "Link Discord". Linked: "Linked as
+  <name>" and "Unlink" (whose tooltip says what you have stays).
+- "Link Discord" always asks first (a short panel: you sign in with Discord and come straight
+  back; your save stays here), then keeps the save and leaves for the hub's Discord sign-in
+  (`POST <hub url>/v1/link/discord/start`). The hub sends the player back with `#sw_session`,
+  which the client takes out of the address bar at boot, refusing one made for another device.
+  The name comes from `GET /v1/me` and is kept as `thunderclap:graveward:sw-name`.
+- The name is pale gold (it is yours); nothing uses a state colour. The buttons are ordinary menu
+  buttons, so keys, a pad and touch reach them like the rest.
+- Switched off (`STORMWATCH_HUB_URL` null): `createDiscordUi` returns null, and neither the title
+  nor Settings has the entry. Proved by `stormwatch/ui.test.ts` and, with the URL null, the
+  switched-off e2e.
+
+Events are counted for the device's player id whether or not it is linked; linking ties that id
+to the Discord account on the hub.
 
 ## What the hub needs (operator checklist)
 
@@ -116,12 +151,16 @@ it is the authority. Do not run or deploy any of it without the user's say-so.
 
 ## Turning it on, in order
 
+Steps 2 and 3 are done on this branch (`STORMWATCH_HUB_URL` is
+`https://opulent-cat-636.convex.site`); the `CLAUDE.md` and `docs/DECISIONS.md` parts of step 2
+are the PM's.
+
 1. Hub side first: the checklist above, with the game at `stage: 'staging'`.
 2. In this repo, on a branch: set `STORMWATCH_HUB_URL = '<hub url>'` (one `https` string literal;
    `check-dist` refuses anything else). Update the tripwire in `stormwatch.test.ts` ("is committed
    switched off") and the "switched off" e2e, which both exist to make this step deliberate.
    Amend non-negotiable 6 in `CLAUDE.md` and add a decision to `docs/DECISIONS.md`. Decide whether
-   Link Discord comes first (above).
+   Link Discord comes first (above; it is now built).
 3. `pnpm check`, `pnpm build`. `check-dist` must say `Stormwatch is ON: the build reports to
    <origin>` and name the right origin.
 4. Play-test that build against the hub (below). Only then set the manifest to `stage: 'live'`,
@@ -140,7 +179,8 @@ it is the authority. Do not run or deploy any of it without the user's say-so.
 
 ## The kill switch
 
-Set `STORMWATCH_HUB_URL` back to `null`, run `pnpm check` and `pnpm build`, publish. From the next
+Set `STORMWATCH_HUB_URL` back to `null`, update the tripwire in `stormwatch.test.ts` (the only
+test that fails), run `pnpm check` and `pnpm build`, publish. From the next
 load no player's game makes a request. Keys already written by a switched-on build
 (`thunderclap:player`, the outbox) are left alone and unread; switching on again picks them up. For
 trouble on the hub side only, the hub can also set the game back to `staging` or drop its origin,
@@ -149,6 +189,7 @@ and the game keeps its events in the outbox.
 ## Trying it without a hub (developers)
 
 A dev server (never a production build) takes `?sw_hub=http://127.0.0.1:<port>`: loopback
-addresses only. `tests/e2e/stormwatch.spec.ts` starts a small fake hub that way and checks a night
+addresses only. Without it a dev server reports nowhere, even with the hub switched on, so local
+play never reaches the live hub. `tests/e2e/stormwatch.spec.ts` starts a small fake hub that way and checks a night
 told once each way with the right fields. The unit tests cover the outbox through an outage and a
 reload.

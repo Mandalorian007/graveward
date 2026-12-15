@@ -13,8 +13,8 @@
 //
 // Must not: any address off the game's own origin (CLAUDE.md rule 6: no runtime network calls).
 // The one exception is Stormwatch (docs/stormwatch.md): when `STORMWATCH_HUB_URL` in
-// games/graveward/stormwatch/config.ts is set, that one https origin is allowed, and the last
-// line says so. While it is null the bundle holds no hub address at all.
+// games/graveward/stormwatch/config.ts is set, that one https origin is allowed (and must be in
+// the bundle), and the last line says so. While it is null the bundle holds no hub address.
 //
 // Exit 1 and print every problem as `file: what`.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -93,6 +93,7 @@ if (hub.problem) problems.push(`stormwatch/config.ts: ${hub.problem}`);
 const files = walk(dist);
 let scripts = 0;
 let hasVersion = false;
+let hasHub = false;
 for (const file of files) {
   const rel = relative(dist, file);
   const stem = basename(rel).replace(/-[\w-]{8}\.\w+$/, '');
@@ -108,12 +109,14 @@ for (const file of files) {
     for (const hit of found) problems.push(`${rel}: ${what} (${hit})`);
   }
   for (const hit of new Set(text.match(ADDRESS) ?? [])) {
+    if (hub.origin && hit === hub.origin) hasHub = true;
     if (NAMESPACES.has(hit) || (hub.origin && hit === hub.origin)) continue;
     problems.push(`${rel}: an address off the game's origin (${hit})`);
   }
 }
 if (scripts === 0) problems.push('no script in the build');
 else if (!hasVersion) problems.push(`no script holds the app version (${version}+<commit>)`);
+if (hub.origin && !hasHub) problems.push(`Stormwatch is on but no file holds ${hub.origin}`);
 
 if (problems.length > 0) {
   console.error(`check-dist: ${problems.length} problem(s) in ${relative(root, dist)}/`);

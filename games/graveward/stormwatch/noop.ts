@@ -6,4 +6,8 @@ export const noopClient: StormwatchClient = {
   playerId: null,
   emit() {},
   onGrants: () => () => {},
+  signIn() {},
+  completeSignIn: async () => ({ status: 'none' }),
+  linked: () => null,
+  unlink: async () => {},
 };

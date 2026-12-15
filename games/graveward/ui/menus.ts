@@ -55,6 +55,8 @@ export interface TitleOptions {
   daily?: { note: string; onOpen: () => void } | null;
   /** Opens the practice yard's setup. Shown when given. */
   onPractice?: () => void;
+  /** Stormwatch's Link Discord entry (stormwatch/ui.ts), last in the menu. Absent while off. */
+  discord?: HTMLElement | null;
   doc?: Document;
 }
 
@@ -104,6 +106,7 @@ export function titlePanel(o: TitleOptions): PanelView {
   }
   if (o.onCodex) menu.append(codexButton(doc, o.onCodex));
   menu.append(button(doc, 'Settings', o.onSettings));
+  if (o.discord) menu.append(o.discord);
   body.append(menu);
   body.append(el(doc, 'p', 'gw-hint', 'Move with WASD, the arrow keys, a stick or a finger.'));
   if (o.version) body.append(el(doc, 'span', 'gw-version', o.version));
@@ -223,6 +226,8 @@ export interface SettingsOptions {
   persistent: boolean;
   onChange: (patch: Partial<SettingsValues>) => void;
   onBack: () => void;
+  /** Stormwatch's Discord section (stormwatch/ui.ts), under the others. Absent while off. */
+  discord?: HTMLElement | null;
   doc?: Document;
 }
 
@@ -293,6 +298,8 @@ export function settingsPanel(o: SettingsOptions): PanelView {
   check('reducedFlashes', 'Fewer flashes');
   check('adaptive', 'Lower detail when slow');
   body.append(groups);
+  // Discord sits under the first (shortest) column, so the panel stays the same height.
+  if (o.discord) (groups.firstElementChild ?? body).append(o.discord);
   if (!o.persistent) {
     body.append(el(doc, 'p', 'gw-hint', 'This browser will not keep these after you close it.'));
   }

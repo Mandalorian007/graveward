@@ -1,9 +1,14 @@
 /**
- * Stormwatch (docs/stormwatch.md), both ways round.
+ * Stormwatch (docs/stormwatch.md), as committed and against a fake hub.
  *
- * Switched off (the committed build, `STORMWATCH_HUB_URL` null): a whole night on the production
- * build, from the title to the end, makes no request beyond the game's own origin, shows no word
- * of Stormwatch and stores nothing of its own, even when asked for the dev hub override.
+ * As committed, on the production build (what players get):
+ *   - switched on (`STORMWATCH_HUB_URL` set): a whole night tells the hub exactly once that it
+ *     began and once that it ended, with the contract's fields, and nothing else leaves the
+ *     game's origin; the practice yard tells the hub nothing. The live hub is never spoken to:
+ *     the `liveHub` fixture (./fixtures.ts) answers for it and records what it was sent.
+ *   - switched off (null, the kill switch): a whole night makes no request beyond the game's own
+ *     origin, shows no word of Stormwatch and stores nothing of its own, even when asked for the
+ *     dev hub override.
  *
  * Switched on (tests only): the dev server is pointed at a fake hub that this file starts on
  * 127.0.0.1 (`?sw_hub=`, dev builds and loopback addresses only). No real hub is ever spoken to.
@@ -12,16 +17,20 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
-import { armed, beginNight, boot, DEV_URL, gw, PREVIEW_URL, screen, shot, tap } from './helpers';
-
-interface HubEvent {
-  event_id: string;
-  game_id: string;
-  player_id: string;
-  type: string;
-  payload: Record<string, unknown>;
-}
+import { STORMWATCH_HUB_URL } from '../../games/graveward/stormwatch/config';
+import { expect, type HubEvent, LINKED_NAME, test } from './fixtures';
+import {
+  armed,
+  beginNight,
+  boot,
+  button,
+  DEV_URL,
+  gw,
+  PREVIEW_URL,
+  screen,
+  shot,
+  tap,
+} from './helpers';
 
 interface FakeHub {
   readonly url: string;
@@ -120,37 +129,217 @@ async function giveUp(page: Page) {
   await expect(screen(page, 'end')).toBeAttached();
 }
 
-test.describe('stormwatch switched off (the build players get)', () => {
-  test('a whole night: no request off the game origin, no word of it, nothing stored', async ({
-    page,
-  }) => {
-    test.setTimeout(60_000);
-    const own = new URL(PREVIEW_URL).origin;
-    const off: string[] = [];
-    page.on('request', (req) => {
-      const url = req.url();
-      if (/^(?:data|blob|about):/.test(url)) return;
-      if (new URL(url).origin !== own) off.push(`${req.method()} ${url}`);
-    });
-    // Even asked for the dev override, the production build knows no hub.
-    await boot(page, `${PREVIEW_URL}?sw_hub=${encodeURIComponent(hub.url)}`);
-    await armed(page, 'title');
-    await beginNight(page, 'warden');
-    await armed(page, 'rite');
-    await tap(page, 'Digit1');
-    // A few seconds of the night itself, past the moment a night would be reported begun.
-    await page.waitForTimeout(2500);
-    await giveUp(page);
-    await armed(page, 'end');
-    await shot(page, 'w6-storm/off-end');
-    await page.waitForTimeout(500);
-
-    expect(off).toEqual([]);
-    expect(hub.heard).toEqual([]);
-    expect((await stored(page)).filter((k) => STORMWATCH_KEY.test(k))).toEqual([]);
-    await expect(page.locator('body')).not.toContainText(/Stormwatch|Discord/);
+/** Every request a page makes beyond the game's own origin: `METHOD url`. */
+function offOrigin(page: Page): string[] {
+  const own = new URL(PREVIEW_URL).origin;
+  const off: string[] = [];
+  page.on('request', (req) => {
+    const url = req.url();
+    if (/^(?:data|blob|about):/.test(url)) return;
+    if (new URL(url).origin !== own) off.push(`${req.method()} ${url}`);
   });
-});
+  return off;
+}
+
+if (STORMWATCH_HUB_URL !== null) {
+  test.describe('stormwatch switched on (the build players get)', () => {
+    test('a whole night is told to the hub once each way, and nothing else leaves', async ({
+      page,
+      liveHub,
+    }) => {
+      test.setTimeout(60_000);
+      const hubOrigin = 'https://opulent-cat-636.convex.site';
+      expect(liveHub.origin).toBe(hubOrigin);
+      const off = offOrigin(page);
+      const hubTypes = () => liveHub.events.map((e) => e.type);
+
+      // Asked for the dev override, the production build still knows only the committed hub.
+      await boot(page, `${PREVIEW_URL}?sw_hub=${encodeURIComponent(hub.url)}`);
+      await armed(page, 'title');
+      await beginNight(page, 'warden');
+      await armed(page, 'rite');
+      await tap(page, 'Digit1');
+      await expect.poll(hubTypes, { timeout: 15_000 }).toEqual(['graveward.night_begun']);
+      const begun = liveHub.events[0];
+      expect(begun?.payload.class).toBe('warden');
+      expect(typeof begun?.payload.rite).toBe('string');
+      expect(Object.keys(begun?.payload ?? {}).sort()).toEqual(['class', 'rite']);
+
+      await giveUp(page);
+      await armed(page, 'end');
+      await shot(page, 'storm-on/end');
+      await expect
+        .poll(hubTypes, { timeout: 15_000 })
+        .toEqual(['graveward.night_begun', 'graveward.night_ended']);
+      const ended = liveHub.events[1]?.payload ?? {};
+      expect(ended).toMatchObject({
+        won: false,
+        class: 'warden',
+        rite: begun?.payload.rite,
+        boss_felled: false,
+        tier: 0,
+        elites: 0,
+      });
+      expect(Object.keys(ended).sort()).toEqual(
+        [
+          'boss_felled',
+          'class',
+          'duration_ms',
+          'elites',
+          'level',
+          'play_seconds',
+          'rite',
+          'slain',
+          'tier',
+          'won',
+        ].sort(),
+      );
+      for (const key of ['duration_ms', 'play_seconds', 'level', 'slain']) {
+        const v = ended[key];
+        expect(typeof v === 'number' && Number.isInteger(v) && v >= 0, key).toBe(true);
+      }
+      expect(Number(ended.duration_ms)).toBeGreaterThanOrEqual(Number(ended.play_seconds) * 1000);
+
+      const playerId = begun?.player_id;
+      expect(playerId).toMatch(/^[0-9a-f-]{16,}$/i);
+      for (const e of liveHub.events)
+        expect(e).toMatchObject({ game_id: 'graveward', player_id: playerId });
+      expect(new Set(liveHub.events.map((e) => e.event_id)).size).toBe(2);
+
+      // Nothing more is told, and nothing but the hub's events address leaves the origin.
+      await page.waitForTimeout(2000);
+      expect(hubTypes()).toHaveLength(2);
+      const events = `${hubOrigin}/v1/events`;
+      expect(liveHub.heard).toContain('POST /v1/events');
+      for (const h of liveHub.heard) expect(['POST /v1/events', 'OPTIONS /v1/events']).toContain(h);
+      expect(off.length).toBeGreaterThan(0);
+      for (const r of off) expect([`POST ${events}`, `OPTIONS ${events}`]).toContain(r);
+      expect(hub.heard).toEqual([]);
+      await expect(page.locator('body')).not.toContainText(/Stormwatch|Discord/);
+    });
+
+    test('the practice yard tells the hub nothing', async ({ page, liveHub }) => {
+      test.setTimeout(60_000);
+      const off = offOrigin(page);
+      await boot(page);
+      await armed(page, 'title');
+      await button(page, 'Practice yard').click();
+      await armed(page, 'yard');
+      await button(page, 'Begin practice').click();
+      await expect(screen(page, 'night')).toBeAttached();
+      await page.waitForTimeout(2500);
+      await giveUp(page);
+      await armed(page, 'end');
+      // Longer than the outbox's send delay: a yard night that was queued would arrive by now.
+      await page.waitForTimeout(3000);
+
+      expect(liveHub.heard).toEqual([]);
+      expect(liveHub.events).toEqual([]);
+      expect(off).toEqual([]);
+    });
+  });
+
+  test.describe('Link Discord (the build players get)', () => {
+    for (const size of [
+      { width: 1366, height: 768 },
+      { width: 390, height: 844 },
+    ]) {
+      test(`the title links Discord after asking, and Settings unlinks (${size.width})`, async ({
+        page,
+        liveHub,
+      }) => {
+        test.setTimeout(60_000);
+        await page.setViewportSize(size);
+        const off = offOrigin(page);
+        await boot(page);
+        const title = await armed(page, 'title');
+        const link = title.locator('[data-action="link-discord"]');
+        await expect(link).toBeVisible();
+        await expect(link).toContainText('Link Discord');
+        // Last in the menu, reached by the keyboard like the rest.
+        await expect(title.locator('.gw-menu .gw-btn').last()).toHaveAttribute(
+          'data-action',
+          'link-discord',
+        );
+        await shot(page, `storm-on/title-signed-out-${size.width}`);
+
+        // It asks first. Cancel changes nothing.
+        await link.click();
+        const confirm = await armed(page, 'discord-confirm');
+        await expect(confirm).toContainText('come straight back');
+        await expect(confirm.locator('[data-action="go-discord"]')).toBeFocused();
+        await shot(page, `storm-on/confirm-${size.width}`);
+        await confirm.locator('[data-action="cancel"]').click();
+        await expect(page.locator('[data-panel="discord-confirm"]')).toHaveCount(0);
+        expect(liveHub.heard).toEqual([]);
+
+        // Then the sign-in: away to the hub (the stand-in) and straight back, linked.
+        await link.click();
+        await (await armed(page, 'discord-confirm')).locator('[data-action="go-discord"]').click();
+        await page.waitForURL((u) => u.origin === new URL(PREVIEW_URL).origin);
+        const back = await armed(page, 'title');
+        const linked = back.locator('[data-action="discord"]');
+        await expect(linked).toHaveText(`Linked as ${LINKED_NAME}`);
+        await expect(back.locator('[data-action="link-discord"]')).toHaveCount(0);
+        // The session left the address bar.
+        expect(page.url()).not.toContain('sw_session');
+        expect(liveHub.heard).toContain('POST /v1/link/discord/start');
+        expect(liveHub.heard).toContain('GET /v1/me');
+        await shot(page, `storm-on/title-linked-${size.width}`);
+
+        // Linked on the title opens Settings, where Unlink is.
+        await linked.click();
+        const settings = await armed(page, 'settings');
+        const section = settings.locator('[data-section="discord"]');
+        await expect(section).toContainText(`Linked as ${LINKED_NAME}`);
+        const unlink = section.locator('[data-action="unlink-discord"]');
+        await expect(unlink).toHaveText('Unlink');
+        await unlink.scrollIntoViewIfNeeded();
+        await shot(page, `storm-on/settings-linked-${size.width}`);
+        await unlink.click();
+        await expect(section.locator('[data-action="link-discord"]')).toBeVisible();
+        expect(liveHub.heard).toContain('POST /v1/unlink');
+
+        // Only the hub was ever asked anything.
+        const hubOrigin = 'https://opulent-cat-636.convex.site';
+        for (const r of off) expect(r).toMatch(new RegExp(`^[A-Z]+ ${hubOrigin}/v1/`));
+      });
+    }
+  });
+} else {
+  test.describe('stormwatch switched off (the kill switch)', () => {
+    test('a whole night: no request off the game origin, no word of it, nothing stored', async ({
+      page,
+    }) => {
+      test.setTimeout(60_000);
+      const off = offOrigin(page);
+      // Even asked for the dev override, the production build knows no hub.
+      await boot(page, `${PREVIEW_URL}?sw_hub=${encodeURIComponent(hub.url)}`);
+      await armed(page, 'title');
+      await beginNight(page, 'warden');
+      await armed(page, 'rite');
+      await tap(page, 'Digit1');
+      // A few seconds of the night itself, past the moment a night would be reported begun.
+      await page.waitForTimeout(2500);
+      await giveUp(page);
+      await armed(page, 'end');
+      await shot(page, 'w6-storm/off-end');
+      await page.waitForTimeout(500);
+
+      expect(off).toEqual([]);
+      expect(hub.heard).toEqual([]);
+      expect((await stored(page)).filter((k) => STORMWATCH_KEY.test(k))).toEqual([]);
+      // No Link Discord on the title or in Settings.
+      await boot(page);
+      const title = await armed(page, 'title');
+      await expect(title.locator('[data-action="link-discord"]')).toHaveCount(0);
+      await title.getByRole('button', { name: 'Settings' }).click();
+      const settings = await armed(page, 'settings');
+      await expect(settings.locator('[data-section="discord"]')).toHaveCount(0);
+      await expect(page.locator('body')).not.toContainText(/Stormwatch|Discord/);
+    });
+  });
+}
 
 test.describe('stormwatch against a fake hub on this machine (dev server)', () => {
   test('a night is told once: begun when it starts, ended when it is given up', async ({
