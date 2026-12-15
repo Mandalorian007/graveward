@@ -165,3 +165,11 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
 - **Date:** 2026-12-15. **Status:** active.
 - **Decision:** while the Bell-Eater is up, the hero's own glow, marks, lights and white particles are held under a loudness cap, and every boss warning at every point of its windup stays above 1.5× that cap. `fx.ring` takes a required style, `'mine'` or `'warn'`, so no ring can borrow the hero's language by default (D-019).
 - **Why:** at the boss our own white effects outshone the attacks the player has to dodge.
+
+## D-021: Shards that mend you say so; the Hound guards your feet
+- **Date:** 2026-12-15. **Status:** active.
+- **Decision:**
+  - The `shard` event gains `mend?: number` (additive, D-018's shard mend). The life orb pulses pale and shows "+N" with a shard mark; the first sizeable mend of a session says "Shards mend you when you are badly hurt". Shard pale only: no state hue, no gold.
+  - Between hunts a hound at heel snaps at the nearest of the dead within 1.8 m (one snap per 0.8 s for the whole pack).
+  - Amends D-015: the Ossuarist's life is 105 (was 110), to hold class parity (D-009) after the Hound change.
+- **Why:** a plain Ossuarist who started with the Hound fell before 2:30 on 6 of 9 nights; and life rising for no visible reason breaks "readable without a manual".
