@@ -106,6 +106,38 @@ export function autoPick(page: Page): Promise<void> {
   });
 }
 
+/**
+ * Dev server: open the pause menu over a night that is still choosing for itself (`autoPick`).
+ *
+ * A pause key is no good there. While a choice panel is up the game reads no keys (the engine
+ * blocks input under a modal, and a key held through the block stays dead until it lifts), so a
+ * level-up landing between "no choice is open" and the key going down swallows the key. That
+ * window is real and, on a loaded machine, wide. This waits, frame by frame, for a moment with
+ * no panel up and opens the pause in that same turn of the page's script, so no choice can land
+ * in between. The pause keys themselves are tested on a night where no panel can open (`bot=1`).
+ */
+export async function pauseFreeNight(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const g = (
+          window as unknown as {
+            __gw: { ctx: { ui: { stack: { hasModal: boolean } } }; pause(): void };
+          }
+        ).__gw;
+        const tryNow = () => {
+          if (g.ctx.ui.stack.hasModal) {
+            requestAnimationFrame(tryNow);
+            return;
+          }
+          g.pause();
+          done();
+        };
+        tryNow();
+      }),
+  );
+}
+
 /** Save a PNG of the page to docs/design/screens/local/<name>.png once it has settled. */
 export async function shot(page: Page, name: string): Promise<string> {
   const path = join(SCREENS_DIR, `${name}.png`);

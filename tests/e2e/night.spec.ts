@@ -13,6 +13,7 @@ import {
   frames,
   gw,
   panel,
+  pauseFreeNight,
   screen,
   shot,
   tap,
@@ -210,8 +211,9 @@ test('giving up from the pause menu asks once, then ends the night', async ({ pa
 });
 
 test('the night, a choice, pause and the end fit a phone held sideways', async ({ page }) => {
+  // Four panels and five captures: 23 s measured on a loaded machine, near the 30 s default.
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 667, height: 375 });
-  // Slow enough that the levels after the first are a second apart, so the pause finds a free night.
   await boot(page, night('seed=1&bot=walk&speed=2'));
   const rite = await armed(page, 'rite');
   for (const b of await rite.getByRole('button').all()) {
@@ -228,7 +230,10 @@ test('the night, a choice, pause and the end fit a phone held sideways', async (
   await autoPick(page);
   await expect.poll(pending(page)).toBe(null);
   await shot(page, 'shell/night-667');
-  await tap(page, 'Escape');
+  // The night still levels and chooses on its own here, so a pause key could land on a choice
+  // panel (which reads no keys). Open the pause at a moment with no panel up; the keys are
+  // tested where no panel can open.
+  await pauseFreeNight(page);
   await armed(page, 'pause');
   await expect(button(page, 'Resume')).toBeInViewport({ ratio: 1 });
   await shot(page, 'shell/pause-667');

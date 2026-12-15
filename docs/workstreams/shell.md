@@ -250,3 +250,30 @@ The four wave-2 lanes (ui, shell, fx, art) joined on `ws/w2-join`. Gate: `pnpm c
 ### Upstream ask (engine)
 - A panel cannot be larger than 90% of the view; the title overrides `.tc-panel` size with
   `:has()`. A per-panel `fullscreen` option would remove the override.
+
+## w6-flaky: the phone e2e that missed its pause (2026-12-14)
+
+**Symptom.** "the night, a choice, pause and the end fit a phone held sideways" failed once under
+load: Esc did not open the pause.
+
+**Cause: a test race, not a game bug.** The test lets the night level and choose for itself
+(`autoPick`, every 30 ms), checks `pending === null`, then presses Esc. A level-up can open in
+between. While a choice panel is up the engine blocks input (kit input: blocked while
+`hasModal`), and a key held through the block reads as held, never as pressed, after it lifts. So
+an Esc that overlaps a choice panel is dropped, by design (`ui/panels.ts`: Esc is not read on a
+choice). Shown deterministically: Esc down with the level-up up, the pick lands, Esc up gives no
+pause in 5 of 5. The earlier `speed=16` → `speed=2` change only made the window rarer, and a
+faster pacing would bring it back.
+
+**Fix.** `pauseFreeNight(page)` (tests/e2e/helpers.ts) waits frame by frame for a moment with no
+modal up and calls the same `pause()` the key calls in that same script turn, so no choice can
+land in between. The pause keys stay covered by the `bot=1` tests, where no panel can open. The
+phone test also gets a 60 s budget: it measured 23.5 s of the 30 s default on a loaded machine,
+and all 7 failures of the 4-worker baseline were that budget running out.
+
+**Sweep.** Every other key press or Pause click on a running night is in a `bot=1` night (the run
+answers its own choices, so no panel ever opens) or on an armed panel. Nothing else needed.
+
+**Repeats.** Before: 7/30 failed (4 workers, loaded; all timeouts), 0/40 and 0/30 at 2 workers
+(the window is narrow). After: 0/40 failed (2 workers, 4 CPU burners plus `pnpm check`), 0/30
+failed (4 workers, 4 burners).
