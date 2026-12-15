@@ -313,6 +313,16 @@ export function shapeAlpha(
           : Math.max(line, 0.008 + WARN_FILL * fill + chevron * hb * (0.04 + WARN_HATCH * fill));
       break;
     }
+    case 11: {
+      const lw = 0.035 + 0.04 * k;
+      const outer = 1 - ss(0, lw, Math.abs(r - 0.93));
+      const inner = 1 - ss(0, lw * 0.8, Math.abs(r - 0.62));
+      const n = w >= 1 ? w : 6;
+      const f = Math.abs(fract((Math.atan2(px, py) / (Math.PI * 2)) * n) - 0.5) * 2;
+      const spoke = ss(0.86, 0.94, f) * ss(0.6, 0.64, r) * (1 - ss(0.91, 0.95, r));
+      g = Math.max(outer, inner * 0.8, spoke * 0.9);
+      break;
+    }
     default:
       g = Math.exp(-r * r * 3) * (1 - ss(0.7, 1, r));
   }

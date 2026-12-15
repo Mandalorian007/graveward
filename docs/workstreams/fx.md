@@ -487,3 +487,55 @@ In the browser, Lamplighter on seed 4242, t ≈ 550-600, steered into the press 
 **Requests**
 - ui: at high density (`fx.stats.press` > 0.5, or the same count), cut hit numbers within about 2.5 m of the hero further, and keep chain banners and pointer labels off his body box.
 - PM: write the decision above into `docs/DECISIONS.md`.
+
+## Wave 14 (2026-12-15): each skill its own look, shrines their own family (branch ws/w14-skillfx)
+
+**Problem.** Many skills drew the same thing, a near-white beam or ring with a white-hot core. The map's shrines did too: the storm's white bolts and stars, the font's silver column (the same as the level pillar and the pallbearers) and the pyre's pale ember (the same as the hearse fire). So a skill and a buff from the yard looked alike.
+
+**Changed**
+- `fx/signature.ts` (new): one row per skill, giving its shape, motion and tint. `SHRINE_SIGNATURE` is the yard sigil column (pulse, yard cyan). `skillTint(skill)` is the one place a skill's colour comes from.
+- `fx/palette.ts`:
+  - `YARD_HEX` `#7fd3e6` (`NEUTRAL.yard`), used for shrines only. Its OKLCh hue is 214, more than 40° from every state, and far from gold and warn.
+  - `TINT`: the skills' own materials (bone, rust, bronze, tallow, corpse, ash, iron, smoke, soot, earth). They are muted and low chroma, and none is white.
+- `fx/glow.ts` and `fx/hero.ts`: `SHAPE_RUNE` (11), the yard sigil. It has two rings and spokes, and its CPU mirror is in `shapeAlpha`.
+- `fx/index.ts`, by skill:
+  - Nails: rust spikes with a short soot streak and a rust glint. The silver beam trail is gone.
+  - Pallbearers and choristers: dark hooded shades. The choir sings through a tallow "O" with a wisp. The pale upright beams are gone.
+  - Bell and toll: a bronze dashed double ripple. The choir's verse is a ring of tallow notes with no line.
+  - Hearse: corpse-tint fire. Spade: a bone arc. Slam: an ash ring with no white core. The default actor is bone, not silver.
+  - Homing shard tail: 0.6 m with no hot core, down from 1.4 m white-hot. This was most of the late night's short white bars.
+- `fx/index.ts`, shrines:
+  - Ready: a slowly turning yard sigil on the ground, a thin yard column and the shrine's sign (flame, star or bead).
+  - Spent: a faint sigil and a refill arc.
+  - Effects: the pyre beam, the storm bolt and the font pillar are all yard cyan.
+  - Carried gift: a small sigil at his feet, one arc per gift and an orbiting sign. All of it is cut by up to half in a press.
+- `fx/wave4.ts`:
+  - Fence: an earth furrow under a rust strip.
+  - Censer: dark chain, corpse coals, smoke wisp, and a smoked-pewter thurible (it was white silver).
+  - Hound: bone skull.
+- `fx/vows.ts`: the pit's rings are earth and dashed. The swarm's glints and tick ring are bone.
+- `fx/fake-view.ts` and `scenes/dev/fx.ts`: a dev mode per skill, plus a `shrines` mode, for the contact sheet.
+- `fx/signature.test.ts` (new) checks that:
+  - every skill has a row;
+  - no two skills share shape, motion and tint, and no two share shape and motion;
+  - no skill uses the shrine shape or tint;
+  - a state tint is used only by a skill that applies that state;
+  - no tint is white, and none sits near a state, gold, warn or yard hue;
+  - by source scan, skill actors draw no silver, storm or white bar and no yard, and the shrines use the sigil and yard.
+
+**Shots** are in `docs/design/screens/local/w14-skillfx/{before,after}/`:
+- `contact-sheet.png`, plus one png per mode;
+- `lamplighter-4242-{1366x768,390x844}-{before,after}.png`, the late frames on seed 4242.
+
+**Still wrong, worst first**
+1. The grey crosses carried by Brutes read as the biggest white bars in the late night. They are art props (art lane).
+2. Some skills are quiet now: deathwatch's tick and the bell's toll are faint in a busy frame. Shape carries them, not brightness.
+3. Level-up, union and vow still use the silver pillar. It is not a skill and not a shrine, but it is still a white column.
+4. The rule-off self-test in `hero.test.ts` (seed 3 ground, 0.116 against the 0.114 trip line) has only about 2% headroom, because our own fx are quieter.
+
+**Requests**
+- art: the Brutes' crosses could take a darker weathered wood or stone, not a pale grey. The shrine models in `art/yard.ts` could take the yard cyan in their trim, so that the model and the fx agree.
+- PM: the DECISIONS entry below.
+
+**Proposed DECISIONS text (for the PM)**
+> D-0xx Skill signatures and the yard family. Each skill owns a shape, a motion and a material, listed in `fx/signature.ts`. No two skills share all three. Skills never draw near-white silver or storm bars or white-hot cores, and a state colour appears only where the skill applies that state. Shrines, their effects and the gifts carried from them use the yard sigil (`SHAPE_RUNE`) and column in yard cyan `#7fd3e6`, which no skill uses.

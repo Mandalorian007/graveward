@@ -18,6 +18,9 @@ export const STATE_RGB: Record<StateId, RGBA> = {
   named: hex(STATE_COLOR.named),
 };
 
+/** The shrine family's colour, sRGB (`NEUTRAL.yard`). */
+export const YARD_HEX = '#7fd3e6';
+
 /** Neutral colours (linear). None sits near a state hue at full saturation. */
 export const NEUTRAL = {
   /** Spade, bone shards, hands, hit sparks. */
@@ -50,6 +53,13 @@ export const NEUTRAL = {
   raven: hex('#15141a'),
   wax: hex('#efe6d2'),
   white: hex('#ffffff'),
+  /**
+   * The yard's own light (w14): every shrine, what it throws (the pyre's beam, the storm's arcs)
+   * and the mark of a shrine's gift on the hero, and nothing of the hero's skills. A cold
+   * well-water cyan, OKLCh hue ~214°: about 50° from Fresh graves' green and from Pinned's blue,
+   * 100° from the warning violet. Its shape is the yard sigil (glow.ts `SHAPE_RUNE`) and a column.
+   */
+  yard: hex(YARD_HEX),
 } as const;
 
 /**
@@ -63,3 +73,37 @@ export const NEUTRAL = {
 export const WARN_HEX = '#d066f5';
 /** `WARN_HEX`, linear. */
 export const WARN: RGBA = hex(WARN_HEX);
+
+/**
+ * The hero's skill materials (w14), sRGB. A skill that does not apply a state is drawn in one of
+ * these, never in a near-white: rust, old bone, bronze, tallow, corpse-fire, ash, iron, soot.
+ * Each is muted (OKLCh chroma under 0.07) or dark, so none reads as a state hue, UI gold or the
+ * warning violet, and none is the yard's cyan (`signature.test.ts`).
+ */
+export const TINT_HEX = {
+  /** The spade's swept earth and the gravedigger's bone. */
+  bone: '#c9b58f',
+  /** Nails, their spikes and the Breaking Wheel's points: old iron gone to rust. */
+  rust: '#8e5f4c',
+  /** The passing bell and every toll: a dull bell-metal. */
+  bronze: '#977a58',
+  /** The choir's song: tallow light from a skull's mouth. */
+  tallow: '#c9bc9e',
+  /** The hearse wheel's corpse-fire: pale, but warm and never white. */
+  corpse: '#d2b89a',
+  /** Pallbearers, the hound: grave dust and ash. */
+  ash: '#8a8378',
+  /** The fence: wrought iron. */
+  iron: '#5c6068',
+  /** The censer's chain and smoke. */
+  smoke: '#615a52',
+  /** The ravens and the deathwatch swarm: soot-black. */
+  soot: '#2a2622',
+  /** The pit of an unmarked grave: turned earth. */
+  earth: '#6b5a48',
+} as const;
+export type TintId = keyof typeof TINT_HEX;
+/** `TINT_HEX`, linear. */
+export const TINT = Object.fromEntries(
+  Object.entries(TINT_HEX).map(([k, v]) => [k, hex(v)]),
+) as Record<TintId, RGBA>;

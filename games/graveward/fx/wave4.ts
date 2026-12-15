@@ -23,8 +23,8 @@ import {
 import type { Material, Renderer } from '@thunderclap-engine/engine/render';
 import type { SkillActor } from '../rules/types';
 import { type GlowBatch, SolidBatch, type ViewBasis } from './batch';
-import { SHAPE_BEAM, SHAPE_DISC, SHAPE_FLAME, SHAPE_STAR } from './glow';
-import { NEUTRAL, STATE_RGB } from './palette';
+import { SHAPE_BEAM, SHAPE_DISC, SHAPE_FLAME, SHAPE_STAR, SHAPE_WISP } from './glow';
+import { NEUTRAL, STATE_RGB, TINT } from './palette';
 import type { ActorDraw } from './parts';
 
 type Rgba = [number, number, number, number];
@@ -302,10 +302,20 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
       spike(x0, 0.6 * up, z0, a.yaw, 0, len, 1.5);
       spike(x0, 1.35 * up, z0, a.yaw, 0, len, 1.5);
     }
-    // The line it holds, on the ground: brightest as it erupts, then a faint trace.
+    // The line it holds, on the ground: a furrow of torn earth with a rust-iron glow along it,
+    // brightest as it erupts, then a faint trace. Never a white bar.
     const flash = Math.max(1 - clamp01(t / 0.08), drv * 0.8);
-    glow.rgb(NEUTRAL.silver, 0.5 + 1.6 * flash, (0.1 + 0.7 * flash) * sink, 0.2 + flash);
-    glow.shape(SHAPE_BEAM, 0.6, flash, 0);
+    dark.color(0.03, 0.022, 0.016, (0.25 + 0.3 * flash) * sink, 0).shape(SHAPE_BEAM, 0, 0, 0);
+    dark.strip(
+      a.x - sx * (half + 0.3),
+      a.z - cz * (half + 0.3),
+      a.x + sx * (half + 0.3),
+      a.z + cz * (half + 0.3),
+      0.04,
+      0.34 + 0.3 * flash,
+    );
+    glow.rgb(TINT.rust, 1 + 1.6 * flash, (0.1 + 0.6 * flash) * sink, 0.15 + 0.6 * flash);
+    glow.shape(SHAPE_BEAM, 0.6, 0, 0);
     glow.strip(
       a.x - sx * (half + 0.3),
       a.z - cz * (half + 0.3),
@@ -329,14 +339,21 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
     // Flung outward: the bowl hangs away from the hand that swings it.
     const tx = a.x - ox * 0.22;
     const tz = a.z - oz * 0.22;
-    thuribles.color(1.5, 1.5, 1.6, 1, 0.12).put(tx, top, tz, a.yaw, 0, -0.5, 1.5, 1.5, 1.5);
+    // Smoked pewter, not polished silver: a white orb on a chain read as a shrine bead (w14).
+    thuribles.rgb(TINT.smoke, 2.2, 1, 0.04).put(tx, top, tz, a.yaw, 0, -0.5, 1.5, 1.5, 1.5);
     // The chain, from the hand to the ring.
-    glow.rgb(NEUTRAL.silver, 0.75, 0.75, 0.15).shape(SHAPE_BEAM, 1, 0.3, 1);
+    // Dark iron links, not a lit line.
+    dark.rgb(TINT.smoke, 0.6, 0.85, 0).shape(SHAPE_BEAM, 1, 0, 1);
+    dark.beam(b, hx, 1.45, hz, tx, top, tz, 0.06);
+    glow.rgb(TINT.smoke, 1.4, 0.35, 0.05).shape(SHAPE_BEAM, 1, 0, 1);
     glow.beam(b, hx, 1.45, hz, tx, top, tz, 0.07);
     // Coals through the pierced lid: pale, as all fire here that is not Candlelight.
     const pulse = 0.8 + 0.2 * Math.sin(time * 9 + a.id);
-    glow.rgb(NEUTRAL.ember, 1.5 * pulse, 0.9, 1).shape(SHAPE_STAR, 0, 1);
-    glow.bill(b, a.x, y + 0.12, a.z, 0.7, 0.7, time * 0.6);
+    // Coals through the pierced lid: a small warm glow, and a curl of smoke above it.
+    glow.rgb(TINT.corpse, 1.5 * pulse, 0.8, 0.6).shape(SHAPE_DISC, 0.6);
+    glow.bill(b, a.x, y + 0.12, a.z, 0.4, 0.4);
+    dark.rgb(TINT.smoke, 1, 0.45, 0).shape(SHAPE_WISP, 0, 0, time * 3 + a.id);
+    dark.upright(b, a.x, y + 0.2, a.z, 0.6, 1.4);
     dark.color(0, 0, 0, 0.32, 0).shape(SHAPE_DISC, 0.7);
     dark.ground(a.x, 0.02, a.z, 0.4, 0.4, 0);
     kit.dust(a.x, y, a.z, rate(2, 16, dt));
@@ -354,7 +371,7 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
     // A paler knot of it, curling as it thins, so the bank has a grain.
     const kx = a.x + Math.sin(drift * 2.1) * r * 0.3;
     const kz = a.z + Math.cos(drift * 1.7) * r * 0.3;
-    dark.rgb(NEUTRAL.silver, 0.55, 0.2 * fade, 0).shape(SHAPE_DISC, 0.95);
+    dark.rgb(TINT.smoke, 1.6, 0.25 * fade, 0).shape(SHAPE_DISC, 0.95);
     dark.ground(kx, 0.09, kz, r * 0.55, r * 0.42, drift * 1.6);
     if (lit) {
       // Smoke in candlelight burns: small flames in Candlelight's own colour.
@@ -416,11 +433,11 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
     }
     dark.color(0, 0, 0, 0.36, 0).shape(SHAPE_DISC, 0.7);
     dark.ground(a.x, 0.02, a.z, 0.3 * s, 0.75 * s, a.yaw);
-    // A silver light in the skull: the one bright point, so a hound is found at a glance.
+    // A cold ash light in the skull: the one bright point, so a hound is found at a glance.
     const hx = a.x + sy * 0.7 * s;
     const hz = a.z + cy * 0.7 * s;
     const hy = (0.86 + lift) * s + Math.sin(-pitch) * 0.7 * s;
-    glow.rgb(NEUTRAL.silver, 1.4, 1, 1).shape(SHAPE_STAR, 0, 1);
+    glow.rgb(TINT.bone, 2, 1, 0.8).shape(SHAPE_STAR, 0, 0);
     glow.bill(b, hx, hy, hz, 0.24, 0.24);
     if (gait === 4) kit.dust(a.x, 0.2, a.z, rate(3, 50, dt));
     else if (gait === 5) kit.bone(a.x, 0.4 * s, a.z, rate(3, 40, dt));

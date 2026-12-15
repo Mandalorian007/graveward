@@ -35,7 +35,15 @@ export type FakeMode =
   | 'grasping-plot'
   | 'murder-of-ravens'
   | 'funeral-march'
-  | 'ossuary-choir';
+  | 'ossuary-choir'
+  | 'fence-line'
+  | 'censer'
+  | 'restless-hound'
+  | 'carrion-verdict'
+  | 'breaking-wheel'
+  | 'unmarked-grave'
+  | 'deathwatch'
+  | 'shrines';
 
 export const FAKE_MODES: readonly FakeMode[] = [
   'all',
@@ -54,7 +62,20 @@ export const FAKE_MODES: readonly FakeMode[] = [
   'murder-of-ravens',
   'funeral-march',
   'ossuary-choir',
+  'fence-line',
+  'censer',
+  'restless-hound',
+  'carrion-verdict',
+  'breaking-wheel',
+  'unmarked-grave',
+  'deathwatch',
+  'shrines',
 ];
+
+/** The modes that show one skill alone (the contact sheet: one capture each). */
+export const SKILL_MODES: readonly SkillId[] = FAKE_MODES.filter(
+  (m) => !['all', 'states', 'ground', 'events', 'danger', 'shrines'].includes(m),
+) as SkillId[];
 
 const CAP = 512;
 const MAX_ACTORS = 64;
@@ -331,6 +352,14 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
       shrines.push({ id: 3, kind: 'storm', x: 2, z: 9, ready01: 0.4 });
       addGround('open-grave', 8, 7, 1.2, null);
       view.bossPhase = 1;
+    } else if (m === 'shrines') {
+      // The yard's gifts alone: a ready font, pyre and storm, one spent font refilling, a few of
+      // the dead for the storm's arcs and the pyre's beam to find.
+      placeCrowd(24, 4, 10);
+      shrines.push({ id: 1, kind: 'font', x: -7, z: 5, ready01: 1 });
+      shrines.push({ id: 2, kind: 'pyre', x: 7, z: -5, ready01: 1 });
+      shrines.push({ id: 3, kind: 'storm', x: 3, z: 7, ready01: 1 });
+      shrines.push({ id: 4, kind: 'font', x: -5, z: -7, ready01: 0.45 });
     } else if (m === 'ground') {
       enemies.count = 0;
       addGround('grave', -6, -6, 1, 'grave');
@@ -342,6 +371,7 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
     } else {
       const n = m === 'all' ? state.crowd : state.skillCrowd;
       placeCrowd(n, 3.5, m === 'all' ? 15 : 11);
+      if (m === 'censer') addGround('candle', -4, 4, 3, 'candlelight');
       if (m === 'all' || m === 'vigil-candles') {
         addGround('candle', 5, 1, 3.4, 'candlelight');
         addGround('candle', -3, 6, 3.0, 'candlelight');
@@ -377,7 +407,18 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
           (i, x, z) =>
             (inCandle(x, z) ? STATE_BIT.candlelight : 0) | (i % 6 === 0 ? STATE_BIT.pinned : 0),
         );
-      } else if (m === 'last-words' || m === 'murder-of-ravens' || m === 'passing-bell') {
+      } else if (m === 'fence-line' || m === 'breaking-wheel') {
+        setStatesBy((i) => (i % 4 === 0 ? STATE_BIT.pinned : 0));
+      } else if (m === 'restless-hound') {
+        setStatesBy((i) => (i === 0 ? STATE_BIT.named : i % 5 === 0 ? STATE_BIT.grave : 0));
+      } else if (m === 'censer') {
+        setStatesBy((_i, x, z) => (inCandle(x, z) ? STATE_BIT.candlelight : 0));
+      } else if (
+        m === 'last-words' ||
+        m === 'murder-of-ravens' ||
+        m === 'passing-bell' ||
+        m === 'carrion-verdict'
+      ) {
         setStatesBy((i) => (i === 0 ? STATE_BIT.named : i % 6 === 0 ? STATE_BIT.pinned : 0));
       }
       // Shards.
@@ -666,6 +707,169 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
         r.scale = 5 * u;
       }
     }
+    const m = state.mode;
+    if (m === 'fence-line') {
+      // A row stands for 4 s in every 5, across the hero's front; driven deep every other time.
+      const u = (T % 5) / 4;
+      if (u < 1) {
+        const f = actor('fence-line', 'row')!;
+        const yaw = 0.8 + Math.floor(T / 5) * 1.3;
+        f.x = hx + Math.sin(yaw + Math.PI / 2) * 3;
+        f.z = hz + Math.cos(yaw + Math.PI / 2) * 3;
+        f.yaw = yaw;
+        f.y = Math.floor(T / 5) % 2 ? 7.4 : 7;
+        f.t = u;
+        f.scale = 3;
+      }
+    }
+    if (m === 'censer') {
+      const u = (T % 2.4) / 2.4;
+      const ang = u * TAU;
+      const c = actor('censer', 'censer')!;
+      c.scale = 2.6;
+      c.x = hx + Math.sin(ang) * c.scale;
+      c.z = hz + Math.cos(ang) * c.scale;
+      c.y = 1.1;
+      c.yaw = ang + Math.PI / 2;
+      c.t = u;
+      for (let k = 0; k < 4; k++) {
+        const s = actor('censer', k === 3 ? 'smoke-lit' : 'smoke');
+        if (!s) break;
+        const a2 = k * 1.6 + 0.3;
+        s.x = k === 3 ? -4 : hx + Math.sin(a2) * 3.4;
+        s.z = k === 3 ? 4 : hz + Math.cos(a2) * 3.4;
+        s.t = ((T * 0.25 + k * 0.23) % 1) * 0.9 + 0.05;
+        s.scale = 1.2;
+      }
+    }
+    if (m === 'restless-hound') {
+      // At heel, then running one of the dead down, dragging, clawing out of a grave.
+      const u = T % 8;
+      const h = actor('restless-hound', 'hound')!;
+      if (u < 2) {
+        h.x = hx - 1;
+        h.z = hz - 0.6;
+        h.yaw = 0.5;
+        h.t = 0;
+        h.scale = 1;
+      } else if (u < 5) {
+        const k = (u - 2) / 3;
+        const ex = enemies.count > 0 ? enemies.x[0]! : 6;
+        const ez = enemies.count > 0 ? enemies.z[0]! : 6;
+        h.x = hx + (ex - hx) * k;
+        h.z = hz + (ez - hz) * k;
+        h.yaw = Math.atan2(ex - hx, ez - hz);
+        h.t = 0.4;
+        h.scale = 1;
+      } else if (u < 6.5) {
+        h.x = -4;
+        h.z = 4;
+        h.yaw = 2;
+        h.t = 0.8;
+        h.scale = (u - 5) / 1.5;
+      } else {
+        h.x = -4;
+        h.z = 4;
+        h.yaw = 2;
+        h.t = 0.2;
+        h.scale = 1;
+      }
+    }
+    if (m === 'carrion-verdict') {
+      for (let k = 0; k < 7; k++) {
+        const r = actor('carrion-verdict', 'raven');
+        if (!r) break;
+        const a = T * 1.6 + (k / 7) * TAU;
+        r.x = hx + Math.sin(a) * 4;
+        r.z = hz + Math.cos(a) * 4;
+        r.y = 4 + Math.sin(T * 2 + k) * 0.3;
+        r.t = 0;
+        r.yaw = a + Math.PI / 2;
+      }
+      const u = (T % 3) / 1.2;
+      if (u < 1 && enemies.count > 0) {
+        const c = actor('carrion-verdict', 'epitaph')!;
+        c.x = enemies.x[0]!;
+        c.y = 2.2;
+        c.z = enemies.z[0]!;
+        c.t = u;
+      }
+    }
+    if (m === 'breaking-wheel') {
+      const u = (T % 3) / 3;
+      const dir = 0.4 + Math.floor(T / 3) * 1.9;
+      const d = Math.sin(u * Math.PI) * 8;
+      const w = actor('breaking-wheel', 'wheel')!;
+      w.x = hx + Math.sin(dir) * d;
+      w.z = hz + Math.cos(dir) * d;
+      w.yaw = u < 0.5 ? dir : dir + Math.PI;
+      w.t = u;
+      w.scale = 1.25;
+      w.y = 0.9 * 1.25;
+      const nu = (T % 1) / 0.5;
+      if (nu < 1) {
+        for (let k = 0; k < 2; k++) {
+          const n = actor('breaking-wheel', 'nail');
+          if (!n) break;
+          n.yaw = w.yaw + (k ? 1 : -1) * Math.PI * 0.5;
+          const dd = nu * 6;
+          n.x = w.x + Math.sin(n.yaw) * dd;
+          n.z = w.z + Math.cos(n.yaw) * dd;
+          n.y = 1;
+          n.t = nu;
+        }
+      }
+    }
+    if (m === 'unmarked-grave') {
+      const p = actor('unmarked-grave', 'pit')!;
+      p.x = hx + 4;
+      p.z = hz - 3;
+      p.y = 0.02;
+      p.t = (T % 6) / 6;
+      p.scale = 3;
+    }
+    if (m === 'deathwatch') {
+      const s = actor('deathwatch', 'swarm')!;
+      const ex = enemies.count > 0 ? enemies.x[0]! : 4;
+      const ez = enemies.count > 0 ? enemies.z[0]! : 4;
+      s.x = ex;
+      s.z = ez;
+      s.y = 0.3;
+      s.yaw = T;
+      s.t = (T % 1.2) / 1.2;
+      s.scale = (T % 9) / 9;
+    }
+    if (m === 'shrines') {
+      shrineFx.length = 0;
+      const ex = enemies.count > 0 ? enemies.x[0]! : 4;
+      const ez = enemies.count > 0 ? enemies.z[0]! : 4;
+      const pu = T % 8;
+      view.pyreT = pu < 4 ? 4 - pu : 0;
+      if (pu < 4) {
+        const f = sfxPool[shrineFx.length]!;
+        f.kind = 'beam';
+        f.x = 7;
+        f.z = -5;
+        f.x2 = ex;
+        f.z2 = ez;
+        f.t = pu / 4;
+        shrineFx.push(f);
+      }
+      const su = T % 9;
+      view.stormT = su < 6 ? 6 - su : 0;
+      if (su < 6 && su % 0.35 < 0.25 && enemies.count > 2) {
+        const f = sfxPool[shrineFx.length]!;
+        const j = 1 + (Math.floor(su / 0.35) % 2);
+        f.kind = 'arc';
+        f.x = hx;
+        f.z = hz;
+        f.x2 = enemies.x[j]!;
+        f.z2 = enemies.z[j]!;
+        f.t = (su % 0.35) / 0.25;
+        shrineFx.push(f);
+      }
+      for (const s of shrines) if (s.id === 4) s.ready01 = 0.2 + 0.7 * ((T % 10) / 10);
+    }
     if (state.mode === 'ground' || state.mode === 'danger') {
       // The open grave seals and reopens: ttl is the fraction still open.
       for (const g of ground) {
@@ -753,6 +957,15 @@ export function createFakeRun(mode: FakeMode = 'all', crowd = 300, skillCrowd = 
           x: view.hero.x + Math.sin(T * 1.7) * 3,
           z: view.hero.z + Math.cos(T * 1.7) * 3,
         });
+      }
+    }
+    if (state.mode === 'shrines') {
+      state.nextEvent -= dt;
+      if (state.nextEvent <= 0) {
+        state.nextEvent = 1.5;
+        const k = state.eventStep++ % 3;
+        const s = shrines[k]!;
+        push({ type: 'shrine', kind: s.kind, x: s.x, z: s.z });
       }
     }
     if (state.mode === 'events') {

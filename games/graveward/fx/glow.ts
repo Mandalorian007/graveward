@@ -37,6 +37,13 @@ export const SHAPE_LANE = 9;
  * to `1 - k`, so at k = 1 the whole circle is cut. Drawn dark (alpha), it reads under a crowd.
  */
 export const SHAPE_CUT = 10;
+/**
+ * The yard sigil (w14): the mark of a shrine and of its gift, and of nothing else. Two whole
+ * rings, the outer at r = 0.93 and the inner at 0.62, joined by `w` short spokes (6 if w < 1),
+ * like the iron cover of a well. `k` thickens the lines. Never filled, never dashed: it is a
+ * place, not a reach (dashed, the hero's) or a blow (filled and hatched, a warning).
+ */
+export const SHAPE_RUNE = 11;
 /** Strength of a warning's hatching where it has filled; and the bars across its half width. */
 export const WARN_HATCH = 0.16;
 /** The flat wash of a warning where it has filled, under the hatching: "about to hit" reads. */
@@ -237,6 +244,16 @@ fn gw_hatch(p: vec2f) -> f32 {
       // Ground cut: solid from the rim (r = 1) in to 1 - k, hard edges both sides.
       let inner = smoothstep(1.0 - k - 0.03, 1.0 - k, r);
       g = inner * (1.0 - smoothstep(0.985, 1.0, r));
+    }
+    case 11u: {
+      // Yard sigil: two whole rings and the spokes between them (SHAPE_RUNE).
+      let lw = 0.035 + 0.04 * k;
+      let outer = 1.0 - smoothstep(0.0, lw, abs(r - 0.93));
+      let inner = 1.0 - smoothstep(0.0, lw * 0.8, abs(r - 0.62));
+      let n = select(6.0, in.params.w, in.params.w >= 1.0);
+      let f = abs(fract(atan2(p.x, p.y) / 6.2831853 * n) - 0.5) * 2.0;
+      let spoke = smoothstep(0.86, 0.94, f) * smoothstep(0.6, 0.64, r) * (1.0 - smoothstep(0.91, 0.95, r));
+      g = max(max(outer, inner * 0.8), spoke * 0.9);
     }
     default: {
       g = exp(-r * r * 3.0) * (1.0 - smoothstep(0.7, 1.0, r));

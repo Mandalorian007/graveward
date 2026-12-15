@@ -43,6 +43,7 @@ import {
   SHAPE_FLAME,
   SHAPE_LANE,
   SHAPE_RING,
+  SHAPE_RUNE,
   SHAPE_SECTOR,
   SHAPE_SIGIL,
   SHAPE_STAR,
@@ -69,8 +70,9 @@ import {
   pressOf,
 } from './hero';
 import { createFxMeshes } from './meshes';
-import { NEUTRAL, STATE_IDS, STATE_RGB, WARN } from './palette';
+import { NEUTRAL, STATE_IDS, STATE_RGB, TINT, WARN } from './palette';
 import { actorDraw } from './parts';
+import { skillTint } from './signature';
 import { createVowFx } from './vows';
 import { createWave4 } from './wave4';
 import { createWeight, type Feel, WEIGHT } from './weight';
@@ -380,7 +382,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     space: 'world',
     width: 0.5,
     widthCurve: [1, 0.2],
-    color: [NEUTRAL.silver[0] * 1.4, NEUTRAL.silver[1] * 1.4, NEUTRAL.silver[2] * 1.4, 0.8],
+    color: [TINT.bone[0] * 1.5, TINT.bone[1] * 1.5, TINT.bone[2] * 1.5, 0.8],
     lifetime: 0.22,
     minDistance: 0.05,
     facing: 'up',
@@ -401,14 +403,15 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     space: 'world',
     width: 0.9,
     widthCurve: [1, 0.1],
+    // The hearse wheel's warm corpse-fire (signature.ts), never the yard's pyre.
     colorCurve: [
-      NEUTRAL.emberCore[0] * 1.3,
-      NEUTRAL.emberCore[1] * 1.3,
-      NEUTRAL.emberCore[2] * 1.3,
+      TINT.corpse[0] * 1.5,
+      TINT.corpse[1] * 1.5,
+      TINT.corpse[2] * 1.5,
       0.6,
-      NEUTRAL.ember[0] * 0.8,
-      NEUTRAL.ember[1] * 0.8,
-      NEUTRAL.ember[2] * 0.8,
+      TINT.corpse[0] * 0.8,
+      TINT.corpse[1] * 0.8,
+      TINT.corpse[2] * 0.8,
       0.25,
     ],
     lifetime: 0.4,
@@ -576,6 +579,26 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     drag: 1.5,
     emissive: 2,
   });
+  /** The hearse wheel's sparks: warm corpse-fire, not the pyre's white. */
+  const pCorpse = emitter({
+    ...pEmber,
+    colorStart: col(TINT.corpse, 2.4, 1),
+    colorEnd: col(TINT.corpse, 1, 0),
+  });
+  /** The yard's light thrown off a shrine (NEUTRAL.yard): its family, never a skill's. */
+  const pYard = emitter({
+    shape: { kind: 'sphere', radius: 0.5 },
+    axis: UP,
+    spread: 0.5,
+    speed: [1, 3.5],
+    life: [0.5, 1],
+    size: [0.1, 0.01],
+    colorStart: col(NEUTRAL.yard, 2.2, 1),
+    colorEnd: col(NEUTRAL.yard, 0.8, 0),
+    gravity: [0, 1.5, 0],
+    drag: 1.5,
+    emissive: 1.8,
+  });
   const pMote = emitter({
     shape: { kind: 'sphere', radius: 0.25 },
     axis: UP,
@@ -676,6 +699,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     pStorm,
     pShard,
     pEmber,
+    pCorpse,
+    pYard,
     pState,
     pMote,
     pBone,
@@ -1009,19 +1034,17 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         break;
       }
       case 'shrine': {
-        // The shrine answers where it stands: one short column and one ring. What it gives is
-        // drawn from the view (the font's light on the hero, the pyre's beam, the storm's arcs).
-        const c =
-          e.kind === 'pyre' ? NEUTRAL.ember : e.kind === 'storm' ? NEUTRAL.storm : NEUTRAL.silver;
+        // The shrine answers where it stands, in the yard's family look (signature.ts): its
+        // column and a ring, in the yard's cyan, which no skill of the hero's is drawn in. What it
+        // gives is drawn from the view (the pyre's beam, the storm's arcs, the gift's mark).
+        const c = NEUTRAL.yard;
         flash(F_COLUMN, e.x, 0, e.z, 0.6, c, 1, true);
         flash(F_RING, e.x, 0.06, e.z, 0.6, c, 2.6);
-        if (e.kind === 'storm') emit(pStorm, e.x, 1.5, e.z, 20);
-        else if (e.kind === 'pyre') emit(pEmber, e.x, 0.5, e.z, 24);
-        else {
+        emit(pYard, e.x, 0.6, e.z, e.kind === 'font' ? 16 : 22);
+        if (e.kind === 'font') {
           // The font heals: its light rises through the Warden too.
-          emit(pSilver, e.x, 0.5, e.z, 16);
-          flash(F_PILLAR, heroX(), 0, heroZ(), 0.6, NEUTRAL.silver, 0.8);
-          emit(pSilver, heroX(), 0.4, heroZ(), 16);
+          flash(F_PILLAR, heroX(), 0, heroZ(), 0.6, c, 0.8);
+          emit(pYard, heroX(), 0.4, heroZ(), 14);
         }
         break;
       }
@@ -1819,11 +1842,11 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         // The swept arc on the ground, bright at the spade's edge.
         const swept = t * half;
         const mid = a.yaw - half + swept;
-        glow
-          .rgb(NEUTRAL.silver, 1.6, 0.7 * fade, 1)
-          .shape(SHAPE_ARC, 0.3, 0.6, Math.max(0.05, swept));
+        // In the spade's old bone and earth, never white-hot: the sweep, not a glare, says spade.
+        const sp = skillTint(a.skill);
+        glow.rgb(sp, 1.7, 0.75 * fade, 0.8).shape(SHAPE_ARC, 0.3, 0, Math.max(0.05, swept));
         glow.ground(a.x, 0.06, a.z, reach, reach, mid);
-        glow.rgb(NEUTRAL.silver, 1, 0.5 * (1 - t), 0.4).shape(SHAPE_ARC, 0.03, 0, half);
+        glow.rgb(sp, 1, 0.5 * (1 - t), 0.3).shape(SHAPE_ARC, 0.03, 0, half);
         glow.ground(a.x, 0.055, a.z, reach, reach, a.yaw);
         const slot = slotFor(spadeSlots, spadeTrail, a.id, time, 0.22);
         if (slot >= 0) {
@@ -1833,20 +1856,19 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         break;
       }
       case 'nail': {
+        // A rust-iron spike, point first, with a short soot streak behind it and a hot point:
+        // no glowing trail (the old silver trail made every volley a sheaf of white bars).
+        const ny = a.y > 0 ? a.y : 1.1;
+        const sy = Math.sin(a.yaw);
+        const cy = Math.cos(a.yaw);
+        const nc = skillTint(a.skill);
         nails
-          .rgb(NEUTRAL.silver, 1, 1, 0.6)
-          .put(a.x, a.y > 0 ? a.y : 1.1, a.z, a.yaw, 0, time * 20, 1.4 * sc, 1.4 * sc, 1.3 * sc);
-        glow.rgb(NEUTRAL.silver, 1.1, 0.45, 0.8).shape(SHAPE_BEAM, 0.5, 0.5);
-        glow.beam(
-          b,
-          a.x - Math.sin(a.yaw) * 1.6,
-          a.y > 0 ? a.y : 1.1,
-          a.z - Math.cos(a.yaw) * 1.6,
-          a.x,
-          a.y > 0 ? a.y : 1.1,
-          a.z,
-          0.12,
-        );
+          .rgb(nc, 1.25, 1, 0.06)
+          .put(a.x, ny, a.z, a.yaw, 0, time * 20, 1.4 * sc, 1.4 * sc, 1.3 * sc);
+        dark.color(0.03, 0.025, 0.02, 0.4, 0).shape(SHAPE_BEAM, 0, 0);
+        dark.beam(b, a.x - sy * 0.9, ny, a.z - cy * 0.9, a.x, ny, a.z, 0.1);
+        glow.rgb(nc, 2.2, 0.8, 0.6).shape(SHAPE_STAR, 0, 0);
+        glow.bill(b, a.x + sy * 0.35 * sc, ny, a.z + cy * 0.35 * sc, 0.32, 0.32, a.yaw);
         break;
       }
       case 'wheel': {
@@ -1870,7 +1892,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             const cq = Math.cos(q);
             // A glint at each spike tip, brightest on the upper rim where it faces the moon.
             const up = 0.35 + 0.65 * clamp01(cq * 0.5 + 0.5);
-            glow.rgb(NEUTRAL.silver, 1, 0.55 * up * wn, 0.5 * up * wn).shape(SHAPE_STAR, 0, 0.5);
+            glow.rgb(skillTint(a.skill), 2, 0.6 * up * wn, 0.45 * up * wn).shape(SHAPE_STAR, 0, 0);
             glow.bill(
               b,
               a.x + sy * sq * r * 1.08,
@@ -1890,8 +1912,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const fz = a.z + Math.cos(a.yaw) * Math.sin(q) * r * 0.9;
           const fy = r + Math.cos(q) * r * 0.9;
           glow
-            .rgb(NEUTRAL.ember, leap ? 1.6 : 1.15, 0.8 * wn, (leap ? 1.4 : 0.9) * wn)
-            .shape(SHAPE_FLAME, 0, 0.5);
+            .rgb(skillTint(a.skill), leap ? 1.8 : 1.35, 0.8 * wn, (leap ? 1.2 : 0.8) * wn)
+            .shape(SHAPE_FLAME, 0, 0.15);
           glow.upright(b, fx, fy - 0.2, fz, 0.38 * r, 0.75 * r);
         }
         const slot = slotFor(fireSlots, fireTrail, a.id, time, 0.4);
@@ -1899,8 +1921,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           fireSlots.last[slot] = time;
           fireTrail.push(slot, a.x, 0.08, a.z);
         }
-        emit(pEmber, a.x, r, a.z, rate(2, 30 * wn, dtd));
-        addLight(a.x, 1.2, a.z, NEUTRAL.ember, 1.8, 3);
+        emit(pCorpse, a.x, r, a.z, rate(2, 30 * wn, dtd));
+        addLight(a.x, 1.2, a.z, TINT.corpse, 1.8, 3);
         break;
       }
       case 'bell': {
@@ -1908,27 +1930,52 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         // Hung well clear of the Warden's head, in dull pewter: a pale glowing bell sat on top
         // of him as a white ball. The halo is a thin hoop, not a cloud.
         const y = a.y > 0 ? a.y : WARDEN_HEIGHT + 1.3;
+        const bz = skillTint(a.skill);
         bells
-          .color(0.5, 0.51, 0.55, 1, 0.06)
+          .rgb(bz, 1, 1, 0.06)
           .put(a.x, y, a.z, a.yaw, 0, swing, 0.75 * sc, 0.75 * sc, 0.75 * sc);
-        glow.rgb(NEUTRAL.silver, 1, 0.3 * (1 - a.t * 0.5), 0.2).shape(SHAPE_RING, 0.12, 0.1);
+        glow.rgb(bz, 1.4, 0.3 * (1 - a.t * 0.5), 0.2).shape(SHAPE_RING, 0.12, 0);
         glow.bill(b, a.x, y + 0.3 * sc, a.z, 1.2 * sc, 1.2 * sc);
         break;
       }
       case 'toll': {
-        // The toll spreads outward: a bright leading ring and a faint echo behind it.
-        // t = radius / max radius, scale = the current radius.
+        // t = radius / max radius, scale = the current radius. It starts on the Warden: it only
+        // brightens once it has cleared them. An echo (from a Named enemy) is fainter.
         const t = clamp01(a.t);
         const r = Math.max(0.3, sc);
-        // One clean line that thins as it travels: a sound, not a wall. It is white, where the
-        // old silver bloomed blue and read as Pinned; an echo (from a Named enemy) is fainter.
         const echo = a.part === 'echo';
         const fade = (1 - t) * (1 - t * t) * (echo ? 0.6 : 1);
-        // It starts on the Warden: no fill, and it only brightens once it has cleared them.
         const clear = clamp01((r - 0.9) / 1.1);
         const hu = hush(a.x, a.z, r, 0.3);
-        glow.rgb(NEUTRAL.white, 0.9, 0.7 * fade * clear * hu, 0.5 * hu);
-        ring(a.x, 0.1, a.z, r, 0.1 + 0.08 * (1 - t), 0, 'mine');
+        const tc = skillTint(a.skill);
+        if (a.skill === 'ossuary-choir') {
+          // A verse is sung, not rung: a loose ring of tallow notes drifting out, no line.
+          const n = Math.min(28, Math.max(8, Math.round(r * 4)));
+          const al = 0.85 * fade * clear * hu;
+          if (al < 0.01) break;
+          glow.rgb(tc, 2.2, al, 0.6 * hu).shape(SHAPE_DISC, 0.6);
+          for (let k = 0; k < n; k++) {
+            const q = ((k + 0.5 * (a.id & 1)) / n) * TAU + t * 0.6;
+            const wob = 1 + 0.06 * Math.sin(k * 2.7 + time * 3);
+            glow.ground(
+              a.x + Math.sin(q) * r * wob,
+              0.12,
+              a.z + Math.cos(q) * r * wob,
+              0.24,
+              0.24,
+              0,
+            );
+          }
+          break;
+        }
+        // A bell's toll: a bronze double ripple, the bell's mouth and its echo a step behind. A
+        // sound, not a wall: dashed and thinning as it goes, never white.
+        glow.rgb(tc, 1.9, 0.9 * fade * clear * hu, 0.45 * hu);
+        ring(a.x, 0.1, a.z, r, 0.12 + 0.1 * (1 - t), 0, 'mine');
+        if (r > 1.2) {
+          glow.rgb(tc, 1.2, 0.4 * fade * clear * hu, 0.2 * hu);
+          ring(a.x, 0.1, a.z, r - 0.45, 0.06, 0, 'mine');
+        }
         break;
       }
       case 'carve': {
@@ -1974,23 +2021,28 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       case 'bearer': {
         const bob = Math.sin(time * 4 + hash01(a.id) * 10) * 0.08;
-        // A pale shade under the coffin: a soft upright smear, dimmer than any state mark.
-        glow.rgb(NEUTRAL.silver, 0.8, 0.5, 0.4).shape(SHAPE_BEAM, 0, 0.2);
-        glow.upright(b, a.x, (a.y > 0 ? a.y - 1 : 0) + bob, a.z, 0.5 * sc, 1.5 * sc);
+        // A hooded shade of grave ash under the coffin: a dark figure with a faint ash rim, no
+        // glowing bar (the old pale smear read as one more white column).
+        const y0 = (a.y > 0 ? a.y - 1 : 0) + bob;
+        dark.rgb(NEUTRAL.soot, 1, 0.55, 0).shape(SHAPE_FLAME, 0, 0);
+        dark.upright(b, a.x, y0, a.z, 0.55 * sc, 1.5 * sc);
+        glow.rgb(skillTint(a.skill), 1, 0.3, 0.1).shape(SHAPE_FLAME, 0, 0);
+        glow.upright(b, a.x, y0 + 0.05, a.z, 0.62 * sc, 1.6 * sc);
         break;
       }
       case 'slam': {
         const t = clamp01(a.t);
         const r = Math.max(0.4, sc * (0.3 + 0.7 * Math.sqrt(t)));
         const hu = hush(a.x, a.z, r, 0.3);
-        glow.rgb(NEUTRAL.bone, 0.95, 0.7 * (1 - t) * hu, 0.5 * hu);
-        ring(a.x, 0.08, a.z, r, 0.1, 0.1, 'mine');
+        // A ring of grave dust kicked out by the coffin's weight, in ash, not a white line.
+        glow.rgb(skillTint(a.skill), 1.6, 0.75 * (1 - t) * hu, 0.35 * hu);
+        ring(a.x, 0.08, a.z, r, 0.14, 0, 'mine');
         dark.color(0.02, 0.015, 0.01, 0.6 * (1 - t), 0).shape(SHAPE_DISC, 0.5);
         dark.ground(a.x, 0.03, a.z, r * 0.6, r * 0.6, 0);
         if (t < 0.25) {
           // The weight of it: a short white crack at the centre, dust and bone thrown out.
           const hit = 1 - t / 0.25;
-          glow.rgb(NEUTRAL.bone, 1.6, 0.8 * hit, 1).shape(SHAPE_STAR, 0, 0.8);
+          glow.rgb(skillTint(a.skill), 2, 0.7 * hit, 0.6).shape(SHAPE_STAR, 0, 0.2);
           glow.bill(b, a.x, 0.5, a.z, 1.3 * hit + 0.5, 1.3 * hit + 0.5, 0.4);
           emit(pDust, a.x, 0.2, a.z, rate(3, 60, dtd));
           emitLow(pBoneUp, a.x, 0.4, a.z, rate(9, 40, dtd));
@@ -2025,12 +2077,20 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       case 'chorister': {
         const bob = Math.sin(time * 3 + a.id) * 0.1;
         const near = hushAt(a.x, a.z, 0.5);
-        glow.rgb(NEUTRAL.bone, 0.9, 0.6 * near, 0.5 * near).shape(SHAPE_BEAM, 0, 0.2);
-        glow.upright(b, a.x, Math.max(a.y, 0) + bob, a.z, 0.5 * sc, 1.6 * sc);
-        glow
-          .rgb(NEUTRAL.bone, 1.8, 0.8 * Math.abs(Math.sin(time * 4 + a.id)), 1.5)
-          .shape(SHAPE_STAR, 0, 1);
-        glow.bill(b, a.x, 2.1 * sc + bob, a.z, 0.5, 0.5, time);
+        const y0 = Math.max(a.y, 0) + bob;
+        // A hooded shade (dark), and its song: a tallow thread winding up from the mouth, which
+        // swells on each note. No bright column.
+        const sing = 0.5 + 0.5 * Math.abs(Math.sin(time * 4 + a.id));
+        const tc = skillTint(a.skill);
+        dark.rgb(NEUTRAL.soot, 1, 0.6, 0).shape(SHAPE_FLAME, 0, 0);
+        dark.upright(b, a.x, y0, a.z, 0.7 * sc, 1.8 * sc);
+        // The singing mouth: an open tallow "O" that swells on each note, and the song winding
+        // up out of it.
+        const mo = (0.42 + 0.16 * sing) * sc;
+        glow.rgb(tc, 1.8, 0.9 * near, 0.5 * near).shape(SHAPE_RING, 0.28, 0);
+        glow.bill(b, a.x, 1.4 * sc + y0, a.z, mo, mo * 1.2);
+        glow.rgb(tc, 1.5, 0.75 * sing * near, 0.5 * near).shape(SHAPE_WISP, 0, 0, time * 2 + a.id);
+        glow.upright(b, a.x, 1.55 * sc + y0, a.z, 0.6 * sc, 1.4 * sc);
         break;
       }
       case 'fence':
@@ -2048,9 +2108,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       default: {
         // An unknown part still shows: a glowing shape at the actor.
         const y = a.y > 0 ? a.y : 1;
-        glow.rgb(NEUTRAL.silver, 1, 0.5, 0.6).shape(SHAPE_DISC, 0.8);
+        glow.rgb(TINT.bone, 1, 0.5, 0.6).shape(SHAPE_DISC, 0.8);
         glow.bill(b, a.x, y, a.z, 0.6 * sc, 0.6 * sc);
-        glow.rgb(NEUTRAL.silver, 1.6, 0.8, 1.2).shape(SHAPE_STAR, 0, 1);
+        glow.rgb(TINT.bone, 1.8, 0.8, 1).shape(SHAPE_STAR, 0, 0);
         glow.bill(b, a.x, y, a.z, 0.9 * sc, 0.9 * sc, time);
       }
     }
@@ -2197,8 +2257,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       const qx = ax + (bx - ax) * u + (hash01(seed + s) - 0.5) * j;
       const qy = ay + (by - ay) * u + (hash01(seed + s + 50) - 0.5) * j;
       const qz = az + (bz - az) * u + (hash01(seed + s + 99) - 0.5) * j;
-      glow.rgb(NEUTRAL.storm, 2.4, alpha, 2.2).shape(SHAPE_BEAM, 1, 1, 1);
-      glow.beam(b, px, py, pz, qx, qy, qz, 0.13);
+      glow.rgb(NEUTRAL.yard, 2.2, alpha, 2).shape(SHAPE_BEAM, 1, 0.25, 1);
+      glow.beam(b, px, py, pz, qx, qy, qz, 0.12);
       px = qx;
       py = qy;
       pz = qz;
@@ -2214,46 +2274,56 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   const drawShrines = (view: RunView, dtd: number) => {
     const hx = view.hero.x;
     const hz = view.hero.z;
+    // Every shrine is one family (signature.ts SHRINE_SIGNATURE): the yard sigil on the ground,
+    // slowly turning, a thin column of the yard's cyan standing out of it, and the shrine's own
+    // sign at the top of the column (a font's drop, a pyre's cold flame, a storm's star). No
+    // skill is drawn with the sigil, the column or this cyan, so "the yard gave me this" reads
+    // apart from "my skill did this".
+    const c = NEUTRAL.yard;
     for (let i = 0; i < view.shrines.length; i++) {
       const s = view.shrines[i]!;
-      const c =
-        s.kind === 'pyre' ? NEUTRAL.ember : s.kind === 'storm' ? NEUTRAL.storm : NEUTRAL.silver;
       const ready = s.ready01 >= 1;
       const pulse = 0.5 + 0.5 * Math.sin(time * 2 + i * 2.1);
+      const spin = time * 0.25 + i;
       if (ready) {
-        glow.rgb(c, 1.2, 0.45 + 0.25 * pulse, 0.5);
-        ring(s.x, 0.05, s.z, 1.5, 0.09, 0, 'mine');
+        glow.rgb(c, 1.3, 0.5 + 0.25 * pulse, 0.5).shape(SHAPE_RUNE, 0.3, 0, 6);
+        glow.ground(s.x, 0.05, s.z, 1.6, 1.6, spin);
+        glow.rgb(c, 1, 0.22 + 0.12 * pulse, 0.3).shape(SHAPE_BEAM, 0, 0);
+        glow.upright(b, s.x, 0, s.z, 0.32, 3.2);
         if (s.kind === 'pyre') {
           const fl = 0.85 + 0.15 * Math.sin(time * 11 + i);
-          glow.rgb(c, 1.4, 0.9, 1.2).shape(SHAPE_FLAME, 0, 0.6);
-          glow.upright(b, s.x, 2.3, s.z, 0.6 * fl, 1.2 * fl);
+          glow.rgb(c, 1.6, 0.9, 1).shape(SHAPE_FLAME, 0, 0.2);
+          glow.upright(b, s.x, 2.6, s.z, 0.5 * fl, 1 * fl);
         } else if (s.kind === 'storm') {
-          glow.rgb(c, 1.8, 0.6 + 0.4 * pulse, 1.6).shape(SHAPE_STAR, 0, 1);
-          glow.bill(b, s.x, 2.9, s.z, 1.1, 1.1, time * 0.7);
+          glow.rgb(c, 1.8, 0.6 + 0.4 * pulse, 1.2).shape(SHAPE_STAR, 0, 0.3);
+          glow.bill(b, s.x, 3.1, s.z, 1, 1, time * 0.7);
         } else {
-          glow.rgb(c, 1.1, 0.35 + 0.2 * pulse, 0.8).shape(SHAPE_BEAM, 0.2, 0.3);
-          glow.upright(b, s.x, 1.6, s.z, 0.5, 2.6);
+          // The font's sign: a still, round bead of well-water.
+          glow.rgb(c, 1.6, 0.7 + 0.3 * pulse, 0.9).shape(SHAPE_DISC, 0.5);
+          glow.bill(b, s.x, 3.1, s.z, 0.55, 0.55);
         }
       } else {
-        // Spent: a dim arc that closes into the ring as the shrine refills.
+        // Spent: the sigil faint and still, and an arc that closes round it as it refills.
+        glow.rgb(c, 0.8, 0.18, 0.05).shape(SHAPE_RUNE, 0.1, 0, 6);
+        glow.ground(s.x, 0.05, s.z, 1.6, 1.6, i);
         const half = Math.max(0.05, Math.PI * clamp01(s.ready01));
-        glow.rgb(c, 0.7, 0.35, 0.1).shape(SHAPE_ARC, 0.06, 0, half);
-        glow.ground(s.x, 0.05, s.z, 1.5, 1.5, half);
+        glow.rgb(c, 0.9, 0.35, 0.1).shape(SHAPE_ARC, 0.06, 0, half);
+        glow.ground(s.x, 0.05, s.z, 1.85, 1.85, half);
       }
     }
     for (let i = 0; i < view.shrineFx.length; i++) {
       const f = view.shrineFx[i]!;
       if (f.kind === 'beam') {
-        // The pyre burns an elite: one unbroken pale beam from the shrine's fire to its chest,
-        // thinning as its four seconds run out.
+        // The pyre burns an elite: one unbroken beam of the yard's cold fire from the shrine to
+        // its chest, thinning as its four seconds run out.
         const fl = 0.85 + 0.15 * Math.sin(time * 31);
-        const w = (0.5 - 0.25 * clamp01(f.t)) * fl;
-        glow.rgb(NEUTRAL.ember, 1.5, 0.9, 1.8).shape(SHAPE_BEAM, 0.6, 1);
+        const w = (0.45 - 0.22 * clamp01(f.t)) * fl;
+        glow.rgb(c, 1.6, 0.85, 1.6).shape(SHAPE_BEAM, 0.6, 0.3, 1);
         glow.beam(b, f.x, 2.6, f.z, f.x2, 1.6, f.z2, w);
-        glow.rgb(NEUTRAL.emberCore, 2, 0.9, 2).shape(SHAPE_STAR, 0, 1);
-        glow.bill(b, f.x2, 1.6, f.z2, 1.6 * fl, 1.6 * fl, time * 3);
-        emit(pEmber, f.x2, 1.4, f.z2, rate(6, 40, dtd));
-        addLight(f.x2, 1.8, f.z2, NEUTRAL.ember, 2.4 * fl, 5);
+        glow.rgb(c, 2, 0.6, 1).shape(SHAPE_RUNE, 0.4, 0, 6);
+        glow.bill(b, f.x2, 1.6, f.z2, 1.4 * fl, 1.4 * fl, time * 1.5);
+        emit(pYard, f.x2, 1.4, f.z2, rate(6, 30, dtd));
+        addLight(f.x2, 1.8, f.z2, c, 2.2 * fl, 5);
       } else {
         // The storm on the hero: an arc jumps from the Warden to one of the dead, and is gone.
         const fade = 1 - clamp01(f.t);
@@ -2267,32 +2337,38 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           Math.floor(time * 24) + f.id * 7,
           fade,
         );
-        glow.rgb(NEUTRAL.storm, 2.2, fade, 2).shape(SHAPE_STAR, 0, 1);
-        glow.bill(b, f.x2, 1.1, f.z2, 1.2, 1.2, f.id);
-        if (f.t < 0.2) emitLow(pStorm, f.x2, 1.1, f.z2, 4);
-        addLight(f.x2, 1.5, f.z2, NEUTRAL.storm, 2 * fade, 4);
+        glow.rgb(c, 2, fade, 1.6).shape(SHAPE_STAR, 0, 0.3);
+        glow.bill(b, f.x2, 1.1, f.z2, 1.1, 1.1, f.id);
+        if (f.t < 0.2) emitLow(pYard, f.x2, 1.1, f.z2, 4);
+        addLight(f.x2, 1.5, f.z2, c, 2 * fade, 4);
       }
     }
-    // What the hero is carrying from a shrine, and how long is left: an arc round the feet that
-    // runs down, in the shrine's colour, with the shrine's sign riding it.
-    if (view.stormT > 0) {
-      const left = clamp01(view.stormT / STORM_SECONDS);
-      const r = WARDEN_RADIUS + 0.75;
-      const half = Math.max(0.05, Math.PI * left);
-      glow.rgb(NEUTRAL.storm, 1.6, 0.85, 1).shape(SHAPE_ARC, 0.1, 0.5, half);
-      glow.ground(hx, 0.06, hz, r, r, half);
-      for (let k = 0; k < 2; k++) {
-        const a = time * 5 + k * Math.PI;
-        glow.rgb(NEUTRAL.storm, 2, 0.9, 1.8).shape(SHAPE_STAR, 0, 1);
-        glow.bill(b, hx + Math.sin(a) * r, WARDEN_HEIGHT * 0.65, hz + Math.cos(a) * r, 0.5, 0.5, a);
+    // A shrine's gift the hero carries, and how long is left: a quiet mark from the yard. A small
+    // sigil at his feet, a little wider than his own mark, its arc running down, with the
+    // shrine's sign (the storm's star, the pyre's flame) riding round it. Held back in a press.
+    if (view.stormT > 0 || view.pyreT > 0) {
+      const r = WARDEN_RADIUS + 0.85;
+      const q = 1 - 0.5 * press * (pressOn ? 1 : 0);
+      glow.rgb(c, 1, 0.3 * q, 0.15 * q).shape(SHAPE_RUNE, 0.05, 0, 6);
+      glow.ground(hx, 0.05, hz, r, r, -time * 0.5);
+      for (let g = 0; g < 2; g++) {
+        const t = g === 0 ? view.stormT / STORM_SECONDS : view.pyreT / PYRE_SECONDS;
+        if (t <= 0) continue;
+        const rr = r + 0.15 + 0.2 * g;
+        const half = Math.max(0.05, Math.PI * clamp01(t));
+        glow.rgb(c, 1.2, 0.6 * q, 0.4 * q).shape(SHAPE_ARC, 0.08, 0, half);
+        glow.ground(hx, 0.06, hz, rr, rr, half);
+        const a = time * 2.5 + g * Math.PI;
+        const sx = hx + Math.sin(a) * rr;
+        const sz = hz + Math.cos(a) * rr;
+        if (g === 0) {
+          glow.rgb(c, 1.8, 0.8 * q, 0.8 * q).shape(SHAPE_STAR, 0, 0.2);
+          glow.bill(b, sx, WARDEN_HEIGHT * 0.55, sz, 0.42, 0.42, a);
+        } else {
+          glow.rgb(c, 1.6, 0.8 * q, 0.7 * q).shape(SHAPE_FLAME, 0, 0.2);
+          glow.upright(b, sx, WARDEN_HEIGHT * 0.4, sz, 0.22, 0.42);
+        }
       }
-    }
-    if (view.pyreT > 0) {
-      const left = clamp01(view.pyreT / PYRE_SECONDS);
-      const r = WARDEN_RADIUS + 1.0;
-      const half = Math.max(0.05, Math.PI * left);
-      glow.rgb(NEUTRAL.ember, 1.6, 0.85, 1).shape(SHAPE_ARC, 0.1, 0.5, half);
-      glow.ground(hx, 0.06, hz, r, r, half);
     }
   };
 
@@ -2410,12 +2486,14 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         )
         .put(x, y + 0.2 * worth, z, time * (2 + 6 * home) + ph * TAU, 0, 0, size, size, size);
       if (s.homing[i] && near > 0.5) {
-        // A streak behind it toward where it came from (away from the hero).
+        // A short tail behind it toward where it came from (away from the hero): a mote on its
+        // way, not a bar. A 1.4 m white-hot streak on every homing shard was most of the late
+        // night's "white bars" (w14).
         const dx = x - hx;
         const dz = z - hz;
         const l = Math.hypot(dx, dz) || 1;
-        glow.rgb(NEUTRAL.shard, 1.2, 0.6, 0.9).shape(SHAPE_BEAM, 0.4, 0.5);
-        glow.beam(b, x, y, z, x + (dx / l) * 1.4, y, z + (dz / l) * 1.4, 0.1);
+        glow.rgb(NEUTRAL.shard, 1, 0.4, 0.5).shape(SHAPE_BEAM, 0, 0);
+        glow.beam(b, x, y, z, x + (dx / l) * 0.6, y, z + (dz / l) * 0.6, 0.08);
       }
     }
   };
