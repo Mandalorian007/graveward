@@ -629,3 +629,38 @@ Fence Line (Iron), Censer (Candle) and Restless Hound (Bone). They are dealt wit
 **Frame time at the Oath** (headless Chromium, software WebGPU, two captures running at once; 5 s at speed 1): fence 71 frames (median 83 ms), hound 81 frames (67 ms), censer 95 frames (67 ms). This renderer cannot reach 60 fps, so the numbers compare the skills with each other and say nothing about a real GPU. A coffin-nails baseline died at 9:18 before its Oath, so there is no like-for-like control. The fx pool is allocated at setup; `update`/`render` do not allocate.
 
 **Not verified:** frame time on an integrated GPU; real hands.
+
+## 2026-12-14 · Wave 5: the three wave-4 skills ported onto main (ws/w5-skills2)
+
+ws/w4-skills was merged into a branch cut from main d6d52ad. There were two conflicts. In `fx/index.ts` both `createWave4` and `createWeight` were kept, and in this log both entries were kept. After that I tuned and verified against main's own `pace.test.ts`, which is unchanged.
+
+**Fixes the merge needed**
+- `rules/tally.ts`: TALLY_SKILLS gains the three ids. Without them the end report credited new-skill damage to nothing.
+- `rules/world.ts` `hurt()`: a hazard blow (i = -1) read `kind[-1]`. That gave NaN, so earth and stone deaths never reached the death sources. The fix is to use the hazard's kind.
+- `rules/skills/hound.ts`: "Up from the grave" credits the grave's owner.
+- `game/codex-seed.ts`: with 14 more chains the seeded counts reached 0, so they now floor at 1.
+
+**Tuning:** Fence Line damage is 85 → 120. Stand time is 2.5 s, the same as its cooldown. The Censer and the Hound are unchanged.
+
+**Readability:** the Hound is now ash grey (tint 0.46) with a small silver skull light. Before, it was a bone-white body with a big pale halo, which read as one of the dead and washed over the Warden. Fence pickets are iron grey and clear of the four state hues.
+
+**fx/index.ts (shared, small):** a blow from behind the Warden now draws its hurt arc and streak depth-tested (`glow`, not `top`). His body hides them, so they no longer hide him. The arc still shows round his feet. `fx/hero.test.ts` failed on the 12-skill bot path (seed 1 late max 0.31) and now passes.
+
+**Balance, 20 bot nights (`bal-N`, 9/20 dawn)**
+
+| Skill | Taken | Dawn | Damage share | Mean rank |
+|---|---|---|---|---|
+| Fence Line | 10 | 5 | 13% | 2.3 |
+| Restless Hound | 6 | 1 | 13% | 4.2 |
+| Censer | 1 | 0 | 10% | 3.0 |
+| (Grasping Plot) | 18 | 9 | 53% | 5.6 |
+
+**Censer: not solved.** I tried giving it a Pinned use, "Held for the bowl" (the Pinned take ×2 from the bowl). The bot then took it on 13 of 24 nights, which is the most of any new skill. But main's pace test failed on all 19 configs I tried (censer 13–28, fence 100–140, hound bite 95/125), so I reverted it.
+
+**Request (PM):**
+
+The bot weights chains rather than power, so a Candle-only skill is rarely picked. This needs a decision from the PM or the pace lane. The proposed DECISIONS text: "Censer uses Pinned (Held for the bowl)", with the pace thresholds re-measured afterwards.
+
+**Gate:** `NODE_ENV=development pnpm check` passes (57 files, 847 tests), including main's `pace.test.ts` unchanged. Plain `pnpm build` passes (check-dist ok). Plain `pnpm test:e2e`: 39 passed, none skipped.
+
+**Played** (practice yard, skill at rank 4 from 5:00, `bot=walk`; shots are in `docs/design/screens/local/w5-skills2/`): fence-line-5-360, censer-5-360, restless-hound-7-360, plus restless-hound-3-25 for the hound up close. All three read on their own: grey picket rows across the crowd, pale thuribles with grey smoke, and an ash-grey hound at heel that is distinct from the yellow-bone dead.

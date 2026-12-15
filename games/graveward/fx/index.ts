@@ -46,8 +46,8 @@ import { HeroGuard, type HeroProbe } from './hero';
 import { createFxMeshes } from './meshes';
 import { NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
 import { actorDraw } from './parts';
-import { createWeight, type Feel, WEIGHT } from './weight';
 import { createWave4 } from './wave4';
+import { createWeight, type Feel, WEIGHT } from './weight';
 
 export { EXPECTED_PARTS } from './parts';
 
@@ -1090,8 +1090,11 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const r = WARDEN_RADIUS + 0.9 + 0.5 * k;
           dark.rgb(NEUTRAL.soot, 1, 0.7 * fade, 0).shape(SHAPE_ARC, 0.3, 0.3, 0.75);
           dark.ground(hx, 0.08, hz, r + 0.15, r + 0.15, yaw);
-          top.rgb(NEUTRAL.danger, 2.6, fade, 1.6).shape(SHAPE_ARC, 0.22, 0.5, 0.7 * f.size);
-          top.ground(hx, 0.09, hz, r, r, yaw);
+          // A blow from behind him (further from the camera) lays its arc where his body stands
+          // in the picture: drawn depth-tested there, so he hides the arc and not the reverse.
+          const over = (f.sx - hx) * b.bx + (f.sz - hz) * b.bz < 0 ? glow : top;
+          over.rgb(NEUTRAL.danger, 2.6, fade, 1.6).shape(SHAPE_ARC, 0.22, 0.5, 0.7 * f.size);
+          over.ground(hx, 0.09, hz, r, r, yaw);
           // Who did it, however close they stand: a tight ring closing on them, and a hot streak
           // from them to the Warden's edge, so a bite out of a crush has a visible owner.
           const d = Math.hypot(f.sx - hx, f.sz - hz);
@@ -1107,8 +1110,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             const e0 = Math.min(d, WARDEN_RADIUS + 0.25);
             // (Only from close by: a blow from across the yard has its own warning.)
             if (d - e0 > 0.3 && d < 4.5) {
-              top.rgb(NEUTRAL.danger, 2.2, 0.9 * fade * fade, 1.4).shape(SHAPE_BEAM, 0.6, 0.7, 0);
-              top.beam(b, f.sx, 1.0, f.sz, hx + ux * e0, 1.0, hz + uz * e0, 0.2 * f.size);
+              over.rgb(NEUTRAL.danger, 2.2, 0.9 * fade * fade, 1.4).shape(SHAPE_BEAM, 0.6, 0.7, 0);
+              over.beam(b, f.sx, 1.0, f.sz, hx + ux * e0, 1.0, hz + uz * e0, 0.2 * f.size);
             }
           }
           break;

@@ -52,7 +52,7 @@ export function seededSave(kind: SeedKind): SaveData {
   CHAIN_IDS.forEach((id, i) => {
     if (!all && i % 2 === 1) return;
     seen.push(`chain:${id}`);
-    codex.chains[id] = all ? 4100 - i * 410 : 60 - i * 6;
+    codex.chains[id] = all ? Math.max(1, 4100 - i * 205) : Math.max(1, 60 - i * 3);
   });
   codex.seen = [...new Set(seen)].sort();
   codex.totalSlain = Object.values(codex.dead).reduce((n, d) => n + (d?.slain ?? 0), 0);

@@ -214,7 +214,9 @@ const LEG = 0.56;
 const HOUND_SIZE = 1.45;
 /** Bone and iron as tints of the nail mesh, whose own colour is mid iron. */
 const IRON_TINT = [0.74, 0.74, 0.76] as const;
-const LEG_TINT = [1.5, 1.4, 1.15] as const;
+const LEG_TINT = [0.6, 0.59, 0.58] as const;
+/** The hound's body: its bone mesh greyed to ash, darker than any of the dead. */
+const HOUND_TINT = [0.46, 0.45, 0.44] as const;
 
 export function createWave4(renderer: Renderer, material: Material, kit: Wave4Kit): Wave4Fx {
   const make = (g: Geometry, label: string) => renderer.createMesh({ ...g, label });
@@ -382,8 +384,13 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
     const lift = (bound ? Math.abs(Math.sin(ph)) * 0.16 : Math.abs(Math.sin(ph)) * 0.04) - under;
     const pitch =
       gait === 4 ? -0.7 * (1 - grown) : bound ? Math.sin(ph + 0.6) * 0.14 : gait === 3 ? -0.1 : 0;
-    const lit = gait === 5 ? 0.1 : 0.16;
-    hounds.color(1.12, 1.1, 1.05, 1, lit).put(a.x, lift * s, a.z, a.yaw, pitch, 0, s, s, s);
+    // Old, smoke-dark bone, not the pale of the dead: a hound reads as a low dark shape with one
+    // silver light, so it is never taken for one of them in a crowd, and never washes over the
+    // Warden at heel.
+    const lit = gait === 5 ? 0.02 : 0.04;
+    hounds
+      .color(HOUND_TINT[0], HOUND_TINT[1], HOUND_TINT[2], 1, lit)
+      .put(a.x, lift * s, a.z, a.yaw, pitch, 0, s, s, s);
     // Four legs: a bound swings each pair together, a trot swings the diagonals.
     for (let k = 0; k < 4; k++) {
       const front = k < 2;
@@ -407,14 +414,12 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
     }
     dark.color(0, 0, 0, 0.36, 0).shape(SHAPE_DISC, 0.7);
     dark.ground(a.x, 0.02, a.z, 0.3 * s, 0.75 * s, a.yaw);
-    // A pale light in the skull: the one bright point, so a hound is found at a glance.
+    // A silver light in the skull: the one bright point, so a hound is found at a glance.
     const hx = a.x + sy * 0.7 * s;
     const hz = a.z + cy * 0.7 * s;
     const hy = (0.86 + lift) * s + Math.sin(-pitch) * 0.7 * s;
-    glow.rgb(NEUTRAL.bone, 0.22, 0.5, 0.1).shape(SHAPE_DISC, 0.95);
-    glow.bill(b, a.x, 0.6 * s, a.z, 2.1 * s, 1.5 * s);
-    glow.rgb(NEUTRAL.bone, 2.2, 1, 1.4).shape(SHAPE_STAR, 0, 1);
-    glow.bill(b, hx, hy, hz, 0.42, 0.42);
+    glow.rgb(NEUTRAL.silver, 1.4, 1, 1).shape(SHAPE_STAR, 0, 1);
+    glow.bill(b, hx, hy, hz, 0.24, 0.24);
     if (gait === 4) kit.dust(a.x, 0.2, a.z, rate(3, 50, dt));
     else if (gait === 5) kit.bone(a.x, 0.4 * s, a.z, rate(3, 40, dt));
     else if (gait === 2) kit.dust(a.x - sy * 0.5 * s, 0.1, a.z - cy * 0.5 * s, rate(3, 10, dt));

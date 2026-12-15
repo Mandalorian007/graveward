@@ -22,7 +22,7 @@ import type { World } from '../world';
 import { endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './common';
 
 export const FENCE = {
-  damage: 85,
+  damage: 120,
   cooldown: 2.5,
   pickets: 7,
   /** Rank 3. */

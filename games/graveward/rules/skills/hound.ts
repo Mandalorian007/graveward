@@ -252,6 +252,7 @@ export function createHound(): SkillRuntime {
                 g.z,
                 h.x,
                 h.z,
+                g.skill,
               );
             }
           }

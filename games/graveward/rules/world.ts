@@ -895,10 +895,11 @@ export class World {
       return 0;
     }
     const dmg = amount * (1 - h.guard);
-    this.tally.hurt(this.time, dmg, h.hp, this.en.view.kind[i]!, attack, elite);
+    const kindIdx = i >= 0 ? this.en.view.kind[i]! : kindIfNone;
+    this.tally.hurt(this.time, dmg, h.hp, kindIdx, attack, elite);
     h.hp = Math.max(0, h.hp - dmg);
     h.hurtT = 0;
-    const by = ENEMY_KINDS[i >= 0 ? this.en.view.kind[i]! : kindIfNone]!;
+    const by = ENEMY_KINDS[kindIdx]!;
     this.lastHurtBy = by;
     this.lastHurtAttack = attack;
     if (this.flags.graveShroud && h.shroudCd <= 0 && h.hp < h.hpMax * P.shroudBelow) {
