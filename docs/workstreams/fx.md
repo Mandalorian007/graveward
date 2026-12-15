@@ -341,3 +341,28 @@ Probe (the new test), after: worst frame 18% of the box (seed 1), mean 1.2 to 2.
 - Palette (PM): a hue for "you were hit" that is not a state hue and not the warnings' white, if one can be spared.
 - ui: the "Move" hint should not sit where the first chain lands.
 - Settings: there is no separate reduced-motion switch; fx reads `shake` and `reducedFlashes`.
+
+## Wave 6 (2026-12-14): find the hero in the late crowd (branch ws/w6-read)
+
+**Problem.** From 8:00 on (seed 13, seed 7's Funeral March, seed 9's candles) the hero was lost among pale struck Brutes, our own white toll and slam rings, and candle rims.
+
+**Changed**
+- `fx/index.ts`: a soot pool (2.6 m disc, alpha 0.72, alpha-blended) under the hero, drawn after the glow and before trails and particles, so it darkens our own light round his feet. It is thinned (x0.4) whenever he stands in an enemy warning, so a warning is never dimmed. Our own toll and slam rings, ring flashes and candle rims are hushed (to 0.3 to 0.5) where they pass within about 3 m of him; far away they are unchanged.
+- `art/dead.ts`: hit flash softer past 120 dead on screen (down to 0.35) and softer still within 4 m of the hero (to 0.4). The flash still shows on every struck body.
+- `art/warden.ts`, `art/lamplighter.ts`: the outline of the hidden hero 0.42 to 0.6 (reads through a mausoleum roof).
+- `fx/hero.ts`: `HeroProbe.around()`: mean light our fx leave on the ground 0.9 to 2.1 m round his feet, after the pool, warnings left out; `aroundBy` splits it by glow shape.
+- Test: `AROUND_MEAN = 0.12` in `heroNights` (seeds 1 to 8, both windows); the rule-off run of seed 3 must exceed it. Late-night means were 0.09 to 0.22 before; now 0.04 to 0.10 (rule off: 0.145 / 0.133). Cover bounds unchanged; share max 0.07 to 0.24.
+
+**Perf** (1366x768, dpr 1, x1; the machine was shared with other lanes' e2e, so later rows are noisy): seed 13 at 480 s 59.8 fps, work 1.4/2.2 ms, gpu 4.3/5.1 (before 55.7, 1.3/4.6, 4.0/4.9); at 540 s 58.7 fps, work 1.6/3.1, gpu 4.9/5.8 (before 55.8, 1.5/3.2, 4.8/5.9). Heap 0 kB/s. One extra instanced quad.
+
+**Shots** `docs/design/screens/local/w6-read/{before,final}/` (s7-warden-t540, s13-lamplighter-t510, s9-lamplighter-t540).
+
+**Still wrong, worst first**
+1. At 390x844 the night is letterboxed into a strip and the hero is tiny (scene camera/layout, not fx).
+2. The Lamplighter's olive coat is low contrast among candles; the pool helps, her own colour does not.
+3. Behind a roof the hero is still only an outline.
+4. Damage numbers in state hues (a pink Named hit) can sit on him.
+
+**Requests**
+- Scene: a portrait camera that fills the screen.
+- Art (Lamplighter): a lighter or warmer coat edge, if the palette allows.

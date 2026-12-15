@@ -105,6 +105,8 @@ class BatchBase {
   under: BatchBase | null = null;
   /** This batch is alpha-blended (it darkens), not additive. */
   darkens = false;
+  /** This batch is the dark pool under the hero, drawn after the glow (the probe reads it). */
+  veil = false;
 
   constructor(renderer: Renderer, mesh: Mesh, material: Material, cap: number, shadow: boolean) {
     this.cap = cap;
@@ -165,14 +167,14 @@ class BatchBase {
       this.ip.emissive = e * keep;
       this.list.set(this.n, this.m, this.ip);
       if (this.probe !== null) {
-        this.probe.add(this.m, this.tint, this.prm, this.onTop, this.darkens);
+        this.probe.add(this.m, this.tint, this.prm, this.onTop, this.darkens, this.veil);
       }
       this.tint[3] = a;
       this.ip.emissive = e;
     } else {
       this.list.set(this.n, this.m, this.ip);
       if (this.probe !== null) {
-        this.probe.add(this.m, this.tint, this.prm, this.onTop, this.darkens);
+        this.probe.add(this.m, this.tint, this.prm, this.onTop, this.darkens, this.veil);
       }
     }
     this.n++;

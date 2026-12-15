@@ -31,7 +31,7 @@ import { createGhostMaterial, createRigMaterial } from './rig';
 /** Seconds the Warden's hurt flash and flinch last. */
 const HURT_FLASH = 0.25;
 /** Strength of the outline of his hidden shape (a solid part shows as two layers). */
-const GHOST_ALPHA = 0.42;
+const GHOST_ALPHA = 0.6;
 /** The ring under him: metres across, and how far above the ground it is drawn. */
 const HALO_SIZE = 1.9;
 const HALO_Y = 0.05;

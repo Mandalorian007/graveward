@@ -166,7 +166,7 @@ describe('fx cost at the density cap', () => {
       frame.lights = lights;
       fx.draw(frame, r.camera, v, 1);
       r.endFrame();
-      expect(r.stats.drawCalls).toBeLessThanOrEqual(20);
+      expect(r.stats.drawCalls).toBeLessThanOrEqual(21);
       inst += fx.stats.instances;
       cover += fx.stats.cover;
       maxInst = Math.max(maxInst, fx.stats.instances);

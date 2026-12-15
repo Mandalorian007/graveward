@@ -147,6 +147,9 @@ const CHAIN_GAP = 0.3;
 const KILL_BURST = 7;
 /** A ring wider than this (m) is drawn as a line of strips, not a quad (see `ringLine`). */
 const LINE_RING = 1.7;
+/** The shade under the hero (`drawVeil`): its radius (m) and its darkest, at his feet. */
+const VEIL_R = 2.6;
+const VEIL_ALPHA = 0.72;
 
 interface Flash {
   kind: number;
@@ -231,6 +234,11 @@ function hash01(n: number): number {
   return (h >>> 0) / 4294967296;
 }
 
+function smoothstep(a: number, b: number, v: number): number {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
 function clamp01(v: number): number {
   return v < 0 ? 0 : Math.min(v, 1);
 }
@@ -265,6 +273,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   // Room for every chain arc the flash pool can hold (13 quads each) and the Named sigils.
   const top = new GlowBatch(renderer, meshes.quad, glowMat.top, 1024);
   const dark = new GlowBatch(renderer, meshes.quad, glowMat.dark, 512);
+  // The shade the hero stands in: drawn after the glow, so the rings and pools round his feet
+  // fall quiet where he is and he reads against dark ground in the thickest crowd.
+  const veil = new GlowBatch(renderer, meshes.quad, glowMat.dark, 4);
   const nails = new SolidBatch(renderer, meshes.nail, solidMat, 1024, false);
   const spades = new SolidBatch(renderer, meshes.spade, solidMat, 16);
   const wheels = new SolidBatch(renderer, meshes.wheel, solidMat, 16);
@@ -373,6 +384,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   // A warning on the ground that reaches the Warden is drawn under him, not over him.
   top.under = glow;
   dark.darkens = true;
+  veil.darkens = true;
+  veil.veil = true;
   // Nothing may hide the Warden: every glow quad is dimmed by how much of him it would cover.
   const guard = new HeroGuard(basis);
   glow.guard = guard;
@@ -905,6 +918,50 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       glow.ground(x, y, z, r, r, 0);
     }
   };
+  /**
+   * How loud one of our own rings may be where it passes the hero's feet: 1 when its line stays
+   * clear of him, down to `floor` when it runs right under him. Our rings are what buried him in
+   * the late night (a toll, a slam, a level-up and a dozen candle rims at once); away from him
+   * they keep their full strength, so where a ring reaches is still told true.
+   */
+  const hush = (x: number, z: number, r: number, floor: number) => {
+    if (!guard.on) return 1;
+    const d = Math.abs(Math.hypot(x - guard.x, z - guard.z) - r);
+    return floor + (1 - floor) * smoothstep(0.6, 3.2, d);
+  };
+  /**
+   * The dark pool he stands in, after the glow: soot, soft-edged, no bloom. Over a warning that
+   * reaches him it thins to a trace, so the warning's own fill stays as the rules draw it (its
+   * outline is drawn again over everything regardless).
+   */
+  const drawVeil = (view: RunView) => {
+    if (!guard.on) return;
+    const hx = view.hero.x;
+    const hz = view.hero.z;
+    let threat = 0;
+    for (let i = 0; i < view.telegraphs.length; i++) {
+      const tg = view.telegraphs[i]!;
+      if (tg.kind === 'rise') continue;
+      let d = Math.hypot(hx - tg.x, hz - tg.z);
+      if (tg.kind === 'charge') {
+        // A lane: how far he stands from its middle line.
+        const ux = Math.sin(tg.yaw);
+        const uz = Math.cos(tg.yaw);
+        const along = Math.min(tg.len, Math.max(0, (hx - tg.x) * ux + (hz - tg.z) * uz));
+        d = Math.hypot(hx - tg.x - ux * along, hz - tg.z - uz * along);
+      }
+      if (d < tg.r + 0.3) threat = 1;
+    }
+    veil.color(
+      NEUTRAL.soot[0],
+      NEUTRAL.soot[1],
+      NEUTRAL.soot[2],
+      VEIL_ALPHA * (1 - 0.6 * threat),
+      0,
+    );
+    veil.shape(SHAPE_DISC, 0.85);
+    veil.ground(hx, 0.11, hz, VEIL_R, VEIL_R, 0);
+  };
   // Fence Line, Censer and Restless Hound draw themselves (wave4.ts) with these shared batches.
   const wave4 = createWave4(renderer, solidMat, {
     nails,
@@ -1046,7 +1103,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         case F_RING: {
           // A thin line that opens out: its width is in metres, so a big ring stays a line.
           const r = (0.4 + 0.6 * Math.sqrt(k)) * f.size;
-          glow.color(f.r * 1.6, f.g * 1.6, f.b * 1.6, fade * 0.8, 1.2);
+          const hu = hush(f.x, f.z, r, 0.35);
+          glow.color(f.r * 1.6, f.g * 1.6, f.b * 1.6, fade * 0.8 * hu, 1.2 * hu);
           ring(f.x, f.y, f.z, r, 0.16, 0.3);
           break;
         }
@@ -1304,7 +1362,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           // The pool: a thin rim at the true reach of Candlelight, fainter the more candles there
           // are. No wash inside it: the candle's own light and the flames on the dead say enough,
           // and a stack of washes buried the hero.
-          glow.rgb(c, 1.2, 0.36 * fade * rimQuiet, 0.3);
+          const hu = hush(g.x, g.z, g.r, 0.5);
+          glow.rgb(c, 1.2, 0.36 * fade * rimQuiet * hu, 0.3 * hu);
           ring(g.x, 0.035, g.z, g.r, 0.06, 0);
           break;
         }
@@ -1556,7 +1615,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         const fade = (1 - t) * (1 - t * t) * (echo ? 0.6 : 1);
         // It starts on the Warden: no fill, and it only brightens once it has cleared them.
         const clear = clamp01((r - 0.9) / 1.1);
-        glow.rgb(NEUTRAL.white, 0.9, 0.7 * fade * clear, 0.5);
+        const hu = hush(a.x, a.z, r, 0.3);
+        glow.rgb(NEUTRAL.white, 0.9, 0.7 * fade * clear * hu, 0.5 * hu);
         ring(a.x, 0.1, a.z, r, 0.1 + 0.08 * (1 - t), 0);
         break;
       }
@@ -1611,7 +1671,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       case 'slam': {
         const t = clamp01(a.t);
         const r = Math.max(0.4, sc * (0.3 + 0.7 * Math.sqrt(t)));
-        glow.rgb(NEUTRAL.bone, 0.95, 0.7 * (1 - t), 0.5);
+        const hu = hush(a.x, a.z, r, 0.3);
+        glow.rgb(NEUTRAL.bone, 0.95, 0.7 * (1 - t) * hu, 0.5 * hu);
         ring(a.x, 0.08, a.z, r, 0.1, 0.1);
         dark.color(0.02, 0.015, 0.01, 0.6 * (1 - t), 0).shape(SHAPE_DISC, 0.5);
         dark.ground(a.x, 0.03, a.z, r * 0.6, r * 0.6, 0);
@@ -2096,6 +2157,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       glow.probe = p;
       top.probe = p;
       dark.probe = p;
+      veil.probe = p;
     },
     setGuard(on) {
       guardOn = on;
@@ -2139,6 +2201,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       glow.begin();
       top.begin();
       dark.begin();
+      veil.begin();
       for (let i = 0; i < solids.length; i++) solids[i]!.begin();
       lightsUsed = 0;
       heroLit = 0;
@@ -2171,6 +2234,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       dark.draw(frame);
       for (let i = 0; i < solids.length; i++) solids[i]!.draw(frame);
       glow.draw(frame);
+      drawVeil(view);
+      veil.draw(frame);
       spadeTrail.draw(frame);
       fireTrail.draw(frame);
       if (trailWarm > 0) {
@@ -2197,6 +2262,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       glow.dispose();
       top.dispose();
       dark.dispose();
+      veil.dispose();
       for (let i = 0; i < solids.length; i++) solids[i]!.dispose();
       spadeTrail.destroy();
       fireTrail.destroy();

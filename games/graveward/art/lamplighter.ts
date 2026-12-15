@@ -26,7 +26,7 @@ import { createGhostMaterial, createRigMaterial } from './rig';
 import { WARDEN_BODY_ORDER, WARDEN_GHOST_ORDER } from './warden';
 
 const HURT_FLASH = 0.25;
-const GHOST_ALPHA = 0.42;
+const GHOST_ALPHA = 0.6;
 const FOOT_RING = 1.9;
 const HALO_Y = 0.05;
 const TURN_RATE = 16;

@@ -25,6 +25,12 @@ export const SHARE_MAX = 0.25;
 export const SHARE_MEAN = 0.03;
 /** The most light fx's point lights may throw on his chest (1 = a full-strength white light). */
 export const LIGHT_MAX = 1.4;
+/**
+ * The most our own skill light may leave, on average over a window, on the ground round his feet
+ * (probe.around: rings 0.9 to 2.1 m, after the dark pool under him; enemy warnings left out).
+ * Before the pool and the hush every late window sat between 0.09 and 0.22.
+ */
+export const AROUND_MEAN = 0.12;
 
 /** The two windows every seed is read over: late at night, and the Bell-Eater's rise. */
 export const WINDOWS = [
@@ -41,6 +47,11 @@ export interface Seen {
   light: number;
   /** What covered him on the worst frame (probe.by). */
   worst: string;
+  /** Light our fx left on the ground round his feet (probe.around), mean and worst frame. */
+  aroundMean: number;
+  aroundMax: number;
+  /** Mean light round his feet per glow shape (probe.aroundBy), for reading a failure. */
+  aroundBy: string;
 }
 
 /**
@@ -75,7 +86,11 @@ export function night(
     over: 0,
     light: 0,
     worst: '',
+    aroundMean: 0,
+    aroundMax: 0,
+    aroundBy: '',
   }));
+  const aroundBy = windows.map(() => new Float32Array(32));
   const start = windows[0]![1];
   const end = windows[windows.length - 1]![2];
   for (let step = 0; step < end * 60 * 2; step++) {
@@ -128,6 +143,11 @@ export function night(
       }
     }
     if (share > 0.1) out.over++;
+    const around = probe.around();
+    out.aroundMean += around;
+    if (around > out.aroundMax) out.aroundMax = around;
+    const by = aroundBy[w]!;
+    for (let i = 0; i < 32; i++) by[i] = by[i]! + probe.aroundBy[i]!;
     let lit = 0;
     for (const l of lights.points) {
       const d = Math.hypot(
@@ -141,7 +161,18 @@ export function night(
     out.light = Math.max(out.light, lit);
   }
   fx.dispose();
-  for (const s of seen) s.mean /= Math.max(1, s.frames);
+  for (const s of seen) {
+    s.mean /= Math.max(1, s.frames);
+    s.aroundMean /= Math.max(1, s.frames);
+  }
+  for (let w = 0; w < seen.length; w++) {
+    const s = seen[w]!;
+    const by = aroundBy[w]!;
+    for (let i = 0; i < 32; i++) {
+      const v = by[i]! / Math.max(1, s.frames);
+      if (v >= 0.005) s.aroundBy += ` ${i}:${v.toFixed(3)}`;
+    }
+  }
   return { seen, errors: fake.errors };
 }
 
@@ -152,7 +183,8 @@ export function logSeen(what: string, s: Seen): void {
   if (!env?.FX_LOG) return;
   console.log(
     `${what}: frames ${s.frames} share max ${s.max.toFixed(2)} mean ${s.mean.toFixed(3)} ` +
-      `over a tenth ${s.over} light ${s.light.toFixed(2)} worst ${s.worst}`,
+      `over a tenth ${s.over} light ${s.light.toFixed(2)} around mean ${s.aroundMean.toFixed(3)} ` +
+      `max ${s.aroundMax.toFixed(2)} (by${s.aroundBy}) worst ${s.worst}`,
   );
 }
 
@@ -177,6 +209,7 @@ export function heroNights(label: string, seeds: readonly number[]): Map<number,
           expect(s.max, `${what}: worst frame (${s.worst})`).toBeLessThanOrEqual(SHARE_MAX);
           expect(s.mean, `${what}: mean share`).toBeLessThanOrEqual(SHARE_MEAN);
           expect(s.light, `${what}: light on his chest`).toBeLessThanOrEqual(LIGHT_MAX);
+          expect(s.aroundMean, `${what}: light round his feet`).toBeLessThanOrEqual(AROUND_MEAN);
         }
       }, 120_000);
     }
