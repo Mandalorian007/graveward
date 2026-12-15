@@ -42,3 +42,130 @@ export function framePull(aspect: number, baseDist: number): number {
 export function sideReach(aspect: number, dist: number): number {
   return dist * TAN_HALF * aspect;
 }
+
+/** The Bell-Eater's half-width on the ground (m), counted when it is beside the skill bar. */
+const BELL_HALF_W = 2.5;
+/** Ground kept between the Bell-Eater's feet and the top of the skill bar (m). */
+const BELL_FEET = 1;
+/** Heights kept clear of the HUD (m): the Bell-Eater's bell (its horns may go under the boss
+ * plate), and the warden to his plume. */
+const BELL_BODY = 4;
+const HERO_TALL = 2.4;
+/** Ground kept between the warden's feet and the top of the skill bar (m). */
+const HERO_FEET = 1;
+/** The camera may stand at most this many times further back to keep the pair framed. */
+const CLEAR_MAX_PULL = 1.3;
+
+/** Where the camera's focus goes so the Bell-Eater is not under the HUD (`clearOfBar`). */
+export interface BarFrame {
+  /** Focus, metres up the screen from the warden, on the ground. */
+  up: number;
+  /** How many times further back than now the camera stands. */
+  pull: number;
+}
+
+/** The screen line at `ndcY` (+1 top) meets the ground `k * dist` m up the screen from the focus,
+ * and a point `y` m high `y * m` m nearer. */
+function lineK(ndcY: number, pitch: number): number {
+  const a = Math.atan(ndcY * TAN_HALF);
+  return Math.sin(pitch) / Math.tan(pitch - a) - Math.cos(pitch);
+}
+function lineM(ndcY: number, pitch: number): number {
+  return 1 / Math.tan(pitch - Math.atan(ndcY * TAN_HALF));
+}
+/**
+ * After the rise the camera only leans toward the Bell-Eater, so it can end up under the skill
+ * bar (bottom centre, below `bands.bottom`) or under the boss plate (the top band). This moves
+ * the focus up or down the screen just far enough that its feet stand `BELL_FEET` above the bar
+ * and its body below the top band, without ever putting the warden under the banner or the bar;
+ * when they will not all fit, the camera stands back, up to `CLEAR_MAX_PULL` times.
+ * Everything is measured on the ground, up the screen (world +x, -z) from the warden, at the
+ * camera's current distance `dist` and `pitch`.
+ *
+ * `up0` is where the focus would be anyway; `bellUp` and `bellSide` are the Bell-Eater's feet,
+ * up the screen from the warden and across the screen from the focus. Writes `out`.
+ */
+export function clearOfBar(
+  out: BarFrame,
+  up0: number,
+  bellUp: number,
+  bellSide: number,
+  dist: number,
+  pitch: number,
+  aspect: number,
+  bands: {
+    readonly top: number;
+    readonly bannerBottom: number;
+    readonly bottom: number;
+    readonly centre: number;
+  },
+): BarFrame {
+  out.up = up0;
+  out.pull = 1;
+  if (!(dist > 0) || !(aspect > 0)) return out;
+  // Under the bar or beside it, and on the screen or off its side, each with a metre of give
+  // either way so the camera eases.
+  const halfW = dist * TAN_HALF * aspect;
+  const side = Math.abs(bellSide) - BELL_HALF_W;
+  const under = Math.min(1, Math.max(0, (bands.centre * 2 * halfW + 1 - side) / 2));
+  const seen = Math.min(1, Math.max(0, (halfW + 1 - side) / 2));
+  if (seen <= 0) return out;
+  // Ground per metre of camera distance to the top band, the banner and the bar.
+  const tTop = 1 - 2 * bands.top;
+  const tBan = 1 - 2 * bands.bannerBottom;
+  const kTop = lineK(tTop, pitch);
+  const kBan = lineK(tBan, pitch);
+  const kBar = lineK(1 - 2 * bands.bottom, pitch);
+  const heroUp = HERO_TALL * lineM(tBan, pitch);
+  const bellLo = bellUp + BELL_BODY * lineM(tTop, pitch);
+  const bellHi = bellUp - BELL_FEET;
+  // Beside the bar only its body counts; under it, its feet too. Blend the two.
+  fitBell(out, up0, bellLo, Number.POSITIVE_INFINITY, heroUp, dist, kTop, kBan, kBar);
+  const besideUp = out.up;
+  const besidePull = out.pull;
+  fitBell(out, up0, bellLo, bellHi, heroUp, dist, kTop, kBan, kBar);
+  const w = seen;
+  out.up = up0 + (besideUp + (out.up - besideUp) * under - up0) * w;
+  out.pull = 1 + (besidePull + (out.pull - besidePull) * under - 1) * w;
+  return out;
+}
+
+/**
+ * The focus (up the screen from the warden) and the pull back that keep the Bell-Eater between
+ * `lo` and `hi` and the warden clear of the HUD (`clearOfBar`). Each bound on the focus is
+ * `a - s * dist * k` for a camera `s` times further back:
+ *
+ *   at least  heroUp - s d kBan       the warden's head under the banner
+ *   at least  lo - s d kTop           the Bell-Eater's body under the boss plate
+ *   at most   -HERO_FEET - s d kBar   the warden's feet over the bar
+ *   at most   hi - s d kBar           the Bell-Eater's feet over the bar
+ */
+function fitBell(
+  out: BarFrame,
+  up0: number,
+  lo: number,
+  hi: number,
+  heroUp: number,
+  dist: number,
+  kTop: number,
+  kBan: number,
+  kBar: number,
+): void {
+  // Only the Bell-Eater's bounds ever pull the camera back: the warden's always fit.
+  let pull = 1;
+  if (lo - dist * kTop > hi - dist * kBar)
+    pull = Math.max(pull, (lo - hi) / (dist * (kTop - kBar)));
+  if (heroUp - dist * kBan > hi - dist * kBar) {
+    pull = Math.max(pull, (heroUp - hi) / (dist * (kBan - kBar)));
+  }
+  if (lo - dist * kTop > -HERO_FEET - dist * kBar) {
+    pull = Math.max(pull, (lo + HERO_FEET) / (dist * (kTop - kBar)));
+  }
+  pull = Math.min(CLEAR_MAX_PULL, pull);
+  const d = dist * pull;
+  // The Bell-Eater's bounds first, then the warden's, which always win.
+  let up = Math.max(Math.min(up0, hi - d * kBar), lo - d * kTop);
+  up = Math.max(Math.min(up, -HERO_FEET - d * kBar), heroUp - d * kBan);
+  out.up = up;
+  out.pull = pull;
+}

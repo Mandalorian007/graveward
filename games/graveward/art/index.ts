@@ -135,6 +135,19 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
       lights.points.length = 0;
 
       // The yard first: it finds the braziers near enough to the Warden to burn this frame.
+      // The yard keeps a clearing round the Bell-Eater too, while it is up.
+      let bellUp = false;
+      if (view.bossPhase > 0) {
+        const e = view.enemies;
+        for (let i = 0; i < e.count; i++) {
+          if (e.kind[i] === BELL && e.phase[i] !== 2) {
+            yard.bossAt(e.x[i], e.z[i], true);
+            bellUp = true;
+            break;
+          }
+        }
+      }
+      if (!bellUp) yard.bossAt(0, 0, false);
       yard.draw(frame, time, view.hero.x, view.hero.z);
 
       // Braziers: an uneven flicker, the sum of two sines and a fast jitter. Only the nearest
