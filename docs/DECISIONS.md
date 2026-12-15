@@ -173,3 +173,12 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - Between hunts a hound at heel snaps at the nearest of the dead within 1.8 m (one snap per 0.8 s for the whole pack).
   - Amends D-015: the Ossuarist's life is 105 (was 110), to hold class parity (D-009) after the Hound change.
 - **Why:** a plain Ossuarist who started with the Hound fell before 2:30 on 6 of 9 nights; and life rising for no visible reason breaks "readable without a manual".
+
+## D-022: One warning colour; numbers keep off the HUD and the hero; the dead thin round the hero
+- **Date:** 2026-12-15. **Status:** active. Amends D-010, D-019, D-020.
+- **Decision:**
+  - Every enemy warning (telegraphs, rise rings, falling stones, earth hands, boss beats and rage) is one violet, WARN `#d066f5`, with a solid rim, filling from rim to centre as impact nears. No sparkle or star on any warning. It sits at least 45° of OK hue from the four states, UI_GOLD and the three classes (`fx/warn-hue.test.ts`). The hero's own rings stay pale, dashed and faint. Red marks only blows that landed.
+  - Damage numbers: normal hits small and ash; chain payoffs keep their state colour at no more than 1.3× a normal number; no number over a HUD piece or inside the hero's 1 m pocket.
+  - In a press, the dead between the camera and the hero thin to a stipple within about 1.2 m of him (never more than 72% of a body; Brutes and knights less; the Bell-Eater never). They still hit him.
+  - On a laptop the camera puts the hero's feet at the middle of the play area the HUD leaves.
+- **Why:** the w11 critic lost the hero from 7:00, read a deadly warning as a pickup, and lost the life value under a number.
