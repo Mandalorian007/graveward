@@ -191,3 +191,15 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - The mixer starts at most 26 one-shot sounds in any second; lower-priority sounds give way first; warnings are never dropped, only queued.
   - The end screen offers the same class again or the class choice.
 - **Why:** the w11 critic lost a boss wind-up under a level-up panel, and gold on every card meant nothing.
+
+## D-024: No unseen deaths: a burst cap, Brute wind-ups, threat marks
+- **Date:** 2026-12-15. **Status:** active. Amends D-016 (lantern mend) and D-018 tuning.
+- **Decision:**
+  - The hero loses at most 50% of life in any 3 s. While the cap is blocking blows, nothing mends.
+  - To keep nights hard: the late damage ramp is steeper; headstones and earth hands (both telegraphed) hit harder; shard mend is 0.33; the Lamplighter's lantern mends 0.75 a second.
+  - Brutes plant, rear back and light pale ash for 0.55 s before every blow or throw. Stepping out dodges the blow, and pinning cancels it.
+  - Grave Knights and the Bell-Eater carry a name tag. Off screen, an edge pointer gives the name and distance.
+  - Under 30% life the orb beats and the screen edge pulses, faster under 15%.
+  - Contract (additive): `EnemyView.wind01?: Float32Array`.
+- **Why:** the w11 critic died to Brutes without seeing the blow coming, losing 65-90% of life in the worst 3 s.
+- **Open:** the plain Lamplighter reaches dawn on 18 of 30 nights against a target of 10-15; this goes to the w13 skill balance.
