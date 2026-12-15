@@ -272,3 +272,7 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - Open Gate's line says what it does: "Twice the dead, twice the shards. You level up faster."
 - **Why:** the user found that the dead spawned all round at once, so play stayed in a small circle. A 90° way out is now open in 64–84% of seconds, against 5–56% before, and every driver covers more ground.
 - **Open:** the plain Warden reaches dawn on 7 of 30 nights, Plot carries about half of most builds, and surrounds leave no readable gap. All three go to w14-balance.
+
+- **Held (w14, end of night):**
+  - **The surround gap (branch ws/w14-surround-gap):** each ring leaves one 72° way out on the open side. It works, but on its own it tips class parity: a kiting Warden reaches dawn on 17 of 32 nights against the Lamplighter's 26. It needs a Warden tune before it lands.
+  - **The balance commit on ws/w14-balance:** it meets its targets (plain Warden 10 of 30 dawns, no skill's mean share over 40%) but breaks 8 checks. It waits for a tuning pass.

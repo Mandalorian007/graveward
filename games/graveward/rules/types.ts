@@ -243,7 +243,10 @@ export interface Shrine {
 export interface Telegraph {
   id: number;
   enemyId: number;
-  /** `rise` is the Veiled Helm's warning: an elite climbs out here when `t` reaches 1. */
+  /**
+   * `rise` marks where the dead climb out when `t` reaches 1: the Veiled Helm's elite, or one
+   * mark of a surround's 2 s warning (D-031).
+   */
   kind: 'cleave' | 'slam' | 'charge' | 'toll' | 'rise' | 'stone' | 'earth';
   x: number;
   z: number;
