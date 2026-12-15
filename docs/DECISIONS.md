@@ -250,3 +250,12 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - `scripts/perf-load.mjs` is the cold-load measure: Fast 3G + 4x CPU and unthrottled, gzipped like Pages, median of 5.
 - **Why:** the user found the first load slow. Title clickable went from 1.85 s to 1.21 s unthrottled and from 8.2 s to 6.1 s on Fast 3G. Content now shows at 72 ms instead of 1.6 s.
 - **Open:** script download (462 kB gzip) is the largest remaining cost; splitting the night out needs async scene loading in `game/flow.ts`.
+
+## D-030: Skills read by size, shape, underlay and motion, never by white
+- **Date:** 2026-12-15. **Status:** active. Amends D-028.
+- **Decision:**
+  - A skill carries its identity by silhouette size, shape, a dark underlay and motion, never by brightness or white. Every skill must be findable and nameable in a quiet frame at 1366x768 and 390x844.
+  - The Brutes' grave crosses are dark weathered wood.
+  - Level-up, union, vow and boss death use a tallow crown (`F_CROWN`, tallow particles), not a white pillar. The pillar is kept for the Named state.
+- **Why:** after D-028, six skills were faint rather than distinct.
+- **Open:** the Restless Hound is bone among bone dead.

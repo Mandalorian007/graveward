@@ -197,6 +197,12 @@ const F_PUFF = 7;
 const F_POP = 8;
 /** The Warden was hurt: an arc at their feet on the side it came from, and a ring on who did it. */
 const F_HURT = 9;
+/**
+ * A rite or a level: a crown of warm tallow tongues round the Warden's feet with a slow spiral
+ * of motes climbing out of it. Not a white shaft: the silver pillar read as one more white bar
+ * beside the shrines' column and the old skill beams (w14b).
+ */
+const F_CROWN = 10;
 /** A chain not seen for this long is news again and gets the full arc. */
 const CHAIN_FRESH = 8;
 /** At most one hurt mark this often: a crowd chewing on the Warden is one pulse, not a strobe. */
@@ -612,13 +618,13 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     drag: 0.5,
     emissive: 2,
   });
-  const pSilver = emitter({
+  const pTallow = emitter({
     shape: { kind: 'sphere', radius: 0.4 },
     speed: [2, 6],
     life: [0.4, 0.9],
     size: [0.12, 0.01],
-    colorStart: col(NEUTRAL.silver, 3, 1),
-    colorEnd: col(NEUTRAL.silver, 1, 0),
+    colorStart: col(TINT.tallow, 2.2, 1),
+    colorEnd: col(TINT.tallow, 0.8, 0),
     gravity: [0, 1, 0],
     drag: 2,
     emissive: 2,
@@ -687,7 +693,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
    * set each draw) they come at `BOSS_OWN_LIGHT` of their brightness and half their bloom, like
    * the rest of our marks (hero.ts BOSS_OWN_LOUD), so its warnings stay the loudest thing.
    */
-  const ownWhite: EmitParams[] = [pSpark, pSilver, pStorm, pShard];
+  const ownWhite: EmitParams[] = [pSpark, pTallow, pStorm, pShard];
   let bossUp = false;
   /**
    * Our own bright particles, which the press holds back near the hero (hero.ts `PRESS_LOUD`).
@@ -695,7 +701,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
    */
   const ownBright: EmitParams[] = [
     pSpark,
-    pSilver,
+    pTallow,
     pStorm,
     pShard,
     pEmber,
@@ -1020,9 +1026,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       case 'level': {
         // A thin shaft and one ring: the hero stays visible inside it.
-        flash(F_PILLAR, heroX(), 0, heroZ(), 0.7, NEUTRAL.silver, 1, true);
-        flash(F_RING, heroX(), 0.06, heroZ(), 0.6, NEUTRAL.silver, 2.4);
-        emit(pSilver, heroX(), 0.5, heroZ(), 20);
+        flash(F_CROWN, heroX(), 0, heroZ(), 0.8, TINT.tallow, 1, true);
+        flash(F_RING, heroX(), 0.06, heroZ(), 0.6, TINT.tallow, 2.4);
+        emit(pTallow, heroX(), 0.5, heroZ(), 20);
         break;
       }
       case 'elite-rise': {
@@ -1057,10 +1063,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       case 'union':
       case 'vow': {
-        flash(F_PILLAR, heroX(), 0, heroZ(), 0.9, NEUTRAL.silver, 1.4, true);
-        flash(F_RING, heroX(), 0.06, heroZ(), 0.9, NEUTRAL.silver, 4.5);
+        flash(F_CROWN, heroX(), 0, heroZ(), 1.0, TINT.tallow, 1.4, true);
+        flash(F_RING, heroX(), 0.06, heroZ(), 0.9, TINT.tallow, 4.5);
         flash(F_RING, heroX(), 0.06, heroZ(), 0.7, NEUTRAL.bone, 3);
-        emit(pSilver, heroX(), 0.6, heroZ(), 40);
+        emit(pTallow, heroX(), 0.6, heroZ(), 40);
         break;
       }
       case 'boss': {
@@ -1086,9 +1092,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           flash(F_COLUMN, x, 0, z, 0.7, WARN, 2.2, true);
           emit(pSoot, x, 2.5, z, 60);
         } else {
-          flash(F_RING, x, 0.06, z, 1.4, NEUTRAL.silver, 10);
-          flash(F_PILLAR, x, 0, z, 1.2, NEUTRAL.silver, 2.4, true);
-          emit(pSilver, x, 2, z, 80);
+          flash(F_RING, x, 0.06, z, 1.4, TINT.tallow, 10);
+          flash(F_CROWN, x, 0, z, 1.4, TINT.tallow, 2.4, true);
+          emit(pTallow, x, 2, z, 80);
           emit(pBoneUp, x, 2, z, 40);
         }
         break;
@@ -1447,6 +1453,35 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           glow.color(f.r * 1.6, f.g * 1.6, f.b * 1.6, fade * 0.55, 1.4).shape(SHAPE_BEAM, 0.3, 0.5);
           glow.upright(b, f.x, f.y, f.z, 0.6 * f.size, h);
           if (f.light) addLight(f.x, 2, f.z, fcol(f), 2 * fade, 6);
+          break;
+        }
+        case F_CROWN: {
+          // Six tongues of tallow flame stand up in a ring and lean outward as they burn down;
+          // motes climb a slow spiral out of the ring. The Warden stands clear in the middle.
+          const r = 0.95 * f.size;
+          const up = Math.min(1, k * 6);
+          const tall = (1.1 + 0.5 * (1 - k)) * f.size * up;
+          glow.color(f.r * 1.5, f.g * 1.5, f.b * 1.5, fade * 0.8, 0.5).shape(SHAPE_FLAME, 0, 0);
+          for (let j = 0; j < 6; j++) {
+            const q = (j / 6) * TAU + k * 1.2;
+            glow.upright(b, f.x + Math.sin(q) * r, f.y, f.z + Math.cos(q) * r, 0.34 * f.size, tall);
+          }
+          glow.color(f.r * 1.8, f.g * 1.8, f.b * 1.8, fade * 0.9, 0.6).shape(SHAPE_DISC, 0.5);
+          for (let j = 0; j < 8; j++) {
+            const v = (k * 1.6 + j / 8) % 1;
+            const q = v * TAU * 1.5 + (j & 1) * Math.PI;
+            const rr = r * (1 - 0.4 * v);
+            const s = 0.16 * f.size * (1 - v);
+            glow.bill(
+              b,
+              f.x + Math.sin(q) * rr,
+              0.3 + v * 3.2 * f.size,
+              f.z + Math.cos(q) * rr,
+              s,
+              s,
+            );
+          }
+          if (f.light) addLight(f.x, 1.5, f.z, fcol(f), 1.6 * fade, 6);
           break;
         }
         case F_COLUMN: {
@@ -1931,11 +1966,30 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         // of him as a white ball. The halo is a thin hoop, not a cloud.
         const y = a.y > 0 ? a.y : WARDEN_HEIGHT + 1.3;
         const bz = skillTint(a.skill);
+        // w14b: big enough to find at a glance. A dark backing gives the bronze its edge on any
+        // ground, and two bronze sound-arcs beat out from its sides as it swings: a bell, rung.
+        dark.color(0.02, 0.015, 0.01, 0.55, 0).shape(SHAPE_DISC, 0.55);
+        dark.bill(b, a.x, y + 0.25 * sc, a.z, 1.7 * sc, 1.7 * sc);
         bells
-          .rgb(bz, 1, 1, 0.06)
-          .put(a.x, y, a.z, a.yaw, 0, swing, 0.75 * sc, 0.75 * sc, 0.75 * sc);
-        glow.rgb(bz, 1.4, 0.3 * (1 - a.t * 0.5), 0.2).shape(SHAPE_RING, 0.12, 0);
-        glow.bill(b, a.x, y + 0.3 * sc, a.z, 1.2 * sc, 1.2 * sc);
+          .rgb(bz, 1.35, 1, 0.1)
+          .put(a.x, y, a.z, a.yaw, 0, swing, 1.05 * sc, 1.05 * sc, 1.05 * sc);
+        glow.rgb(bz, 1.7, 0.55 * (1 - a.t * 0.5), 0.3).shape(SHAPE_RING, 0.1, 0);
+        glow.bill(b, a.x, y + 0.3 * sc, a.z, 1.6 * sc, 1.6 * sc);
+        const beat = Math.abs(Math.sin(a.t * TAU * 2));
+        glow.rgb(bz, 1.8, 0.7 * beat * (1 - a.t * 0.6), 0.3);
+        for (let side = -1; side <= 1; side += 2) {
+          const off = (0.75 + 0.35 * beat) * sc * side;
+          glow.shape(SHAPE_ARC, 0.22, 0, 0.7);
+          glow.bill(
+            b,
+            a.x + b.rx * off,
+            y + 0.2 * sc,
+            a.z + b.rz * off,
+            0.9 * sc,
+            0.9 * sc,
+            -side * 1.571,
+          );
+        }
         break;
       }
       case 'toll': {
@@ -2013,10 +2067,53 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       case 'coffin': {
         const y = a.y;
-        coffins.color(1, 1, 1, 1, 0.12).put(a.x, y, a.z, a.yaw, 0, 0, sc, sc, sc);
+        const march = a.skill === 'funeral-march';
+        // Pallbearers carry bare wood. The Funeral March carries it under a black pall with a
+        // bronze border, and leaves a trodden path of bronze footfalls behind it (w14b): the
+        // two processions told apart at a glance, by their cloth and their wake.
+        if (march) coffins.color(0.28, 0.25, 0.24, 1, 0.04);
+        else coffins.color(1, 1, 1, 1, 0.12);
+        coffins.put(a.x, y, a.z, a.yaw, 0, 0, sc, sc, sc);
         // Its shadow on the ground, so its height reads.
-        dark.color(0.0, 0.0, 0.0, 0.45, 0).shape(SHAPE_DISC, 0.6);
-        dark.ground(a.x, 0.02, a.z, 0.6 * sc, 1.2 * sc, a.yaw);
+        dark.color(0.0, 0.0, 0.0, 0.55, 0).shape(SHAPE_DISC, 0.6);
+        dark.ground(a.x, 0.02, a.z, 0.8 * sc, 1.5 * sc, a.yaw);
+        if (march) {
+          const tc = skillTint(a.skill);
+          const fx = Math.sin(a.yaw);
+          const fz = Math.cos(a.yaw);
+          // The pall's bronze hem along both long edges of the lid.
+          glow.rgb(tc, 1.8, 0.8, 0.3).shape(SHAPE_BEAM, 0, 0);
+          for (let side = -1; side <= 1; side += 2) {
+            const ox = fz * side * 0.3 * sc;
+            const oz = -fx * side * 0.3 * sc;
+            glow.beam(
+              b,
+              a.x + ox - fx * 0.95 * sc,
+              y + 0.32 * sc,
+              a.z + oz - fz * 0.95 * sc,
+              a.x + ox + fx * 0.95 * sc,
+              y + 0.32 * sc,
+              a.z + oz + fz * 0.95 * sc,
+              0.07,
+            );
+          }
+          // The trodden path: paired footfalls behind it, fading with distance.
+          for (let j = 1; j <= 6; j++) {
+            const d = 0.8 + j * 0.65;
+            const al = 0.6 * (1 - j / 7);
+            glow.rgb(tc, 1.5, al, 0.15).shape(SHAPE_DISC, 0.5);
+            for (let side = -1; side <= 1; side += 2) {
+              glow.ground(
+                a.x - fx * d + fz * side * 0.5,
+                0.05,
+                a.z - fz * d - fx * side * 0.5,
+                0.16,
+                0.24,
+                a.yaw,
+              );
+            }
+          }
+        }
         break;
       }
       case 'bearer': {
@@ -2024,10 +2121,19 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         // A hooded shade of grave ash under the coffin: a dark figure with a faint ash rim, no
         // glowing bar (the old pale smear read as one more white column).
         const y0 = (a.y > 0 ? a.y - 1 : 0) + bob;
-        dark.rgb(NEUTRAL.soot, 1, 0.55, 0).shape(SHAPE_FLAME, 0, 0);
-        dark.upright(b, a.x, y0, a.z, 0.55 * sc, 1.5 * sc);
-        glow.rgb(skillTint(a.skill), 1, 0.3, 0.1).shape(SHAPE_FLAME, 0, 0);
-        glow.upright(b, a.x, y0 + 0.05, a.z, 0.62 * sc, 1.6 * sc);
+        // w14b: a full-height figure with a lit rim, so four of them read as a crowd of mourners
+        // and not as nothing; a pool of shadow under each one stands it on the ground.
+        const tc = skillTint(a.skill);
+        dark.color(0, 0, 0, 0.45, 0).shape(SHAPE_DISC, 0.6);
+        dark.ground(a.x, 0.02, a.z, 0.55 * sc, 0.55 * sc, 0);
+        glow.rgb(tc, 1.4, 0.7, 0.2).shape(SHAPE_FLAME, 0, 0);
+        glow.upright(b, a.x, y0, a.z, 0.86 * sc, 2.05 * sc);
+        dark.rgb(NEUTRAL.soot, 1, 0.85, 0).shape(SHAPE_FLAME, 0, 0);
+        dark.upright(b, a.x, y0 + 0.04, a.z, 0.7 * sc, 1.9 * sc);
+        // Two pale points in the hood: someone is under there.
+        glow.rgb(tc, 2, 0.8, 0.4).shape(SHAPE_DISC, 0.5);
+        glow.bill(b, a.x - b.rx * 0.08 * sc, y0 + 1.45 * sc, a.z - b.rz * 0.08 * sc, 0.07, 0.07);
+        glow.bill(b, a.x + b.rx * 0.08 * sc, y0 + 1.45 * sc, a.z + b.rz * 0.08 * sc, 0.07, 0.07);
         break;
       }
       case 'slam': {

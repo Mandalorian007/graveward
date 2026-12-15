@@ -211,9 +211,10 @@ const NAIL_MID = 0.0125;
 /** Pickets stand this tall, and the hound's legs are this long (at scale 1). */
 const PICKET = 2.1;
 const LEG = 0.56;
-const HOUND_SIZE = 1.45;
+const HOUND_SIZE = 1.75;
 /** Bone and iron as tints of the nail mesh, whose own colour is mid iron. */
-const IRON_TINT = [0.74, 0.74, 0.76] as const;
+/** Black wrought iron (w14b): the pale grey pickets read as a row of white bars. */
+const IRON_TINT = [0.3, 0.3, 0.33] as const;
 const LEG_TINT = [0.6, 0.59, 0.58] as const;
 /** The hound's body: its bone mesh greyed to ash, darker than any of the dead. */
 const HOUND_TINT = [0.46, 0.45, 0.44] as const;
@@ -285,9 +286,13 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
       const tall = PICKET * (0.92 + 0.16 * ((j & 1) ^ 1));
       const x = a.x + sx * off;
       const z = a.z + cz * off;
-      nails.color(IRON_TINT[0], IRON_TINT[1], IRON_TINT[2], 1, 0.05);
+      nails.color(IRON_TINT[0], IRON_TINT[1], IRON_TINT[2], 1, 0.02);
       // Head down in the earth, point to the sky.
-      spike(x, -0.2 - (1 - rise) * tall + drv * 0.4, z, a.yaw, -HALF_PI, tall, 3.1);
+      const foot = -0.2 - (1 - rise) * tall + drv * 0.4;
+      spike(x, foot, z, a.yaw, -HALF_PI, tall, 3.4);
+      // Each point glows rust-hot from the forge: a row of spearheads, read against any ground.
+      glow.rgb(TINT.rust, 2.2, 0.85 * rise * sink, 0.5).shape(SHAPE_DISC, 0.5);
+      glow.upright(b, x, foot + tall - 0.3, z, 0.16, 0.4);
       if (t < 0.05 || drv > 0.5) {
         kit.dust(x, 0.2, z, rate(0, 30, dt));
         kit.bone(x, 0.3, z, rate(1, 14, dt));
@@ -312,9 +317,9 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
       a.x + sx * (half + 0.3),
       a.z + cz * (half + 0.3),
       0.04,
-      0.34 + 0.3 * flash,
+      0.5 + 0.3 * flash,
     );
-    glow.rgb(TINT.rust, 1 + 1.6 * flash, (0.1 + 0.6 * flash) * sink, 0.15 + 0.6 * flash);
+    glow.rgb(TINT.rust, 1.3 + 1.6 * flash, (0.3 + 0.5 * flash) * sink, 0.2 + 0.6 * flash);
     glow.shape(SHAPE_BEAM, 0.6, 0, 0);
     glow.strip(
       a.x - sx * (half + 0.3),
@@ -431,14 +436,25 @@ export function createWave4(renderer: Renderer, material: Material, kit: Wave4Ki
         1.5 * s,
       );
     }
-    dark.color(0, 0, 0, 0.36, 0).shape(SHAPE_DISC, 0.7);
-    dark.ground(a.x, 0.02, a.z, 0.3 * s, 0.75 * s, a.yaw);
-    // A cold ash light in the skull: the one bright point, so a hound is found at a glance.
+    dark.color(0, 0, 0, 0.5, 0).shape(SHAPE_DISC, 0.7);
+    dark.ground(a.x, 0.02, a.z, 0.42 * s, 0.9 * s, a.yaw);
+    // An ash rim round the whole body so the low dark shape has an edge on dark ground (w14b).
+    glow.rgb(TINT.ash, 1.5, 0.45, 0.1).shape(SHAPE_DISC, 0.75);
+    glow.ground(a.x, 0.04, a.z, 0.5 * s, 0.95 * s, a.yaw);
+    dark.color(0, 0, 0, 0.55, 0).shape(SHAPE_DISC, 0.7);
+    dark.ground(a.x, 0.05, a.z, 0.4 * s, 0.82 * s, a.yaw);
+    // Two cold eyes in the skull: the bright points, so a hound is found at a glance.
     const hx = a.x + sy * 0.7 * s;
     const hz = a.z + cy * 0.7 * s;
     const hy = (0.86 + lift) * s + Math.sin(-pitch) * 0.7 * s;
-    glow.rgb(TINT.bone, 2, 1, 0.8).shape(SHAPE_STAR, 0, 0);
-    glow.bill(b, hx, hy, hz, 0.24, 0.24);
+    glow.rgb(TINT.bone, 2.2, 1, 0.8).shape(SHAPE_STAR, 0, 0);
+    glow.bill(b, hx + cy * 0.09 * s, hy, hz - sy * 0.09 * s, 0.2, 0.2);
+    glow.bill(b, hx - cy * 0.09 * s, hy, hz + sy * 0.09 * s, 0.2, 0.2);
+    if (gait === 2) {
+      // On the chase: a wake of thrown earth streaming behind it.
+      dark.color(0.03, 0.025, 0.02, 0.45, 0).shape(SHAPE_BEAM, 0, 0, 0);
+      dark.strip(a.x, a.z, a.x - sy * 2.2 * s, a.z - cy * 2.2 * s, 0.03, 0.22 * s);
+    }
     if (gait === 4) kit.dust(a.x, 0.2, a.z, rate(3, 50, dt));
     else if (gait === 5) kit.bone(a.x, 0.4 * s, a.z, rate(3, 40, dt));
     else if (gait === 2) kit.dust(a.x - sy * 0.5 * s, 0.1, a.z - cy * 0.5 * s, rate(3, 10, dt));
