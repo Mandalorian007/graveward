@@ -32,7 +32,7 @@ export const NIGHT_RULES: Record<NightRuleId, NightRule> = {
   'dry-fonts': {
     id: 'dry-fonts',
     name: 'The fonts are dry',
-    text: 'The two fonts will not heal you tonight.',
+    text: 'The fonts will not heal you tonight.',
     params: { fontHeal: 0 },
   },
   'quick-dead': {

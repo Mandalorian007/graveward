@@ -13,9 +13,12 @@
  * Movement is transforms and opacity only (CSS variables on transforms, Web Animations for the
  * one-shot flashes); nothing here reads layout.
  */
+
 import type { AnchorCamera, Floats } from '@thunderclap-engine/engine/ui';
+import { attackWords } from '../content/codex';
 import { SKILLS } from '../content/skills';
 import type {
+  EnemyKind,
   GearId,
   GearSlot,
   HurtAttack,
@@ -30,7 +33,6 @@ import { STATE_COLOR } from '../rules/types';
 import { HERO } from '../rules/world';
 import { bandsFor, type HudBands } from './bands';
 import {
-  ATTACK_WORD,
   CHAIN_COUNT,
   chainCopy,
   clock,
@@ -845,11 +847,12 @@ export function buildHud(ctx: HudCtx): HudView {
     tagLeft = TAG_SECONDS;
   }
 
-  function hurtFlash(amount: number, attack: HurtAttack): void {
+  function hurtFlash(amount: number, by: EnemyKind, attack: HurtAttack): void {
     const n = hurtNums[hurtNext]!;
     hurtFigures[hurtNext]!.textContent = minusStr(amount);
     // A blow that was drawn on the ground first is named, so you know which shape hit you.
-    const word = ATTACK_WORD[attack];
+    // "Lunge" for a wraith's or knight's run: the same words the death line and the report use.
+    const word = attackWords(by, attack).short;
     const w = hurtWords[hurtNext]!;
     if (w.textContent !== word) w.textContent = word;
     hurtNext = (hurtNext + 1) % hurtNums.length;
@@ -1187,7 +1190,7 @@ export function buildHud(ctx: HudCtx): HudView {
             teach.cast();
             break;
           case 'hurt':
-            if (e.amount > 0) hurtFlash(e.amount, e.attack);
+            if (e.amount > 0) hurtFlash(e.amount, e.by, e.attack);
             break;
           case 'chain': {
             // The name and the state it passes through come from the chain table.

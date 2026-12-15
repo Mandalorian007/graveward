@@ -51,10 +51,14 @@ test('the codex opens from the title, turns its pages by keyboard, and Esc retur
   await tap(page, 'ArrowRight');
   await expect(codex).toHaveAttribute('data-section', 'things');
   await tap(page, 'ArrowRight');
+  await expect(codex).toHaveAttribute('data-section', 'yard');
+  // The yard is known from the start: a new player can read the four marks before a night.
+  await expect(codex.locator('.gw-cx-page')).toContainText('Fresh graves');
+  await tap(page, 'ArrowRight');
   await expect(codex).toHaveAttribute('data-section', 'records');
   await expect(codex.locator('.gw-cx-page')).toContainText('Nights played');
   await tap(page, 'ArrowLeft');
-  await expect(codex).toHaveAttribute('data-section', 'things');
+  await expect(codex).toHaveAttribute('data-section', 'yard');
 
   await tap(page, 'Escape');
   await expect(screen(page, 'title')).toBeAttached();
@@ -135,7 +139,7 @@ test.describe('on a phone', () => {
     await codex.locator('.gw-cx-item').nth(4).tap();
     await expect(codex.locator('.gw-cx-page')).toContainText('Bell-Eater');
     await shot(page, 'w4-codex/e2e-phone-dead');
-    for (const s of ['skills', 'things', 'records']) {
+    for (const s of ['skills', 'things', 'yard', 'records']) {
       await codex.locator(`.gw-cx-tab[data-section="${s}"]`).tap();
       await expect(codex).toHaveAttribute('data-section', s);
       await shot(page, `w4-codex/e2e-phone-${s}`);
@@ -144,6 +148,62 @@ test.describe('on a phone', () => {
     await expect(screen(page, 'title')).toBeAttached();
   });
 });
+
+/** The bestiary's depth and the yard's pages, read at the three sizes the game is played at. */
+for (const vp of [
+  { name: 'desktop', width: 1366, height: 768 },
+  { name: 'portrait', width: 390, height: 844 },
+  { name: 'landscape', width: 844, height: 390 },
+]) {
+  test.describe(`the codex at ${vp.width}x${vp.height}`, () => {
+    test.use({ viewport: { width: vp.width, height: vp.height } });
+
+    test('each of the dead says its blows, its time and its marks; the yard explains the rest', async ({
+      page,
+    }) => {
+      await boot(page, DEV_URL);
+      const codex = await openSeeded(page, 'all');
+      const pageEl = codex.locator('.gw-cx-page');
+      const dir = `w7-codex/${vp.name}`;
+      // All five pages are in reach at every size.
+      for (const s of ['dead', 'skills', 'things', 'yard', 'records']) {
+        await expect(codex.locator(`.gw-cx-tab[data-section="${s}"]`)).toBeInViewport({
+          ratio: 0.9,
+        });
+      }
+      for (const [i, key] of [
+        'shambler',
+        'wraith',
+        'brute',
+        'grave-knight',
+        'bell-eater',
+      ].entries()) {
+        await codex.locator(`.gw-cx-item[data-key="dead:${key}"]`).click();
+        await expect(pageEl).toContainText('When it comes');
+        await expect(pageEl.locator('.gw-cx-blow').first()).toBeVisible();
+        await expect(pageEl.locator('.gw-cx-mark').first()).toBeAttached();
+        if (i === 1 || i === 3) await shot(page, `${dir}/dead-${key}`);
+      }
+      await expect(pageEl).toContainText('At dawn');
+
+      await codex.locator('.gw-cx-tab[data-section="yard"]').click();
+      await expect(codex).toHaveAttribute('data-section', 'yard');
+      for (const key of [
+        'state:pinned',
+        'signs:ground',
+        'hazard:earth',
+        'place:font',
+        'mode:daily',
+      ]) {
+        await codex.locator(`.gw-cx-item[data-key="${key}"]`).click();
+        await expect(pageEl).not.toContainText('undefined');
+        await expect(pageEl).not.toContainText('NaN');
+        await shot(page, `${dir}/yard-${key.replace(':', '-')}`);
+      }
+      await expect(pageEl).toContainText('The fonts will not heal you tonight.');
+    });
+  });
+}
 
 test('a pad turns pages with the bumpers and B goes back', async ({ page }) => {
   // A stand-in pad: the game polls navigator.getGamepads each frame.

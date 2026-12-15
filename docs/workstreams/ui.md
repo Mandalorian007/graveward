@@ -238,3 +238,40 @@ I swept every menu and panel at 390x844, 844x390, 1366x768 and 1920x1080. Screen
 - `docs/design/ossuary.md`: "The Warden's hand" is now "The gravedigger's hand", and "the warden" in the intro is now "you".
 
 **Left.** On scroll areas, the ossuary at 1920 cuts its last shelf mid-row, and the codex record tiles at 1366 do the same. The dot on the codex Finds tab sits slightly off. On wide phones, the letterboxing comes from the scene, not the UI. The two-card gear offer at 390 sits centred, with an empty band above it.
+## Wave 7: codex complete and true (2026-12-14)
+
+**Audit, and what was wrong.**
+- Wraith lore said it lunges "late in the night". In fact it lunges from 1:00 at a warden who stands still, and at anyone from 6:00.
+- Lore hardcoded "about six/five minutes" and the Bell-Eater's "under half / three times". These are now computed from `NIGHT`, `NIGHT_STAGES`, `LUNGE` and `BOSS`.
+- Wraith and Grave Knight lunges were called a "charge" in the death line, the end report and the HUD hurt word. They now say "lunge" everywhere, through `attackWords(by, attack)` in `content/codex.ts`. The Bell-Eater keeps "charge".
+- The daily rule "dry fonts" said "The two fonts". The yard now has many fonts, so it says "The fonts will not heal you tonight."
+- The four states, the hazards, the warning shapes, the shrines, open graves, the reliquary, the gate, the classes and the modes had no codex page.
+
+**What was added.**
+- Each of the dead has a page with:
+  - "How it hurts you": each blow by name, with how hard it lands (from its damage over hero life) and its warning.
+  - "When it comes": computed from the night tables.
+  - "The marks on it": how long a pin holds it (from `pinMul`), the `HEAVY_BLOW` cap on elites, and the state behaviours from the rules.
+- A fifth codex section, "The yard", always known:
+  - the four marks (who leaves each, and what each user does with it)
+  - warnings on the ground (all seven telegraph shapes)
+  - thrown headstones and hands from the earth
+  - fonts, pyre, storm shrine, open graves, reliquary and gate
+  - the classes
+  - a night, the daily night (every rule listed), the practice yard and the Ossuary (earning rates from `EARN`)
+- All numbers come from the rules and content. Lore and marks carry no digits, and a test enforces this.
+
+**Coverage test.** `ui/codex-coverage.test.ts` reads `HurtAttack`, the Telegraph kinds, `StateId`, `ClassId` and `NightRuleId` from `rules/types.ts?raw`. It fails if any of the following lacks codex words or a report noun: an enemy kind, a blow, a warning shape, a shrine kind, a skill, union or vow (plus `useText` for each state it uses), a chain, keepsake, gear piece, rite, class or daily rule. It also checks that the tally's `ATTACKS` matches `HurtAttack` and fits in 3 bits. It builds a death by every blow of every kind, elite and not, through `buildReport`.
+
+**Shared files touched.**
+- `rules/run.ts` (`deathText` uses `attackWords`)
+- `rules/tally.ts` (`ATTACKS` exported)
+- `ui/report.ts` (`ATTACK_NOUN` replaced)
+- `ui/copy.ts` (`ATTACK_WORD` derived from the codex; the death tip)
+- `ui/hud.ts` (`hurtFlash` takes `by`; this adds no allocation)
+- `content/daily.ts` (the dry-fonts text)
+- `tests/e2e/codex.spec.ts`
+
+**Requests.**
+- Gear copy still hardcodes numbers that `params` do not hold (Headsman's Axe "10% slower", Mourning Plate "30% more life"). The gear lane should move them into `params`.
+- The unions lane: new unions and vows need `blurb` and `useText`, and the coverage test will say so.
