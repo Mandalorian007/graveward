@@ -4,8 +4,16 @@
  * steps out of every telegraph, walks to a font when hurt, seals open graves when it is safe,
  * and keeps off the fence and the stones. Cards are picked by a simple score.
  */
-import { skillSlotsUsed, towardUnion, towardVow, VOW_SKILL } from './build';
-import type { Card, Choice, Run, RunInput, Telegraph } from './types';
+import { GEAR, isGearId } from '../content/gear';
+import {
+  gearMatches,
+  gearUsable,
+  skillSlotsUsed,
+  towardUnion,
+  towardVow,
+  VOW_SKILL,
+} from './build';
+import type { Card, Choice, GearId, Run, RunInput, Telegraph } from './types';
 import { districtAt, YARD_DISTRICTS, YARD_HOME_RADIUS, YARD_OBSTACLES, yardDepth } from './yard';
 
 /** Enemy kinds by index: 3 Grave Knight, 4 Bell-Eater. */
@@ -282,6 +290,31 @@ export function scoreCard(run: Run, c: Card): number {
   }
 }
 
+/**
+ * A plain reading of the two cards in a casket: a piece for an empty slot beats one that would
+ * replace what you wear, a piece that works with your skills beats one that does not, and a
+ * piece that does nothing for this build comes last. Ties go to the left card.
+ */
+function pickGear(run: Run, items: readonly GearId[]): GearId {
+  const b = run.build;
+  let best = items[0]!;
+  let bs = Number.NEGATIVE_INFINITY;
+  for (const id of items) {
+    if (!isGearId(id)) continue;
+    let s = 0;
+    if (!b.gear[GEAR[id].slot]) s += 2;
+    if (!gearUsable(b, id)) s -= 5;
+    else if (gearMatches(b, id)) s += 1;
+    // The bot never stands still, so Restless Boots are only ever the faster half.
+    if (id === 'restless-boots') s += 2;
+    if (s > bs) {
+      bs = s;
+      best = id;
+    }
+  }
+  return best;
+}
+
 export function botChoice(run: Run): Choice | null {
   const p = run.pending;
   if (!p) return null;
@@ -301,7 +334,7 @@ export function botChoice(run: Run): Choice | null {
     }
     case 'reliquary':
       if (p.union) return { kind: 'union' };
-      return p.items[0] ? { kind: 'gear', gearId: p.items[0] } : null;
+      return p.items.length > 0 ? { kind: 'gear', gearId: pickGear(run, p.items) } : null;
     case 'rite':
       return { kind: 'rite', rite: p.rites.includes('mourning') ? 'mourning' : p.rites[0]! };
     case 'dawn':

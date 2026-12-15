@@ -31,6 +31,7 @@ import {
   joinNames,
   keepsakeName,
   riteCopy,
+  SLOT_NAME,
   skillName,
   UNION_PARTS,
 } from './copy';
@@ -465,7 +466,7 @@ export function buildReport(r: RunResult, x: ReportExtras = {}): Report {
   }
   for (const slot of GEAR_SLOTS) {
     const id = r.build.gear[slot];
-    if (id) items.push({ type: 'gear', id: slot, name: gearName(id), detail: '' });
+    if (id) items.push({ type: 'gear', id, name: gearName(id), detail: SLOT_NAME[slot] });
   }
   for (const rite of r.build.rites) {
     items.push({ type: 'rite', id: rite as RiteId, name: riteCopy(rite).name, detail: 'Rite' });

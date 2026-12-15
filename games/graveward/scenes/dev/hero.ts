@@ -6,13 +6,15 @@
  * URL: `&who=warden|lamplighter|knight|bell|none`, `&yaw=deg` (0 faces the camera, 180 shows the back),
  * `&dist=metres` (camera distance; the game uses 22, and 27 with the Bell-Eater up),
  * `&walk=1`, `&state=idle|hurt|ward|rise|die|rage|cast`, `&t=seconds` (into the rise or the death),
- * `&at=x,z`, `&pause=1`, `&through=0`, `&crowd=N` (the dead chasing the Warden from the camera's side).
+ * `&at=x,z`, `&pause=1`, `&through=0`, `&crowd=N` (the dead chasing the Warden from the camera's side),
+ * `&gear=id,id` (what the Warden wears; each id finds its own slot).
  * `window.__gwHero.set({...})` changes any of them without a reload; `frames` counts frames drawn.
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { createWorldArt } from '../../art';
 import { emptyEnemies, emptyRunView } from '../../art/horde';
+import { GEAR, type GearItemId } from '../../content/gear';
 import type { GwCtx } from '../../game/ctx';
 
 type Who = 'warden' | 'lamplighter' | 'knight' | 'bell' | 'none';
@@ -30,6 +32,8 @@ interface HeroDev {
   pause: boolean;
   /** Draw the Warden's shape through what hides him (`&through=0` turns it off). */
   through: boolean;
+  /** Gear ids he wears, comma separated. */
+  gear: string;
   x: number;
   z: number;
   frames: number;
@@ -85,6 +89,7 @@ export default function heroScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
     t: Number(q.get('t') ?? 0),
     pause: q.get('pause') === '1',
     through: q.get('through') !== '0',
+    gear: q.get('gear') ?? '',
     x: ax || 0,
     z: az || 0,
     frames: 0,
@@ -94,6 +99,17 @@ export default function heroScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
   };
   if (!(dev.who in KIND)) dev.who = 'warden';
   window.__gwHero = dev;
+  let worn = '';
+  const wear = (): void => {
+    if (dev.gear === worn) return;
+    worn = dev.gear;
+    const kit: Record<string, string> = {};
+    for (const id of worn.split(',')) {
+      const item = GEAR[id as GearItemId];
+      if (item) kit[item.slot] = id;
+    }
+    view.hero.gear = kit;
+  };
   let time = 0;
   let lastCast = 0;
   const eye = new Float32Array(3);
@@ -150,6 +166,7 @@ export default function heroScene(ctx: GwCtx): Scene<unknown, Frame, Camera> {
           lastCast = time;
           art.heroCast();
         }
+        wear();
         e.count = crowd;
         for (let i = 0; i < crowd; i++) {
           e.x[i] = dev.x + offX[i];

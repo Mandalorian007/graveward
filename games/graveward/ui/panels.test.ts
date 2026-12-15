@@ -287,6 +287,44 @@ describe('reliquary panel', () => {
       /^Does nothing until you own /,
     );
   });
+
+  it("says each piece's own price under what you give up", () => {
+    const view = reliquaryPanel(document, {
+      items: ['coffin-lid-plate', 'deathwatch-helm'],
+      union: null,
+      hud: hud({ gear: { helm: 'veiled-helm' } }),
+      pick: vi.fn(),
+    });
+    const [lid, watch] = [...view.element.querySelectorAll('.gw-item')];
+    // An empty slot still costs what the piece costs.
+    const free = lid!.querySelector('[data-trade="lose"]')!;
+    expect(free.querySelector('.gw-trade-cost')?.textContent).toBe('You have 15% less life.');
+    expect(free.textContent).toContain('Your armor slot is empty.');
+    expect(lid!.getAttribute('aria-label')).toContain('You give up: You have 15% less life.');
+    // Over a worn piece: the price first, then the piece it pushes off.
+    const lose = watch!.querySelector('[data-trade="lose"]')!;
+    expect(lose.querySelector('.gw-trade-cost')?.textContent).toBe(
+      'The Named hit you a quarter harder.',
+    );
+    expect(lose.textContent).toContain('Veiled Helm');
+  });
+
+  it('names in gold the skills you own that a piece works with', () => {
+    const view = reliquaryPanel(document, {
+      items: ['long-spade', 'coffin-lid-plate'],
+      union: null,
+      hud: hud({
+        slots: [{ id: 'gravediggers-arc', rank: 1, oath: null, endless: 0, cooldown01: 0 }],
+      }),
+      pick: vi.fn(),
+    });
+    const [spade, lid] = [...view.element.querySelectorAll('.gw-item')];
+    const line = spade!.querySelector('.gw-trade-with');
+    expect(line?.textContent).toBe("Works with your Gravedigger's Arc");
+    expect(line?.querySelector('.gw-mine svg')).not.toBeNull();
+    expect(spade!.getAttribute('aria-label')).toContain("Works with your Gravedigger's Arc.");
+    expect(lid!.querySelector('.gw-trade-with')).toBeNull();
+  });
 });
 
 describe('rite panel', () => {

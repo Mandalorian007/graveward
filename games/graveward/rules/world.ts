@@ -156,6 +156,8 @@ export interface HeroState {
   shroudCd: number;
   /** Seconds left held fast by the grasping earth (the stick does nothing until it ends). */
   rootT: number;
+  /** Warding Nail: seconds until it is ready again (0 ready). */
+  nailCd: number;
 }
 
 // ---------------------------------------------------------------- shards ----
@@ -250,6 +252,16 @@ export interface Flags {
   restlessBoots: boolean;
   bellRingersRope: boolean;
   rosaryOfTeeth: boolean;
+  sextonsFlail: boolean;
+  headsmansAxe: boolean;
+  deathwatchHelm: boolean;
+  crownOfTapers: boolean;
+  coffinLidPlate: boolean;
+  tallowMail: boolean;
+  lamplightersBoots: boolean;
+  sextonsBoots: boolean;
+  wardingNail: boolean;
+  sextonsLedger: boolean;
   openGate: boolean;
   mourning: boolean;
 }
@@ -266,6 +278,16 @@ export function emptyFlags(): Flags {
     restlessBoots: false,
     bellRingersRope: false,
     rosaryOfTeeth: false,
+    sextonsFlail: false,
+    headsmansAxe: false,
+    deathwatchHelm: false,
+    crownOfTapers: false,
+    coffinLidPlate: false,
+    tallowMail: false,
+    lamplightersBoots: false,
+    sextonsBoots: false,
+    wardingNail: false,
+    sextonsLedger: false,
     openGate: false,
     mourning: false,
   };
@@ -288,6 +310,16 @@ export function readFlags(mods: Modifiers, out: Flags): Flags {
   out.restlessBoots = f.includes(GEAR['restless-boots'].flag);
   out.bellRingersRope = f.includes(GEAR['bell-ringers-rope'].flag);
   out.rosaryOfTeeth = f.includes(GEAR['rosary-of-teeth'].flag);
+  out.sextonsFlail = f.includes(GEAR['sextons-flail'].flag);
+  out.headsmansAxe = f.includes(GEAR['headsmans-axe'].flag);
+  out.deathwatchHelm = f.includes(GEAR['deathwatch-helm'].flag);
+  out.crownOfTapers = f.includes(GEAR['crown-of-tapers'].flag);
+  out.coffinLidPlate = f.includes(GEAR['coffin-lid-plate'].flag);
+  out.tallowMail = f.includes(GEAR['tallow-mail'].flag);
+  out.lamplightersBoots = f.includes(GEAR['lamplighters-boots'].flag);
+  out.sextonsBoots = f.includes(GEAR['sextons-boots'].flag);
+  out.wardingNail = f.includes(GEAR['warding-nail'].flag);
+  out.sextonsLedger = f.includes(GEAR['sextons-ledger'].flag);
   out.openGate = f.includes(RITES['open-gate'].flag);
   out.mourning = f.includes(RITES.mourning.flag);
   return out;
@@ -304,6 +336,14 @@ const P = {
   mourningDamage: RITES.mourning.params.damagePerElite ?? 0.1,
   mourningLife: RITES.mourning.params.lifePerElite ?? 0.1,
   boots: GEAR['restless-boots'].params,
+  axeUnder: GEAR['headsmans-axe'].params.under ?? 0.34,
+  crownLit: GEAR['crown-of-tapers'].params.lit ?? 0.7,
+  lidMost: GEAR['coffin-lid-plate'].params.most ?? 12,
+  tallowShare: GEAR['tallow-mail'].params.share ?? 0.5,
+  tallowDark: GEAR['tallow-mail'].params.dark ?? 1.25,
+  watchHarder: GEAR['deathwatch-helm'].params.harder ?? 1.25,
+  nailSeconds: GEAR['warding-nail'].params.seconds ?? 3,
+  nailReady: GEAR['warding-nail'].params.ready ?? 15,
 } as const;
 
 const CHAIN_INDEX: Record<ChainId, number> = Object.fromEntries(
@@ -364,6 +404,9 @@ export class World {
   lifeDirty = false;
   /** Multiplier on every cooldown this step: the build's, and Restless Boots' as you move. */
   cdMul = 1;
+  /** Sexton's Ledger: where the Named died this step (x, z pairs; build/gear-effects.ts reads). */
+  readonly ledgerAt = new Float32Array(8 * 2);
+  ledgerCount = 0;
   /** Rosary of Teeth: heals left this second (refills at `perSecond`). */
   rosaryBudget = P.rosaryPerSecond;
   /** What last hurt the hero, for the plain line on the end screen. */
@@ -474,6 +517,7 @@ export class World {
       shroudT: 0,
       shroudCd: 0,
       rootT: 0,
+      nailCd: 0,
     };
     this.heroView = {
       x: 0,
@@ -485,6 +529,7 @@ export class World {
       guard01: 0,
       hurtT: 99,
       untouchableT: 0,
+      gear: build.gear,
     };
     for (let i = 0; i < 8; i++) this.namedDeaths.push({ x: 0, z: 0, hpMax: 0 });
     for (let i = 0; i < 16; i++) this.pinnedDeaths.push({ x: 0, z: 0, id: 0 });
@@ -660,6 +705,16 @@ export class World {
       this.kill(i);
       return true;
     }
+    // Headsman's Axe: a blow that leaves one of the Pinned low enough finishes it (not elites).
+    if (
+      this.flags.headsmansAxe &&
+      this.en.pinT[i]! > 0 &&
+      !(this.en.flags[i]! & F_ELITE) &&
+      v.hp01[i]! < P.axeUnder
+    ) {
+      this.kill(i);
+      return true;
+    }
     return false;
   }
 
@@ -716,13 +771,23 @@ export class World {
     const stats = KIND_STATS[kindIdx]!;
     // Open Gate's "twice the shards" comes from twice the dead (director.ts).
     const xp = stats.xp;
-    if (xp > 0) this.shards.add(x, z, xp);
+    // Sexton's Ledger: the Named drop no shard of their own.
+    if (xp > 0 && !(named && this.flags.sextonsLedger)) this.shards.add(x, z, xp);
     // Epitaph Mask: every Named enemy drops three extra shards.
     if (named && this.flags.epitaphMask) {
       for (let k = 0; k < P.maskShards; k++) this.shards.add(x + (k - 1) * 0.35, z - 0.3, 1);
     }
     const by = en.lastBy[i]! - 1;
     if (by === 0 /* gravediggers-arc */) this.addGrave(x, z);
+    // Sexton's Ledger: the Named leave a fresh grave and a lit candle where they die.
+    if (named && this.flags.sextonsLedger) {
+      if (by !== 0) this.addGrave(x, z);
+      if (this.ledgerCount < 8) {
+        this.ledgerAt[this.ledgerCount * 2] = x;
+        this.ledgerAt[this.ledgerCount * 2 + 1] = z;
+        this.ledgerCount++;
+      }
+    }
     if (en.flags[i]! & F_ELITE) {
       if (this.flags.mourning) {
         this.mourningStacks++;
@@ -857,7 +922,10 @@ export class World {
     this.rosaryBudget = Math.min(P.rosaryPerSecond, this.rosaryBudget + P.rosaryPerSecond * dt);
     if (h.shroudT > 0) h.shroudT = Math.max(0, h.shroudT - dt);
     if (h.shroudCd > 0) h.shroudCd = Math.max(0, h.shroudCd - dt);
+    if (h.nailCd > 0) h.nailCd = Math.max(0, h.nailCd - dt);
     let cd = this.mods.cooldown;
+    // Crown of Tapers: faster while you stand in candlelight (as of the last ground pass).
+    if (this.flags.crownOfTapers && this.heroLit) cd *= P.crownLit;
     if (this.flags.restlessBoots)
       cd *= h.moving ? (P.boots.moving ?? 0.8) : (P.boots.still ?? 1.25);
     this.cdMul = cd;
@@ -901,7 +969,24 @@ export class World {
       this.honorBlock = false;
       return 0;
     }
-    const dmg = amount * (1 - h.guard);
+    if (this.flags.wardingNail && h.nailCd <= 0 && attackerId > 0) {
+      // Warding Nail: the first to strike you is Pinned where it stands and its blow misses.
+      h.nailCd = P.nailReady;
+      this.en.pinRest[i] = 0;
+      this.pin(i, P.nailSeconds, 'coffin-nails');
+      return 0;
+    }
+    let dmg = amount * (1 - h.guard);
+    // Tallow Mail: the dead standing in candlelight hurt you half as much, the rest a quarter more.
+    if (this.flags.tallowMail && i >= 0) {
+      dmg *= this.en.view.states[i]! & STATE_BIT.candlelight ? P.tallowShare : P.tallowDark;
+    }
+    // Deathwatch Helm: the Named hit you a quarter harder.
+    if (this.flags.deathwatchHelm && i >= 0 && this.en.view.states[i]! & STATE_BIT.named) {
+      dmg *= P.watchHarder;
+    }
+    // Coffin-Lid Plate: no single blow takes more than so much.
+    if (this.flags.coffinLidPlate && dmg > P.lidMost) dmg = P.lidMost;
     const kindIdx = i >= 0 ? this.en.view.kind[i]! : kindIfNone;
     this.tally.hurt(this.time, dmg, h.hp, kindIdx, attack, elite);
     h.hp = Math.max(0, h.hp - dmg);
@@ -927,6 +1012,14 @@ export class World {
       h.kz += (dz / d) * knock;
     }
     if (this.flags.mourningPlate) this.plateHit = true;
+    if (this.flags.deathwatchHelm && attackerId > 0 && this.en.alive(i)) {
+      // Deathwatch Helm: whatever hurts you is Named until it dies.
+      const v = this.en.view;
+      if (!(v.states[i]! & STATE_BIT.named)) {
+        v.states[i]! |= STATE_BIT.named;
+        this.state('named', attackerId, v.x[i]!, v.z[i]!);
+      }
+    }
     this.emit({ type: 'hurt', amount: Math.round(dmg), by, attack, x: sx, z: sz });
     return dmg;
   }

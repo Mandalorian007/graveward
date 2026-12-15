@@ -46,13 +46,24 @@ export interface GearCopy {
   slot: GearSlot;
   name: string;
   text: string;
+  /** What the piece costs you while you wear it, if anything. */
+  cost?: string;
   /** The item does nothing unless you own one of these. */
   requires?: readonly SkillId[];
+  /** Skills it works with: the casket names the ones you own in gold. */
+  touches?: readonly SkillId[];
 }
 
 /** Gear ids are plain strings in the contract, so an unknown one reads as null, not a crash. */
 export function gearCopy(id: GearId): GearCopy | null {
   return (GEAR as Record<string, GearCopy | undefined>)[id] ?? null;
+}
+
+/** The whole of a piece in one line: what it does, then what it costs. */
+export function gearLine(id: GearId): string {
+  const c = gearCopy(id);
+  if (!c) return '';
+  return c.cost ? `${c.text} ${c.cost}` : c.text;
 }
 
 export function gearName(id: GearId): string {

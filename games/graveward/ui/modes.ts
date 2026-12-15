@@ -28,8 +28,9 @@ import type {
   SkillId,
   YardSetup,
 } from '../rules/types';
+import { gearLine } from './copy';
 import { el } from './dom';
-import { gearGlyph, keepsakeGlyph, riteGlyph, skillGlyph } from './glyphs';
+import { gearGlyph, gearItemGlyph, keepsakeGlyph, riteGlyph, skillGlyph } from './glyphs';
 import { type PanelCtx, showPanel } from './index';
 import type { PanelView } from './panels';
 import { play } from './shared';
@@ -541,10 +542,15 @@ export function yardPanel(o: YardPanelOptions): PanelView {
   carry.append(el(doc, 'div', 'gw-section', 'Gear'));
   for (const slot of GEAR_SLOTS) {
     const items = Object.values(GEAR).filter((g) => g.slot === slot);
+    // The row wears the chosen piece's own glyph, or the slot's while nothing is worn.
+    const worn = () => {
+      const id = p.gear[slot];
+      return id ? gearItemGlyph(doc, id, slot) : gearGlyph(doc, slot);
+    };
     slider(
       carry,
       `gear-${slot}`,
-      gearGlyph(doc, slot),
+      worn(),
       SLOT_NAME[slot],
       items.length,
       () => {
@@ -554,11 +560,14 @@ export function yardPanel(o: YardPanelOptions): PanelView {
       (v) => {
         if (v === 0) delete p.gear[slot];
         else p.gear[slot] = items[v - 1]!.id;
+        carry.querySelector(`[data-pick="gear-${slot}"] > i`)?.replaceChildren(worn());
         return true;
       },
       (v) => (v === 0 ? 'None' : items[v - 1]!.name),
       (v) =>
-        v === 0 ? [SLOT_NAME[slot], 'Nothing worn.'] : [items[v - 1]!.name, items[v - 1]!.text],
+        v === 0
+          ? [SLOT_NAME[slot], 'Nothing worn.']
+          : [items[v - 1]!.name, gearLine(items[v - 1]!.id)],
     );
   }
 

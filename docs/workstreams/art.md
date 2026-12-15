@@ -818,3 +818,16 @@ Captures are in `screens/local/w4-class2/`, which is git-ignored.
 - **The lantern ring is fainter** (strength 0.3 → 0.22). It is still the brazier's warm light and no state colour. The first time one of the dead walks into it, a one-line hint names it (`night-1366-hint.png`, at 0:02).
 - **Tall screens:** while the class choice is open, the picture band is drawn larger. It is scaled 1.9× and moved up into the empty space under the heading (CSS in `ui/classes.ts`). The camera stands back a little (`scenes/backdrop.ts`: dist 4.8, lift 1.3). At 390x844 she now stands about 330 px tall, hood to hem, lantern pole included (`choice-390-lamp.png`, `choice-390-warden.png`). The cost is softness, because the band's pixels are scaled up.
 - Round 3, with main at 0a55ac7 (`screens/local/w4-class3/`): `choice-1366-lamp.png` (Life 80, and the note that an Ossuary Iron pick is the Warden's), `choice-390-lamp.png`, `ossuary-1366.png`, `night-1366-240.png` (88 of 88) and `night-1366-480.png` (alive at 8:00, level 22). The shared world keeps her figure: the night sets `heroClass` after `worldArt`, and the end's dawn shows whoever walked.
+## 2026-12-14: Wave 4: gear on the body (branch ws/w4-gear2)
+
+- Twenty pieces, each built in `art/gear.ts` and merged into the one Warden mesh by
+  `wardenBody(smooth, kit)`; a worn piece replaces the plain kit part it covers (`kitSkips`).
+- Gear never glows: nothing writes to the bloom target (`art/hero.test.ts`). Violet stays on the
+  cloth only; no piece uses a STATE_COLOR hue.
+- Each piece has its own glyph (`GLYPH_GEAR` in `ui/glyphs.ts`): unique, never its slot's glyph,
+  an unknown id falls back to the slot glyph (`ui/glyphs.test.ts`).
+- Captures in `docs/design/screens/local/w4-gear2/` (git-ignored): `sheet-*-close.png`,
+  `sheet-kits-7m.png`, `sheet-kits-22m.png`, `t-*.png` turnarounds, `night-1366-s4-*.png`,
+  `panel-gear-390.png`, `panel-gear-1366.png`.
+- Still wrong: at 8:00 with Lamplighter's candles the scene is busy; the Warden reads, but only
+  just. Small pieces (relics) read at 7 m, not at 22 m.

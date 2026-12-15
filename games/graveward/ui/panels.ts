@@ -32,6 +32,7 @@ import {
   endCopy,
   GEAR_SLOTS,
   gearCopy,
+  gearLine,
   gearName,
   humanize,
   isVow,
@@ -50,7 +51,7 @@ import {
   unionCopy,
 } from './copy';
 import { el, flag } from './dom';
-import { gearGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';
+import { gearItemGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';
 
 export interface PanelView {
   readonly element: HTMLElement;
@@ -537,7 +538,7 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
     const sl = el(doc, 'span', 'gw-slotline');
     if (slot) {
       const g = el(doc, 'span', 'gw-bigglyph');
-      g.append(gearGlyph(doc, slot));
+      g.append(gearItemGlyph(doc, id, slot));
       sl.append(g, doc.createTextNode(SLOT_NAME[slot]));
     } else {
       sl.append(doc.createTextNode('Gear'));
@@ -564,22 +565,50 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
         ),
       );
     }
+    // Gold: the skills you own that this piece works with (only once it can work at all).
+    const yours = idle
+      ? []
+      : (copy?.touches ?? []).filter((t) => build.skills.some((s) => s.id === t));
+    let withSaid = '';
+    if (yours.length > 0) {
+      const line = el(doc, 'span', 'gw-trade-with', 'Works with your ');
+      yours.forEach((sid, k) => {
+        if (k > 0) line.append(k === yours.length - 1 ? ' and ' : ', ');
+        const mine = el(doc, 'b', 'gw-mine');
+        const g = el(doc, 'i');
+        g.append(skillGlyph(doc, sid));
+        mine.append(g, skillName(sid));
+        line.append(mine);
+      });
+      gain.append(line);
+      b.dataset.matches = '';
+      withSaid = ` Works with your ${joinNames(yours.map(skillName))}.`;
+    }
     b.append(gain);
     const current = slot ? (o.hud?.gear[slot] ?? null) : null;
     const lose = el(doc, 'span', 'gw-trade');
+    const cost = copy?.cost ?? '';
     let said = '';
+    if (cost) said += ` You give up: ${cost}`;
     if (slot && current && current !== id) {
       lose.dataset.trade = 'lose';
       const cur = gearCopy(current);
-      lose.append(
-        el(doc, 'i', 'gw-trade-k', 'You give up'),
-        el(doc, 'b', 'gw-trade-name', gearName(current)),
-      );
-      if (cur) lose.append(el(doc, 'span', 'gw-body', cur.text));
+      lose.append(el(doc, 'i', 'gw-trade-k', 'You give up'));
+      // The piece's own price first, then the piece it pushes off.
+      if (cost) lose.append(el(doc, 'span', 'gw-trade-cost', cost));
+      lose.append(el(doc, 'b', 'gw-trade-name', gearName(current)));
+      if (cur) lose.append(el(doc, 'span', 'gw-body', gearLine(current)));
       lose.append(
         el(doc, 'span', 'gw-trade-pay', `Salvaged: +${plural(SALVAGE_REROLLS, 'reroll')}`),
       );
-      said = ` You give up ${gearName(current)}: ${cur?.text ?? ''} Salvaged for ${plural(SALVAGE_REROLLS, 'reroll')}.`;
+      said += ` You give up ${gearName(current)}: ${cur ? gearLine(current) : ''} Salvaged for ${plural(SALVAGE_REROLLS, 'reroll')}.`;
+    } else if (slot && cost) {
+      lose.dataset.trade = 'lose';
+      lose.append(
+        el(doc, 'i', 'gw-trade-k', 'You give up'),
+        el(doc, 'span', 'gw-trade-cost', cost),
+        el(doc, 'span', 'gw-trade-pay', `Your ${SLOT_NAME[slot].toLowerCase()} slot is empty.`),
+      );
     } else if (slot) {
       lose.dataset.trade = 'free';
       lose.append(
@@ -594,7 +623,10 @@ export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
       said = ' You give up nothing.';
     }
     b.append(lose);
-    b.setAttribute('aria-label', `${i + 1}: ${gearName(id)}. ${copy?.text ?? ''}${said}`);
+    b.setAttribute(
+      'aria-label',
+      `${i + 1}: ${gearName(id)}. ${copy?.text ?? ''}${withSaid}${said}`,
+    );
     b.addEventListener('click', () => o.pick({ kind: 'gear', gearId: id }));
     faces.push(b);
     row.append(b);
@@ -831,7 +863,7 @@ export function buildList(doc: Document, build: BuildState): HTMLElement {
   }
   for (const slot of GEAR_SLOTS) {
     const id = build.gear[slot];
-    if (id) entry(gearGlyph(doc, slot), gearName(id), '');
+    if (id) entry(gearItemGlyph(doc, id, slot), gearName(id), '');
   }
   for (const r of build.rites) entry(riteGlyph(doc, r), riteCopy(r).name, '');
   return list;

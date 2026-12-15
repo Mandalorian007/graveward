@@ -36,7 +36,7 @@ import {
   clock,
   eliteName,
   GEAR_SLOTS,
-  gearCopy,
+  gearLine,
   gearName,
   isVow,
   keepsakeName,
@@ -49,7 +49,15 @@ import {
   VOW_SKILL,
 } from './copy';
 import { el, flag, fractionTable, numStr, quantize } from './dom';
-import { emptyGlyph, gearGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';
+import {
+  emptyGlyph,
+  gearGlyph,
+  gearItemGlyph,
+  keepsakeGlyph,
+  riteGlyph,
+  skillGlyph,
+  stateMark,
+} from './glyphs';
 import { createPointer, type PointerView } from './pointer';
 import { shared, type UiShared } from './shared';
 import { ensureUiStyles } from './style';
@@ -320,7 +328,10 @@ export function buildHud(ctx: HudCtx): HudView {
   const gearRow = el(doc, 'div', 'gw-row');
   gearRow.dataset.row = 'gear';
   gearRow.hidden = true;
-  const gears = new Map<GearSlot, { root: HTMLElement; name: HTMLElement; id: GearId | null }>();
+  const gears = new Map<
+    GearSlot,
+    { root: HTMLElement; box: HTMLElement; name: HTMLElement; id: GearId | null }
+  >();
   for (const slot of GEAR_SLOTS) {
     const chip = el(doc, 'span', 'gw-chip');
     chip.dataset.empty = '';
@@ -330,7 +341,7 @@ export function buildHud(ctx: HudCtx): HudView {
     const name = el(doc, 'small', 'gw-chip-name');
     chip.append(box, name);
     gearRow.append(chip);
-    gears.set(slot, { root: chip, name, id: null });
+    gears.set(slot, { root: chip, box, name, id: null });
   }
   let keepCount = -1;
   let gearCount = -1;
@@ -1073,13 +1084,13 @@ export function buildHud(ctx: HudCtx): HudView {
           flag(g.root, 'empty', id === null);
           flag(g.root, 'on', id !== null);
           g.name.textContent = id ? gearName(id) : '';
+          // The worn piece's own glyph (built once per change, not per frame).
+          g.box.replaceChildren(
+            glyphBox(doc, id ? gearItemGlyph(doc, id, slot) : gearGlyph(doc, slot)),
+          );
           g.root.title = `${SLOT_NAME[slot]}: ${id ? gearName(id) : 'empty'}`;
           if (id && primed) {
-            showGain(
-              `New ${SLOT_NAME[slot].toLowerCase()}`,
-              gearName(id),
-              gearCopy(id)?.text ?? '',
-            );
+            showGain(`New ${SLOT_NAME[slot].toLowerCase()}`, gearName(id), gearLine(id));
           }
         }
       }

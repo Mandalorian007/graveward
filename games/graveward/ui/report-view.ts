@@ -5,9 +5,10 @@
  * file only lays them out. It keeps the end panel's hooks (`data-panel="end"`, `data-won`,
  * `data-gave-up`, "Another night" and "Title").
  */
-import type { GearSlot, KeepsakeId, RiteId, RunResult } from '../rules/types';
+import type { KeepsakeId, RiteId, RunResult } from '../rules/types';
+import { gearCopy } from './copy';
 import { el } from './dom';
-import { gearGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';
+import { gearItemGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';
 import type { PanelView } from './panels';
 import { buildReport, count, percent, type Report, type ReportExtras } from './report';
 import { nightChart } from './report-chart';
@@ -236,7 +237,7 @@ function itemsBlock(doc: Document, m: Report): HTMLElement {
       it.type === 'keepsake'
         ? keepsakeGlyph(doc, it.id as KeepsakeId)
         : it.type === 'gear'
-          ? gearGlyph(doc, it.id as GearSlot)
+          ? gearItemGlyph(doc, it.id, gearCopy(it.id)?.slot ?? 'relic')
           : riteGlyph(doc, it.id as RiteId),
     );
     const t = el(doc, 'span');
