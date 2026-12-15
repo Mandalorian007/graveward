@@ -237,10 +237,13 @@ const CSS = `
   .gw-class-col { width: 100%; height: 100%; margin: 0; padding: 18px 10px 12px; justify-content: space-between; }
   .gw-class-low { gap: 8px; }
   .gw-class-cards { flex-direction: row; gap: 8px; }
-  .gw-card.gw-class-card { flex: 1 1 0; min-width: 0; padding: 9px 9px 8px; gap: 5px; border-left-width: 0;
+  .gw-card.gw-class-card { flex: 1 1 0; min-width: 0; padding: 9px 7px 8px; gap: 5px; border-left-width: 0;
     border-top: 4px solid var(--gw-class); }
   .gw-class-card:hover, .gw-class-card:focus-visible { transform: translateY(-4px); }
-  .gw-class-card .gw-title { font-size: 17px; }
+  /* The name fits its card at any width: the card is the measure, and the longest name
+     (Lamplighter) sets the size. The name is in title case here, which is narrower than capitals. */
+  .gw-card.gw-class-card { container-type: inline-size; }
+  .gw-class-card .gw-title { font-size: min(17px, 13.5cqi); text-transform: none; letter-spacing: .02em; }
   .gw-class-feel, .gw-class-passive { font-size: 12px; line-height: 1.25; }
   .gw-class-skills { flex-direction: column; gap: 3px; }
   .gw-class-skill { font-size: 11.5px; }

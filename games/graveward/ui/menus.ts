@@ -9,6 +9,11 @@ import { el } from './dom';
 import { buildList, type PanelView, stateChip } from './panels';
 import { ensureUiStyles } from './style';
 
+/** The pause menu's line on the places the edge arrows point to (`pointer.ts`). */
+export const PLACES_LINE =
+  'They point to places that help when you walk to them. The Font heals you when you are hurt. ' +
+  'The Pyre burns an elite near you. The Storm shrine throws lightning at the dead around you.';
+
 function button(
   doc: Document,
   label: string,
@@ -176,6 +181,11 @@ export function pausePanel(o: PauseOptions): PanelView {
     ' Iron skills grant it: the more of the dead stand close to you, the less each hit hurts.',
   );
   body.append(tips);
+  // The arrows at the edge of the night name places; this is where they are explained in full.
+  const places = el(doc, 'p', 'gw-tips');
+  places.dataset.tips = 'places';
+  places.append(el(doc, 'b', '', 'Arrows at the edge.'), ` ${PLACES_LINE}`);
+  body.append(places);
   const menu = el(doc, 'div', 'gw-actions');
   const resume = button(doc, 'Resume', o.onResume, true);
   let armed = false;

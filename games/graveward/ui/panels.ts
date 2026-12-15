@@ -403,8 +403,15 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
       ? `Reroll: ${blocked.toLowerCase()}. ${rerolls} left`
       : `Reroll: deal new cards. ${rerolls} left`,
   );
-  const banish = btn(doc, 'Banish', () => setBanish(!banishing), { key: 'B', left: banishes });
+  // Greyed with banishes left: say why, as Reroll does (only new skills and keepsakes can go).
+  const banishWhy = banishes > 0 && !canBanishAny ? 'Only new skills and keepsakes' : null;
+  const banish = btn(doc, 'Banish', () => setBanish(!banishing), {
+    key: 'B',
+    left: banishes,
+    note: banishWhy ?? undefined,
+  });
   banish.disabled = !canBanishAny;
+  if (banishWhy) banish.dataset.why = banishWhy;
   banish.setAttribute(
     'aria-label',
     banishes > 0 && !canBanishAny

@@ -198,6 +198,7 @@ export function startShell(
       dateText: dateText(),
       best: data.daily.days[date] ?? null,
       streak: dailyStreak(data.daily, date),
+      heroClass: data.settings.heroClass,
       onBegin: () => flow.daily(date),
     });
   };

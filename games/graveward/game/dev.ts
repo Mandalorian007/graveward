@@ -7,6 +7,7 @@
  * production build nothing reads it.
  */
 import type { Choice, ClassId } from '../rules/types';
+import { textOverflows } from '../ui/overflow';
 import type { GwCtx } from './ctx';
 import type { SceneName } from './flow';
 import type { Perf } from './perf';
@@ -89,8 +90,10 @@ export interface DevHandle {
 
 /** The layout check the e2e guard reads, in every build. */
 export function exposeOverflows(ctx: GwCtx): void {
-  (window as unknown as { __gwOverflows: () => unknown }).__gwOverflows = () =>
-    ctx.ui.layout.overflows();
+  (window as unknown as { __gwOverflows: () => unknown }).__gwOverflows = () => [
+    ...ctx.ui.layout.overflows(),
+    ...textOverflows(ctx.ui.layers.panels),
+  ];
 }
 
 /** Dev builds only (the caller checks `import.meta.env.DEV`). */
