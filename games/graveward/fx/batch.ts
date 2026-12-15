@@ -122,6 +122,19 @@ class BatchBase {
   loud = Number.POSITIVE_INFINITY;
   /** The same for bloom: the most `emissive` one quad may carry. */
   loudGlow = Number.POSITIVE_INFINITY;
+  /**
+   * The press ceiling (wave 13, hero.ts `PRESS_LOUD`): in a thick crowd our own quads near the
+   * hero are held under `nearLoud / (nearH * w)`, where `w` is 1 within `nearR0` metres of
+   * (`nearX`, `nearZ`) and 0 past `nearR1`. `nearH` 0 (the default) lets everything through.
+   * Bloom is held under `nearGlow / (nearH * w)` the same way. Additive glow batches only.
+   */
+  nearH = 0;
+  nearX = 0;
+  nearZ = 0;
+  nearR0 = 2.5;
+  nearR1 = 3.5;
+  nearLoud = 1;
+  nearGlow = 1;
 
   /** How loud the next quad is (see `loud`). */
   loudness(): number {
@@ -189,6 +202,24 @@ class BatchBase {
       if (l > this.loud) keep *= this.loud / l;
       const e = e0 * keep;
       if (e > this.loudGlow) bloom = this.loudGlow / e;
+    }
+    if (this.nearH > 0) {
+      const dx = this.m[3]! - this.nearX;
+      const dz = this.m[11]! - this.nearZ;
+      const d = Math.sqrt(dx * dx + dz * dz);
+      if (d < this.nearR1) {
+        const r0 = this.nearR0;
+        const t = d <= r0 ? 0 : (d - r0) / (this.nearR1 - r0);
+        const h = this.nearH * (1 - t * t * (3 - 2 * t));
+        if (h > 1e-3) {
+          const l = this.loudness() * keep;
+          const cap = this.nearLoud / h;
+          if (l > cap) keep *= cap / l;
+          const e = e0 * keep * bloom;
+          const gcap = this.nearGlow / h;
+          if (e > gcap) bloom *= gcap / e;
+        }
+      }
     }
     if (keep < 1 || bloom < 1) {
       const a = this.tint[3]!;

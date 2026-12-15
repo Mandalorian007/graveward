@@ -422,3 +422,68 @@ No seed is the busiest on every axis. Seed 3 has the most light and the only gro
 - Seed 1, the busiest of 1-6 by count, checks covered frames > 4 x rule-on + 10 (174 / 105 against 26 / 10, margins 6.7x and 10x), plus the mean and worst-frame catches.
 
 The count catch has the same form and factor as before. No rule-on bound moved (`SHARE_MAX`, `SHARE_MEAN`, `LIGHT_MAX`, `AROUND_MEAN`), and the heroNights tests are unchanged.
+
+## Wave 13 (2026-12-15): our own fx step back from the hero in a press (branch ws/w13-fx)
+
+**Problem.** At 8:30 and later, the art lane's pocket kept the dead off the hero, but our own effects then hid him: candle-pool rims (orange dashes), coffin-nail beams (white streaks), hit sparks, crit stars, kill cracks and chain stars around his body.
+
+**Changed**
+- `fx/hero.ts`: the press. `press` runs 0..1 and counts the risen dead within `PRESS_R` 3.6 m of him. It is 0 below 8 and full at 20, the same count as the art lane's deep pocket. With the press up, our own fx within `NEAR_R0` 2.5 m of him step back, fading out to normal by `NEAR_R1` 3.5 m. Constants: `PRESS_LOUD`/`PRESS_GLOW` 0.4 (the boss ceiling), `PRESS_PART_CUT` 0.75, `PRESS_PART_DIM` 0.55, `PRESS_PARTS` 90.
+- `fx/batch.ts`: a near-hero ceiling (`nearH`, `nearX/Z`, `nearR0/R1`, `nearLoud/Glow`). Each additive quad near him is held under `nearLoud / (press × nearness)` for loudness (alpha × brightest channel, a hot core counting as white) and under `nearGlow / (press × nearness)` for bloom. This stacks with the boss ceiling.
+- `fx/index.ts`:
+  - The press is measured each frame with no allocation. It rises at once and falls at 1.2 per second.
+  - The ceiling is on only while our own fx draw (chains and flashes, shrines, ground, actors, shards). It is off for the dead's warnings, enemy marks and the boss, and for the hurt flash: what bit him keeps its voice.
+  - Our own particles (sparks, silver, storm, shards, embers, state bursts, motes and bone) near him come in up to 75% fewer and 55% dimmer. A fractional carry keeps this deterministic. Over the whole frame they are budgeted at `90 / press`. A chain's payoff burst is held near him but never dropped by that budget.
+  - A routine chain's flash is up to 40% briefer under a press. A first chain and the night's chain keep their full beat.
+  - `stats.press`, `ownParts`, `nearParts`, and `setPress(on, force)` for tests. A DEV-only `window.__gwFx.press(on)` gives paired shots.
+- `fx/hero-night.ts`: `night(..., press, still)`. `still` holds him still inside the windows so that the crowd closes on him. The bot kites, so it rarely meets a press.
+- Tests in `fx/hero-press.test.ts`:
+  - The press count.
+  - With no press the ceiling is off.
+  - At full press nothing of ours within 2.5 m is louder than `PRESS_LOUD`. Without the press our quads there reach about 2.2.
+  - Particles near him are cut to under 40%.
+  - Warnings beside him stay above 1.5 × `PRESS_LOUD`, and so does the hurt flash.
+  - The late-night regression: the Lamplighter on seed 4242 standing still from 9:05 to 9:30, with the press hush on against off.
+
+**Measured**
+
+Headless, the Lamplighter on seed 4242, late window (545-570 s), standing still, mean press 0.65:
+
+| hush | share of him covered (mean) | ground light round his feet (mean) | our particles within 3.5 m |
+|---|---|---|---|
+| off | 0.008 | 0.103 | 9730 |
+| on | 0.004 | 0.087 | 5316 |
+
+Worst frame 0.11 both ways. That frame is a warning drawn on top, which is meant.
+
+In the browser, Lamplighter on seed 4242, t ≈ 550-600, steered into the press (mean press about 0.77). Each row is 16 samples, and the hush was toggled off and on per sample, in alternating order, 0.7 s apart.
+
+| size | hot pixels (luma > 200) over his body box | mean luma | mark seen |
+|---|---|---|---|
+| 1366x768 | mean 6% → 4%, worst 28% → 10% | 0.47 → 0.41 | 105% → 96% |
+| 390x844 (DPR 3, touch; press about 0.41) | mean 8% → 6%, worst 34% → 17% | 0.53 → 0.50 | 68% → 58% (minimum 30% → 37%) |
+
+"Mark seen" is the share of the magenta-keyed mark visible against an early-night reference. It moves with the crowd from sample to sample: in a run, the minimum is 30-46% both ways. The art lane draws the mark (`art/hero-mark.ts`), so fx can only wash it, and the hush can only reduce that. The lower means "on" are sampling noise; the two halves of a pair are about 1.4 s apart in a moving crowd. What is left over his mark is the dead's bodies, which is the art lane's pocket work.
+
+**Shots** are in `docs/design/screens/local/w13-fx/`: `lamplighter-4242-{1366x768,390x844}-{before,after}.png`.
+- Before: a white spray of sparks and stars round his body, and orange dashes crossing him.
+- After: his lantern and silhouette sit inside his ring, and the violet lanes beside him read clearly.
+
+**Kept.** No existing bound moved (`SHARE_MAX`, `SHARE_MEAN`, `LIGHT_MAX`, `AROUND_MEAN`, `WHITE_SPOT_MAX`, the boss ceiling). In the bot nights (seeds 1-8) the press stays low (mean about 0.2), so their numbers barely move and there is no headroom to tighten honestly. The new test is the tight one.
+
+**Proposed DECISIONS text (for the PM)**
+> D-0xx (amends D-019, D-020). In a press (8 or more risen dead within 3.6 m of the hero, full at 20), our own effects within 2.5 m of him step back in proportion. Each glow quad is held under 0.4 loudness and 0.4 bloom at full press, the same ceiling as at the Bell-Eater. Our particles there come up to 75% fewer and 55% dimmer, and the frame's own particles are budgeted at 90 / press. A routine chain flash is up to 40% briefer. Enemy warnings, the hurt flash and the shards that mend him are never held, so in a press a warning near him is always at least half again as loud as anything of ours.
+
+**Still wrong, worst first**
+1. Chain banners ("Carried by candlelight", "Toll for the flame") and pointer labels sit right over the hero in a press. That is ui's lane.
+2. Payoff and hit numbers still cluster round him at high density. That is ui's lane.
+3. Orange candle-pool rims further than 3.5 m away are unchanged. They are the skill's area, and they are not over him.
+
+**Gate**
+- `NODE_ENV=development pnpm check`: typecheck, lint, boundaries and public all pass. In the full run, 5 long sim tests timed out under the machine's load: fx.test, hero-press, wave4, payload and sim. Each passes when run alone.
+- `pnpm build` passes and prints "Stormwatch is ON". `__gwFx` is not in `dist`.
+- `pnpm test:e2e`: 61 of 61 pass.
+
+**Requests**
+- ui: at high density (`fx.stats.press` > 0.5, or the same count), cut hit numbers within about 2.5 m of the hero further, and keep chain banners and pointer labels off his body box.
+- PM: write the decision above into `docs/DECISIONS.md`.

@@ -354,6 +354,38 @@ export const BOSS_OWN_GLOW = 0.4;
 export const BOSS_OWN_LIGHT = 0.5;
 
 /**
+ * The press (wave 13): late at night our own fx hid the hero inside a crowd, though the dead no
+ * longer did. `press` is 0..1 from the risen dead within `PRESS_R` metres of him: nothing below
+ * `PRESS_FROM`, full at `PRESS_FULL` (the art lane's deep pocket counts the same way). With it,
+ * our own effects within `NEAR_R0` metres of him (fading out by `NEAR_R1`) step back:
+ * - each glow quad is held under `PRESS_LOUD / h` loud and `PRESS_GLOW / h` bloom, where `h` is
+ *   the press times how near it is (batch.ts `nearH`), so at full press as loud as at the boss;
+ * - our particles come `PRESS_PART_CUT` fewer and `PRESS_PART_DIM` dimmer at full press;
+ * - our particles in the whole frame are held under `PRESS_PARTS / press` (chain payoffs apart).
+ * The dead's warnings, his hurt marks and the shards mending him are never held.
+ */
+export const PRESS_R = 3.6;
+export const PRESS_FROM = 8;
+export const PRESS_FULL = 20;
+export const NEAR_R0 = 2.5;
+export const NEAR_R1 = 3.5;
+export const PRESS_LOUD = 0.4;
+export const PRESS_GLOW = 0.4;
+export const PRESS_PART_CUT = 0.75;
+export const PRESS_PART_DIM = 0.55;
+export const PRESS_PARTS = 90;
+
+/** The press from the count of the risen dead within `PRESS_R` of the hero (0..1). */
+export function pressOf(near: number): number {
+  return smooth(PRESS_FROM, PRESS_FULL, near);
+}
+
+/** 1 within `NEAR_R0` of the hero, 0 past `NEAR_R1`, smooth between. */
+export function nearOf(d: number): number {
+  return 1 - smooth(NEAR_R0, NEAR_R1, d);
+}
+
+/**
  * The most one point light at (x, y, z) can throw on any spot of the ground round his feet: at the
  * point of the rings nearest it. Per unit of strength, so the caller multiplies by its colour.
  */
