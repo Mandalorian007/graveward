@@ -179,7 +179,7 @@ fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
     j = i32(J.a.w);
   }
   // The see-through outline is drawn a little inside his surface, so that in plain view no
-  // violet fringe shows round the lit body's edge.
+  // coloured fringe shows round the lit body's edge.
   // Cloth is one thin sheet: moved along its normal it would slide out sideways, so it stays.
   w.pos = p - n * (0.022 * step(0.001, rig.mode.w) * step(0.0, v.uv.y));
   w.normal = n;
@@ -217,7 +217,7 @@ fn rig_cut(in: VSOut) -> bool {
   if (rig_cut(in)) { discard; }
 }
 
-// The Warden's outline, a thin pale line with a breath of his violet in it, with no depth test. It is drawn after the world and
+// The Warden's outline, a thin pale line with a breath of his red in it, with no depth test. It is drawn after the world and
 // before his lit body (warden.ts orders the two), so the body paints over it wherever he is
 // in plain view and it shows only where something stands in front of him: a headstone, a tree,
 // a press of the dead. It never tints the lit body. Both faces of every part draw (cloth has
@@ -298,12 +298,13 @@ fn rig_cut(in: VSOut) -> bool {
     lit += engine_fog(env, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos);
   }
   if (rig.mode.x > 0.5 && plate < 1.0) {
-    // His violet is his alone and it is how he is found, so it holds its hue in any light: a
-    // fire's amber brightens his cloak and does not turn it pink.
+    // His red is his alone and it is how he is found, so it holds its hue in any light: a fire's
+    // amber brightens his cloak and does not turn it orange, and the cold moon does not grey it
+    // to brown. Held hard, so a dark red stays red at night.
     let luma = vec3f(0.2126, 0.7152, 0.0722);
     let held = base * (dot(lit, luma) / max(dot(base, luma), 1e-4));
     // (The grain is already in the lit value, so the held hue keeps it.)
-    lit = mix(lit, held, 0.6 * (1.0 - plate));
+    lit = mix(lit, held, 0.85 * (1.0 - plate));
   }
   // Darker toward the ground: a body's legs sit in the shadow of the crowd, its head in the moon.
   let floorK = rig.mode.y;
@@ -431,7 +432,7 @@ export function createRigMaterial(
 }
 
 /**
- * The same body, posed the same way, as a flat violet shape with no depth test: the Warden's
+ * The same body, posed the same way, as a flat pale shape with no depth test: the Warden's
  * second list, so a headstone, a tree or a press of the dead never hides where he is. Blended,
  * no shadow, no bloom. Whoever draws it must draw it before the lit body (a lower `order`), or
  * it washes over him.
@@ -441,7 +442,7 @@ export function createGhostMaterial(
   label: string,
   look: RigLook,
   joints: readonly Joint[],
-  /** The cloth colour the outline leans to (default: the Warden's violet). */
+  /** The cloth colour the outline leans to (default: the Warden's red). */
   cloth?: Rgb,
 ): Material {
   const m = renderer.createMaterial({

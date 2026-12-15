@@ -4,13 +4,14 @@
  *
  * Three lists, three draws, in a fixed order:
  *
- * 1. The ground mark (order 0, additive): a thin violet ring at his feet. It says "you are here"
+ * 1. The ground mark (order 0, additive): a thin ash ring at his feet. It says "you are here"
  *    without tinting the ground he has to stand out from.
- * 2. His shape in flat violet with no depth test (order 1, blended): drawn after the whole world.
+ * 2. His outline, pale with a breath of his red, with no depth test (order 1, blended): drawn
+ *    after the whole world.
  * 3. His lit body (order 2, opaque, depth tested): it paints over (2) wherever he is in plain
- *    view, so the violet shape is left only where a headstone, a tree or the dead hide him.
+ *    view, so the outline is left only where a headstone, a tree or the dead hide him.
  *
- * The order is the point. With (2) drawn last it lay over the lit body as a see-through violet
+ * The order is the point. With (2) drawn last it lay over the lit body as a see-through
  * wash at every facing, and walking up the screen, when all the camera sees is the back of his
  * cloak, he read as a ghost and not as a figure. `hero.test.ts` and `tests/e2e/hero.spec.ts`
  * hold the fix.

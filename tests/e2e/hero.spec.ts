@@ -1,6 +1,6 @@
 /**
  * The Warden is in plain view from every side. His shape is drawn through whatever hides him;
- * in open ground that pass must change nothing, or it lies over his lit body as a flat violet
+ * in open ground that pass must change nothing, or it lies over his lit body as a flat tinted
  * wash (which is how "walking north makes you invisible" happened: from behind there was
  * nothing but the wash and a dark cloak). And from every facing he must show bright steel.
  */
@@ -55,7 +55,7 @@ test('the Warden in open ground is his lit body at every facing, never a wash', 
         };
         const A = await load(pa);
         const B = await load(pb);
-        // Pale and without hue: his steel. A violet wash over him takes the pixel out of this.
+        // Pale and without hue: his steel. A tinted wash over him takes the pixel out of this.
         const steel = (D: Uint8ClampedArray) => {
           let n = 0;
           for (let i = 0; i < D.length; i += 4) {

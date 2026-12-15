@@ -2,7 +2,8 @@
  * The fx palette. The four state colours come from `STATE_COLOR` and are used for states only;
  * everything else fx draws is a neutral of the graveyard (bone, silver, ash, pale corpse-fire, storm
  * white), chosen so no effect can be mistaken for a state. Pale gold is UI only (D-004), and
- * violet (hues 250 to 300) is the Warden's alone: fx never uses it.
+ * the deep red of the Warden's cloak (`HERO_HEX` in art/palette.ts) is his alone: fx never uses
+ * its hue.
  */
 import { hex, type RGBA } from '@thunderclap-engine/engine/render';
 import { STATE_COLOR, type StateId } from '../rules/types';
@@ -35,7 +36,7 @@ export const NEUTRAL = {
    */
   emberCore: hex('#fffaf4'),
   ember: hex('#e9ddd2'),
-  /** Storm shrine lightning: a cold white with the faintest cyan, never violet. */
+  /** Storm shrine lightning: a cold white with the faintest cyan, never Pinned's blue. */
   storm: hex('#dff6ff'),
   /**
    * Enemy warnings (telegraphs): ash-white, with a white-hot rim from the shader. What makes a

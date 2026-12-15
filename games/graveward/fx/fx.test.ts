@@ -2,6 +2,7 @@ import { ParticleSystem } from '@thunderclap-engine/engine/fx';
 import { Lights, Renderer } from '@thunderclap-engine/engine/render';
 import { createFakeDevice, fakeRendererGpu } from '@thunderclap-engine/engine/testing';
 import { describe, expect, it } from 'vitest';
+import { HERO_HEX } from '../art/palette';
 import { SKILLS } from '../content/skills';
 import { botChoice, botInput } from '../rules/bot';
 import { createSim } from '../rules/run';
@@ -273,13 +274,15 @@ describe('the state language', () => {
     }
   });
 
-  it("uses no violet (the Warden's) and no pale gold (the UI's)", () => {
+  it("uses no Warden red (his cloak's) and no pale gold (the UI's)", () => {
     const gold = hsv(hex(UI_GOLD));
+    const red = hsv(hex(HERO_HEX.cloak));
     for (const [name, c] of Object.entries(NEUTRAL)) {
       const n = hsv(c);
       // Near-white and near-black have no hue to speak of.
       if (n.s < 0.12 || n.v < 0.2) continue;
-      expect(n.h < 250 || n.h > 300, `${name} is violet`).toBe(true);
+      const dr = Math.abs(n.h - red.h);
+      expect(Math.min(dr, 360 - dr), `${name} is the Warden's red`).toBeGreaterThan(20);
       if (n.s > 0.3) {
         const d = Math.abs(n.h - gold.h);
         expect(Math.min(d, 360 - d), `${name} against UI gold`).toBeGreaterThan(15);

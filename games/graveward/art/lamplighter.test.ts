@@ -1,6 +1,6 @@
 /**
  * The Lamplighter must be found at a glance from every side, and must never be taken for the
- * Warden or for a state. Her colour is checked against the four states, the Warden's violet and
+ * Warden or for a state. Her colour is checked against the four states, the Warden's red and brass and
  * the UI's gold; her model is drawn from the game camera at eight facings (a small software
  * rasteriser, no GPU) and what is in view is counted: her olive coat, and the one thing that glows.
  */
@@ -10,7 +10,7 @@ import { STATE_COLOR, UI_GOLD } from '../rules/types';
 import { WARDEN_HEIGHT } from './bodies';
 import { LANTERN_POWER, LANTERN_RADIUS } from './lamplighter';
 import { LAMPLIGHTER_HEIGHT, lamplighterBody } from './lamplighter-body';
-import { HERO_HEX, LAMP_HEX, SURFACE } from './palette';
+import { BRASS_HEX, HERO_HEX, LAMP_HEX, SURFACE } from './palette';
 
 /** OKLab (L, a, b) of an sRGB hex: distances here are distances the eye sees. */
 function oklab(hex: string): [number, number, number] {
@@ -44,13 +44,16 @@ const gap = (a: number, b: number) => {
 
 describe("the Lamplighter's colour", () => {
   it.each(Object.entries(LAMP_HEX))(
-    '%s (%s) cannot be taken for a state, the violet or the gold',
+    '%s (%s) cannot be taken for a state, the Warden or the gold',
     (_n, hex) => {
       for (const state of Object.values(STATE_COLOR))
         expect(dist(hex, state)).toBeGreaterThan(0.15);
-      // The Warden's violet, in every shade of it, is half the wheel away.
-      for (const violet of Object.values(HERO_HEX))
-        expect(gap(hueOf(hex), hueOf(violet))).toBeGreaterThan(90);
+      // The Warden's red, in every shade of it, is far round the wheel.
+      for (const red of Object.values(HERO_HEX))
+        expect(gap(hueOf(hex), hueOf(red))).toBeGreaterThan(70);
+      // His brass trim is warm too, but a third of the way round to orange from her olive.
+      for (const brass of Object.values(BRASS_HEX))
+        expect(gap(hueOf(hex), hueOf(brass))).toBeGreaterThan(30);
       expect(dist(hex, UI_GOLD)).toBeGreaterThan(0.15);
       // Cloth, not a light: well under the chroma of any state colour.
       expect(chroma(hex)).toBeLessThan(0.09);
@@ -64,6 +67,9 @@ describe("the Lamplighter's colour", () => {
     expect(chroma(LAMP_HEX.coat)).toBeGreaterThan(chroma(SURFACE.turf) * 1.6);
     expect(dist(LAMP_HEX.coat, UI_GOLD)).toBeGreaterThan(0.3);
     expect(dist(LAMP_HEX.coat, STATE_COLOR.candlelight)).toBeGreaterThan(0.25);
+    // Her coat and his cloak and trim, the two figures' main colours, are far apart.
+    expect(dist(LAMP_HEX.coat, HERO_HEX.cloak)).toBeGreaterThan(0.15);
+    expect(dist(LAMP_HEX.coat, BRASS_HEX.brass)).toBeGreaterThan(0.1);
   });
 });
 

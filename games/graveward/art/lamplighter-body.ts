@@ -4,7 +4,7 @@
  * pole.
  *
  * Read from above at 40 to 100 px, she must never be taken for the Warden. He is broad, pale
- * steel and violet, with a shield and a sword. She is narrow and tall: a pointed hood, a short
+ * steel and red, with a shield and a sword. She is narrow and tall: a pointed hood, a short
  * dark cape over a long green coat that flares to the calf, and a pole taller than she is with a
  * lantern hung from its crook. The lantern's flame is the only thing on her that glows.
  *

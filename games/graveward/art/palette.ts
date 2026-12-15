@@ -5,13 +5,15 @@
  * here (`lin`), because vertex colours, tints and light colours are linear in the shaders.
  *
  * The rule (D-004): the four state colours are the only saturated things in the night besides
- * the Warden's cloak. So the palette has three groups, and `palette.test.ts` holds each to its own limit:
+ * the Warden's cloak. So the palette has four groups, and `palette.test.ts` holds each to its own limit:
  *
  * - `SURFACE` and `GLOW_HEX`: the world. Greys with a little temperature and nothing more. Every
  *   entry stays under a chroma ceiling, so no light or bloom can push it into a state hue.
  * - `FIRE_HEX`: the braziers, the only warm light art makes. Pale: far less chroma than a state.
- * - `HERO_HEX`: the Warden's cloak, the one saturated surface, in a hue nothing else may use and
- *   far from all four state hues.
+ * - `HERO_HEX`: the Warden's cloak, the one saturated surface: a deep red, far darker than any
+ *   state colour, that nothing else in the world may use.
+ * - `BRASS_HEX`: the old brass of his trims: warm, but darker and far greyer than Candlelight or
+ *   the UI's gold, the way the fires are.
  *
  * Pale gold (`UI_GOLD`) is UI only and never used here.
  */
@@ -105,6 +107,8 @@ export const SURFACE = {
   bronze: '#7a7263',
   /** The Warden: bright steel, the lightest surface in the night. */
   steel: '#d3d7dc',
+  /** The edge of his blade: steel with a cold blue-white sheen, far paler than Pinned. */
+  blade: '#e4e7ec',
   steelDark: '#8b9098',
   /** Mail and the shadowed gaps between his plates: the dark that gives the steel its shape. */
   mail: '#565a61',
@@ -154,12 +158,27 @@ export const FIRE_HEX = {
   brazierLight: '#ffdc9e',
 } as const;
 
-/** The Warden's cloak: a violet (hue ~270) that sits 45° or more from every state hue. */
+/**
+ * The Warden's cloak: the deep red of the look reference (`pitch-demo.html`). Its hue is near
+ * Named's crimson, so it is told apart by value instead: it is a dark cloth (OKLab lightness
+ * about half Named's, chroma about half), as far from Named as Pinned is, and the rig holds its
+ * hue in any light so a fire never lifts it toward crimson or orange. No other world or fx colour
+ * may sit in its hue (`palette.test.ts`, `fx.test.ts`).
+ */
 export const HERO_HEX = {
-  cloak: '#8f52c4',
-  cloakDark: '#523a6c',
-  /** The braid on the cloak's hem and the banner's edge: the same violet, washed pale. */
-  cloakLight: '#c3a2e6',
+  cloak: '#7e171b',
+  /** The mantle at his neck and the cloak's shadowed folds. */
+  cloakDark: '#3e0c0e',
+} as const;
+
+/**
+ * The Warden's trim: old brass on the hilt, the shield's device and braid, the belt and the
+ * helm's comb, as in the look reference, but dulled. Bright gold is the UI's (D-004), and a
+ * saturated amber would be Candlelight, so the brass keeps under half of Candlelight's chroma,
+ * like the fires, and is darker than both.
+ */
+export const BRASS_HEX = {
+  brass: '#a97c4c',
 } as const;
 
 /**
@@ -186,4 +205,5 @@ function linearAll<T extends Record<string, string>>(hex: T): Record<keyof T, Rg
 export const GLOW = linearAll(GLOW_HEX);
 export const FIRE = linearAll(FIRE_HEX);
 export const HERO = linearAll(HERO_HEX);
+export const BRASS = linearAll(BRASS_HEX);
 export const LAMP = linearAll(LAMP_HEX);
