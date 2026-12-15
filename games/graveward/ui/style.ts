@@ -564,7 +564,9 @@ const CSS = `
   width: 100%; height: 100%; max-height: none; overflow: visible; justify-content: flex-start;
   padding: calc(64 * var(--gw-u)) calc(26 * var(--gw-u)) calc(26 * var(--gw-u)); gap: calc(10 * var(--gw-u));
   text-shadow: 0 2px 6px #000, 0 0 3px #000; }
-.gw-panel[data-panel="title"] .gw-title-word { font-size: max(40px, calc(104 * var(--gw-u))); letter-spacing: .2em; text-indent: .2em;
+/* Eight capitals at .2em apart need about 8.8em: never wider than the screen less its margins. */
+.gw-panel[data-panel="title"] .gw-title-word { font-size: min(max(40px, calc(104 * var(--gw-u))), calc((100vw - 32px) / 8.8));
+  letter-spacing: .2em; text-indent: .2em; white-space: nowrap;
   text-shadow: 0 0 44px #cdb9ee40, 0 5px 14px #000, 0 0 3px #000; }
 .gw-panel[data-panel="title"] .gw-lede { color: var(--gw-bone); }
 .gw-panel[data-panel="title"] .gw-menu { margin-top: auto; }
@@ -673,6 +675,39 @@ const CSS = `
   .gw-fields .gw-field { min-height: 44px; }
   .gw-panel[data-panel="settings"] > .gw-sheet { gap: 8px; }
 }
+/* A phone held upright: a hand of cards stacks into one column the width of the screen (a row of
+   three would run off both edges), and two-column sheets fold into one. */
+@media (max-width: 600px) and (min-height: 521px) {
+  .tc-panel.gw-stack-panel:has(.gw-cards) { max-width: 100%; max-height: 100%; }
+  .gw-panel:has(> .gw-cards) { width: calc(100vw - 16px); gap: 8px; padding: 0; }
+  .gw-banner { font-size: 30px; }
+  .gw-heading { font-size: 22px; }
+  .gw-lede { font-size: 13px; }
+  .gw-cards { flex-direction: column; align-items: stretch; width: 100%; gap: 8px; perspective: none; }
+  .gw-card, .gw-cards[data-count="1"] .gw-card, .gw-cards[data-count="2"] .gw-card { width: 100%; min-height: 0;
+    padding: 10px 12px 9px; gap: 5px; }
+  .gw-panel[data-panel="rite"] .gw-card, .gw-panel[data-panel="reliquary"] .gw-card { min-height: 0; gap: 5px; }
+  .gw-card:hover, .gw-card:focus-visible { transform: none; }
+  .gw-panel[data-intro] .gw-cards > * { animation-name: gw-deal-up; }
+  .gw-bigglyph { width: 32px; height: 32px; padding: 5px; }
+  .gw-title { font-size: 16px; }
+  .gw-body, .gw-rule { font-size: 13px; line-height: 1.28; }
+  .gw-states { gap: 4px 8px; padding-top: 5px; }
+  .gw-chain { margin: 0 -12px -9px; padding: 6px 12px 7px; }
+  .gw-trade[data-trade="lose"], .gw-trade[data-trade="free"] { padding-top: 5px; }
+  .gw-panel[data-panel="rite"] .gw-dusk-kicker { font-size: 11px; }
+  .gw-cols { flex-direction: column; align-items: stretch; gap: 14px; }
+  .gw-col { max-width: none; }
+  .gw-panel[data-veil] > .gw-sheet { padding: 14px 12px; gap: 12px; }
+  .gw-panel[data-veil] .gw-banner { font-size: 30px; }
+  .gw-panel[data-veil] .gw-stats { gap: 26px; }
+  .gw-panel[data-veil] .gw-actions { width: 100%; }
+  .gw-panel[data-veil] .gw-actions .gw-btn { flex: 1 1 auto; justify-content: center; }
+  .gw-col .gw-legend-row { grid-template-columns: 120px 1fr; }
+  .gw-panel[data-panel="settings"] .gw-field input[type="range"] { width: 150px; }
+  .gw-panel[data-panel="end"] .gw-build { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@keyframes gw-deal-up { 0% { opacity: 0; transform: translateY(16px); } }
 @media (prefers-reduced-motion: reduce) {
   .gw-root *, .gw-root *::before, .gw-root *::after { animation: none !important; transition: none !important; }
 }

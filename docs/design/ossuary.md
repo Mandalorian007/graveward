@@ -4,7 +4,7 @@ Status: **proposal, built on `ws/w4-ossuary`. The PM ratifies.** The numbers liv
 
 ## The idea
 
-A night still lasts ten minutes and still ends at the Bell-Eater. What changes is that every night, lost or won, pays **remembrance**, and under the chapel there is a vault with nineteen niches to fill with it. A niche does not make the warden stronger so much as give you a say in the night: which skill you start with, one keepsake in the pocket, another reroll, another banish. A fully filled Ossuary wins no more often than an empty one (measured below). It gives you more nights you chose.
+A night still lasts ten minutes and still ends at the Bell-Eater. What changes is that every night, lost or won, pays **remembrance**, and under the chapel there is a vault with nineteen niches to fill with it. A niche does not make you stronger so much as give you a say in the night: which skill you start with, one keepsake in the pocket, another reroll, another banish. A fully filled Ossuary wins no more often than an empty one (measured below). It gives you more nights you chose.
 
 ## Remembrance
 
@@ -26,7 +26,7 @@ Four shelves. A shelf opens when you hold enough niches (0, 3, 7, 12), so the ch
 
 | Shelf | Niche | Cost | What it does |
 |---|---|---|---|
-| First | The Warden's hand | 20 | Choose which Iron skill you start with |
+| First | The gravedigger's hand | 20 | May start with an Iron skill |
 | First | A second look | 30 | +1 reroll each night |
 | First | Long fingers | 30 | Shards come from 0.25 m further |
 | First | Ember of the last night | 40 | After a lost night, the next starts at level 2 with a card owed at dusk |

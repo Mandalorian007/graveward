@@ -224,3 +224,17 @@ Branch `ws/w4-summary2`: `31e6989` cherry-picked onto main after the Ossuary, pa
 - `fx/hero.test.ts` "with the rule off" (3 > 3)
 
 `rules/codex.test.ts` "is in the result…" and `build.test.ts` "the vow…" timed out once, under load from other worktrees. `pnpm build` passes. `pnpm test:e2e`: 37 of 37 pass, with none skipped.
+
+## Wave 6: menu and panel polish (2026-12-14)
+
+I swept every menu and panel at 390x844, 844x390, 1366x768 and 1920x1080. Screenshots are in `docs/design/screens/local/w6-polish/` (`before/`, `after/`), which is git-ignored.
+
+**Fixed.**
+- At 390 portrait, card hands (level up, rite, reliquary) ran off both edges of the screen, so the first card could not be reached. On phones held upright they now stack as one full-width column, with tighter cards and a deal-up intro. Three level-up cards, the Reroll and Banish buttons and the hint fit in 844.
+- The title wordmark is capped at `(100vw - 32px) / 8.8`, so all of GRAVEWARD fits at 390.
+- At 390, settings, pause and the other two-column sheets (`.gw-cols`) stack into one column. Sliders no longer overlap their labels.
+- The daily night is now one centred block capped at about 860 units, not a sheet stretched to the corners. Back and Begin sit right-aligned at 844x390.
+- The end panel's build grid uses two columns at 390, so names are no longer cut off.
+- `docs/design/ossuary.md`: "The Warden's hand" is now "The gravedigger's hand", and "the warden" in the intro is now "you".
+
+**Left.** On scroll areas, the ossuary at 1920 cuts its last shelf mid-row, and the codex record tiles at 1366 do the same. The dot on the codex Finds tab sits slightly off. On wide phones, the letterboxing comes from the scene, not the UI. The two-card gear offer at 390 sits centred, with an empty band above it.
