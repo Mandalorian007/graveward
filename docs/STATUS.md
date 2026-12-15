@@ -3,25 +3,22 @@
 _Updated by the PM._
 
 ## Now
-Wave 1 is merged: rules (sim and cards, joined), shell, audio, HUD, fx and art are all on main. Wave 2 is running: four lanes fit the HUD, fx, art and shell to the joined rules' contracts and wire them into one playable night. A final integration pass follows, then tester and performance lanes.
+Graveward is live on GitHub Pages with Stormwatch on (D-013). Three classes (the Warden, the Lamplighter and the Ossuarist), unions and vows, gear, the codex, a full map of the yard, audio, and an upright-phone layout are all on main and published.
 
-The deployed build (GitHub Pages) is the frame plus HUD, fx and art over the stub night; the joined rules deploy with wave 2.
+A polish lane is open: the end-of-night report fitting its box on long nights, the Gravekeeper's chains credited to him, and sounds for the Headsman's Axe and Mourning Plate. A final independent critic pass (hand-played, measured frame rate in a real window) follows.
 
 ## What is checked, and how
-- Rules: 348 unit tests on the join branch, including a 20-night bot sim and a test that holds every card to the sim.
-- Each lane passed `pnpm check` and `pnpm build` before merge; e2e (13 specs, headless WebGPU) passed on main before the rules join.
-- Main does not typecheck between the rules join and the wave-2 merges (HUD, fx and art fake views lag the new contracts). It is not pushed in that state.
+- `pnpm check`: about 1140 unit tests, including bot nights, the class parity test (D-009), colour guards on every class and state (D-010, D-014), readability bounds on light round the hero's feet, and copy-coverage tests that keep codex, gear and daily text honest to their data.
+- `pnpm build` with `check-dist`: no dev routes ship, and the only off-origin address is the Stormwatch hub.
+- `pnpm test:e2e`: 56 specs on headless WebGPU, including portrait, pad and codex flows.
+- A check night on the live site: both Stormwatch events reached the hub and were stored.
 
 ## What nobody has tried
-- A person playing a night. Every judgement so far is from screenshots and a bot.
-- Listening to the audio.
-- Frame rate in a real window, on an integrated GPU.
-- Touch, gamepad, Safari.
+- A real phone, and Safari.
+- A real Discord link from the live page (the hub's own smoke test passes).
+- A long hand-played night on an integrated GPU since the latest merges.
 
 ## Workstreams
 | Lane | Branch | State |
 |---|---|---|
-| ui | ws/w2-ui | wave 2 |
-| fx | ws/w2-fx | wave 2 |
-| art | ws/w2-art | wave 2 |
-| shell | ws/w2-shell | wave 2 |
+| polish (report fit, Gravekeeper credit, gear sounds) | ws/w8-polish | running |
