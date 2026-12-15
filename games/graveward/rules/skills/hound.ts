@@ -1,7 +1,8 @@
 /**
  * Restless Hound (Bone, summon). A bone hound keeps at your heel. Each hunt it runs down one of
- * the dead, bites it and drags it back to you; between hunts it fetches soul shards (a shard the
- * hound reaches flies to you).
+ * the dead, bites it and drags it back to you; between hunts it guards your feet (it snaps at one
+ * of the dead within `guard` of you, at most every `snap` seconds) and fetches soul shards (a
+ * shard the hound reaches flies to you).
  * Uses Fresh graves: one more hound claws out of a fresh grave near you for each hunt, and
  * crumbles when its hunt is done ("Up from the grave").
  * Uses Named: the hound goes for the Named first and bites them twice as hard ("Run to ground").
@@ -56,6 +57,15 @@ export const HOUND = {
   daze: 2,
   /** Wild Hunt: the dead each hound bites in one hunt. */
   wild: 8,
+  /**
+   * At heel: one of the dead within `guard` metres of you is snapped at (bitten as in a hunt,
+   * dragged off you if it lives), by one hound at a time, no sooner than `snap` seconds after the
+   * last snap. A hunt that falls due takes a snapping hound with it.
+   */
+  guard: 1.8,
+  snap: 0.8,
+  /** Wild Hunt: a snap runs on, like the hunt, through this many of the dead. */
+  wildSnap: 3,
 } as const;
 
 const RANK_DAMAGE = [
@@ -93,6 +103,10 @@ export function createHound(): SkillRuntime {
   const ran = new Uint32Array(MAX * WILD);
   /** Enemy ids in its jaws (0 = none); the first is the prey it chases. */
   const prey = new Uint32Array(MAX * HELD);
+  /** Hound k is on a snap (a guard bite), not a hunt: a hunt that falls due takes it over. */
+  const snapping = new Uint8Array(MAX);
+  /** Seconds until a hound may snap again at the dead that reach you (one for the pack). */
+  let snapT = 0;
 
   const spawn = (w: World, px: number, pz: number, single: boolean): number => {
     for (let k = 0; k < MAX; k++) {
@@ -106,6 +120,7 @@ export function createHound(): SkillRuntime {
       mode[k] = single ? RISE : IDLE;
       t[k] = single ? HOUND.rise : 0;
       left[k] = HOUND.wild;
+      snapping[k] = 0;
       for (let p = 0; p < HELD; p++) prey[k * HELD + p] = 0;
       return k;
     }
@@ -114,6 +129,7 @@ export function createHound(): SkillRuntime {
 
   /** Its hunt is over: a hound that stays goes to heel, one that rose for the hunt crumbles. */
   const rest = (k: number) => {
+    snapping[k] = 0;
     for (let p = 0; p < HELD; p++) prey[k * HELD + p] = 0;
     if (temp[k]) {
       mode[k] = CRUMBLE;
@@ -153,6 +169,25 @@ export function createHound(): SkillRuntime {
       if (v.states[i]! & STATE_BIT.named) score = d - 1e5;
       if (score < bestScore) {
         bestScore = score;
+        best = i;
+      }
+    }
+    return best;
+  };
+
+  /** The nearest of the dead within `guard` of you that no hound has in its jaws, or -1. */
+  const guardTarget = (w: World): number => {
+    const v = w.en.view;
+    const h = w.hero;
+    let best = -1;
+    let bd = Number.POSITIVE_INFINITY;
+    const c = w.grid.query(w.en, h.x, h.z, HOUND.guard, w.q2);
+    for (let q = 0; q < c; q++) {
+      const i = w.q2[q]!;
+      if (claimed(v.id[i]!)) continue;
+      const d = (v.x[i]! - h.x) ** 2 + (v.z[i]! - h.z) ** 2;
+      if (d < bd) {
+        bd = d;
         best = i;
       }
     }
@@ -208,6 +243,7 @@ export function createHound(): SkillRuntime {
 
       biteDmg = dmg;
       biteOath = oath;
+      snapT = Math.max(0, snapT - dt);
 
       // The hounds that stay: one, a second at rank 3, and Black Ribbon's.
       const want = Math.min(HOUND.most, HOUND.count + (rank >= 3 ? 1 : 0) + w.mods.extraSummons);
@@ -228,12 +264,18 @@ export function createHound(): SkillRuntime {
       if (timer.tick(dt, cd)) {
         let hunting = false;
         for (let k = 0; k < MAX; k++) {
-          if (!live[k] || temp[k] || mode[k] !== IDLE) {
+          if (!live[k] || temp[k] || (mode[k] !== IDLE && !snapping[k])) {
             if (live[k] && !temp[k]) hunting = true;
             continue;
           }
           const i = pick(w, x[k]!, z[k]!);
-          if (i < 0) continue;
+          if (i < 0) {
+            if (snapping[k]) hunting = true;
+            continue;
+          }
+          // A hound on a snap lets go of what it holds and starts the hunt.
+          for (let p = 0; p < HELD; p++) prey[k * HELD + p] = 0;
+          snapping[k] = 0;
           prey[k * HELD] = v.id[i]!;
           mode[k] = CHASE;
           left[k] = HOUND.wild;
@@ -369,7 +411,19 @@ export function createHound(): SkillRuntime {
             break;
           }
           default: {
-            // At heel. A shard lying out of your reach is fetched; otherwise it keeps beside you.
+            // At heel. One of the dead at your feet is snapped at (a short hunt of one bite).
+            if (snapT <= 0 && !temp[k]) {
+              const i = guardTarget(w);
+              if (i >= 0) {
+                prey[base] = v.id[i]!;
+                mode[k] = CHASE;
+                left[k] = wild ? HOUND.wildSnap : 1;
+                snapping[k] = 1;
+                snapT = HOUND.snap * w.cdMul;
+                break;
+              }
+            }
+            // A shard lying out of your reach is fetched; otherwise it keeps beside you.
             let target = -1;
             let bd = Number.POSITIVE_INFINITY;
             const far = (w.mods.pickupRadius + 0.4) ** 2;
@@ -428,6 +482,8 @@ export function createHound(): SkillRuntime {
     },
     dispose() {
       live.fill(0);
+      snapping.fill(0);
+      snapT = 0;
     },
   };
   return rt;

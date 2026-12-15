@@ -92,7 +92,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
       text: 'Every third of the dead to fall inside your ring leaves a fresh grave. A grave you stand on mends you.',
     },
     starters: inGame(BONE_STARTERS, 'bone'),
-    life: 110,
+    life: 105,
     speed: 4.8,
     lantern: null,
     gravekeeper: { reach: 3.2, every: 3, mend: 4 },

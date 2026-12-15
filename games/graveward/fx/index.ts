@@ -121,6 +121,13 @@ const FLASHES = MAJOR + MINOR;
  */
 export const MAX_EMITS = 200;
 const LOW_EMITS = 96;
+/**
+ * The mend mark: shards' mending is drawn once it adds up to `MEND_MARK` life within
+ * `MEND_WINDOW` seconds, at most every `MEND_GAP` seconds (as the life orb's pulse).
+ */
+const MEND_MARK = 1;
+const MEND_WINDOW = 1.2;
+const MEND_GAP = 0.7;
 /** Seconds the bright pulse takes to run a chain's link from its source to its target. */
 const CHAIN_TRAVEL = 0.12;
 /** Seconds a kill's puff lasts; its ash lies on the ground for the rest of the flash's life. */
@@ -420,6 +427,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   let lastArc = -9;
   let lastHurt = -9;
   let lastShard = -9;
+  /** Life shards have mended since the last mend mark, when it started adding up, and that mark. */
+  let mendHeld = 0;
+  let mendSince = -9;
+  let lastMend = -9;
   /** When each chain last fired, by id: a handful of keys, set once each. */
   const chainSeen = new Map<string, number>();
   /** Seconds since the Bell-Eater's hide last turned a blow, as last drawn. */
@@ -558,6 +569,22 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     gravity: [0, 2, 0],
     drag: 2,
     emissive: 2,
+  });
+
+  /**
+   * Shards mending you: pale motes lift slowly up the hero's body, the shards' own pale (never a
+   * state hue, never gold), so a rise in life is seen where it lands.
+   */
+  const pMend = emitter({
+    shape: { kind: 'sphere', radius: 0.42 },
+    speed: [0.2, 0.7],
+    life: [0.7, 1.1],
+    size: [0.075, 0.0],
+    colorStart: col(NEUTRAL.shard, 1.8, 1),
+    colorEnd: col(NEUTRAL.shard, 0.8, 0),
+    gravity: [0, 2.4, 0],
+    drag: 1.5,
+    emissive: 1.4,
   });
 
   /** Sparks off the Bell-Eater's hide when it turns a blow: dull iron, fast, falling. */
@@ -766,6 +793,22 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         break;
       }
       case 'shard': {
+        // Mended by it: a few pale motes lift up the hero, once the mending adds up to a life
+        // point within a moment, and no more than about twice a second.
+        const m = e.mend ?? 0;
+        if (m > 0) {
+          if (time - mendSince > MEND_WINDOW) {
+            mendHeld = 0;
+            mendSince = time;
+          }
+          mendHeld += m;
+          if (mendHeld >= MEND_MARK && time - lastMend >= MEND_GAP) {
+            lastMend = time;
+            emit(pMend, heroX(), 0.35, heroZ(), Math.min(12, 4 + Math.round(mendHeld * 1.5)));
+            mendHeld = 0;
+            mendSince = time;
+          }
+        }
         // Taken: a small bright blink at the Warden's chest, bigger for a shard worth more.
         // Dozens can land in one frame; one blink stands for them, low, so the Warden stays seen.
         if (time - lastShard < 0.16) break;

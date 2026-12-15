@@ -49,6 +49,8 @@ export interface UiShared {
   lanternTold: boolean;
   /** The Ossuarist's Gravekeeper has been explained this session (game scene asks, HUD says). */
   keeperTold: boolean;
+  /** Shards mending a badly hurt hero have been explained this session (HUD, first big mend). */
+  mendTold: boolean;
   /** The kinds of place the edge mark has explained this session (`pointer.ts`, `OBJECTIVE_WHY`). */
   placesTold: Set<string>;
 }
@@ -68,6 +70,7 @@ export function shared(ctx: object): UiShared {
       guardTold: false,
       lanternTold: false,
       keeperTold: false,
+      mendTold: false,
       placesTold: new Set(),
     };
     SHARED.set(ctx, s);

@@ -328,7 +328,7 @@ export const SKILLS: Record<SkillId, SkillData> = {
     name: 'Restless Hound',
     school: 'bone',
     traits: ['summon'],
-    blurb: 'A bone hound bites one of the dead and drags it to you. It fetches soul shards too.',
+    blurb: 'A bone hound guards your feet and drags the dead to you. It fetches soul shards too.',
     leaves: [],
     uses: ['grave', 'named'],
     ranks: [

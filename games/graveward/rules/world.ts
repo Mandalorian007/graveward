@@ -514,7 +514,11 @@ export class World {
     x: 0,
     z: 0,
   }));
-  private readonly shardEvents = new EventPool<EventOf<'shard'>>(() => ({ type: 'shard', xp: 0 }));
+  private readonly shardEvents = new EventPool<EventOf<'shard'>>(() => ({
+    type: 'shard',
+    xp: 0,
+    mend: 0,
+  }));
   private readonly castEvents = new EventPool<EventOf<'cast'>>(() => ({
     type: 'cast',
     skill: 'gravediggers-arc',
@@ -617,9 +621,11 @@ export class World {
     this.events.push(e);
   }
 
-  shard(xp: number): void {
+  /** A shard was taken, worth `xp`, and gave back `mend` life (0 for none). */
+  shard(xp: number, mend = 0): void {
     const e = this.shardEvents.take();
     e.xp = xp;
+    e.mend = mend;
     this.events.push(e);
   }
 

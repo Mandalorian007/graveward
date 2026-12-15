@@ -1796,6 +1796,22 @@ export const BANK = {
     1,
   ),
   /**
+   * Shards mend a badly hurt hero (D-018): two soft glass sines lifting a fourth, E to A, short and
+   * low in the mix, under the shards' own climb. Not the lantern's sigh, which settles a semitone.
+   */
+  'mend.shard': sfx(
+    spec(0.75, [
+      { source: sine(659.25, { freqEnd: 880 }), env: env(0.04, 0.6), gain: 0.32 },
+      { source: sine(1318.5, { freqEnd: 1760 }), env: env(0.08, 0.45), gain: 0.08 },
+      { source: noise('pink', 602), env: env(0.05, 0.4), filter: bp(2400, 3), gain: 0.07 },
+    ]),
+    { minGap: 2.5 },
+    3,
+    0.28,
+    0,
+    1,
+  ),
+  /**
    * The Lamplighter steps into candlelight hurt, and her lantern starts to mend her: a soft
    * glass hum settling up a semitone into C and G (a sigh that resolves), and a breath of air.
    * Sines, not Candlelight's warm triangles in D.

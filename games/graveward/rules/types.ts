@@ -339,7 +339,11 @@ export type RunEvent =
     }
   /** The hero was hurt: `amount` after Guard, by what, and from where (for hurt numbers). */
   | { type: 'hurt'; amount: number; by: EnemyKind; attack: HurtAttack; x: number; z: number }
-  | { type: 'shard'; xp: number }
+  /**
+   * A shard was taken. `mend` (additive, w10) is the life it gave back (shards mend a badly hurt
+   * hero, D-018): 0 or absent when it mended nothing, so the HUD, fx and audio can say why life rose.
+   */
+  | { type: 'shard'; xp: number; mend?: number }
   | { type: 'level'; level: number }
   | { type: 'elite-rise'; enemyId: number; kind: EnemyKind; x: number; z: number }
   | { type: 'shrine'; kind: Shrine['kind']; x: number; z: number }

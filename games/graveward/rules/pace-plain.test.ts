@@ -35,10 +35,8 @@ describe('a plain player', () => {
       expect(dawn, msg).toBeGreaterThanOrEqual(5);
       // Still a night: not every plain player sees dawn.
       expect(dawn, msg).toBeLessThanOrEqual(22);
-      // Nobody falls before 5:00 (the earliest measured: 5:30). Not yet the Ossuarist: a plain
-      // Ossuarist who starts with the Restless Hound falls before 2:30 on 6 of 9 nights, as the
-      // hound leaves nothing at his feet (a request to the class lane, docs/workstreams/rules.md).
-      if (c === 'ossuarist') continue;
+      // Nobody falls before 5:00 (the earliest measured: 5:45). The Ossuarist too, since the
+      // Restless Hound guards his feet (w10: before it, a Hound start fell before 2:30 on 6 of 9).
       for (const p of n) expect(p.end, `${c} seed ${SEEDS[n.indexOf(p)]}`).toBeGreaterThan(300);
     }
   }, 900_000);

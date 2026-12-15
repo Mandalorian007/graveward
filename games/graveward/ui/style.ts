@@ -227,6 +227,16 @@ const CSS = `
 .gw-orbwrap .gw-orb-max { font-size: max(9px, calc(11 * var(--gw-u))); letter-spacing: .06em; text-transform: none; color: #f0e6d0; margin-top: 2px; }
 .gw-orbwrap[data-low] .gw-orb { animation: gw-low 1.1s ease-in-out infinite; }
 @keyframes gw-low { 50% { box-shadow: 0 0 0 2px #0b0c10, 0 0 0 3px #7a2016, 0 0 22px var(--gw-blood); } }
+/* Shards mending you: a pale wash rises through the life orb and the amount floats up beside it,
+   with a small shard beside the figure (the pale of the shards on the ground: no state hue, no gold). */
+.gw-orbwrap[data-kind="life"] { position: relative; }
+.gw-orb > .gw-orb-mend { transform: translateY(70%); opacity: 0; transform-origin: center;
+  background: linear-gradient(to top, transparent 0%, #e4eeff88 35%, #f6f9ffcc 55%, transparent 100%); }
+.gw-mend-tag { position: absolute; left: 78%; top: calc(-6 * var(--gw-u)); opacity: 0; pointer-events: none; white-space: nowrap;
+  font: 800 max(13px, calc(19 * var(--gw-u))) var(--gw-display); color: #eef3ff; font-variant-numeric: tabular-nums lining-nums;
+  text-shadow: 0 0 4px #000, 0 1px 3px #000, 0 0 8px #000; }
+.gw-mend-tag::before { content: ''; display: inline-block; width: .42em; height: .42em; margin-right: .28em; vertical-align: .12em;
+  background: #e4eeff; transform: rotate(45deg); box-shadow: 0 0 6px #e4eeffaa; }
 
 .gw-mid { display: flex; flex-direction: column; align-items: center; gap: calc(9 * var(--gw-u)); min-width: 0; }
 .gw-level { font: 700 var(--gw-t-s) var(--gw-display); letter-spacing: .18em; color: var(--gw-gold); text-transform: uppercase; }

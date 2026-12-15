@@ -1207,3 +1207,29 @@ McNemar parity on these 30 seeds passes for every pair and driver. The closest i
 - **Class lane:** a plain Ossuarist who starts with the Restless Hound falls before 2:30 on 6 of 9 nights, because nothing covers his feet. Taking it out of `BONE_STARTERS` fixes that, but on its own it makes him too strong for the kiter (30 of 30). It needs a small trim elsewhere to go with it.
 - **HUD/fx:** the shard mend should be seen. Pulse the life orb when a `shard` event lands while hurt.
 - **Readability (critic problem 5):** the plain player's deaths from 5:00 on are mostly missed headstone and earth warnings.
+
+## 2026-12-15: the Hound start, and showing the shard mend (ws/w10-class)
+
+### The Hound start
+
+**Cause, measured** (plain driver, seeds 1–30, `rules/plain.ts`). A plain Ossuarist who started with the Restless Hound fell before 2:30 on 6 of 9 nights, and his other starters never did. The Hound at rank 1 bites one of the dead every 2.6 s, often far from him. So by 2:30 a Hound start had killed 34–250 (other starters 650–4200), was level 2 at 1:00 (others 3–7), and had about 10 of the dead within 2.5 m (others about 3). The Gravekeeper ring had few graves to work with, so there was little mending and few "Up from the grave" chains. Every early death was shambler and wraith touch.
+
+**Fix.** Between hunts, a hound at heel snaps at the nearest unclaimed enemy within 1.8 m of you (a one-bite hunt). One hound snaps at a time, at most once every 0.8 s for the whole pack, and a hunt that falls due takes a snapping hound with it. Under Wild Hunt, a snap runs on through three of the dead (`wildSnap`), so the Awakened hound still does more of the work than the Oath (wave4.test). The blurb now says "A bone hound guards your feet…", and `promise.test.ts` checks it: a dummy at your feet is bitten far more often than one 6 m away. **Trim:** the Ossuarist's life goes from 110 to 105. A Gravekeeper mend of 3 was tried and broke kite parity. A snap of 0.6 s on each hound lifted every class's plain dawns, so it was dropped. A timer on each hound (0.9 s) broke Wild Hunt, the open-gate promise, the bot's dawn count and pace-danger. The shared timer passes them all; on its own, 0.9 or 1.0 s still left the walking Warden's kite deaths in only three minutes. `pace-plain.test.ts` no longer exempts the Ossuarist from "nobody falls before 5:00".
+
+| plain dawn/30, median end · bot dawn/30 · kite dawn/30 | before | after |
+|---|---|---|
+| Warden | 12, 9:35 · 28 · 22 | 13, 9:54 · 29 · 22 |
+| Lamplighter | 9, 8:52 · 26 · 25 | 10, 8:57 · 27 · 25 |
+| Ossuarist | 15, 10:01 · 28 · 26 | 17, 10:01 · 29 · 27 |
+
+Early deaths (plain, under 2:30): a Hound start fell on 6 of 9 nights before the fix (median end 2:17) and on 0 of 9 after (median 9:08, earliest 5:45). Other starters fell on 0 nights both times. The earliest plain end in each class after the fix: Warden 5:45, Lamplighter 6:09, Ossuarist 5:45. McNemar (32 seeds) is within the allowance for every pair and driver.
+
+### Showing the shard mend (D-018)
+
+When shards mend you, the life orb's rim lifts pale and a pale wash rises through it. Beside the orb, "+N" floats up with a small shard diamond. A sweep of shards gives one pulse: it shows once the mend adds up to 1 life within 1.2 s, at most once every 0.7 s. The first mend of 2 or more in a session also shows the line "Shards mend you when you are badly hurt". At the hero, a few pale motes lift. A soft rising glass cue (`mend.shard`) plays at most once every 2.5 s. Everything uses the shards' own pale (#e4eeff), with no state hue and no gold. With reduced flashes on, the wash only fades and the rim does not flash.
+
+### For the PM
+
+- `rules/types.ts`, additive: `shard` gains `mend?: number`, the life given back (0 or absent for none). `gainXp` now emits the shard event after the heal.
+- D-015 says the Ossuarist has 110 life; it is now 105. Proposed amendment: "Life 105 (w10: the Restless Hound guards his feet, so the Hound start no longer falls early)."
+- `ui/shared.ts` gains a `mendTold` flag (additive).

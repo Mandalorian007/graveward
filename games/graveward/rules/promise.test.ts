@@ -1499,7 +1499,7 @@ function pack(rank: number, rest = {}): number {
 }
 
 P['skill:restless-hound:blurb'] = {
-  says: 'A bone hound bites one of the dead and drags it to you. It fetches soul shards too.',
+  says: 'A bone hound guards your feet and drags the dead to you. It fetches soul shards too.',
   holds: () => {
     const l = lab([own(HOUND)]);
     const d = l.dummy(0, 8, { loose: true });
@@ -1518,6 +1518,18 @@ P['skill:restless-hound:blurb'] = {
     };
     expect(fetch([own(NAILS)])).toBe(1);
     expect(fetch([own(HOUND)])).toBe(0);
+    // It guards your feet: one of the dead at your feet is bitten far more often than one out
+    // at hunting range (each held still, so neither is dragged off).
+    const bites = (z: number) => {
+      const g = lab([own(HOUND)]);
+      const id = g.dummy(0, z, { hp: 2e5 });
+      g.go(5.2, () => g.pin(id));
+      return g.hits(id, HOUND).length;
+    };
+    const far = bites(6);
+    const feet = bites(1.2);
+    expect(far).toBeLessThanOrEqual(2);
+    expect(feet).toBeGreaterThanOrEqual(far + 3);
   },
 };
 P['skill:restless-hound:rank2'] = {
