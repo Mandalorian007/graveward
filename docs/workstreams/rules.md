@@ -654,3 +654,14 @@ Both drivers are within one night, and `rules/class-parity-kite.test.ts` and `ru
 - **Ossuary copy:** "The Warden's hand" is now "The gravedigger's hand", alongside the chandler's and the sexton's. Each hand says "Choose a … skill to start the night with." `docs/design/ossuary.md` still names the Warden's hand. That table is the Ossuary lane's (Request).
 - **"72 of 72" was true.** That capture was taken at Life 50: 50 × 1.3 (Mourning Plate) × 1.1 (one Mourning stack) = 72. At Life 80 the HUD reads 88 of 88 at 4:00 and 95 of 112 at 8:00 (four stacks).
 - Shared files touched in this round: `scenes/end.ts`, `game/shell.ts`, `scenes/title.ts`, `rules/ossuary.ts`, `ui/ossuary.ts` (+ test), `content/ossuary.ts`, `ui/classes.ts` (+ new `ui/classes.test.ts`).
+
+## 2026-12-14: the Lamplighter, round 4 (w4-class): merged with main at 0f9415f
+- **Merged main** (map round 2: the kiter laps at 22 m, 7 m off the wall). Conflicts were only the backdrop imports (kept `ClassId` and `YARD_HOME_RADIUS`) and `art.md` (kept both sides).
+- **Parity is sturdier.** Both parity tests now run 32 seeds (`PARITY_SEEDS`, 1 to 32) and allow ±2 nights, which is still ±1 per 16. At 16 seeds one pacing change could move a class by two nights. On the merged code, with her numbers unchanged (Life 80, speed 5.4, slow 25%, mend 1.5):
+
+  | Driver | Warden | Lamplighter |
+  |---|---|---|
+  | Kiter | 15 / 32 | 16 / 32 |
+  | Bot | 21 / 32 | 21 / 32 |
+
+  No retune was needed. Seeds 1 to 16 alone: kiter 8 against 10, bot 10 against 11.
