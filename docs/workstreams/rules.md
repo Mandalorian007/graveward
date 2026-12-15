@@ -1048,3 +1048,36 @@ Not restored (PM decides):
 - E2E: the midnight test now runs on seed 4, where the bot lives past 7:00. The yard's union note says "their union" again.
 
 Gate (second pass, merged with main 58f250a): `pnpm build` passes. `pnpm test:e2e` passes 40 of 40. `NODE_ENV=development pnpm check` passes typecheck, lint, boundaries and public; unit tests are 856 of 864, and all 8 failures are the bounds listed above. Stills: `docs/design/screens/local/w4-unions/breaking-6m-{400,415}.png` and `deathwatch-elite-{1,2}.png` / `deathwatch-elite-b-1.png`.
+
+## 2026-12-14: Wave 6: unions on main (branch ws/w6-unions)
+
+`ws/w4-unions` merged onto main `0985a17`. Every main test and bound passes unchanged; nothing was skipped, loosened or reseeded. The causes I fixed:
+
+- **The union pull came too early.** `unionAim` aimed as soon as both halves were owned, even at rank 1, so the deal and the bot spent the night's ranks on Breaking Wheel's cheap Iron halves, and builds reached midnight without their strongest Oath. Now a union is aimed at only once one half holds its Oath. Ablations (32 parity seeds, dawns bot / kiter): main 22 / 19; merged as it was 17 / 14; no union pull for the bot 21 / 16; aim needs both halves at rank 4 or more 22 / 18 (but almost no unions); **one half sworn 21 / 18 (kept)**.
+- **Named sigils hid the Warden.** Salt's 1.25 crowd at midnight puts a ring of the Named round him at the Bell-Eater, and their sigils (drawn on top) stacked: hero probe seed 6 0.31, seed 8 0.27 (bound 0.25). A sigil beside him now burns at 35% (`guard.away`, 0.8 to 3 m): 0.18 and 0.18.
+- **Wild Hunt bit the same one over and over** (the nearest to a hound is the one it just bit). Each hound now remembers who it bit this hunt.
+- The deal computes the union aim once per hand, not once per card: the 300-night deal test went from 15 s to 5 s, and no longer times out under the full suite.
+
+New Awakened Oaths, so every skill has one: Fence Line **Driven Deep** (Tallow; the pickets drive up again every second, at 60%), Censer **Live Coals** (Whetstone; each turn a coal at 3x the bowl's blow lands in the thickest crowd within 8 m and bursts into smoke), Restless Hound **Wild Hunt** (Black Ribbon; no dragging, eight of the dead bitten in turn). Practice yard, 20 s, hits / damage: Fence rank 5 57 / 13395, Oath 111 / 17076, Awakened 129 / 22607. Censer 105 / 3255, 106 / 3286, 128 / 6173. Hound 23 / 4278, 112 / 20832, 101 / 18786.
+
+Balance, 32 parity seeds, Warden:
+
+| | Main | Merged as it was | Now |
+|---|---|---|---|
+| Bot dawns | 22 | 17 | 21 |
+| Kiter dawns | 19 | 14 | 18 |
+| Bot unions | FM 6 | FM 4, BW 5 | FM 2 |
+| Kiter unions | FM 6 | FM 4, BW 3 | FM 3, CV 1 |
+| Funeral March damage share, bot | 6.5% | 4.7% | 1.4% |
+
+The kiter's old 8:1 for Funeral March is gone: it now joins late (8:42 to 9:54), and its night share is under 2%.
+
+**Dominance guard** (`rules/dominance.test.ts`): the bot over the 32 seeds, mean per-night share of damage and of cards taken, per skill or union. On main, Grasping Plot tops both: damage 44.2% (sd 20, se 3.5), picks 21.9% (Pallbearers 21.0%). Bounds 52% and 26%, about two standard errors over. On this branch: Plot 42.8% damage, 19.7% picks; Pallbearers 21.0% picks. Plot is not nerfed; a balance lane should look at it.
+
+Shared files touched: `rules/build/deal.ts` (aim), `rules/skills/{fence,censer,hound}.ts`, `content/skills.ts`, `fx/wave4.ts` (Driven Deep's jut), `fx/index.ts` (merge; Named sigil near the Warden), `rules/pace-night.ts` (test support: `picks` and `damage` per night), tests `promise.test.ts` (three promises), `build.test.ts` (keepsake list gains the three), `skills/wave4.test.ts`.
+
+Gate: `NODE_ENV=development pnpm check` 70 files, 1029 tests pass. `pnpm build` passes. `pnpm test:e2e` 44 of 44. Stills (practice yard: Breaking Wheel, Carrion Verdict, the three new oaths; the midnight panel from e2e) in `docs/design/screens/local/w6-unions/`.
+
+Proposed for DECISIONS.md (PM writes):
+
+> **Unions on main (wave 6).** Every skill has an Awakened Oath; Fence Line's is Driven Deep (Tallow), Censer's Live Coals (Whetstone), Restless Hound's Wild Hunt (Black Ribbon). The deal and the bot work toward a union only once both halves are owned and one holds its Oath; then the other half's cards come up 2.5 times as often. No one skill or union may take, on average over the 32 parity seeds, more than 52% of the bot's damage or 26% of its cards (Grasping Plot is 44% and 22% on main).
