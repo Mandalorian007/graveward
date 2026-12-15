@@ -1189,6 +1189,401 @@ P['skill:murder-of-ravens:oath'] = {
   },
 };
 
+// -------------------------------------------------------------- Fence Line ----
+
+const FENCE: SkillId = 'fence-line';
+const CENSER: SkillId = 'censer';
+const HOUND: SkillId = 'restless-hound';
+
+/** The first row over one still target four metres ahead (the first cast is at 0.9 s). */
+function fence(rank: number, oath: OwnedSkill['oath'] = null, rest = {}) {
+  const l = lab([own(FENCE, rank, oath)], rest);
+  const d = l.dummy(0, 4);
+  l.go(1);
+  const rows = l.sim.run.view.actors.filter((a) => a.part === 'row').map((a) => ({ ...a }));
+  expect(rows.length).toBeGreaterThan(0);
+  return { l, d, rows, spear: l.lost(d) };
+}
+
+/** Seconds the first row stands. */
+function fenceStands(rank: number, rest = {}): number {
+  const { l, rows } = fence(rank, null, rest);
+  const id = rows[0]!.id;
+  let steps = 0;
+  l.go(9, () => {
+    if (l.sim.run.view.actors.some((a) => a.id === id)) steps++;
+  });
+  return 1 + steps / 60 - 0.9;
+}
+
+/**
+ * One of the dead walks at the standing row from behind it. Returns how near you it got while
+ * the row stood, and what the fence did to it.
+ */
+function trespass(rank: number, oath: OwnedSkill['oath'] = null) {
+  const { l, rows } = fence(rank, oath);
+  const id = rows[0]!.id;
+  const walker = l.dummy(0.5, 5.2, { loose: true });
+  l.w.en.speed[l.idx(walker)] = 2.1;
+  let nearest = 99;
+  l.go(2, () => {
+    if (!l.sim.run.view.actors.some((a) => a.id === id)) return;
+    nearest = Math.min(nearest, l.pos(walker).z);
+  });
+  return { l, walker, nearest };
+}
+
+P['skill:fence-line:blurb'] = {
+  says: 'A row of iron pickets bursts from the ground. It pins the dead it spears, and the rest cannot cross it.',
+  holds: () => {
+    const { l, d, rows } = fence(1);
+    // The row bursts up across the dead, side on to you.
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.z).toBeCloseTo(4, 3);
+    expect(Math.abs(Math.cos(rows[0]!.yaw))).toBeLessThan(1e-3);
+    expect(l.hits(d, FENCE)).toHaveLength(1);
+    expect(l.pinnedEver(d)).toBe(true);
+    // One that comes after is stopped at the row: it presses against it and gets no nearer.
+    const t = trespass(1);
+    expect(t.nearest).toBeGreaterThan(4.4);
+    expect(t.nearest).toBeLessThan(4.6);
+    expect(t.l.hits(t.walker, FENCE)).toHaveLength(0);
+  },
+};
+P['skill:fence-line:rank2'] = {
+  says: '40% more damage',
+  holds: () => near(fence(2).spear / fence(1).spear, 1.4, 0.001),
+};
+P['skill:fence-line:rank3'] = {
+  says: 'Eleven pickets in the row instead of seven',
+  holds: () => {
+    expect(fence(2).rows[0]!.y).toBe(7);
+    expect(fence(3).rows[0]!.y).toBe(11);
+    // The longer row spears one that the short row misses.
+    const wide = (rank: number) => {
+      const l = lab([own(FENCE, rank)]);
+      l.dummy(0, 4);
+      l.dummy(0.6, 4);
+      const far = l.dummy(-4.2, 4);
+      l.go(1);
+      return l.hits(far, FENCE).length;
+    };
+    expect(wide(2)).toBe(0);
+    expect(wide(3)).toBe(1);
+  },
+};
+P['skill:fence-line:rank4'] = {
+  says: '40% more damage, and the fence stands 2 seconds longer',
+  holds: () => {
+    near(fence(4).spear / fence(3).spear, 1.4, 0.001);
+    near(fenceStands(4) - fenceStands(3), 2, 0.02);
+  },
+};
+P['skill:fence-line:rank5'] = {
+  says: 'A second row bursts up behind the first',
+  holds: () => {
+    expect(fence(4).rows).toHaveLength(1);
+    const two = fence(5)
+      .rows.map((r) => r.z)
+      .sort((a, b) => a - b);
+    expect(two).toHaveLength(2);
+    expect(two[0]!).toBeCloseTo(4, 3);
+    expect(two[1]!).toBeGreaterThan(5);
+  },
+};
+P['skill:fence-line:oath'] = {
+  says: 'The dead that walk into a standing fence are speared on it: hurt, and Pinned.',
+  holds: () => {
+    const plain = trespass(5);
+    expect(plain.l.hits(plain.walker, FENCE)).toHaveLength(0);
+    expect(plain.l.pinnedEver(plain.walker)).toBe(false);
+    const oath = trespass(6, 'oath');
+    expect(oath.l.hits(oath.walker, FENCE).length).toBeGreaterThan(0);
+    expect(oath.l.pinnedEver(oath.walker)).toBe(true);
+    expect(oath.nearest).toBeGreaterThan(4.4);
+  },
+};
+
+// ------------------------------------------------------------------ Censer ----
+
+/** Life a still target under the censer's path loses in two turns of the chain. */
+const censerStrike = (rank: number, rest = {}) => lostTo([own(CENSER, rank)], 0, 2.6, 4.2, rest);
+
+/** The longest any one puff of smoke hangs, in seconds. */
+function smokeHangs(rank: number): number {
+  const l = lab([own(CENSER, rank)]);
+  const seen = new Map<number, number>();
+  l.go(6, () => {
+    for (const a of l.sim.run.view.actors) {
+      if (a.part === 'smoke') seen.set(a.id, (seen.get(a.id) ?? 0) + 1);
+    }
+  });
+  return Math.max(...seen.values()) / 60;
+}
+
+P['skill:censer:blurb'] = {
+  says: 'A censer swings round you on its chain, trailing smoke. The dead in the smoke move at half speed.',
+  holds: () => {
+    const l = lab([own(CENSER)]);
+    const d = l.dummy(0, -2.6);
+    const walker = l.dummy(0, 9, { loose: true });
+    l.w.en.speed[l.idx(walker)] = 2;
+    let fast = 0;
+    let slow = 99;
+    let last = 9;
+    const round: number[] = [];
+    l.go(4.5, () => {
+      for (const a of l.sim.run.view.actors) {
+        if (a.part === 'censer') round.push(Math.hypot(a.x, a.z));
+      }
+      const z = l.pos(walker).z;
+      const step = (last - z) * 60;
+      last = z;
+      if (z > 1.5) {
+        fast = Math.max(fast, step);
+        if (step > 0.01) slow = Math.min(slow, step);
+      }
+    });
+    expect(l.count('censer')).toBe(1);
+    for (const r of round) expect(r).toBeCloseTo(2.6, 3);
+    expect(l.count('smoke')).toBeGreaterThan(10);
+    expect(l.hits(d, CENSER).length).toBeGreaterThan(1);
+    // Outside the smoke it walks at its own pace; inside, at half of it.
+    near(fast, 2, 0.01);
+    near(slow, 1, 0.01);
+  },
+};
+P['skill:censer:rank2'] = {
+  says: '40% more damage',
+  holds: () => near(censerStrike(2) / censerStrike(1), 1.4, 0.001),
+};
+P['skill:censer:rank3'] = {
+  says: 'A second censer swings opposite the first',
+  holds: () => {
+    const swing = (rank: number) => {
+      const l = lab([own(CENSER, rank)]);
+      l.go(1);
+      return l.sim.run.view.actors.filter((a) => a.part === 'censer');
+    };
+    expect(swing(2)).toHaveLength(1);
+    const two = swing(3);
+    expect(two).toHaveLength(2);
+    // Opposite: you stand midway between them.
+    expect(two[0]!.x + two[1]!.x).toBeCloseTo(0, 3);
+    expect(two[0]!.z + two[1]!.z).toBeCloseTo(0, 3);
+  },
+};
+P['skill:censer:rank4'] = {
+  says: '40% more damage, and the smoke hangs twice as long',
+  holds: () => {
+    near(censerStrike(4) / censerStrike(3), 1.4, 0.001);
+    near(smokeHangs(4) / smokeHangs(3), 2, 0.02);
+  },
+};
+P['skill:censer:rank5'] = {
+  says: 'The chain lets out: the censers swing 50% wider',
+  holds: () => {
+    const chain = (rank: number) =>
+      lab([own(CENSER, rank)])
+        .go(1)
+        .scale.get('censer') ?? 0;
+    near(chain(5) / chain(4), 1.5, 0.001);
+    const l = lab([own(CENSER, 5)]).go(1);
+    for (const a of l.sim.run.view.actors) {
+      if (a.part === 'censer') expect(Math.hypot(a.x, a.z)).toBeCloseTo(3.9, 3);
+    }
+  },
+};
+P['skill:censer:use:candlelight'] = {
+  says: 'The smoke catches fire in candlelight and burns the dead inside it.',
+  holds: () => {
+    const smoked = (lit: boolean) => {
+      const l = lab([own(CENSER)]);
+      if (lit) l.w.ground.add('candle', 0, 0, 9, 60, 'candlelight', CANDLES);
+      const d = l.dummy(0, 3.4);
+      l.go(6);
+      return { l, lost: l.lost(d), hits: l.hits(d, CENSER).length };
+    };
+    const dark = smoked(false);
+    const lit = smoked(true);
+    expect(dark.lost).toBeGreaterThan(0);
+    expect(lit.hits).toBeGreaterThan(dark.hits + 5);
+    expect(lit.lost).toBeGreaterThan(dark.lost * 2);
+    expect(lit.l.chained('smoke-and-flame')).toBe(true);
+    expect(dark.l.chained('smoke-and-flame')).toBe(false);
+    // And the burning smoke shows as burning.
+    expect(lit.l.count('smoke-lit')).toBeGreaterThan(0);
+    expect(dark.l.count('smoke-lit')).toBe(0);
+  },
+};
+P['skill:censer:oath'] = {
+  says: 'Anything that dies in the smoke bursts into a cloud of it.',
+  holds: () => {
+    const widest = (rank: number, oath: OwnedSkill['oath']) => {
+      const l = lab([own(CENSER, rank, oath)]);
+      l.go(1.5);
+      // It stands in the trail (the chain is out at rank 5) with no life to speak of: the next
+      // pass of the bowl kills it.
+      const d = l.dummy(0, 3.9, { hp: 5 });
+      l.go(3);
+      expect(l.alive(d)).toBe(false);
+      return l.scale.get('smoke') ?? 0;
+    };
+    expect(widest(5, null)).toBeLessThan(1);
+    expect(widest(6, 'oath')).toBeGreaterThan(1.5);
+  },
+};
+
+// ---------------------------------------------------------- Restless Hound ----
+
+/** One bite on a still target that cannot be dragged (it is Pinned). */
+function bite(rank: number, rest = {}): number {
+  const l = lab([own(HOUND, rank)], rest);
+  const d = l.dummy(0, 6);
+  for (let k = 0; k < 60 && l.hits(d, HOUND).length === 0; k++) l.go(0.1, () => l.pin(d));
+  expect(l.hits(d, HOUND)).toHaveLength(1);
+  return l.lost(d);
+}
+
+/** How many hounds there are with nothing to hunt. */
+function pack(rank: number, rest = {}): number {
+  const l = lab([own(HOUND, rank)], rest);
+  l.go(1);
+  return l.sim.run.view.actors.filter((a) => a.part === 'hound').length;
+}
+
+P['skill:restless-hound:blurb'] = {
+  says: 'A bone hound bites one of the dead and drags it to you. It fetches soul shards too.',
+  holds: () => {
+    const l = lab([own(HOUND)]);
+    const d = l.dummy(0, 8, { loose: true });
+    l.go(3.4);
+    expect(l.count('hound')).toBe(1);
+    expect(l.hits(d, HOUND)).toHaveLength(1);
+    const p = l.pos(d);
+    expect(Math.hypot(p.x, p.z)).toBeLessThan(5);
+    // A shard lying far out of your reach: the hound runs out to it and it flies to you.
+    const fetch = (skills: OwnedSkill[]) => {
+      const f = lab(skills);
+      f.go(0.5);
+      f.w.shards.add(7, 0, 1);
+      f.go(3);
+      return f.w.shards.view.count;
+    };
+    expect(fetch([own(NAILS)])).toBe(1);
+    expect(fetch([own(HOUND)])).toBe(0);
+  },
+};
+P['skill:restless-hound:rank2'] = {
+  says: '40% more damage',
+  holds: () => near(bite(2) / bite(1), 1.4, 0.001),
+};
+P['skill:restless-hound:rank3'] = {
+  says: 'A second hound',
+  holds: () => {
+    expect(pack(2)).toBe(1);
+    expect(pack(3)).toBe(2);
+  },
+};
+P['skill:restless-hound:rank4'] = {
+  says: '40% more damage, and the hound bites again as it lets go',
+  holds: () => {
+    near(bite(4) / bite(3), 1.4, 0.001);
+    const hunt = (rank: number) => {
+      const l = lab([own(HOUND, rank)]);
+      const d = l.dummy(0, 8, { loose: true });
+      l.go(3.4);
+      const hits = l.hits(d, HOUND);
+      const p = l.pos(d);
+      return { bites: hits.length, last: hits[hits.length - 1]!.at, from: Math.hypot(p.x, p.z) };
+    };
+    expect(hunt(3).bites).toBe(1);
+    const four = hunt(4);
+    expect(four.bites).toBe(2);
+    // The second bite is at your feet, when the drag is done.
+    expect(four.from).toBeLessThan(5);
+    expect(four.last).toBeGreaterThan(1.8);
+  },
+};
+P['skill:restless-hound:rank5'] = {
+  says: 'Each hound drags two more of the dead along with its prey',
+  holds: () => {
+    const dragged = (rank: number) => {
+      const l = lab([own(HOUND, rank)]);
+      const ids: number[] = [];
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        ids.push(l.dummy(Math.sin(a) * 1.2, 8 + Math.cos(a) * 1.2, { loose: true }));
+      }
+      l.go(4);
+      return ids.filter((id) => Math.hypot(l.pos(id).x, l.pos(id).z) < 5.5).length;
+    };
+    // Two hounds from rank 3: one each, then three each.
+    expect(dragged(4)).toBe(2);
+    expect(dragged(5)).toBe(6);
+  },
+};
+P['skill:restless-hound:use:grave'] = {
+  says: 'One more hound claws out of a fresh grave near you for each hunt.',
+  holds: () => {
+    const hounds = (graves: number) => {
+      const l = lab([own(HOUND)]);
+      for (let k = 0; k < graves; k++) l.w.addGrave(3 + k, -2);
+      l.dummy(0, 6);
+      l.dummy(2, 6);
+      l.dummy(-2, 6);
+      l.go(9);
+      return { l, ever: l.count('hound'), left: pack(1) };
+    };
+    // Three hunts in nine seconds. A grave gives up one hound, for one hunt.
+    const none = hounds(0);
+    expect(none.ever).toBe(1);
+    expect(none.l.chained('up-from-the-grave')).toBe(false);
+    const one = hounds(1);
+    expect(one.ever).toBe(2);
+    expect(one.l.chained('up-from-the-grave')).toBe(true);
+    expect(hounds(3).ever).toBe(4);
+    // It crumbles when its hunt is done.
+    const still = one.l.sim.run.view.actors.filter((a) => a.part === 'hound');
+    expect(still).toHaveLength(1);
+  },
+};
+P['skill:restless-hound:use:named'] = {
+  says: 'The hound goes for the Named first and bites them twice as hard.',
+  holds: () => {
+    const l = lab([own(HOUND), own(WORDS)]);
+    const near_ = l.dummy(0, 3);
+    const named = l.dummy(0, 8, { hp: 2e5 });
+    l.go(12, () => l.pin(near_));
+    expect(l.named(named)).toBe(true);
+    const bites = l.hits(named, HOUND).filter((h) => h.at > 4);
+    expect(bites.length).toBeGreaterThan(1);
+    expect(l.hits(near_, HOUND).filter((h) => h.at > 4)).toHaveLength(0);
+    expect(l.chained('run-to-ground')).toBe(true);
+    // Twice as hard, on top of what every blow gains against the Named.
+    const plain = Math.round(bite(1));
+    for (const h of bites) near(h.amount / plain, 2 * 1.25, 0.02);
+  },
+};
+P['skill:restless-hound:oath'] = {
+  says: 'Whatever a hound kills gets up as one more hound for a single hunt.',
+  holds: () => {
+    const hunt = (rank: number, oath: OwnedSkill['oath']) => {
+      const l = lab([own(HOUND, rank, oath)]);
+      // Two hounds: one goes for the tough one, the other kills the weak one.
+      const weak = l.dummy(0, 5, { hp: 5 });
+      l.dummy(3, 7);
+      l.go(8);
+      expect(l.alive(weak)).toBe(false);
+      const left = l.sim.run.view.actors.filter((a) => a.part === 'hound').length;
+      return { ever: l.count('hound'), left };
+    };
+    expect(hunt(5, null)).toEqual({ ever: 2, left: 2 });
+    // The one it killed got up, hunted once and crumbled.
+    expect(hunt(6, 'oath')).toEqual({ ever: 3, left: 2 });
+  },
+};
+
 // ----------------------------------------------------------- Funeral March ----
 
 const march = (): OwnedSkill => own(MARCH, 6);
@@ -1335,6 +1730,7 @@ for (const rank of [1, 2, 3]) {
       const m = 1 + pct / 100;
       near(candle(1, keep('tallow')).first.life / candle(1).first.life, m, 0.01);
       near(plots(1, keep('tallow')).first.life / plots(1).first.life, m, 0.01);
+      near(fenceStands(1, keep('tallow')) / fenceStands(1), m, 0.02);
       // The Arc's fresh graves too, and the gold line says so.
       near(arcGrave(1, keep('tallow')).life / arcGrave(1).life, m, 0.01);
       const build = lab([own(ARC)], keep('tallow')).sim.run.build;
@@ -1347,6 +1743,7 @@ for (const rank of [1, 2, 3]) {
       expect(flock([own(RAVENS)], keep('black-ribbon'))).toBe(3 + rank);
       expect(slam([own(PALL)], { rest: keep('black-ribbon') }).l.count('coffin')).toBe(1 + rank);
       expect(choristers(1, keep('black-ribbon'))).toBe(2 + rank);
+      expect(pack(1, keep('black-ribbon'))).toBe(1 + rank);
     },
   };
 }

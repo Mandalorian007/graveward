@@ -50,6 +50,7 @@ import { HeroGuard, type HeroProbe } from './hero';
 import { createFxMeshes } from './meshes';
 import { NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
 import { actorDraw } from './parts';
+import { createWave4 } from './wave4';
 import { createWeight, type Feel, WEIGHT } from './weight';
 
 export { EXPECTED_PARTS } from './parts';
@@ -897,6 +898,16 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       glow.ground(x, y, z, r, r, 0);
     }
   };
+  // Fence Line, Censer and Restless Hound draw themselves (wave4.ts) with these shared batches.
+  const wave4 = createWave4(renderer, solidMat, {
+    nails,
+    glow,
+    dark,
+    basis,
+    dust: (x, y, z, n) => emit(pDust, x, y, z, n),
+    bone: (x, y, z, n) => emitLow(pBone, x, y, z, n),
+  });
+  solids.push(...wave4.solids);
   const quiet = (n: number, soft: number, floor: number) =>
     n <= soft ? 1 : Math.max(floor, soft / n);
 
@@ -1095,8 +1106,11 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const r = WARDEN_RADIUS + 0.9 + 0.5 * k;
           dark.rgb(NEUTRAL.soot, 1, 0.7 * fade, 0).shape(SHAPE_ARC, 0.3, 0.3, 0.75);
           dark.ground(hx, 0.08, hz, r + 0.15, r + 0.15, yaw);
-          top.rgb(NEUTRAL.danger, 2.6, fade, 1.6).shape(SHAPE_ARC, 0.22, 0.5, 0.7 * f.size);
-          top.ground(hx, 0.09, hz, r, r, yaw);
+          // A blow from behind him (further from the camera) lays its arc where his body stands
+          // in the picture: drawn depth-tested there, so he hides the arc and not the reverse.
+          const over = (f.sx - hx) * b.bx + (f.sz - hz) * b.bz < 0 ? glow : top;
+          over.rgb(NEUTRAL.danger, 2.6, fade, 1.6).shape(SHAPE_ARC, 0.22, 0.5, 0.7 * f.size);
+          over.ground(hx, 0.09, hz, r, r, yaw);
           // Who did it, however close they stand: a tight ring closing on them, and a hot streak
           // from them to the Warden's edge, so a bite out of a crush has a visible owner.
           const d = Math.hypot(f.sx - hx, f.sz - hz);
@@ -1112,8 +1126,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             const e0 = Math.min(d, WARDEN_RADIUS + 0.25);
             // (Only from close by: a blow from across the yard has its own warning.)
             if (d - e0 > 0.3 && d < 4.5) {
-              top.rgb(NEUTRAL.danger, 2.2, 0.9 * fade * fade, 1.4).shape(SHAPE_BEAM, 0.6, 0.7, 0);
-              top.beam(b, f.sx, 1.0, f.sz, hx + ux * e0, 1.0, hz + uz * e0, 0.2 * f.size);
+              over.rgb(NEUTRAL.danger, 2.2, 0.9 * fade * fade, 1.4).shape(SHAPE_BEAM, 0.6, 0.7, 0);
+              over.beam(b, f.sx, 1.0, f.sz, hx + ux * e0, 1.0, hz + uz * e0, 0.2 * f.size);
             }
           }
           break;
@@ -1613,6 +1627,12 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         glow.bill(b, a.x, 2.1 * sc + bob, a.z, 0.5, 0.5, time);
         break;
       }
+      case 'fence':
+      case 'censer':
+      case 'smoke':
+      case 'hound':
+        wave4.draw(kind, a, dtd, time);
+        break;
       default: {
         // An unknown part still shows: a glowing shape at the actor.
         const y = a.y > 0 ? a.y : 1;
@@ -2147,6 +2167,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       meshes.mound.destroy();
       meshes.shard.destroy();
       stoneMesh.destroy();
+      wave4.dispose();
       glowMat.add.destroy();
       glowMat.top.destroy();
       glowMat.dark.destroy();

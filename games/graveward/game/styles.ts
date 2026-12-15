@@ -106,6 +106,17 @@ const LAYER_CSS = `
 .gw-slot .gw-cd { will-change: transform; }
 `;
 
+/**
+ * The practice yard's "would have fallen" notice goes under the right-hand toast band, clear of
+ * the clock and the elite's plate at the top centre (other toasts keep the engine's place). On a
+ * short frame it sits at the top of that band, above the centre hint card.
+ */
+const FALL_CSS = `
+.tc-toasts:has(> .gw-fall-toast) { left: auto !important; right: 16px; transform: none !important;
+  align-items: flex-end; top: var(--gw-band-toast-bottom, 30%) !important; }
+@media (max-height: 520px) { .tc-toasts:has(> .gw-fall-toast) { top: var(--gw-band-toast-top, 25%) !important; } }
+`;
+
 /** Inject the game stylesheet once per document (`createGame({ styles })`). */
 export function ensureGameStyles(doc: Document = document): void {
   injected ??= new WeakSet();
@@ -113,6 +124,6 @@ export function ensureGameStyles(doc: Document = document): void {
   injected.add(doc);
   const el = doc.createElement('style');
   el.dataset.gw = 'shell';
-  el.textContent = toFrameUnits(scaleFontSizes(CSS)) + STICK_CSS + BANDS_CSS + LAYER_CSS;
+  el.textContent = toFrameUnits(scaleFontSizes(CSS)) + STICK_CSS + BANDS_CSS + LAYER_CSS + FALL_CSS;
   doc.head.append(el);
 }

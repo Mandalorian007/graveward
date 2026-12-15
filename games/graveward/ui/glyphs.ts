@@ -57,6 +57,19 @@ const SKILL_PATHS: Record<SkillId, string> = {
     '<path d="M5 11a7 7 0 0 1 14 0c0 2.2-1 3.4-2 4.2V19H7v-3.8C6 14.4 5 13.2 5 11z" fill="currentColor" fill-opacity=".2"/>' +
     '<circle cx="9.3" cy="11" r="1.6" fill="currentColor"/><circle cx="14.7" cy="11" r="1.6" fill="currentColor"/>' +
     '<path d="M10 19v2.5M14 19v2.5M12 14.5v1.5"/>',
+  // Three iron pickets on a rail, breaking the ground.
+  'fence-line':
+    '<path d="M5 21V8l-1.6-.1L5 3.5 6.6 7.9 5 8M12 21V6l-1.6-.1L12 1.5 13.6 5.9 12 6M19 21V8l-1.6-.1L19 3.5 20.6 7.9 19 8"/>' +
+    '<path d="M2.5 13h19" stroke-width="1.3"/><path d="M2 21h20" opacity=".7"/>',
+  // A censer on its chain, smoke curling off it.
+  censer:
+    '<path d="M12 2v6" stroke-dasharray="1.6 1.6"/><path d="M8 13h8l-1 5.5a3 3 0 0 1-6 0z" fill="currentColor" fill-opacity=".25"/>' +
+    '<path d="M9 13a3 3 0 0 1 6 0M12 8v2"/><path d="M18 11c1.5-1.5-1-2.5.5-4.5s-.5-2.5.5-4M5.5 10c-1.2-1.3.8-2.3-.3-3.8" opacity=".7"/>',
+  // A bone hound, running: skull, spine, ribs and legs.
+  'restless-hound':
+    '<path d="M3 9.5 6.5 8l3 1.5-1 2.5-4 .5z" fill="currentColor" fill-opacity=".25"/>' +
+    '<path d="M9 10.5c3-1 7-1 10 .5l2.5-2.5"/><path d="M11 10.5v3.5M13.5 10.3v4M16 10.5v3.5" stroke-width="1.3"/>' +
+    '<path d="M10 13.5 7.5 17l-3 1.5M11.5 14l-.5 4 1.5 2.5M18.5 11.5l1 4-2.5 3M19 12l2.5 3.5-.5 4"/>',
 };
 
 const KEEPSAKE_PATHS: Record<KeepsakeId, string> = {

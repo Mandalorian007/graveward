@@ -22,6 +22,10 @@ export type SkillId =
   | 'pallbearers'
   | 'grasping-plot'
   | 'murder-of-ravens'
+  /** Wave 4: the three skills the pitch held for later (dealt like the nine). */
+  | 'fence-line'
+  | 'censer'
+  | 'restless-hound'
   /** Union of Passing Bell + Pallbearers (both at rank 6). Takes one slot, frees the other. */
   | 'funeral-march'
   /** Vow: unlocked mid-night by taking two Bone skills to rank 6. */
