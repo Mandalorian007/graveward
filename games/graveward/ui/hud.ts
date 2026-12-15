@@ -201,6 +201,37 @@ const PULSE_KEYS: Keyframe[] = [
   { transform: 'scale(1)', textShadow: '0 0 0 transparent' },
 ];
 const PULSE_OPTS: KeyframeAnimationOptions = { duration: 900, easing: 'ease-out' };
+/** A shard mending you: a pale wash rises through the life orb, and the amount floats beside it. */
+const MEND_WASH_KEYS: Keyframe[] = [
+  { opacity: 0, transform: 'translateY(70%)' },
+  { opacity: 0.9, transform: 'translateY(10%)', offset: 0.35 },
+  { opacity: 0, transform: 'translateY(-45%)' },
+];
+const MEND_WASH_OPTS: KeyframeAnimationOptions = { duration: 750, easing: 'ease-out' };
+const MEND_WASH_CALM: Keyframe[] = [{ opacity: 0.45 }, { opacity: 0 }];
+const MEND_TAG_KEYS: Keyframe[] = [
+  { opacity: 0, transform: 'translateY(6px)' },
+  { opacity: 1, transform: 'translateY(0)', offset: 0.14 },
+  { opacity: 1, transform: 'translateY(-5px)', offset: 0.72 },
+  { opacity: 0, transform: 'translateY(-11px)' },
+];
+const MEND_TAG_OPTS: KeyframeAnimationOptions = { duration: 1400, easing: 'ease-out' };
+/** The orb's rim lifts pale with it (the low-life throb is red; this is the shards' pale). */
+const MEND_RIM_KEYS: Keyframe[] = [
+  { boxShadow: '0 0 0 2px #0b0c10, 0 0 0 3px #e4eeff00, 0 0 0 #e4eeff00' },
+  { boxShadow: '0 0 0 2px #0b0c10, 0 0 0 3px #e4eeffcc, 0 0 20px #e4eeff99', offset: 0.3 },
+  { boxShadow: '0 0 0 2px #0b0c10, 0 0 0 3px #e4eeff00, 0 0 0 #e4eeff00' },
+];
+/**
+ * Shard mending is shown once it adds up to `MEND_SHOW` life within `MEND_WINDOW` seconds (a
+ * sweep of shards is one pulse), and no more often than every `MEND_GAP` seconds. Nearly whole,
+ * shards mend almost nothing (D-018), so the pulse means you were badly hurt.
+ */
+const MEND_SHOW = 1;
+const MEND_WINDOW = 1.2;
+const MEND_GAP = 0.7;
+/** The first mend this session that is worth this much is explained in a line. */
+const MEND_TELL = 2;
 
 function animate(e: HTMLElement, keys: Keyframe[], opts: KeyframeAnimationOptions): void {
   if (typeof e.animate === 'function') e.animate(keys, opts);
@@ -459,6 +490,11 @@ export function buildHud(ctx: HudCtx): HudView {
   const bottom = el(doc, 'div', 'gw-bottom');
   const life = makeOrb(doc, 'life', 'Life');
   const guard = makeOrb(doc, 'guard', 'Guard');
+  const mendWash = el(doc, 'i', 'gw-orb-mend');
+  life.orb.insertBefore(mendWash, life.orb.lastElementChild);
+  const mendTag = el(doc, 'span', 'gw-mend-tag');
+  mendTag.setAttribute('aria-hidden', 'true');
+  life.wrap.append(mendTag);
   const mid = el(doc, 'div', 'gw-mid');
   const levelEl = el(doc, 'div', 'gw-level', 'Level 1');
   const slotsEl = el(doc, 'div', 'gw-slots');
@@ -785,6 +821,10 @@ export function buildHud(ctx: HudCtx): HudView {
   let hideShut = false;
   let raged = false;
   let lowHp = false;
+  /** Life shards have mended and not yet shown, how long it has been gathering, and the gap. */
+  let mendSum = 0;
+  let mendAge = 0;
+  let mendGapLeft = 0;
   let hpShown = -1;
   let hpMaxShown = -1;
   let guardShown = -1;
@@ -862,6 +902,27 @@ export function buildHud(ctx: HudCtx): HudView {
       linkBar.style.setProperty('--n', numStr(hi - lo));
     }
     animate(linkBar, RING_KEYS, RING_OPTS);
+  }
+
+  /** Shards mending you: the life orb pulses and says how much, so a rise in life has a reason. */
+  function stepMend(dt: number): void {
+    if (mendGapLeft > 0) mendGapLeft -= dt;
+    if (mendSum <= 0) return;
+    mendAge += dt;
+    if (mendSum >= MEND_SHOW && mendGapLeft <= 0) {
+      const calmer = share.config.reducedFlashes === true;
+      animate(mendWash, calmer ? MEND_WASH_CALM : MEND_WASH_KEYS, MEND_WASH_OPTS);
+      if (!calmer) animate(life.orb, MEND_RIM_KEYS, MEND_WASH_OPTS);
+      mendTag.textContent = `+${numStr(Math.round(mendSum))}`;
+      animate(mendTag, MEND_TAG_KEYS, MEND_TAG_OPTS);
+      if (!share.mendTold && primed && mendSum >= MEND_TELL && !teach.showing) {
+        if (showLine('Shards', 'Shards mend you when you are badly hurt', 'bone', 1, 4)) {
+          share.mendTold = true;
+        }
+      }
+      mendSum = 0;
+      mendGapLeft = MEND_GAP;
+    } else if (mendAge > MEND_WINDOW && mendSum < MEND_SHOW) mendSum = 0;
   }
 
   function setOrb(o: ReturnType<typeof makeOrb>, v: number): void {
@@ -1258,6 +1319,7 @@ export function buildHud(ctx: HudCtx): HudView {
       }
       flushNumbers(dt);
       floats.update(dt);
+      stepMend(dt);
     },
 
     onEvents(events, count, camera) {
@@ -1275,6 +1337,12 @@ export function buildHud(ctx: HudCtx): HudView {
             break;
           case 'hurt':
             if (e.amount > 0) hurtFlash(e.amount, e.by, e.attack);
+            break;
+          case 'shard':
+            if (e.mend !== undefined && e.mend > 0) {
+              if (mendSum <= 0) mendAge = 0;
+              mendSum += e.mend;
+            }
             break;
           case 'chain': {
             // The name and the state it passes through come from the chain table.

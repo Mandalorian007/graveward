@@ -101,6 +101,9 @@ export const LOW_LIFE_REARM = 0.42;
 const STAY_AFTER = 4;
 /** Game seconds between two shards that still count as one streak. */
 const SHARD_STREAK_GAP = 0.6;
+/** Shards' mending is voiced once it adds up to `MEND_CUE` life within `MEND_WINDOW` seconds. */
+const MEND_CUE = 2;
+const MEND_WINDOW = 1.5;
 /** Half the width of the view at the hero's depth, in world units: the edge of the stereo field. */
 const HALF_VIEW = 14;
 const HOLD_TICK_MS = 100;
@@ -182,6 +185,9 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
    */
   const game = new GameClock();
   let shardStreak = 0;
+  /** Life shards have mended since `mendSince` (game seconds), toward the next soft cue. */
+  let mendHeld = 0;
+  let mendSince = -9;
   let lastShardAt = -1;
   let duckTimer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
@@ -365,6 +371,19 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
           case 'shard':
             shardStreak = now - lastShardAt < SHARD_STREAK_GAP ? shardStreak + 1 : 0;
             lastShardAt = now;
+            // Shards mending a badly hurt hero: a soft lift once it adds up (its gate spaces it).
+            if (e.mend !== undefined && e.mend > 0) {
+              if (now - mendSince > MEND_WINDOW) {
+                mendHeld = 0;
+                mendSince = now;
+              }
+              mendHeld += e.mend;
+              if (mendHeld >= MEND_CUE) {
+                mendHeld = 0;
+                mendSince = now;
+                cue('mend.shard');
+              }
+            }
             break;
           case 'hit':
             hits.add();

@@ -616,8 +616,9 @@ export function createSim(opts: RunOptions): {
 
   const gainXp = (xp: number) => {
     w.xp += xp;
-    w.shard(xp);
-    if (w.hero.hp > 0) w.heal(xp * XP.mend * (1 - w.hero.hp / w.hero.hpMax) ** XP.mendCurve);
+    const before = w.hero.hp;
+    if (before > 0) w.heal(xp * XP.mend * (1 - before / w.hero.hpMax) ** XP.mendCurve);
+    w.shard(xp, w.hero.hp - before);
     if (practice || (yard && !yard.cards)) return;
     xpInto += xp;
     let need = xpToNext(level);

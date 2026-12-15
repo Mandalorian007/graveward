@@ -129,6 +129,43 @@ describe('HUD', () => {
     expect(plate.hidden).toBe(true);
   });
 
+  it('pulses the life orb when shards mend you, once per sweep, and says why once', () => {
+    const { layer, view } = setup();
+    const tag = layer.querySelector<HTMLElement>('.gw-mend-tag')!;
+    const line = layer.querySelector<HTMLElement>('.gw-line')!;
+    expect(layer.querySelector('.gw-orbwrap[data-kind="life"] .gw-orb-mend')).not.toBeNull();
+    pass(view, 1);
+    // Nearly whole: a sliver of mending is not worth a pulse.
+    view.onEvents([{ type: 'shard', xp: 4, mend: 0.2 }], 1, CAM);
+    pass(view, 2);
+    expect(tag.textContent).toBe('');
+    // Badly hurt: a sweep of shards is one pulse with the sum, and the first one is explained.
+    const sweep: RunEvent[] = [
+      { type: 'shard', xp: 10, mend: 1.4 },
+      { type: 'shard', xp: 10, mend: 1.3 },
+      { type: 'shard', xp: 10 },
+    ];
+    view.onEvents(sweep, sweep.length, CAM);
+    pass(view, 0.1);
+    expect(tag.textContent).toBe('+3');
+    expect(line.textContent).toBe('ShardsShards mend you when you are badly hurt');
+    expect(line.dataset.tone).toBe('bone');
+    // Said once a session.
+    pass(view, 6);
+    view.onEvents(sweep, sweep.length, CAM);
+    pass(view, 0.1);
+    expect(line.hasAttribute('data-show')).toBe(false);
+    // The mark is the shards' pale, never a state hue or gold.
+    const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
+    const rule = css.slice(
+      css.indexOf('.gw-mend-tag'),
+      css.indexOf('}', css.indexOf('.gw-mend-tag::before')),
+    );
+    expect(rule).toContain('#e4eeff');
+    for (const c of [...Object.values(STATE_COLOR), UI_GOLD])
+      expect(rule.toLowerCase()).not.toContain(c.toLowerCase());
+  });
+
   it('gives the Bell-Eater its own plate, and says once that it is enraged', () => {
     const { layer, view } = setup();
     const plate = layer.querySelector<HTMLElement>('.gw-plate')!;
