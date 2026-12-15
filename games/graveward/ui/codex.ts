@@ -449,7 +449,8 @@ export function codexPanel(o: CodexOptions): CodexView {
   const statePage = (st: StateId) => {
     const f = stateFacts(st);
     page.dataset.state = st;
-    page.append(kicker(f.kicker));
+    // The name as a heading, like every other page; the chip under it is the mark you will see.
+    page.append(kicker(f.kicker), name(f.name));
     const title = el(doc, 'div', 'gw-cx-state-title');
     title.append(stateChip(doc, st));
     page.append(title);

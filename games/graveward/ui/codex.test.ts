@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { CODEX_COPY } from '../content/codex';
-import { SKILLS } from '../content/skills';
+import { SKILLS, STATE_NAME } from '../content/skills';
 import { defaultCodex } from '../game/codex-save';
 import { seededSave } from '../game/codex-seed';
 import { defaultSave } from '../game/save';
@@ -131,5 +131,28 @@ describe('codex panel', () => {
     });
     const names = [...view.element.querySelectorAll('.gw-cx-name')].map((e) => e.textContent);
     expect(new Set(names)).toEqual(new Set([CODEX_COPY.unseen]));
+  });
+});
+
+describe('the yard and the time of night', () => {
+  it('says each time in "When it comes" once', () => {
+    for (const kind of ENEMY_KINDS) {
+      const times = deadFacts(kind).when.match(/\d+:\d\d/g) ?? [];
+      expect(new Set(times).size, `${kind}: ${deadFacts(kind).when}`).toBe(times.length);
+    }
+  });
+
+  it('heads each state page with its name', () => {
+    const view = codexPanel({
+      best: defaultSave().best,
+      codex: defaultCodex(),
+      onBack: vi.fn(),
+      section: 'yard',
+    });
+    for (const st of ['grave', 'pinned', 'candlelight', 'named'] as const) {
+      view.element.querySelector<HTMLButtonElement>(`[data-key="state:${st}"]`)!.click();
+      const h = view.element.querySelector('.gw-cx-page .gw-cx-entry-name');
+      expect(h?.textContent).toBe(STATE_NAME[st]);
+    }
   });
 });

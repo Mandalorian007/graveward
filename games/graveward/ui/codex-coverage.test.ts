@@ -18,7 +18,7 @@ import {
   STATE_LORE,
 } from '../content/codex';
 import { NIGHT_RULES } from '../content/daily';
-import { GEAR, GEAR_IDS } from '../content/gear';
+import { GEAR, GEAR_IDS, pct } from '../content/gear';
 import { KEEPSAKES } from '../content/keepsakes';
 import { RITES } from '../content/rites';
 import { CHAINS, SKILLS } from '../content/skills';
@@ -183,6 +183,73 @@ describe('codex coverage: the build', () => {
       words(r.rule, id);
       words(r.detail, id);
     }
+  });
+});
+
+/** Every number a line of copy says, as a value: "35%" is 0.35, "twice" is 2, "a third" is 1/3. */
+function saidNumbers(line: string): number[] {
+  const WORD: Record<string, number> = {
+    twice: 2,
+    half: 0.5,
+    third: 1 / 3,
+    quarter: 0.25,
+    'three quarters': 0.75,
+    two: 2,
+    three: 3,
+    four: 4,
+    five: 5,
+    six: 6,
+    seven: 7,
+    eight: 8,
+    nine: 9,
+    ten: 10,
+  };
+  const out: number[] = [];
+  const re =
+    /(\d+(?:\.\d+)?)(%?)|\b(three quarters|twice|half|third|quarter|two|three|four|five|six|seven|eight|nine|ten)\b/g;
+  for (const m of line.matchAll(re)) {
+    if (m[1]) out.push(Number(m[1]) / (m[2] ? 100 : 1));
+    else out.push(WORD[m[3]!]!);
+  }
+  return out;
+}
+
+describe('codex coverage: gear copy reads its own numbers', () => {
+  it('says no number its params and mods do not hold', () => {
+    for (const id of GEAR_IDS) {
+      const g = GEAR[id];
+      const v = [...Object.values(g.params), ...Object.values(g.mods)].filter(
+        (x): x is number => typeof x === 'number',
+      );
+      const can = new Set<number>();
+      for (const a of v) {
+        for (const c of [a, a - 1, 1 - a]) can.add(c);
+        for (const b of v) can.add(a * b);
+      }
+      for (const line of [g.text, g.cost ?? '']) {
+        for (const n of saidNumbers(line)) {
+          const ok = [...can].some((c) => Math.abs(c - n) <= 0.011 * Math.max(1, Math.abs(n)));
+          expect(ok, `${id} says ${n} ("${line}") but its data does not hold it`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('rewrites its words when the numbers change', () => {
+    expect(GEAR['headsmans-axe'].cost).toBe(
+      `Your skills come round ${pct(GEAR['headsmans-axe'].mods.cooldown! - 1)} slower.`,
+    );
+    expect(
+      GEAR['mourning-plate'].text.startsWith(
+        `${pct(GEAR['mourning-plate'].mods.maxLife! - 1)} more life.`,
+      ),
+    ).toBe(true);
+    expect(saidNumbers('It swings 35% slower, twice, a third, three quarters')).toEqual([
+      0.35,
+      2,
+      1 / 3,
+      0.75,
+    ]);
   });
 });
 

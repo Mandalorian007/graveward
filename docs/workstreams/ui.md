@@ -275,3 +275,10 @@ I swept every menu and panel at 390x844, 844x390, 1366x768 and 1920x1080. Screen
 **Requests.**
 - Gear copy still hardcodes numbers that `params` do not hold (Headsman's Axe "10% slower", Mourning Plate "30% more life"). The gear lane should move them into `params`.
 - The unions lane: new unions and vows need `blurb` and `useText`, and the coverage test will say so.
+
+## Wave 7: codex follow-up (2026-12-14)
+- The wraith's "When it comes" no longer says "From 1:00" twice. A test checks that no page says the same time twice.
+- State pages in the yard section now have a proper heading (the state's name), with the mark chip under it.
+- Gear copy is now written from each piece's own `params` and `mods` in `content/gear.ts`. `SOURCE` entries take `text`/`cost` as functions, and `GEAR` resolves them to strings, so consumers are unchanged and the resolved strings are byte-identical to before. The coverage test now fails when gear copy says a number (digits, percents, or words like "twice", "a third", "ten") that the piece's data does not hold.
+- Not done: the daily rule copy ("a fifth faster", "1:30") still hardcodes its numbers.
+- Branch was not merged with main: auto mode blocks `git merge main`. This work is on top of 4120982.
