@@ -57,6 +57,16 @@ import {
   feetFall,
   HeroGuard,
   type HeroProbe,
+  NEAR_R0,
+  NEAR_R1,
+  nearOf,
+  PRESS_GLOW,
+  PRESS_LOUD,
+  PRESS_PART_CUT,
+  PRESS_PART_DIM,
+  PRESS_PARTS,
+  PRESS_R,
+  pressOf,
 } from './hero';
 import { createFxMeshes } from './meshes';
 import { NEUTRAL, STATE_IDS, STATE_RGB, WARN } from './palette';
@@ -106,6 +116,11 @@ export interface FxStats {
   cover: number;
   /** `cover` by what drew it: flashes, warnings, marks on the dead, boss, shrines, ground, skills. */
   coverBy: Float32Array;
+  /** The press round the hero, 0..1 (hero.ts `pressOf`), as last drawn. */
+  press: number;
+  /** Our own particles emitted since the frame before, and how many of them within `NEAR_R1`. */
+  ownParts: number;
+  nearParts: number;
 }
 
 export interface FxDebug extends Fx {
@@ -114,6 +129,11 @@ export interface FxDebug extends Fx {
   setProbe(probe: HeroProbe | null): void;
   /** Tests: turn the rule that keeps the Warden clear off, to show the test would catch it. */
   setGuard(on: boolean): void;
+  /**
+   * Tests and the dev lever: turn the press hush (hero.ts `PRESS_LOUD`, wave 13) off, or force
+   * the press to a value (`-1` = measure it from the crowd, the default).
+   */
+  setPress(on: boolean, force?: number): void;
   /** Tests and the scene: the player's shake setting and whether they asked for calmer effects. */
   setStrength(shake: number, calm: boolean): void;
 }
@@ -299,6 +319,13 @@ export function createFx(ctx: GwCtx): Fx {
       base(events, count);
     };
   }
+  if (import.meta.env.DEV && typeof window !== 'undefined') {
+    // Dev only: the press hush off and on, for paired before/after shots (fx.md wave 13).
+    (window as unknown as { __gwFx?: unknown }).__gwFx = {
+      press: (on: boolean, force?: number) => fx.setPress(on, force),
+      stats: () => fx.stats,
+    };
+  }
   return fx;
 }
 
@@ -416,6 +443,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     emits: 0,
     cover: 0,
     coverBy: new Float32Array(7),
+    press: 0,
+    ownParts: 0,
+    nearParts: 0,
   };
   const coverNow = () => glow.cover + top.cover + dark.cover;
   const candleTaken = new Int32Array(FX_LIGHTS);
@@ -636,6 +666,31 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
    */
   const ownWhite: EmitParams[] = [pSpark, pSilver, pStorm, pShard];
   let bossUp = false;
+  /**
+   * Our own bright particles, which the press holds back near the hero (hero.ts `PRESS_LOUD`).
+   * Dust, the boss's soot and clang, and the shards mending him are not ours to hush.
+   */
+  const ownBright: EmitParams[] = [
+    pSpark,
+    pSilver,
+    pStorm,
+    pShard,
+    pEmber,
+    pState,
+    pMote,
+    pBone,
+    pBoneUp,
+  ];
+  /** The press round the hero (0..1, eased), whether its hush is on, and a forced value. */
+  let press = 0;
+  let pressOn = true;
+  let pressForce = -1;
+  /** Our own particles this frame, and the fraction carried by the press cut between emits. */
+  let ownParts = 0;
+  let nearParts = 0;
+  let pressCarry = 0;
+  /** Set round a chain's payoff burst: it is held near him but never dropped by the budget. */
+  let payoff = false;
   /** Recent white bursts: x, z, load (particles) and when the load was last drained. */
   const spotX = new Float64Array(WHITE_SPOTS);
   const spotZ = new Float64Array(WHITE_SPOTS);
@@ -672,25 +727,45 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   const emit = (p: EmitParams, x: number, y: number, z: number, n: number) => {
     if (!particles || n <= 0 || emits >= MAX_EMITS) return;
     const white = ownWhite.indexOf(p) >= 0;
+    const own = white || ownBright.indexOf(p) >= 0;
+    // The press (hero.ts): near him, fewer and dimmer; in the whole frame, a budget.
+    let dim = 1;
+    const near = own ? nearOf(Math.hypot(x - guard.x, z - guard.z)) : 0;
+    if (own && pressOn && press > 0.01) {
+      const h = press * near;
+      if (h > 0.01) {
+        const want = n * (1 - PRESS_PART_CUT * h) + pressCarry;
+        n = Math.floor(want);
+        pressCarry = want - n;
+        dim = 1 - PRESS_PART_DIM * h;
+      }
+      if (!payoff) n = Math.min(n, Math.floor(PRESS_PARTS / press) - ownParts);
+      if (n <= 0) return;
+    }
     if (white) {
       n = whiteRoom(x, z, n);
       if (n <= 0) return;
     }
     emits++;
+    if (own) {
+      ownParts += n;
+      if (near > 0) nearParts += n;
+    }
     p.x = x;
     p.y = y;
     p.z = z;
-    if (bossUp && white) {
+    const s = bossUp && white ? BOSS_OWN_LIGHT * dim : dim;
+    if (s < 1) {
       const c = p.colorStart as Float32Array;
       const e = p.emissive ?? 0;
-      c[0] *= BOSS_OWN_LIGHT;
-      c[1] *= BOSS_OWN_LIGHT;
-      c[2] *= BOSS_OWN_LIGHT;
-      p.emissive = e * 0.5;
+      c[0] *= s;
+      c[1] *= s;
+      c[2] *= s;
+      p.emissive = e * (bossUp && white ? 0.5 * dim : dim);
       particles.emit(p, n);
-      c[0] /= BOSS_OWN_LIGHT;
-      c[1] /= BOSS_OWN_LIGHT;
-      c[2] /= BOSS_OWN_LIGHT;
+      c[0] /= s;
+      c[1] /= s;
+      c[2] /= s;
       p.emissive = e;
       return;
     }
@@ -839,7 +914,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         }
         lastArc = time;
         const size = night ? 2.4 : e.first ? 2.0 : fresh ? 1.5 : 0.95;
-        const life = night ? 1.3 : e.first ? 1.1 : fresh ? 0.8 : 0.5;
+        // In a press a routine payoff is briefer (a first chain keeps its whole beat).
+        const brief = night || e.first ? 1 : 1 - 0.4 * (pressOn ? press : 0);
+        const life = (night ? 1.3 : e.first ? 1.1 : fresh ? 0.8 : 0.5) * brief;
         const f = flash(F_CHAIN, e.x, 1.1, e.z, life, c, size, true);
         f.state = state;
         // The rules say where the blow came from (the wheel, the slam, the toll, the hero).
@@ -1013,7 +1090,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
    * Hold our own marks under the boss-fight ceiling (`on`), or let everything through. Glow and
    * the over-the-crowd batch alike; the dark batches darken and are left alone.
    */
-  const hushOwn = (on: boolean) => {
+  const hushOwn = (on: boolean, own = true) => {
     const loud = on ? BOSS_OWN_LOUD : Number.POSITIVE_INFINITY;
     const bloom = on ? BOSS_OWN_GLOW : Number.POSITIVE_INFINITY;
     glow.loud = loud;
@@ -1021,6 +1098,41 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     top.loud = loud;
     top.loudGlow = bloom;
     ownLight = on ? BOSS_OWN_LIGHT : 1;
+    // The press (hero.ts PRESS_LOUD): our own marks near him, never the dead's warnings.
+    nearHush(own);
+  };
+  /**
+   * The press round the hero this frame (hero.ts `pressOf`): the risen dead within `PRESS_R` of
+   * him. It rises at once and falls over about a second, so a crowd that thins for a frame does
+   * not bring every spark back at full voice.
+   */
+  const measurePress = (view: RunView, dt: number): number => {
+    const en = view.enemies;
+    const hx = view.hero.x;
+    const hz = view.hero.z;
+    const r2 = PRESS_R * PRESS_R;
+    let near = 0;
+    for (let i = 0; i < en.count; i++) {
+      if (en.phase[i] === 2) continue;
+      const dx = en.x[i]! - hx;
+      const dz = en.z[i]! - hz;
+      if (dx * dx + dz * dz < r2) near++;
+    }
+    const want = pressOf(near);
+    return want >= press ? want : Math.max(want, press - dt * 1.2);
+  };
+  const nearHush = (own: boolean) => {
+    const h = own && pressOn && guard.on ? press : 0;
+    glow.nearH = h;
+    top.nearH = h;
+    glow.nearR0 = NEAR_R0;
+    glow.nearR1 = NEAR_R1;
+    top.nearR0 = NEAR_R0;
+    top.nearR1 = NEAR_R1;
+    glow.nearLoud = PRESS_LOUD;
+    glow.nearGlow = PRESS_GLOW;
+    top.nearLoud = PRESS_LOUD;
+    top.nearGlow = PRESS_GLOW;
   };
 
   const addLight = (
@@ -1284,7 +1396,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             stateEnd[1] = f.g;
             stateEnd[2] = f.b;
             stateEnd[3] = 0;
+            payoff = true;
             emit(pState, f.x, 1.1, f.z, f.burst);
+            payoff = false;
             f.burst = 0;
           }
           if (f.light) addLight(f.x, 1.6, f.z, fcol(f), 2.2 * fade * f.size, 4.5 * f.size);
@@ -1355,6 +1469,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         }
         case F_HURT: {
           // Drawn over everything, at the Warden's feet (it follows them), on the attacker's side.
+          // What bit him is not ours: the press never holds it.
+          nearHush(false);
           const hx = heroX();
           const hz = heroZ();
           const yaw = Math.atan2(f.sx - hx, f.sz - hz);
@@ -1385,6 +1501,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
               over.beam(b, f.sx, 1.0, f.sz, hx + ux * e0, 1.0, hz + uz * e0, 0.2 * f.size);
             }
           }
+          nearHush(true);
           break;
         }
         case F_POP: {
@@ -2357,6 +2474,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     setGuard(on) {
       guardOn = on;
     },
+    setPress(on, force = -1) {
+      pressOn = on;
+      pressForce = force;
+    },
     setStrength(shake, c) {
       calm = c;
       weight.setStrength(shake, c);
@@ -2410,6 +2531,12 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       const boss = view.bossPhase > 0;
       bossUp = boss;
       const by = stats.coverBy;
+      press = pressForce >= 0 ? pressForce : measurePress(view, dtd);
+      stats.press = press;
+      glow.nearX = guard.x;
+      glow.nearZ = guard.z;
+      top.nearX = guard.x;
+      top.nearZ = guard.z;
       hushOwn(boss);
       // The warnings come next and must never find the batches full (a headstone with no circle,
       // wave 13): what comes first leaves them room.
@@ -2422,7 +2549,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       top.limit = Number.POSITIVE_INFINITY;
       dark.limit = Number.POSITIVE_INFINITY;
       by[0] = coverNow();
-      hushOwn(false);
+      hushOwn(false, false);
       for (let i = 0; i < view.telegraphs.length; i++) drawTelegraph(view.telegraphs[i]!, dtd);
       by[1] = coverNow();
       drawEnemyMarks(view);
@@ -2437,7 +2564,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       for (let i = 0; i < view.actors.length; i++) drawActor(view.actors[i]!, dtd);
       drawShards(view);
       by[6] = coverNow();
-      hushOwn(false);
+      hushOwn(false, false);
       for (let i = 6; i > 0; i--) by[i] = by[i]! - by[i - 1]!;
       candleLights(view);
       applyLights(frame);
@@ -2465,9 +2592,13 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       }
       stats.lights = lightsUsed;
       stats.emits = emits;
+      stats.ownParts = ownParts;
+      stats.nearParts = nearParts;
       // The particle pool has taken this frame's emits; the next frame's budget starts here.
       emits = 0;
       lowEmits = 0;
+      ownParts = 0;
+      nearParts = 0;
     },
 
     dispose() {

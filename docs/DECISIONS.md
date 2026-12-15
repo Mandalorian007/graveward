@@ -222,3 +222,12 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - The best-fit gold weights the class's starting skill 6, its second 3 and the rest 1.
   - The HUD is quieter: the mend tag only shows when it matters, tooltips become aria-labels, and class cards carry stat bars. The phone stick is smaller and fainter.
 - **Why:** the user found that picking a class started the night at once. The w13 critic found labels over the hero and best-fit gold pulling builds away from the class.
+
+## D-027: Our own effects step back round the hero in a press
+- **Date:** 2026-12-15. **Status:** active. Amends D-019 and D-020.
+- **Decision:**
+  - In a press (8 or more risen dead within 3.6 m of the hero, full at 20), our own effects within 2.5 m of him step back in proportion. Each glow quad is held under 0.4 loudness and 0.4 bloom at full press, the same ceiling as at the Bell-Eater.
+  - Our particles there come up to 75% fewer and 55% dimmer, and the frame's own particles are budgeted at 90 / press. A routine chain flash is up to 40% briefer; first chains and the night's chain keep their length.
+  - Enemy warnings, the hurt flash and the shards that mend him are never held, so in a press a warning near him is always at least half again as loud as anything of ours.
+- **Why:** the w13 critic's late frames at 8:30 lost the hero under our own sparks and stars.
+- **Open:** damage numbers still cluster round him at high density (ui).

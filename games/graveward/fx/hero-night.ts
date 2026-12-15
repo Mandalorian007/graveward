@@ -55,18 +55,25 @@ export interface Seen {
   aroundBy: string;
   /** fx point light on the worst spot of the ground round his feet, worst frame (hero.ts). */
   feet: number;
+  /** The press round him (hero.ts `pressOf`), mean over the window. */
+  press: number;
+  /** Our own particles emitted within `NEAR_R1` of him over the window. */
+  nearParts: number;
 }
 
 /**
  * One night of `seed`, fx drawn from a second before the first window to the end of the last,
  * measured inside each `[from, to)` window. `guard` false turns the rule that keeps him clear off.
- * `classId` is who walks the night (the Warden by default).
+ * `classId` is who walks the night (the Warden by default). `press` false turns the press hush
+ * off (hero.ts `PRESS_LOUD`); `still` holds him still inside the windows, so the crowd closes in.
  */
 export function night(
   seed: number,
   windows: readonly (readonly [string, number, number])[],
   guard: boolean,
   classId: ClassId = 'warden',
+  press = true,
+  still = false,
 ): { seen: Seen[]; errors: unknown[] } {
   const fake = createFakeDevice();
   const r = new Renderer(fakeRendererGpu(fake));
@@ -77,6 +84,7 @@ export function night(
   const probe = new HeroProbe(basis);
   fx.setProbe(probe);
   fx.setGuard(guard);
+  fx.setPress(press);
   const sim = createSim({ seed, classId });
   const run = sim.run;
   const input: RunInput = { moveX: 0, moveZ: 0 };
@@ -95,6 +103,8 @@ export function night(
     aroundMax: 0,
     aroundBy: '',
     feet: 0,
+    press: 0,
+    nearParts: 0,
   }));
   const aroundBy = windows.map(() => new Float32Array(32));
   const start = windows[0]![1];
@@ -109,7 +119,13 @@ export function night(
       continue;
     }
     sim.w.hero.hp = sim.w.hero.hpMax;
-    run.step(botInput(run, input), 1 / 60);
+    // `still`: inside the windows he stands his ground, and the crowd closes on him (the press).
+    const tNow = run.hud().time;
+    if (still && tNow >= start) {
+      input.moveX = 0;
+      input.moveZ = 0;
+      run.step(input, 1 / 60);
+    } else run.step(botInput(run, input), 1 / 60);
     const n = run.drainEvents(events);
     const t = run.hud().time;
     if (t >= end) break;
@@ -141,6 +157,8 @@ export function night(
     const share = probe.share();
     out.frames++;
     out.mean += share;
+    out.press += fx.stats.press;
+    out.nearParts += fx.stats.nearParts;
     if (share > out.max) {
       out.max = share;
       out.worst = `t ${t.toFixed(2)}`;
@@ -171,6 +189,7 @@ export function night(
   for (const s of seen) {
     s.mean /= Math.max(1, s.frames);
     s.aroundMean /= Math.max(1, s.frames);
+    s.press /= Math.max(1, s.frames);
   }
   for (let w = 0; w < seen.length; w++) {
     const s = seen[w]!;
@@ -191,7 +210,8 @@ export function logSeen(what: string, s: Seen): void {
   console.log(
     `${what}: frames ${s.frames} share max ${s.max.toFixed(2)} mean ${s.mean.toFixed(3)} ` +
       `over a tenth ${s.over} light ${s.light.toFixed(2)} around mean ${s.aroundMean.toFixed(3)} ` +
-      `max ${s.aroundMax.toFixed(2)} (by${s.aroundBy}) feet ${s.feet.toFixed(2)} worst ${s.worst}`,
+      `max ${s.aroundMax.toFixed(2)} (by${s.aroundBy}) feet ${s.feet.toFixed(2)} ` +
+      `press ${s.press.toFixed(2)} near parts ${s.nearParts} worst ${s.worst}`,
   );
 }
 
