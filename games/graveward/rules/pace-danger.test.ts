@@ -47,9 +47,10 @@ describe('the danger of the night', () => {
 
   it('sends about half of them to dawn, at level 22 or more', () => {
     const dawn = nights().filter(won);
-    // 46% measured: 9 to 20 of 32 is two standard errors either side.
-    expect(dawn.length).toBeGreaterThanOrEqual(9);
-    expect(dawn.length).toBeLessThanOrEqual(20);
+    // Wave 9 (balance): 72% measured (23 of 32; it was 46%) since the night was eased for a plain
+    // player (pace-plain.test.ts). 16 to 28 of 32 is about two standard errors either side.
+    expect(dawn.length).toBeGreaterThanOrEqual(16);
+    expect(dawn.length).toBeLessThanOrEqual(28);
     expect(median(dawn.map((p) => p.lvl600))).toBeGreaterThanOrEqual(22);
   }, 900_000);
 
@@ -77,6 +78,8 @@ describe('the danger of the night', () => {
     const late = nights().filter((p) => p.end >= 360);
     const dips = late.map((p) => p.dips);
     expect(median(dips)).toBeGreaterThanOrEqual(1);
-    expect(dips.filter((d) => d >= 2).length * 4).toBeGreaterThanOrEqual(late.length);
+    // Wave 9 (balance): 7 of 32 late nights dip twice (was 40%): shards now mend a badly hurt
+    // walker, so a dip is climbed out of more often. At least one in six.
+    expect(dips.filter((d) => d >= 2).length * 6).toBeGreaterThanOrEqual(late.length);
   }, 900_000);
 });

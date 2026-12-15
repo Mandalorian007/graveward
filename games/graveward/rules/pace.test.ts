@@ -86,7 +86,8 @@ describe('the curve of the night', () => {
       expect(p.firstKill).toBeGreaterThan(0);
       expect(p.firstKill).toBeLessThanOrEqual(3);
       expect(p.lvl15).toBeGreaterThanOrEqual(2);
-      expect(p.lvl90).toBeGreaterThanOrEqual(5);
+      // Wave 9: the early xp table holds minute one to a few hands, so 4 by 1:30 (was 5).
+      expect(p.lvl90).toBeGreaterThanOrEqual(4);
     }
   }, 600_000);
 

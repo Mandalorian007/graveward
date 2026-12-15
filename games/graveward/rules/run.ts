@@ -73,7 +73,7 @@ import { ARENA_RADIUS, districtAt, YARD_DISTRICTS, yardDepth } from './yard';
 /** XP to go from `level` to `level + 1`. Tuned so a bot night reaches about 23 by dawn. */
 export function xpToNext(level: number): number {
   const l = level - 1;
-  return Math.round(XP.base + XP.linear * l + XP.square * l * l);
+  return Math.round(XP.base + XP.linear * l + XP.square * l * l) + (XP.early[l] ?? 0);
 }
 
 /** Mourning Plate's candle when you own no Vigil Candles, and how often it can light. */
@@ -108,6 +108,20 @@ export const XP = {
   base: 4,
   linear: 3,
   square: 2.7,
+  /**
+   * More to each of the first levels, so the first minute is a few cards and not a slideshow:
+   * about three hands in the first minute and a new slot every half minute or so after, while
+   * the level at dawn moves by about one.
+   */
+  early: [0, 40, 110, 150, 130, 90, 50, 25],
+  /**
+   * Every shard you gather mends life per point of its worth: `mend` times the share of your
+   * life that is gone, to the power `mendCurve`. Badly hurt, the shards you walk through bring
+   * you back up and you see the orb rise; nearly whole, they do almost nothing, so it carries a
+   * struggling player and not one who is rarely hit.
+   */
+  mend: 0.4,
+  mendCurve: 1.5,
   /** Shards fly home at this acceleration once inside pickup range, and are taken this close. */
   homeAccel: 40,
   collect: 0.6,
@@ -603,6 +617,7 @@ export function createSim(opts: RunOptions): {
   const gainXp = (xp: number) => {
     w.xp += xp;
     w.shard(xp);
+    if (w.hero.hp > 0) w.heal(xp * XP.mend * (1 - w.hero.hp / w.hero.hpMax) ** XP.mendCurve);
     if (practice || (yard && !yard.cards)) return;
     xpInto += xp;
     let need = xpToNext(level);

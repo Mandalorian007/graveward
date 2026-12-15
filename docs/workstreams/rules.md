@@ -1151,3 +1151,59 @@ Proposed for DECISIONS.md (PM writes):
   - Warden seeds 1-8 (`hero.test.ts`, `hero-late.test.ts`): worst 0.085 (seed 3 at the Bell-Eater). The Lamplighter has no test of her own; probed on seed 5 before the fix, she is at 0.050.
   - With the guard off, Warden seed 3 still goes over, as the test needs: 0.137 and 0.142.
 - **Codex.** The codex lane's yard page for him reads right at 1366x768 and 390x844: his feel line, Life 110, pace 4.8 metres a second, the four Bone starters and Gravekeeper. Screenshots are in `docs/design/screens/local/oss-int/`.
+
+## 2026-12-15: the plain player (ws/w9-pace)
+
+The critic's problems 3 and 4: the skilled bot is no measure of difficulty (keyboard players died at 4:43, 5:46 and 6:20), and minute one was a slideshow of level-up panels.
+
+### The plain player (`rules/plain.ts`)
+A new driver, pure and seeded. It plays like a person on a keyboard:
+- one of eight keys at a time, held 1 to 3 s;
+- it turns toward open ground 0.3 s after it decides to, and looks again no sooner than 0.4 s after a turn. It looks early when the dead are close ahead, when it is stuck, at the fence, or when it stands in a warning;
+- it notices a warning only after 10% of the windup, misses 35% of them outright, and takes the second-best way 30% of the time when the two are close;
+- cards: a random one lit gold if any, else a random one; a union if offered; the first rite.
+
+Checked against main before tuning (seeds 1 to 30 per class): median 6:09 / 6:30 / 6:41 for Warden / Lamplighter / Ossuarist, with 1, 1 and 0 dawns. That has the critic's shape (W < L < O, a slow drain, deaths from 4 to 7 minutes), a little kinder than his hands.
+
+### What changed
+- **XP** (`rules/run.ts`). `XP.early` adds xp to levels 2 to 8 (`[0, 40, 110, 150, 130, 90, 50, 25]`). The first new skill still comes at about 6 s, then two or three more hands in minute one instead of six or seven.
+- **Shards mend a badly hurt player** (`rules/run.ts`). Every point of shard xp mends `XP.mend` 0.4 × (share of life gone)^1.5. At half life a shard of 10 mends about 1.4; nearly whole, almost nothing. A flat mend (tried at 0.05 to 0.08 per xp) carried the kiter as much as the plain player.
+- **The clumsy floor runs longer** (`rules/director.ts`). `easeTo` 270 to 360, `easeEdge` 30 to 45, `softUntil` 330 to 360. Blows are still in full by 6:00 (review.test).
+- **Hazards** (`rules/hazards.ts`). Thrown headstone ×2.4 to ×1.7, hands from the earth ×4.8 to ×3.4. They were most of the plain player's deaths from 5:00. The codex reads both from `STONE`/`EARTH`, so the copy follows.
+- **Codex** (`ui/codex-model.ts`). The night-mode line says shards mend you when you are badly hurt.
+- **Tried and dropped:** `dmgRamp` 0.6, `softUntil` 480, mercy 1.0 s. Each eased the kiter more than the plain player. Removing the Restless Hound from the Ossuarist's starters put his kiter at 30 of 30 and broke McNemar parity with the Warden (0 / 8), so it is left to the class lane (Requests below). Grave mend 4 to 2 and lantern mend 1.5 to 2 moved little, so they were reverted.
+
+### Measured (seeds 1 to 30 per class; median end; dawn = alive at 10:00)
+
+| Class | Plain before | Plain after | Bot before | Bot after | Kiter before | Kiter after |
+|---|---|---|---|---|---|---|
+| Warden | 6:09, 1/30 | 9:35, 12/30 | 10:33, 20/30 | 10:42, 28/30 | 10:24, 17/30 | 10:38, 22/30 |
+| Lamplighter | 6:30, 1/30 | 8:52, 9/30 | 10:32, 21/30 | 10:32, 26/30 | 9:52, 13/30 | 10:32, 25/30 |
+| Ossuarist | 6:41, 0/30 | 10:01, 15/30 | 10:36, 24/30 | 10:42, 28/30 | 10:36, 20/30 | 10:34, 26/30 |
+
+The skilled drivers lose more life now than before: a median of 690 to 1000 a night (it was 400 to 750), climbing back on shards. They see dawn 73 to 93% of the time, against 43 to 80%. This is the price of a plain player reaching 30%: the two drivers differ in what they dodge, and every lever that kept the plain player alive helped the skilled ones too. Losing ground on the kiter is the PM's call. The first lever back is `ease`.
+
+**Minute one, Warden seed 1.** Plain level-ups before: 5.9, 10.8, 16, 20.4, 34.8, 46.3 s; after: 5.9, 29.1. Bot before: 6.2, 8.3, 14, 20.1, 26.4, 40.3, 56.8; after: 6.2, 16.5, 53.2. The median across classes and drivers is 3 to 4 level-ups in minute one, down from 7 to 9. Six slots fill at a median of 1:44 to 5:30.
+
+McNemar parity on these 30 seeds passes for every pair and driver. The closest is kiter W against O, at 3 / 7 with 7 allowed.
+
+### Test bounds moved, with the measured reason
+- `pace.test.ts`: the kiter's level at 1:30, 5 to ≥ 4. The early xp table holds minute one to a few hands.
+- `pace-night.ts`: `mostAlive` now counts the living, not the dying. The director caps the living at 480; a longer kiter night reached 490 with the bodies still falling.
+- `pace-danger.test.ts`: kiter dawn 9 to 20 of 32 became 16 to 28 (23 of 32 measured). Late nights that dip under half twice: one in four became one in six (7 of 32 measured), because shards now pull a badly hurt walker back up.
+- `fx/hero.test.ts` (fx lane's file): in the rule-off check, the absolute ground-round-his-feet mean is now asked of the busiest window only, and every window must be 1.3× the rule-on one. On the retuned night, seed 3 at the Bell-Eater came to 0.119 against 0.12; late night is 0.135. The light (5.05 against 1.4) still catches the missing rule.
+
+- `ui/report-style.ts` (report lane's file, a small addition): the seed-7 dawn in `report.spec.ts` now ends with five pieces of gear and six chain kinds (it was four and five), and the report ran 16 px past a 1366x768 screen. A `max-height: 800px` block shortens the chart (84 to 64 units) and the sheet gap (9 to 7). Nothing changes at 1080 or on phones.
+
+### New tests
+- `rules/plain.test.ts`: eight keys, held; no two turns inside a glance plus a reaction; the same night twice; the card rule.
+- `rules/pace-plain.test.ts`: 30 seeds per class on worker threads. It checks median ≥ 7:30 and dawn 5 to 22 of 30 per class; no Warden or Lamplighter fall before 5:00; a median of at most 4 level-ups in minute one; McNemar dawn parity between the classes.
+- `pace-night.ts`/`pace-pool.ts` take a class and a chooser, and `Paced` gains `lvl60`.
+
+### Proposed DECISIONS.md text (PM)
+> D-0xx Balance is measured on a plain player. `rules/plain.ts` plays like a keyboard: eight keys held 1 to 3 s, turned 0.3 s late, a third of warnings missed, cards by a simple rule. Across seeds 1 to 30 per class it must live to a median of 7:30 or more and see dawn on 5 to 22 nights. The skilled bot is a ceiling, not the target. Minute one deals about three hands (`XP.early`). Shards mend a badly hurt hero (`XP.mend`, on a curve). Thrown headstones hit ×1.7 and the hands from the earth ×3.4.
+
+### Requests
+- **Class lane:** a plain Ossuarist who starts with the Restless Hound falls before 2:30 on 6 of 9 nights, because nothing covers his feet. Taking it out of `BONE_STARTERS` fixes that, but on its own it makes him too strong for the kiter (30 of 30). It needs a small trim elsewhere to go with it.
+- **HUD/fx:** the shard mend should be seen. Pulse the life orb when a `shard` event lands while hurt.
+- **Readability (critic problem 5):** the plain player's deaths from 5:00 on are mostly missed headstone and earth warnings.

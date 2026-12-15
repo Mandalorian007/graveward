@@ -101,19 +101,20 @@ export const NIGHT = {
   dmgTier: 0.25,
   /**
    * The first of the dead are frail: those that rise at dusk hit for this share, and the share
-   * climbs to full by `softUntil` seconds. A new player who only stands and looks lives past 0:30.
+   * climbs to full by `softUntil` seconds (6:00). A new player who only stands and looks lives
+   * past 0:30.
    */
   softStart: 0.3,
-  softUntil: 330,
+  softUntil: 360,
   /**
-   * The clumsy floor: from `easeFrom` to `easeTo` seconds (minutes 2 to 4, after a stander has
+   * The clumsy floor: from `easeFrom` to `easeTo` seconds (1:30 to 6:00, after a stander has
    * already fallen) every blow of the dead is this much lighter at most, eased in and out over
-   * `easeEdge` seconds, so a player still finding the keys reaches the fifth minute.
+   * `easeEdge` seconds, so a player still finding the keys reaches the seventh minute.
    */
   ease: 0.4,
   easeFrom: 90,
-  easeTo: 270,
-  easeEdge: 30,
+  easeTo: 360,
+  easeEdge: 45,
   /** The common dead walk faster as the night goes: this much more by dawn. */
   speedRamp: 0.3,
   /** The dead rise this far past the edge of the screen (metres): out of sight, a step away. */

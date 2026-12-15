@@ -9,7 +9,7 @@ import { botChoice } from './bot';
 import { NIGHT } from './director';
 import { PHASE_DYING } from './enemies';
 import { createSim } from './run';
-import type { Run, RunInput } from './types';
+import type { Choice, ClassId, Run, RunInput } from './types';
 import { onScreen, VIEW } from './view';
 
 export const DT = 1 / 60;
@@ -25,10 +25,13 @@ export interface Paced {
   low: number[];
   /** Level at 15 s, 90 s and dawn (0 when the night ended first). */
   lvl15: number;
+  /** Level at 60 s (0 when the night ended first): one more than the hands dealt in minute one. */
+  lvl60: number;
   lvl90: number;
   lvl600: number;
   firstKill: number;
   mostShards: number;
+  /** The most of the dead alive at once (not counting the dying, as the director counts them). */
   mostAlive: number;
   /**
    * Per minute: the fewest dead in the camera's frame during that minute's lull (after 0:20),
@@ -48,9 +51,17 @@ export interface Paced {
 export function pace(
   seed: number,
   drive: (run: Run, out: RunInput) => RunInput,
-  o: { yard?: number; until?: number } = {},
+  o: {
+    yard?: number;
+    until?: number;
+    /** The Warden unless given. */
+    classId?: ClassId;
+    /** Who answers the panels: the bot unless given. */
+    choose?: (run: Run) => Choice | null;
+  } = {},
 ): Paced {
-  const sim = createSim({ seed, classId: 'warden' });
+  const sim = createSim({ seed, classId: o.classId ?? 'warden' });
+  const choose = o.choose ?? botChoice;
   if (o.yard) {
     // A far larger yard: the fence moves out and nothing else is told.
     sim.w.yardRadius = o.yard;
@@ -69,6 +80,7 @@ export function pace(
     peak: new Array<number>(n).fill(0),
     low: new Array<number>(n).fill(1),
     lvl15: 0,
+    lvl60: 0,
     lvl90: 0,
     lvl600: 0,
     firstKill: -1,
@@ -95,7 +107,7 @@ export function pace(
     const p = sim.run.pending;
     if (p?.kind === 'ended') break;
     if (p) {
-      const c = botChoice(sim.run);
+      const c = choose(sim.run);
       if (!c) throw new Error('the bot has no answer');
       let took: string | undefined;
       if (c.kind === 'card' && p.kind === 'level-up') {
@@ -142,6 +154,7 @@ export function pace(
     }
     if (out.firstKill < 0 && hud.kills > 0) out.firstKill = t;
     if (t <= 15) out.lvl15 = hud.level;
+    if (t <= 60) out.lvl60 = hud.level;
     if (t <= 90) out.lvl90 = hud.level;
     if (t < next) continue;
     next += 1;
@@ -159,7 +172,7 @@ export function pace(
     count[b]!++;
     out.peak[b] = Math.max(out.peak[b]!, on);
     out.mostShards = Math.max(out.mostShards, v.shards.count);
-    out.mostAlive = Math.max(out.mostAlive, e.count);
+    out.mostAlive = Math.max(out.mostAlive, alive);
   }
   out.end = sim.w.time;
   for (const k of sim.w.tally.stats(0, sim.w.chainCount).skills) out.damage[k.id] = k.damage;
@@ -167,6 +180,7 @@ export function pace(
   // A minute the night ended in does not count.
   for (let m = 0; m < 10; m++) if (out.end < (m + 1) * 60 - 1) out.lull[m] = -1;
   if (out.end < 15) out.lvl15 = 0;
+  if (out.end < 60) out.lvl60 = 0;
   if (out.end < 90) out.lvl90 = 0;
   if (out.end >= NIGHT.dawn - 1) out.lvl600 = sim.run.hud().level;
   for (let i = 0; i < n; i++) {
