@@ -263,6 +263,21 @@ export function chainCopy(chainId: string): ChainCopy | null {
   return CHAIN_BY_ID.get(chainId) ?? null;
 }
 
+/**
+ * The line under a new chain's name: which skill set the state up and which set it off. A union
+ * that cashes in its own state (Breaking Wheel pins, then breaks the pin) names the two skills it
+ * joins instead of naming itself twice.
+ */
+export function chainHalvesLine(from: SkillId, to: SkillId): string {
+  if (!SKILLS[from] || !SKILLS[to]) return '';
+  if (from !== to) return `${skillName(from)} sets it up. ${skillName(to)} sets it off.`;
+  const parts = UNION_PARTS[from];
+  if (parts) {
+    return `${skillName(parts[0])} and ${skillName(parts[1])}, joined, set it up and set it off.`;
+  }
+  return `${skillName(from)} sets it up and sets it off.`;
+}
+
 /** The word under a hurt number for a blow that was drawn on the ground first. */
 export const ATTACK_WORD: Record<HurtAttack, string> = {
   touch: ATTACK_WORDS.touch.short,

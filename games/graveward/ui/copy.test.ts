@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Card, RunHud } from '../rules/types';
+import { SKILLS } from '../content/skills';
+import type { Card, RunHud, SkillId } from '../rules/types';
 import {
   buildOf,
   canBanish,
   cardCopy,
+  chainHalvesLine,
   clock,
   gearCopy,
   joinNames,
@@ -225,5 +227,37 @@ describe('small copy', () => {
     expect(clock(390)).toBe('06:30');
     expect(clock(5.7)).toBe('00:05');
     expect(clock(-3)).toBe('00:00');
+  });
+});
+
+describe('chainHalvesLine', () => {
+  const ids = Object.keys(SKILLS) as SkillId[];
+  const names = ids.map((id) => SKILLS[id].name);
+  const count = (line: string, name: string) => line.split(name).length - 1;
+
+  it('names two different skills as the two halves', () => {
+    expect(chainHalvesLine('coffin-nails', 'hearse-wheel')).toBe(
+      'Coffin Nails sets it up. Hearse Wheel sets it off.',
+    );
+  });
+
+  it('names the two halves a union joins when it chains into itself', () => {
+    expect(chainHalvesLine('breaking-wheel', 'breaking-wheel')).toBe(
+      'Coffin Nails and Hearse Wheel, joined, set it up and set it off.',
+    );
+  });
+
+  it('never names one thing twice, for every union and vow on either end', () => {
+    const special = ids.filter((id) => SKILLS[id].special !== null);
+    expect(special.length).toBeGreaterThan(0);
+    for (const s of special) {
+      for (const t of ids) {
+        for (const line of [chainHalvesLine(s, t), chainHalvesLine(t, s)]) {
+          expect(line.length).toBeGreaterThan(0);
+          for (const name of names)
+            expect(count(line, name), `${line} / ${name}`).toBeLessThanOrEqual(1);
+        }
+      }
+    }
   });
 });
