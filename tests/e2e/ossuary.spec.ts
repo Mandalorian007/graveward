@@ -52,7 +52,7 @@ test('a lost night pays remembrance, it buys a niche, and the next night starts 
   await expect(title.locator('[data-action="ossuary"]')).toHaveCount(0);
 
   await beginNight(page, 'warden');
-  await expect(firstSkill(page)).not.toHaveAttribute('title', 'Hearse Wheel');
+  await expect(firstSkill(page)).not.toHaveAttribute('aria-label', 'Hearse Wheel');
   await expect(screen(page, 'end')).toBeAttached({ timeout: 200_000 });
   const end = await armed(page, 'end');
   await expect(end.locator('.gw-end-note')).toContainText(/\+\d+ remembrance/);
@@ -84,7 +84,7 @@ test('a lost night pays remembrance, it buys a niche, and the next night starts 
 
   // The next night starts with the chosen skill.
   await beginNight(page, 'warden');
-  await expect(firstSkill(page)).toHaveAttribute('title', 'Hearse Wheel');
+  await expect(firstSkill(page)).toHaveAttribute('aria-label', 'Hearse Wheel');
   await shot(page, 'w4-ossuary/e2e-next-night');
 });
 

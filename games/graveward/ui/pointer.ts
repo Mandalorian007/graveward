@@ -6,13 +6,15 @@
  * It reads a list of objectives (see docs/workstreams/ui.md "Proposed field"): today that is
  * `RunView.shrines` that are ready; when the map lane adds `RunView.objectives` it is read in
  * its place. The mark is bone on dark iron: never a state hue, never gold. It keeps out of
- * the top, bottom and toast bands (`bands.ts`) and clear of the chain name.
+ * the top, bottom and toast bands (`bands.ts`), out of the middle column over and under the hero
+ * (the chain name, the low prompts), and off the hero's keep-out (`keepout.ts`).
  *
  * `placePointer` is pure and allocates nothing; `createPointer` owns the DOM and writes it only
  * when something changed, a few times a second.
  */
 import type { HudBands } from './bands';
 import { el } from './dom';
+import { type FrameRect, frameRect, heroKeep, meetsRect } from './keepout';
 
 /** One thing worth walking to. `RunView.shrines` entries fit as they are. */
 export interface HudObjective {
@@ -74,7 +76,7 @@ export interface PointerPlace {
   angle: number;
   /** Metres from the hero. */
   dist: number;
-  /** Always false now: the mark steps under the banner band (kept for readers of the shape). */
+  /** Always false now: the mark keeps out of the banner band (kept for readers of the shape). */
   banner: boolean;
 }
 
@@ -163,15 +165,17 @@ export function placePointer(
   if (!Number.isFinite(t)) return out;
   let x = ox + ux * t;
   let y = oy + uy * t;
-  // The bottom band (life, slots) owns the middle of the bottom edge: sit above it.
+  // The middle column, top and bottom, is the HUD's and the hero's: the chain name and the line
+  // over the hero's head, the bottom band and the low prompts under his feet. A mark there sat on
+  // the hero (critic w13, "Font 23 m"), so it slides along the edge out of the column, to the
+  // side the way leans, and the arrow still points the way.
   const off = x > 0.5 ? x - 0.5 : 0.5 - x;
   const floor = bands.bottom - POINTER_INSET_Y * 0.5;
-  if (off < bands.centre + POINTER_INSET_X && y > floor) y = floor;
-  // The banner band under the top band is the HUD's own: the chain name sits there most of a
-  // fight, as wide as its words, and the mark's own words would run into it from the side.
-  // Sit just under the band instead; the arrow still points the way.
-  if (y < bands.bannerBottom && off < bands.centre + POINTER_INSET_X) {
-    y = bands.bannerBottom + POINTER_INSET_Y * 0.25;
+  const aside = bands.centre + POINTER_INSET_X;
+  if (off < aside && (y > floor || y < bands.bannerBottom)) {
+    const east = ux > 1e-9 ? true : ux < -1e-9 ? false : x >= 0.5;
+    x = east ? 0.5 + aside : 0.5 - aside;
+    if (y > floor) y = floor;
   }
   // The toast band at the right, under the kills.
   if (x > 1 - bands.toastWidth && y < bands.toastBottom + POINTER_INSET_Y * 0.5) {
@@ -259,6 +263,9 @@ export function createPointer(doc: Document, told: Set<string> = new Set()): Poi
   };
   let wait = 0;
   let shown = false;
+  /** Held back because it would sit over the hero. */
+  let kept = false;
+  const keep: FrameRect = frameRect();
   let px = -1;
   let py = -1;
   let deg = 1e9;
@@ -303,8 +310,8 @@ export function createPointer(doc: Document, told: Set<string> = new Set()): Poi
       }
       if (place.show !== shown) {
         shown = place.show;
-        root.hidden = !shown;
-        box.shown = shown;
+        root.hidden = !shown || kept;
+        box.shown = shown && !kept;
       }
       if (!shown || !target) return;
       // Tenths of a percent, whole degrees, whole metres: written only when they change.
@@ -382,6 +389,16 @@ export function createPointer(doc: Document, told: Set<string> = new Set()): Poi
         box.right = s === 'right' ? place.x01 + half : place.x01 + reach;
         box.top = place.y01 - hh;
         box.bottom = place.y01 + hh;
+      }
+      // Never over the hero: the mark keeps out of the middle column, so this is a last guard
+      // (a narrow frame, long words). A mark that would cover him waits until it would not.
+      if (hero) heroKeep(keep, m, hero.x, hero.z);
+      else keep.on = false;
+      const covers = meetsRect(keep, box.left, box.top, box.right, box.bottom);
+      if (covers !== kept) {
+        kept = covers;
+        root.hidden = kept;
+        box.shown = !kept;
       }
     },
   };

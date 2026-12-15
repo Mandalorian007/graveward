@@ -7,6 +7,11 @@
  * quieter: no beat, smaller. Never a state hue, never gold, never the bone of the quiet pointer
  * to places (`pointer.ts`), so "this hunts you" and "walk here" never look alike.
  *
+ * No mark sits over the hero or his pocket (`keepout.ts`), and no two marks, nor a mark and the
+ * pointer to places, overlap: a name goes under the great one's feet when the hero is above it
+ * on screen (its run at you would come up through the name), and steps aside from another name;
+ * an edge mark steps along the edge (critic w13).
+ *
  * `placeOver` and `pickThreats` are pure and allocate nothing; `createThreatMarks` owns the DOM
  * and writes it only when something changed.
  */
@@ -14,6 +19,7 @@ import { K_BELL_EATER, K_KNIGHT, PHASE_DYING } from '../rules/enemies';
 import type { EnemyView } from '../rules/types';
 import type { HudBands } from './bands';
 import { el } from './dom';
+import { type FrameRect, frameRect, heroKeep, meetsRect } from './keepout';
 import { placeWarn, type WarnPlace } from './warn-arrow';
 
 /** The most marks at once: the Bell-Eater and the nearest Grave Knights. */
@@ -92,7 +98,8 @@ export interface ThreatMarks {
   readonly root: HTMLElement;
   /**
    * Call each frame. `quietBoss`: the Bell-Eater's own warning arrow is up (its attack is louder
-   * than where it stands), so its edge mark gives way.
+   * than where it stands), so its edge mark gives way. `avoid`: the pointer to places, as last
+   * placed (`Pointer.box`), which the marks keep off.
    */
   update(
     e: EnemyView,
@@ -101,15 +108,26 @@ export interface ThreatMarks {
     m: ArrayLike<number>,
     bands: HudBands,
     quietBoss: boolean,
+    avoid?: AvoidBox,
   ): void;
+}
+
+/** A box the marks keep off, fractions of the frame (the pointer's `PointerBox` fits). */
+export interface AvoidBox {
+  readonly shown: boolean;
+  readonly left: number;
+  readonly right: number;
+  readonly top: number;
+  readonly bottom: number;
 }
 
 interface Mark {
   readonly root: HTMLElement;
   readonly arrow: HTMLElement;
+  readonly text: HTMLElement;
   readonly name: HTMLElement;
   readonly far: HTMLElement;
-  /** '' hidden, 'over' over its head, 'edge' at the edge. */
+  /** '' hidden, 'over' over its head, 'under' under its feet, 'edge' at the edge. */
   at: string;
   px: number;
   py: number;
@@ -118,7 +136,27 @@ interface Mark {
   label: string;
   side: string;
   edgeShown: boolean;
+  /** Moved off its own place to clear another label: the tail no longer points at it. */
+  moved: boolean;
+  /** The words' size in px, read once after they change (no per-frame layout reads). */
+  w: number;
+  h: number;
+  measure: boolean;
 }
+
+/** Metres under its feet the name hangs when it goes under: just below the ground ring. */
+const UNDER_Y = -0.4;
+/** Px between two labels, and the px the tail adds to a name over or under. */
+const GAP_PX = 6;
+const TAIL_PX = 9;
+/** Sizes used until the words have been measured (and in a test DOM, which has no layout). */
+const NAME_W_PX = 120;
+const NAME_H_PX = 22;
+const EDGE_W_PX = 120;
+const EDGE_H_PX = 40;
+const ARROW_HALF_PX = 18;
+/** A name over or under a great one keeps this far (px) in from the side of the frame. */
+const SIDE_PX = 8;
 
 export function createThreatMarks(doc: Document): ThreatMarks {
   const root = el(doc, 'div', 'gw-threats');
@@ -137,6 +175,7 @@ export function createThreatMarks(doc: Document): ThreatMarks {
     marks.push({
       root: r,
       arrow,
+      text,
       name,
       far,
       at: '',
@@ -147,6 +186,10 @@ export function createThreatMarks(doc: Document): ThreatMarks {
       label: '',
       side: '',
       edgeShown: false,
+      moved: false,
+      w: 0,
+      h: 0,
+      measure: true,
     });
   }
   const win = doc.defaultView;
@@ -154,6 +197,12 @@ export function createThreatMarks(doc: Document): ThreatMarks {
   const dist = new Float32Array(THREAT_MARKS);
   const edge: WarnPlace = { show: false, x01: 0, y01: 0, angle: 0 };
   const over: OverPlace = { show: false, x01: 0, y01: 0 };
+  const under: OverPlace = { show: false, x01: 0, y01: 0 };
+  const keep: FrameRect = frameRect();
+  /** The boxes placed so far this frame (l, t, r, b), so no two labels overlap. */
+  const placed = new Float32Array(THREAT_MARKS * 4 + 4);
+  let placedN = 0;
+  const box = new Float32Array(4);
 
   const hide = (mk: Mark) => {
     if (mk.at === '') return;
@@ -173,14 +222,50 @@ export function createThreatMarks(doc: Document): ThreatMarks {
       mk.root.style.top = `${y / 10}%`;
     }
   };
+  /** True when `box` meets a label already placed this frame, the pointer, or (`hero`) the hero. */
+  const clash = (hero: boolean, avoid: AvoidBox | undefined): boolean => {
+    const l = box[0]!;
+    const t = box[1]!;
+    const r = box[2]!;
+    const b = box[3]!;
+    if (hero && meetsRect(keep, l, t, r, b)) return true;
+    if (avoid?.shown && l < avoid.right && r > avoid.left && t < avoid.bottom && b > avoid.top)
+      return true;
+    for (let j = 0; j < placedN; j++) {
+      const o = j * 4;
+      if (l < placed[o + 2]! && r > placed[o]! && t < placed[o + 3]! && b > placed[o + 1]!)
+        return true;
+    }
+    return false;
+  };
+  const keepBox = () => {
+    const o = placedN * 4;
+    for (let j = 0; j < 4; j++) placed[o + j] = box[j]!;
+    placedN++;
+  };
+  /**
+   * The box of a name and its tail over (`dir` -1: the words above the point) or under (+1) a
+   * point at (x, y): the tail is drawn too, so it counts.
+   */
+  const nameBox = (x: number, y: number, dir: number, hw: number, hh: number) => {
+    box[0] = x - hw;
+    box[2] = x + hw;
+    box[1] = dir < 0 ? y - hh : y;
+    box[3] = dir < 0 ? y : y + hh;
+  };
 
   return {
     root,
-    update(e, hx, hz, m, bands, quietBoss) {
+    update(e, hx, hz, m, bands, quietBoss, avoid) {
       const n = pickThreats(e, hx, hz, picked, dist);
       const w = win?.innerWidth ?? 0;
       const h = win?.innerHeight ?? 0;
       const aspect = h > 0 ? w / h : 16 / 9;
+      const vw = w > 0 ? w : 1600;
+      const vh = h > 0 ? h : 900;
+      heroKeep(keep, m, hx, hz);
+      const heroY = keep.on ? (keep.t + keep.b) * 0.5 : 0.5;
+      placedN = 0;
       for (let k = 0; k < THREAT_MARKS; k++) {
         const mk = marks[k]!;
         if (k >= n) {
@@ -193,46 +278,128 @@ export function createThreatMarks(doc: Document): ThreatMarks {
         const z = e.z[i]!;
         // Rising, it is still coming out of the ground: the name sits where its head will be.
         placeOver(over, m, x, OVER_Y[kind] ?? 3.5, z, bands);
+        placeOver(under, m, x, UNDER_Y, z, bands);
         placeWarn(edge, m, aspect, hx, hz, x, z, bands, mk.edgeShown);
-        let at = '';
-        if (edge.show) at = kind === K_BELL_EATER && quietBoss ? '' : 'edge';
-        else if (over.show) at = 'over';
-        if (at === '') {
-          hide(mk);
-          continue;
-        }
-        if (at !== mk.at) {
-          mk.at = at;
-          mk.root.dataset.at = at;
-          mk.root.hidden = false;
-        }
-        mk.edgeShown = at === 'edge';
         const label = THREAT_NAME[kind] ?? '';
         if (label !== mk.label) {
           mk.label = label;
           mk.name.textContent = label;
           mk.root.dataset.kind = kind === K_BELL_EATER ? 'boss' : 'elite';
+          mk.measure = true;
         }
-        if (at === 'over') {
-          move(mk, over.x01, over.y01);
+        let at = '';
+        let ax = 0;
+        let ay = 0;
+        let moved = false;
+        if (edge.show) {
+          if (!(kind === K_BELL_EATER && quietBoss)) {
+            at = 'edge';
+            ax = edge.x01;
+            ay = edge.y01;
+            // The arrow and the words on its inner side; stepped along the edge off any label.
+            const left = edge.x01 <= 0.5;
+            const tw = ((mk.w > 0 ? mk.w : EDGE_W_PX) + ARROW_HALF_PX + GAP_PX) / vw;
+            const hh = ((mk.h > 0 ? mk.h : EDGE_H_PX) * 0.5 + GAP_PX * 0.5) / vh;
+            const aw = ARROW_HALF_PX / vw;
+            const lo = bands.top + hh;
+            const hi = bands.bottom - hh;
+            let found = false;
+            for (let step = 0; step < 7 && !found; step++) {
+              // 0, +1, -1, +2, -2, ...: the nearest free place along the edge.
+              const s = step === 0 ? 0 : step & 1 ? (step + 1) >> 1 : -(step >> 1);
+              const y = edge.y01 + s * hh * 2;
+              if (y < lo || y > hi) continue;
+              box[0] = left ? edge.x01 - aw : edge.x01 - tw;
+              box[2] = left ? edge.x01 + tw : edge.x01 + aw;
+              box[1] = y - hh;
+              box[3] = y + hh;
+              if (!clash(true, avoid)) {
+                found = true;
+                ay = y;
+              }
+            }
+            if (!found) at = '';
+          }
+        } else if (over.show || under.show) {
+          // Over its head, unless the hero is above it on screen: then its run at you would
+          // come up through the name, so the name hangs under its feet. Never over the hero.
+          const hw = ((mk.w > 0 ? mk.w : NAME_W_PX) * 0.5 + GAP_PX * 0.5) / vw;
+          const hh = ((mk.h > 0 ? mk.h : NAME_H_PX) + GAP_PX + TAIL_PX) / vh;
+          const feetY = under.y01;
+          const first = heroY < feetY - 0.01 ? 1 : -1;
+          for (let tries = 0; tries < 2 && at === ''; tries++) {
+            const dir = tries === 0 ? first : -first;
+            const p = dir < 0 ? over : under;
+            if (!p.show) continue;
+            nameBox(p.x01, p.y01, dir, hw, hh);
+            // In from the sides: a great one at the edge of the frame keeps its whole name.
+            const side = SIDE_PX / vw;
+            let dx = 0;
+            if (box[0]! < side) dx = side - box[0]!;
+            else if (box[2]! > 1 - side) dx = 1 - side - box[2]!;
+            box[0] = box[0]! + dx;
+            box[2] = box[2]! + dx;
+            // Out of the top band (the elite and boss plates are there) and the bottom one.
+            let base = 0;
+            if (box[1]! < bands.top) base = bands.top - box[1]!;
+            else if (box[3]! > bands.bottom) base = bands.bottom - box[3]!;
+            const t0 = box[1]! + base;
+            // Another name or the pointer already there: the nearest free place up or down.
+            for (let step = 0; step < 5 && at === ''; step++) {
+              const sh = step === 0 ? 0 : step & 1 ? (step + 1) >> 1 : -(step >> 1);
+              box[1] = t0 + sh * hh;
+              box[3] = box[1] + hh;
+              if (box[1] < bands.top || box[3] > bands.bottom) continue;
+              if (clash(true, avoid)) continue;
+              at = dir < 0 ? 'over' : 'under';
+              ax = p.x01 + dx;
+              // The anchor the words and tail hang from: the box's foot over it, its head under.
+              ay = dir < 0 ? box[3] : box[1];
+              moved = base !== 0 || sh !== 0 || dx !== 0;
+            }
+          }
+        }
+        if (at === '') {
+          hide(mk);
           continue;
         }
-        move(mk, edge.x01, edge.y01);
-        const d = Math.round((edge.angle * 180) / Math.PI);
-        if (d !== mk.deg) {
-          mk.deg = d;
-          mk.arrow.style.transform = `rotate(${d}deg)`;
+        keepBox();
+        if (at !== mk.at) {
+          mk.at = at;
+          mk.root.dataset.at = at;
+          mk.root.hidden = false;
+          mk.measure = true;
         }
-        const s = edge.x01 > 0.5 ? 'right' : 'left';
-        if (s !== mk.side) {
-          mk.side = s;
-          mk.root.dataset.side = s;
+        if (moved !== mk.moved) {
+          mk.moved = moved;
+          if (moved) mk.root.dataset.moved = '';
+          else delete mk.root.dataset.moved;
         }
-        const d2 = Math.hypot(x - hx, z - hz);
-        const metres = d2 < 30 ? Math.round(d2) : Math.round(d2 / 5) * 5;
-        if (metres !== mk.metres) {
-          mk.metres = metres;
-          mk.far.textContent = `${metres} m`;
+        mk.edgeShown = at === 'edge';
+        move(mk, ax, ay);
+        if (at === 'edge') {
+          const d = Math.round((edge.angle * 180) / Math.PI);
+          if (d !== mk.deg) {
+            mk.deg = d;
+            mk.arrow.style.transform = `rotate(${d}deg)`;
+          }
+          const s = edge.x01 > 0.5 ? 'right' : 'left';
+          if (s !== mk.side) {
+            mk.side = s;
+            mk.root.dataset.side = s;
+          }
+          const d2 = Math.hypot(x - hx, z - hz);
+          const metres = d2 < 30 ? Math.round(d2) : Math.round(d2 / 5) * 5;
+          if (metres !== mk.metres) {
+            if (metres >= 10 !== mk.metres >= 10) mk.measure = true;
+            mk.metres = metres;
+            mk.far.textContent = `${metres} m`;
+          }
+        }
+        if (mk.measure) {
+          mk.measure = false;
+          mk.w = mk.text.offsetWidth;
+          mk.h = mk.text.offsetHeight;
         }
       }
     },

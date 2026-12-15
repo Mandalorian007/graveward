@@ -75,7 +75,7 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
     );
   };
 
-  // The class choice: the camera comes to the figure, which turns as the focused class.
+  // The class choice: the camera comes to the figure, which turns as the selected class.
   const showChoice = () => {
     close?.();
     backdrop.showClass(shown, true);
@@ -84,7 +84,7 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
       classPanel({
         initial: shown,
         accent: { warden: HERO_HEX.cloak, lamplighter: LAMP_HEX.coat, ossuarist: OSS_HEX.coat },
-        onFocus: (id) => {
+        onSelect: (id) => {
           shown = id;
           backdrop.showClass(id, true);
         },

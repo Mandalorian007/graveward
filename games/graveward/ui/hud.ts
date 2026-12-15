@@ -65,7 +65,8 @@ import {
   skillGlyph,
   stateMark,
 } from './glyphs';
-import { createPointer, type PointerView } from './pointer';
+import { KEEP_PAD_X, KEEP_PAD_Y } from './keepout';
+import { createPointer, type PointerBox, type PointerView } from './pointer';
 import { shared, type UiShared } from './shared';
 import { ensureUiStyles } from './style';
 import { buildTeach } from './teach';
@@ -131,6 +132,16 @@ const POCKET_H = 2.3;
 const HERO_BOX_X = 0.045;
 const HERO_BOX_TOP = 0.36;
 const HERO_BOX_BOTTOM = 0.57;
+/**
+ * The one-off line and the chain name have two homes: the banner band under the top band, and
+ * just over the bottom band (`HOME_LOW_GAP` above it). Neither may cover the hero or the lunge
+ * that starts at his feet (critic w13: "Crushed in place" across the lane that killed him), so
+ * each takes the home clear of his pocket, padded as the labels' keep-out (`keepout.ts`). The
+ * chain name, short and frequent, prefers the low home over the skill bar its chain lit; the line
+ * prefers the banner band, and never goes low while a first-night prompt stands there.
+ */
+const HOME_LOW_GAP = 0.015;
+const TAG_TOP = 0.015;
 /** A chain's payoff born in the pocket is moved out to this far from the hero, not dropped. */
 const PAY_NUDGE_M = 2.4;
 /**
@@ -282,8 +293,15 @@ const MEND_RIM_KEYS: Keyframe[] = [
 const MEND_SHOW = 1;
 const MEND_WINDOW = 1.2;
 const MEND_GAP = 0.7;
-/** The first mend this session that is worth this much is explained in a line. */
-const MEND_TELL = MEND_SHOW;
+/**
+ * The "+N life" words by the orb are for a real mend only (critic w13: a "+1 life" that was up
+ * almost all the time was noise): at least `MEND_TAG_MIN` life, or `MEND_TAG_SHARE` of full life
+ * if that is more, and then not again for `MEND_TAG_GAP` seconds. Smaller mends still lift the
+ * orb's pale wash, so a rise in life always has a mark.
+ */
+export const MEND_TAG_MIN = 3;
+export const MEND_TAG_SHARE = 0.03;
+export const MEND_TAG_GAP = 5;
 
 function animate(e: HTMLElement, keys: Keyframe[], opts: KeyframeAnimationOptions): void {
   if (typeof e.animate === 'function') e.animate(keys, opts);
@@ -339,6 +357,8 @@ export interface BossHideView extends PointerView {
 
 export interface HudView {
   readonly root: HTMLElement;
+  /** Where the pointer to places stands (fractions of the frame), for the threat marks. */
+  readonly pointerBox: PointerBox;
   /** `boss` is the run's view (or its two hide fields): the Bell-Eater's hide, shown on its plate. */
   update(hud: RunHud, camera: AnchorCamera, boss?: BossHideView): void;
   onEvents(events: readonly RunEvent[], count: number, camera: AnchorCamera): void;
@@ -443,7 +463,7 @@ export function buildHud(ctx: HudCtx): HudView {
   for (const slot of GEAR_SLOTS) {
     const chip = el(doc, 'span', 'gw-chip');
     chip.dataset.empty = '';
-    chip.title = `${SLOT_NAME[slot]}: empty`;
+    chip.setAttribute('aria-label', `${SLOT_NAME[slot]}: empty`);
     const box = el(doc, 'span', 'gw-chip-box');
     box.append(glyphBox(doc, gearGlyph(doc, slot)));
     const name = el(doc, 'small', 'gw-chip-name');
@@ -522,6 +542,14 @@ export function buildHud(ctx: HudCtx): HudView {
   const tagText = el(doc, 'span');
   tag.append(tagMark, tagText);
   let tagLeft = 0;
+  /** Which home each sits in now, and their sizes in px (read once each time one shows). */
+  let lineLow = false;
+  let tagLow = false;
+  let lineW = 0;
+  let lineH = 0;
+  let tagW = 0;
+  let tagH = 0;
+  let homeMeasure = false;
   let tagState: StateId | null = null;
   let tagName = '';
   /** Seconds this HUD has run, and when each chain (last slot: an unknown one) may show next. */
@@ -761,6 +789,59 @@ export function buildHud(ctx: HudCtx): HudView {
     pocket[2] = r;
     pocket[3] = b;
     pocketShown = true;
+  }
+
+  /** True when a box centred across the frame, `w` wide, from `t` to `b`, meets the hero. */
+  function homeHitsHero(w: number, t: number, b: number): boolean {
+    let l0 = 0.5 - HERO_BOX_X;
+    let r0 = 0.5 + HERO_BOX_X;
+    let t0 = HERO_BOX_TOP;
+    let b0 = HERO_BOX_BOTTOM;
+    if (pocketShown) {
+      l0 = pocket[0]! - KEEP_PAD_X;
+      t0 = pocket[1]! - KEEP_PAD_Y;
+      r0 = pocket[2]! + KEEP_PAD_X;
+      b0 = pocket[3]! + KEEP_PAD_Y;
+    }
+    return 0.5 - w * 0.5 < r0 && 0.5 + w * 0.5 > l0 && t < b0 && b > t0;
+  }
+
+  /** Which home a label `w` by `h` (fractions) takes: true for the low one. Allocates nothing. */
+  function homeLow(w: number, h: number, topY: number, preferLow: boolean, lowOk: boolean) {
+    if (!lowOk) return false;
+    const lowB = bands.bottom - HOME_LOW_GAP;
+    const topHit = homeHitsHero(w, topY, topY + h);
+    const lowHit = homeHitsHero(w, lowB - h, lowB);
+    return preferLow ? !(lowHit && !topHit) : topHit && !lowHit;
+  }
+
+  /** Puts the line and the chain name in the home clear of the hero, while either shows. */
+  function placeHomes(): void {
+    if (lineLeft <= 0 && tagLeft <= 0) return;
+    const vw = win?.innerWidth ?? 0;
+    const vh = win?.innerHeight ?? 0;
+    if (vw <= 0 || vh <= 0) return;
+    if (homeMeasure) {
+      homeMeasure = false;
+      lineW = line.offsetWidth;
+      lineH = line.offsetHeight;
+      tagW = tag.offsetWidth;
+      tagH = tag.offsetHeight;
+    }
+    if (lineLeft > 0) {
+      const low = homeLow(lineW / vw, lineH / vh, bands.top, false, teach.showing === null);
+      if (low !== lineLow) {
+        lineLow = low;
+        flag(line, 'low', low);
+      }
+    }
+    if (tagLeft > 0) {
+      const low = homeLow(tagW / vw, tagH / vh, bands.top + TAG_TOP, true, teach.showing === null);
+      if (low !== tagLow) {
+        tagLow = low;
+        flag(tag, 'low', low);
+      }
+    }
   }
 
   /** True when a number's box (its start and its whole rise) meets this rectangle. */
@@ -1086,6 +1167,8 @@ export function buildHud(ctx: HudCtx): HudView {
   let mendSum = 0;
   let mendAge = 0;
   let mendGapLeft = 0;
+  /** Seconds before the "+N life" words may show again. */
+  let mendTagGapLeft = 0;
   let hpShown = -1;
   let hpMaxShown = -1;
   let guardShown = -1;
@@ -1168,17 +1251,23 @@ export function buildHud(ctx: HudCtx): HudView {
   /** Shards mending you: the life orb pulses and says how much, so a rise in life has a reason. */
   function stepMend(dt: number): void {
     if (mendGapLeft > 0) mendGapLeft -= dt;
+    if (mendTagGapLeft > 0) mendTagGapLeft -= dt;
     if (mendSum <= 0) return;
     mendAge += dt;
     if (mendSum >= MEND_SHOW && mendGapLeft <= 0) {
       const calmer = share.config.reducedFlashes === true;
       animate(mendWash, calmer ? MEND_WASH_CALM : MEND_WASH_KEYS, MEND_WASH_OPTS);
       if (!calmer) animate(life.orb, MEND_RIM_KEYS, MEND_WASH_OPTS);
-      // Until the line has said why, the tag says it too: "+1 life from shards", never a bare "+1".
-      const n = numStr(Math.round(mendSum));
-      mendTag.textContent = share.mendTold ? `+${n} life` : `+${n} life from shards`;
-      animate(mendTag, MEND_TAG_KEYS, MEND_TAG_OPTS);
-      if (!share.mendTold && primed && mendSum >= MEND_TELL && !teach.showing) {
+      // Until the line has said why, the tag says it too: "+3 life from shards", never a bare "+3".
+      const whole = Math.round(mendSum);
+      const real = whole >= Math.max(MEND_TAG_MIN, Math.round(hpMaxShown * MEND_TAG_SHARE));
+      if (real && mendTagGapLeft <= 0) {
+        const n = numStr(whole);
+        mendTag.textContent = share.mendTold ? `+${n} life` : `+${n} life from shards`;
+        animate(mendTag, MEND_TAG_KEYS, MEND_TAG_OPTS);
+        mendTagGapLeft = MEND_TAG_GAP;
+      }
+      if (!share.mendTold && primed && real && !teach.showing) {
         if (showLine('Shards', 'Shards mend you when you are badly hurt', 'bone', 1, 4)) {
           share.mendTold = true;
         }
@@ -1218,6 +1307,7 @@ export function buildHud(ctx: HudCtx): HudView {
     }
     line.dataset.tone = tone;
     flag(line, 'show', true);
+    homeMeasure = true;
     lineLeft = seconds;
     linePriority = pri;
     // The big line and the small chain name share a place: the line wins.
@@ -1249,6 +1339,7 @@ export function buildHud(ctx: HudCtx): HudView {
       }
     }
     flag(tag, 'show', true);
+    homeMeasure = true;
     tagLeft = TAG_SECONDS;
   }
 
@@ -1309,7 +1400,9 @@ export function buildHud(ctx: HudCtx): HudView {
       if (data) s.root.dataset.school = data.school;
       else delete s.root.dataset.school;
       const label = id ? skillName(id) : '';
-      s.root.title = id ? label : 'Empty slot';
+      // A name for readers, not a tooltip: a browser tooltip stayed open over the fight while the
+      // pointer rested on the bar (critic w13). The pause menu names the whole build.
+      s.root.setAttribute('aria-label', id ? label : 'Empty slot');
       s.name.textContent = label;
       s.rank = -1;
       s.casts = 0;
@@ -1342,7 +1435,10 @@ export function buildHud(ctx: HudCtx): HudView {
     if (c.rank !== rank) {
       c.rank = rank;
       setPips(c.pips, id ? rank : 0, 3, false);
-      c.root.title = id ? `${keepsakeName(id)}: ${keepsakeText(id, rank)}` : 'Empty keepsake slot';
+      c.root.setAttribute(
+        'aria-label',
+        id ? `${keepsakeName(id)}: ${keepsakeText(id, rank)}` : 'Empty keepsake slot',
+      );
       if (id && primed) {
         showGain(
           fresh ? 'New keepsake' : `Keepsake rank ${numStr(rank)}`,
@@ -1366,7 +1462,7 @@ export function buildHud(ctx: HudCtx): HudView {
       const i = el(doc, 'i');
       i.append(riteGlyph(doc, r));
       entry.append(i, doc.createTextNode(riteCopy(r).name));
-      entry.title = riteCopy(r).rule;
+      entry.setAttribute('aria-label', riteCopy(r).rule);
       riteLine.append(entry);
     }
     riteLine.hidden = rites.length === 0;
@@ -1378,6 +1474,7 @@ export function buildHud(ctx: HudCtx): HudView {
 
   const view: HudView = {
     root,
+    pointerBox: pointer.box,
     update(hud, camera, bossView) {
       cam = camera;
       share.hud = hud;
@@ -1508,7 +1605,7 @@ export function buildHud(ctx: HudCtx): HudView {
           g.box.replaceChildren(
             glyphBox(doc, id ? gearItemGlyph(doc, id, slot) : gearGlyph(doc, slot)),
           );
-          g.root.title = `${SLOT_NAME[slot]}: ${id ? gearName(id) : 'empty'}`;
+          g.root.setAttribute('aria-label', `${SLOT_NAME[slot]}: ${id ? gearName(id) : 'empty'}`);
           if (id && primed) {
             showGain(`New ${SLOT_NAME[slot].toLowerCase()}`, gearName(id), gearLine(id));
           }
@@ -1605,6 +1702,7 @@ export function buildHud(ctx: HudCtx): HudView {
       } else if (heroKnown) {
         measurePocket();
       }
+      placeHomes();
       flushNumbers(dt);
       floats.update(dt);
       stepMend(dt);

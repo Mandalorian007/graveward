@@ -21,6 +21,7 @@ import {
   reliquaryPanel,
   ritePanel,
 } from './panels';
+import type { PointerBox } from './pointer';
 import { configureUi, play, resetUiNight, shared, type UiConfig } from './shared';
 import { ensureUiStyles } from './style';
 
@@ -56,6 +57,8 @@ export interface Hud {
   tell(small: string, big: string, sub?: string, seconds?: number): boolean;
   /** The HUD's root, for marks the scene adds over the world (the boss warning arrow). */
   readonly root?: HTMLElement;
+  /** Where the pointer to places stands, which the threat marks keep off (`ui/threat-mark.ts`). */
+  readonly pointerBox?: PointerBox;
 }
 
 export function createHud(ctx: GwCtx): Hud {
@@ -64,6 +67,7 @@ export function createHud(ctx: GwCtx): Hud {
   const view = buildHud(ctx as unknown as HudCtx);
   return {
     root: view.root,
+    pointerBox: view.pointerBox,
     update: (hud, camera, boss) => view.update(hud, camera, boss),
     onEvents: (events, count, camera) => view.onEvents(events, count, camera),
     show: () => view.show(),

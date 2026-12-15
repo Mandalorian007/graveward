@@ -277,15 +277,51 @@ export function fitCount(card: Card, text: CardText, owned: readonly string[] = 
 }
 
 /**
+ * The skill the night began with (the first slot: the class's starter, or the Ossuary's first
+ * skill), or null. Its school is the class's own.
+ */
+export function startOf(build: BuildState): SkillId | null {
+  return build.skills[0]?.id ?? null;
+}
+
+/** What a card does for the skill you began with: grows it, works with it, or neither. */
+export function startTie(card: Card, text: CardText, start: SkillId | null): 'own' | 'with' | '' {
+  if (start === null) return '';
+  if (card.skill === start) return card.kind === 'rank' || card.kind === 'oath' ? 'own' : '';
+  if (card.chainsWith.includes(start)) return 'with';
+  return text.chainLine?.includes(skillName(start)) ? 'with' : '';
+}
+
+/** Score added when a card grows the skill you began with, works with it, or is of its school. */
+export const FIT_OWN = 6;
+export const FIT_WITH_START = 3;
+export const FIT_SCHOOL = 1;
+
+/**
  * How strongly a card works with what you hold: 0 for not at all. More of your skills counts
  * most; on a tie a new skill (a chain you do not have yet) beats a rank, and a rank a keepsake.
- * `owned`: the names of your skills, as the card lines print them.
+ * `owned`: the names of your skills, as the card lines print them. `start`: the skill the night
+ * began with. Gold leans to the class (critic w13: the Warden's first skill was left at 3% of
+ * his damage): a rank of it, a card that works with it, and a skill of its school score more.
  */
-export function matchScore(card: Card, text: CardText, owned: readonly string[] = []): number {
+export function matchScore(
+  card: Card,
+  text: CardText,
+  owned: readonly string[] = [],
+  start: SkillId | null = null,
+): number {
   const n = fitCount(card, text, owned);
-  if (n === 0) return 0;
+  const tie = startTie(card, text, start);
+  if (n === 0 && tie !== 'own') return 0;
   const fresh = card.kind === 'skill' ? 2 : card.kind === 'oath' || card.kind === 'rank' ? 1 : 0;
-  return n * 4 + fresh;
+  let s = n * 4 + fresh;
+  if (tie === 'own') s += FIT_OWN;
+  else if (tie === 'with') s += FIT_WITH_START;
+  const school = start ? SKILLS[start]?.school : undefined;
+  if (school && card.skill && card.skill !== start && SKILLS[card.skill]?.school === school) {
+    s += FIT_SCHOOL;
+  }
+  return s;
 }
 
 /**
@@ -296,11 +332,12 @@ export function bestMatch(
   cards: readonly Card[],
   texts: readonly CardText[],
   owned: readonly string[] = [],
+  start: SkillId | null = null,
 ): number {
   let best = -1;
   let top = 0;
   cards.forEach((c, i) => {
-    const s = texts[i] ? matchScore(c, texts[i]!, owned) : 0;
+    const s = texts[i] ? matchScore(c, texts[i]!, owned, start) : 0;
     if (s > top) {
       top = s;
       best = i;
@@ -314,12 +351,39 @@ export function bestWhy(n: number): string {
   return n > 1 ? `Best fit: works with ${n} of your skills.` : 'Best fit for your skills.';
 }
 
+/**
+ * Why the gold card is gold, saying the class's pull when that is what won it: "Best fit: grows
+ * Hearse Wheel, the skill you began with." Each line is true of the card.
+ */
+export function bestReason(
+  card: Card,
+  text: CardText,
+  owned: readonly string[],
+  start: SkillId | null,
+): string {
+  const tie = startTie(card, text, start);
+  const n = fitCount(card, text, owned);
+  if (tie === 'own' && start) {
+    return `Best fit: grows ${skillName(start)}, the skill you began with.`;
+  }
+  if (tie === 'with' && start) {
+    const more = n - 1;
+    return more > 0
+      ? `Best fit: works with ${skillName(start)}, your first skill, and ${more} more.`
+      : `Best fit: works with ${skillName(start)}, your first skill.`;
+  }
+  return bestWhy(n);
+}
+
 /** Fills a card button, top to bottom, and returns its spoken label. */
 function fillFace(doc: Document, b: HTMLElement, index: number, f: FaceParts): string {
   const { text, links } = f;
   if (text.chainLine) {
     if (f.best) b.dataset.chain = '';
     else b.dataset.match = '';
+  } else if (f.best && f.why) {
+    // Gold for a rank of the skill you began with, which may name no other skill.
+    b.dataset.chain = '';
   }
   b.append(cardKey(doc, index));
   b.append(el(doc, 'span', 'gw-kicker', text.kicker));
@@ -339,7 +403,7 @@ function fillFace(doc: Document, b: HTMLElement, index: number, f: FaceParts): s
     b.append(grid);
     said.push(stateWords('Leaves', links.leaves, 'for'), stateWords('Uses', links.uses, 'from'));
   }
-  if (text.chainLine) {
+  if (text.chainLine || (f.best && f.why)) {
     const foot = el(doc, 'span', 'gw-chain');
     // One column beside the diamond: why it is the best fit (gold card only), then the line.
     const words = el(doc, 'span', 'gw-chain-body');
@@ -347,10 +411,12 @@ function fillFace(doc: Document, b: HTMLElement, index: number, f: FaceParts): s
       words.append(el(doc, 'b', 'gw-why', f.why));
       said.push(f.why);
     }
-    words.append(el(doc, 'span', 'gw-chain-text', text.chainLine));
+    if (text.chainLine) {
+      words.append(el(doc, 'span', 'gw-chain-text', text.chainLine));
+      said.push(text.chainLine);
+    }
     foot.append(words);
     b.append(foot);
-    said.push(text.chainLine);
   }
   return `${index + 1}: ${said
     .filter(Boolean)
@@ -396,7 +462,7 @@ export function cardFace(
     pips: cardRank(card),
     links,
     best,
-    why: best ? bestWhy(fitCount(card, text, ownedNames(build))) : undefined,
+    why: best ? bestReason(card, text, ownedNames(build), startOf(build)) : undefined,
   });
   b.append(el(doc, 'span', 'gw-banished'));
   b.setAttribute('aria-label', label);
@@ -445,7 +511,7 @@ export function levelUpPanel(doc: Document, o: LevelUpOptions): PanelView {
   const faces: HTMLButtonElement[] = [];
   const banishable: boolean[] = [];
   const texts = o.cards.map((card) => cardCopy(card, build));
-  const best = bestMatch(o.cards, texts, ownedNames(build));
+  const best = bestMatch(o.cards, texts, ownedNames(build), startOf(build));
   o.cards.forEach((card, i) => {
     const text = texts[i]!;
     const face = cardFace(doc, card, text, i, build, i === best);
@@ -598,21 +664,30 @@ function slotOf(id: GearId): GearSlot | null {
   return null;
 }
 
+/**
+ * The reliquary's first line. Salvage is only said when a piece on offer would push off one you
+ * wear: with every slot it touches empty, there is nothing to salvage (critic w13).
+ */
+export function reliquaryLede(
+  items: readonly GearId[],
+  worn: Partial<Record<GearSlot, GearId>>,
+  union: boolean,
+): string {
+  const ask = union ? 'Choose one.' : 'Choose one to wear.';
+  const swaps = items.some((id) => {
+    const slot = slotOf(id);
+    const cur = slot ? worn[slot] : undefined;
+    return cur !== undefined && cur !== id;
+  });
+  return swaps ? `${ask} A piece you take off is salvaged for a reroll.` : ask;
+}
+
 export function reliquaryPanel(doc: Document, o: ReliquaryOptions): PanelView {
   const p = panel(doc, 'reliquary');
   p.dataset.intro = '';
   const build = buildOf(o.hud);
   p.append(el(doc, 'h2', 'gw-heading', 'Reliquary'));
-  p.append(
-    el(
-      doc,
-      'p',
-      'gw-lede',
-      o.union
-        ? 'Choose one. The old piece it replaces is salvaged for a reroll.'
-        : 'Choose one to wear. The old piece it replaces is salvaged for a reroll.',
-    ),
-  );
+  p.append(el(doc, 'p', 'gw-lede', reliquaryLede(o.items, o.hud?.gear ?? {}, o.union !== null)));
   const row = el(doc, 'div', 'gw-cards');
   const faces: HTMLButtonElement[] = [];
   o.items.forEach((id, i) => {

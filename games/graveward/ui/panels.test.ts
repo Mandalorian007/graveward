@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Card, Choice, RunHud, RunResult } from '../rules/types';
 import {
   bestMatch,
+  bestReason,
   bestWhy,
   dawnPanel,
   digitIndex,
@@ -11,6 +12,7 @@ import {
   levelUpPanel,
   matchScore,
   padCode,
+  reliquaryLede,
   reliquaryPanel,
   ritePanel,
 } from './panels';
@@ -223,6 +225,79 @@ describe('level-up panel', () => {
     expect(bestMatch([keep], [t(null)], owned)).toBe(-1);
     expect(bestWhy(1)).toBe('Best fit for your skills.');
     expect(bestWhy(3)).toBe('Best fit: works with 3 of your skills.');
+  });
+
+  it('leans gold to the skill the night began with, and says so truly', () => {
+    const slot = (id: 'hearse-wheel' | 'pallbearers' | 'murder-of-ravens') => ({
+      id,
+      rank: 2,
+      oath: null,
+      endless: 0,
+      cooldown01: 0,
+    });
+    const view = levelUpPanel(document, {
+      cards: [
+        {
+          id: 'skill:vigil-candles',
+          kind: 'skill',
+          skill: 'vigil-candles',
+          chainsWith: ['pallbearers'],
+        },
+        { id: 'rank:hearse-wheel:3', kind: 'rank', skill: 'hearse-wheel', rank: 3, chainsWith: [] },
+        { id: 'keep:tallow', kind: 'keepsake', keepsake: 'tallow', chainsWith: [] },
+      ],
+      // The Warden began with Hearse Wheel and has one skill that Vigil Candles works with.
+      hud: hud({ slots: [slot('hearse-wheel'), slot('pallbearers'), slot('murder-of-ravens')] }),
+      intro: false,
+      pick: vi.fn(),
+    });
+    const cards = [...view.element.querySelectorAll<HTMLElement>('.gw-card')];
+    const gold = cards.filter((c) => c.hasAttribute('data-chain'));
+    expect(gold).toHaveLength(1);
+    expect(gold[0]).toBe(cards[1]);
+    expect(cards[1]!.querySelector('.gw-why')?.textContent).toBe(
+      'Best fit: grows Hearse Wheel, the skill you began with.',
+    );
+  });
+
+  it('scores the class pull: own ranks, then cards that work with the first skill', () => {
+    const t = (chainLine: string | null) => ({ chainLine }) as Parameters<typeof matchScore>[1];
+    const owned = ['Hearse Wheel', 'Pallbearers', 'Grasping Plot'];
+    const own: Card = { id: 'r', kind: 'rank', skill: 'hearse-wheel', rank: 3, chainsWith: [] };
+    const bone: Card = { id: 'b', kind: 'skill', skill: 'murder-of-ravens', chainsWith: [] };
+    const iron: Card = { id: 'i', kind: 'skill', skill: 'coffin-nails', chainsWith: [] };
+    const two = t('Works with your Pallbearers and Grasping Plot.');
+    const withStart = t('Works with your Hearse Wheel and Pallbearers.');
+    const one = t('Works with your Pallbearers.');
+    // A rank of the first skill beats a new skill that works with one other; two others win.
+    expect(matchScore(own, t(null), owned, 'hearse-wheel')).toBeGreaterThan(
+      matchScore(bone, one, owned, 'hearse-wheel'),
+    );
+    expect(matchScore(bone, two, owned, 'hearse-wheel')).toBeGreaterThan(
+      matchScore(own, t(null), owned, 'hearse-wheel'),
+    );
+    expect(matchScore(iron, withStart, owned, 'hearse-wheel')).toBeGreaterThan(
+      matchScore(bone, two, owned, 'hearse-wheel'),
+    );
+    // Without a start, a rank that names nothing is not a fit.
+    expect(matchScore(own, t(null), owned)).toBe(0);
+    expect(bestReason(iron, withStart, owned, 'hearse-wheel')).toBe(
+      'Best fit: works with Hearse Wheel, your first skill, and 1 more.',
+    );
+    expect(bestReason(bone, two, owned, 'hearse-wheel')).toBe(
+      'Best fit: works with 2 of your skills.',
+    );
+  });
+
+  it('says salvage only when a piece on offer would push one off', () => {
+    expect(reliquaryLede(['veiled-helm'], {}, false)).toBe('Choose one to wear.');
+    expect(reliquaryLede(['veiled-helm'], { helm: 'veiled-helm' }, false)).toBe(
+      'Choose one to wear.',
+    );
+    expect(reliquaryLede(['veiled-helm'], {}, true)).toBe('Choose one.');
+    expect(reliquaryLede(['veiled-helm'], { helm: 'deathwatch-helm' }, false)).toBe(
+      'Choose one to wear. A piece you take off is salvaged for a reroll.',
+    );
   });
 
   it('says nothing about gold when no card chains', () => {

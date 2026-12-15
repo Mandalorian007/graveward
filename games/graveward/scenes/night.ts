@@ -809,6 +809,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         camera.viewProjection,
         bandsFor(viewH),
         warnArrow ? !warnArrow.root.hidden : false,
+        hud.pointerBox,
       );
       if (lanternReach > 0 && !share.lanternTold) tellLantern(view);
       if (keepReach > 0 && !share.keeperTold) tellKeeper(view);

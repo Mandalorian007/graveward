@@ -378,3 +378,45 @@ Where the sheet scrolls, it checks that the last line can be scrolled to above t
 
 **Proposed DECISIONS text (for the PM).**
 > D-0xx Choices wait for warnings. A level-up or reliquary choice never opens over a pending elite or Bell-Eater wind-up near the hero, nor in the 1.5 s after an elite or the Bell-Eater rises. It waits up to 2.5 s, with the night running. Gold on a level-up card marks the one best fit for your skills, with a plain reason. Other fits are told in plain colours.
+
+## Wave 13: nothing over the hero, gold that leans to the class, a quieter HUD (2026-12-15)
+- **Nothing stands over the hero.** New `ui/keepout.ts` projects the hero's 1 m pocket, 2.3 m tall, into a padded screen box (`heroKeep`).
+  - Pointer to places: in the middle column, above the HUD band and below the banner band, the mark slides to the side the way leans. If it would still meet the hero (a narrow frame, long words), it waits hidden until it would not.
+  - Grave Knight and Bell-Eater names: the name hangs under the great one's feet when the hero is above it on screen, so its run at you never comes up through the words. Otherwise it goes over its head. Names keep off the hero, the pointer and each other. They step up or down to the nearest free place, keep between the top and bottom bands (clear of the boss and elite plates), and slide in from the side of the frame. A moved name drops its tail. With nowhere free, the name waits. Edge marks step along the edge off the pointer.
+  - Banner line and chain tag: each has a top home under the top band and a low home just over the skill bar. When the top home would cover the hero, the line takes the low home (`data-low`), and so does the chain tag (it prefers the low home). Neither takes the low home while a first-night prompt stands there.
+- **Gold leans to the class.** `matchScore` adds a bonus to a rank of the skill the night began with (`FIT_OWN` 6), a card that works with it (`FIT_WITH_START` 3) and a skill of its school (`FIT_SCHOOL` 1). The foot says why, truthfully: "Best fit: grows Hearse Wheel, the skill you began with." or "Best fit: works with Gravedigger's Arc, your first skill, and 2 more."
+  - Sim (rules `pace` + `plainDriver`, 8 seeds per class, a bot that always takes gold). Columns are the first skill's share of damage, then the mean night length:
+
+    | Class | No lean | 5/3/1 | 8/4/2 | 13/5/2 |
+    |---|---|---|---|---|
+    | Warden | 8% / 413 s | 35% / 406 s | 34% / 394 s | 77% / 355 s |
+    | Lamplighter | 34% / 566 s | 39% / 575 s | 41% / 575 s | 45% / 600 s |
+    | Ossuarist | 20% / 535 s | 36% / 515 s | 37% / 483 s | 46% / 444 s |
+
+    The strong lean made gold a trap: the Warden and Ossuarist died sooner. The light lean gives every class's first skill about a third of the damage at little cost. Shipped 6/3/1, between the two light rows, so a rank of the first skill beats a new skill that fits only one other skill.
+- **HUD noise.**
+  - The "+N life" tag shows only for a real mend: at least 3 life and 3% of your life, and at most once in 5 s. The life orb still glows for smaller mends.
+  - No browser tooltips in play: skill slots, gear and keepsake chips and the rite now carry `aria-label`, not `title`.
+  - Reliquary with an empty slot: "Nothing: your armor slot is empty" (and the lede no longer promises a salvage that cannot happen).
+  - Class cards: each stat chip has a small bar scaled across the three classes, and its aria-label gives the reference ("Life 80, the least of the three").
+- **Phone stick.** The ring is 76 px with a faint thin border and no fill. The knob is 30 px at a quarter alpha and travels 30 px.
+- **Choose, then begin (the user's ask).** The class choice no longer starts the night on a click. A click, a tap, a number key, the arrows or the stick only select. The figure in the yard turns to that class, and its card takes the gold border; the others dim a little. One gold button, "Begin the night", starts the night as the selected class. Enter or a pad's A presses it, and a double-click on a card (mouse only) also begins. A tap never begins. Esc and Back go back. The choice opens on the class picked last, already selected, so returning players press Enter once. On a phone the button sits under the cards, 48 px tall and most of the width. On a short landscape screen it stays fixed at the lower left. Its key cap (Enter / A) replaces the old hint line. Hovering no longer moves the focus, so the figure only turns on a choice. Unit tests are in `ui/classes.test.ts`. The e2e tests are `beginNight` in `tests/e2e/helpers.ts` and `tests/e2e/class.spec.ts`, which adds a phone test: a tap selects, a second tap does not begin, and the button is under the cards and in view.
+- **Damage-number colours (D-022) audited, no change.** Ordinary hits are ash (`HIT_COLOR` #d9cfb8, crit #fffaf0, chip #c2bba8). Only chain payoffs (`PAY_FLOAT`, `BOSS_PAY_FLOAT`) take a state's colour, which D-022 allows. The critic's blue 169/74 and orange 16/1196 were payoffs.
+- **Shared files touched.**
+  - `scenes/night.ts`: the pointer's box is passed to the threat marks.
+  - `ui/index.ts`: `Hud.pointerBox`.
+  - `game/styles.ts` and `game/touch.ts` (shell lane): the stick look and its drawn travel only (`STICK_DRAW_RADIUS`); the input radius is unchanged.
+  - `tests/e2e/threat.spec.ts`: a knight's name may now be 'under'.
+  - `scenes/title.ts`: `onFocus` became `onSelect` (choosing turns the figure); `onPick` still begins.
+  - `tests/e2e/helpers.ts` and `tests/e2e/class.spec.ts`: they now press "Begin the night" after choosing.
+  - `tests/e2e/ossuary.spec.ts`: a skill slot's name is now read from `aria-label` (tooltips are gone).
+- **Level-up on a phone held sideways.** The best-fit reason is now a line longer, which pushed Reroll 3 px off a 667x375 screen. On short screens the level-up panel now sets the gold box tighter, with a smaller heading and gap, which leaves 14 px to spare (5 px before).
+- **Screens.** In `docs/design/screens/local/w13-ui/`: nights at 1366x768 and 390x844 for the Warden and the Ossuarist, the level-up and reliquary panels, and the class choice before and after the change (`before-*-classes.png`, `after-*-classes*.png`). Read cold: the banner line and the chain tag clear the hero in every frame, and so does the pointer. One frame showed a knight's name cut at the left edge; it is now kept in.
+
+**Requests.**
+- Art lane: on a phone held upright, the camera should leave more room south of the hero. The stick, the skill bar and the low banner home all live there, and the lunge lanes run into it.
+- Shell lane: please review the stick look in `game/styles.ts` and `game/touch.ts` and take it over.
+- The teaching card ("Your skills cast themselves") sits in the low middle; it is not this lane's to move, but it can cover a crowd coming up from the south.
+
+**Proposed DECISIONS text (for the PM).**
+> D-0xx The hero's ground is kept. No label (pointer, great one's name, chain banner or chain tag) is drawn over the hero, his 1 m pocket, or the space above him. Labels move to the side or to the band over the skill bar, keep clear of each other, and wait when there is nowhere free. A great one's name hangs under it when the hero is above it on screen. Gold leans lightly to the class: a rank of your first skill, a card that works with it, and its school count for more, and the reason line says so. Choosing a class only selects it and turns the figure; one gold "Begin the night" button (or Enter, or a pad's A) starts the night. A tap never begins.
