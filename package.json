@@ -21,7 +21,8 @@
     "check:public": "node scripts/check-public.mjs",
     "e2e:lock": "node scripts/e2e-lock.mjs status",
     "check:dist": "node scripts/check-dist.mjs",
-    "gate": "node scripts/gate.mjs"
+    "gate": "node scripts/gate.mjs",
+    "social": "node scripts/social/social.mjs"
   },
   "dependencies": {
     "@fontsource/alegreya-sans": "^5.3.1",

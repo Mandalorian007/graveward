@@ -276,3 +276,7 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
 - **Held (w14, end of night):**
   - **The surround gap (branch ws/w14-surround-gap):** each ring leaves one 72° way out on the open side. It works, but on its own it tips class parity: a kiting Warden reaches dawn on 17 of 32 nights against the Lamplighter's 26. It needs a Warden tune before it lands.
   - **The balance commit on ws/w14-balance:** it meets its targets (plain Warden 10 of 30 dawns, no skill's mean share over 40%) but breaks 8 checks. It waits for a tuning pass.
+
+## D-033: Share cards carry a picture of the game
+- **Decision:** the page has Open Graph and Twitter tags, plus a 1200×630 `public/social.jpg` and a 180×180 `public/apple-touch-icon.png`, as in Hearthwild and The Last Rune. `pnpm social` makes both from the game itself: the card is the title screen with the menu hidden, and the icon is the headstone favicon. `scripts/social/social-embed.test.ts` checks the tags and the image sizes.
+- **Why:** a shared link showed no picture and no description. These are the only image files in the repo. They are captures of procedural art, made by a script, not hand-made assets, so non-negotiable 4 still holds for the game itself.

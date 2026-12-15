@@ -36,6 +36,9 @@ const FORBIDDEN_TEXT = [
 ];
 
 /** Absolute addresses in the bundle. XML namespaces are names, never fetched. */
+// The game's own Pages origin, allowed only in index.html: share-card tags need an absolute URL
+// (D-033) and nothing fetches it at run time.
+const SITE = 'https://mandalorian007.github.io';
 const ADDRESS = /\b(?:https?|wss?):\/\/[A-Za-z0-9.-]+(?::\d+)?/g;
 const NAMESPACES = new Set(['http://www.w3.org']);
 
@@ -111,6 +114,7 @@ for (const file of files) {
   for (const hit of new Set(text.match(ADDRESS) ?? [])) {
     if (hub.origin && hit === hub.origin) hasHub = true;
     if (NAMESPACES.has(hit) || (hub.origin && hit === hub.origin)) continue;
+    if (rel === 'index.html' && hit === SITE) continue;
     problems.push(`${rel}: an address off the game's origin (${hit})`);
   }
 }
