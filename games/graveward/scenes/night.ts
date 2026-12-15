@@ -46,7 +46,7 @@ import type {
 import { createHud, openChoice, type UiConfig } from '../ui';
 import { bandsFor } from '../ui/bands';
 import { shared } from '../ui/shared';
-import { framePull, NIGHT_FOV } from './framing';
+import { type BarFrame, clearOfBar, framePull, NIGHT_FOV } from './framing';
 import { worldArt } from './world';
 
 /** Isometric camera: 45 degrees round, looking down ~52 degrees, this far from its focus. */
@@ -57,7 +57,8 @@ const CAM_DIST_BOSS = 27;
  * When the Bell-Eater rises the camera turns to it: for `BOSS_LOOK_S` seconds the focus swings
  * toward it (never more than `BOSS_LOOK_M` metres off the warden, who stays in frame) and the
  * camera pulls back further. After that the focus keeps a small lean toward it, so the greatest
- * threat is on screen more often than not.
+ * threat is on screen more often than not, and is moved just enough to keep it out from under
+ * the skill bar and the boss plate (`clearOfBar`, framing.ts).
  */
 const BOSS_LOOK_S = 4.5;
 const BOSS_LOOK_M = 7;
@@ -258,6 +259,9 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   if (devCam) (window as unknown as { __gwCam?: typeof devCam }).__gwCam = devCam;
 
   let viewH = 0;
+  let aspectNow = 16 / 9;
+  /** Where the camera keeps the Bell-Eater clear of the skill bar (scratch, `clearOfBar`). */
+  const barFrame: BarFrame = { up: 0, pull: 1 };
   /** How much further back the window's shape puts the camera (an upright phone; framing.ts). */
   let pull = 1;
   /** False until the first step: the camera starts at its distance, not easing out to it. */
@@ -266,6 +270,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     const { width, height } = ctx.surface.backbuffer;
     viewH = typeof window === 'undefined' ? 0 : window.innerHeight;
     const aspect = width / Math.max(1, height);
+    aspectNow = aspect;
     pull = framePull(aspect, CAM_DIST);
     // The rules raise the dead just past the edge of this window, not of a 16:9 one.
     run.setView?.({ aspect, pull });
@@ -403,13 +408,38 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       offX = dx * lean + (lookX - dx * lean) * rise;
       offZ = dz * lean + (lookZ - dz * lean) * rise;
     }
+    // After the rise, keep the Bell-Eater out from under the skill bar.
+    let barPull = 1;
+    if (bossUp && rise < 1) {
+      const ox = leadX * (1 - rise) + offX;
+      const oz = leadZ * (1 - rise) + offZ;
+      const up0 = (ox - oz) * Math.SQRT1_2;
+      const dx = bossX - h.x;
+      const dz = bossZ - h.z;
+      const side = (dx + dz - ox - oz) * Math.SQRT1_2;
+      clearOfBar(
+        barFrame,
+        up0,
+        (dx - dz) * Math.SQRT1_2,
+        side,
+        camDist,
+        CAM_PITCH,
+        aspectNow,
+        bandsFor(viewH),
+      );
+      const keep = 1 - rise;
+      const du = (barFrame.up - up0) * keep;
+      offX += du * Math.SQRT1_2;
+      offZ -= du * Math.SQRT1_2;
+      barPull = 1 + (barFrame.pull - 1) * keep;
+    }
     const kf = 1 - Math.exp(-FOLLOW * dt);
     camX += (h.x + leadX * (1 - rise) + offX - camX) * kf;
     camZ += (h.z + leadZ * (1 - rise) + offZ - camZ) * kf;
     prevCamDist = camDist;
     framed = true;
     const base = run.view.bossPhase > 0 ? CAM_DIST_BOSS : CAM_DIST;
-    const want = (base + (riseDist - base) * rise) * pull;
+    const want = (base + (riseDist - base) * rise) * pull * barPull;
     camDist += (want - camDist) * (1 - Math.exp(-ZOOM_EASE * (1 + rise) * dt));
   };
 

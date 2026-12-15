@@ -868,3 +868,30 @@ The owner said "the main class was purple, not the warden". The target is the kn
 ### Not verified
 - Frame rate (only colours changed; no new draws or lights).
 - A Named elite standing next to him.
+
+## 2026-12-15: scenery never hides the fight, and the bar never hides the Bell-Eater (branch ws/w9-occlude)
+The critic's problems 2 and 10 (second half). Captures are in `screens/local/w9-occlude/` (git-ignored): `before-*` and `after-*`, at 1366x768 and 390x844, at 3:20–5:40 and in the first 15 s of the boss.
+
+- **The clearing** (`art/yard.ts`, `fs_stone`). Anything taller than `CLEAR_LOW` (1.25 m), ramping to full at `CLEAR_HIGH` (2 m), whose line from the eye lands at chest height within `CLEAR_R` (8 m, soft to 9.2 m) of the hero thins to a stippled ghost: 80% of its pixels drop (`CLEAR_MAX`), so a tree's crown or a crypt roof keeps its silhouette but the dead under it show. Ground, low stones, fences and the dead are never touched. The old narrow cut-away along the hero's line stays as it was.
+- **Round the Bell-Eater too.** While it is up (and not dying), `art/index.ts` passes its position to `yard.bossAt`, and the same clearing opens round it (`CLEAR_BOSS_R` 6.5 m). It fades in and out over `CLEAR_FADE_S` (0.2 s) through the free per-draw `params` vec4. The hero's own circle needs no fade: it moves with him, and its 1.2 m soft edge at his walking pace is about a quarter second.
+- **The camera keeps the Bell-Eater off the bar** (`scenes/framing.ts` `clearOfBar`, used in `scenes/night.ts`). After the rise, while the boss is in front of the bar or the boss plate, the focus shifts up or down the screen just enough that its body sits between the plate and the bar, and the camera stands back up to 1.3x if the two cannot fit together. The Warden is never pushed under the bar or behind the banner. It eases in as the boss nears the bar's edges and is off when the boss is off-screen to the side. The HUD style is untouched.
+- **Cost.** No new draw, no new pass, no per-frame allocation (`art/clearing.test.ts` counts them). The fragment cost is one projection and two distances on prop pixels.
+
+### Requests
+- None needed to merge. `scenes/night.ts` (camera) and `art/index.ts` (one loop) are shared; the changes are small and additive.
+
+### Still wrong
+1. At 390x844 the crypt roof over the fight is still a dense lattice (the stipple is in screen pixels, and the roof fills many). The dead under it read, but less well than at 1366.
+2. Trees more than 8 m from the hero still stand at full weight; a tall yew between the camera and a far fight (an elite he is walking to) is not cleared.
+3. A slow walker sees a hard dither edge, not a fade, when stepping in and out of the hero's circle under a big roof.
+
+### Measured (headed, seed 4242, 30 s rAF windows, main vs this branch on two dev servers, run in both orders)
+| window | main fps | main GPU p50/p95 | branch fps | branch GPU p50/p95 |
+|---|---|---|---|---|
+| 5:00 | 55.5 / 17.9* | 3.07/6.54, 4.24/6.62 | 58.7 / 57.1 | 4.21/6.78, 3.64/6.11 |
+| boss | 53.7 / 34.7* | 4.81/6.73, 5.05/7.32 | 57.5 / 57.5 | 5.90/7.51, 5.95/8.69 |
+
+\* runs when the machine's load average was about 45–60 (other agents); CPU work p95 rose to 23–53 ms, and the GPU did not change. At the boss the branch costs about 1 ms of GPU p50 (the wider framing shows more yard, and the clearing math runs on every prop pixel). The frame stays well inside 16.7 ms, and heap growth is 0 KB/s.
+
+### Not verified
+- On an integrated GPU. The +1 ms at the boss is the number to watch there.

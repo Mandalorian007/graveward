@@ -26,8 +26,11 @@
  *
  * Nothing may hide the Warden. Stone that stands between him and the camera is cut away in the
  * stone material (`fs_stone`): a dithered hole along the line of sight, above knee height, so
- * he and the dead next to him show through a tomb, a tree or a pier. It costs no draw. On the
- * camera's side of any ground the edge is kept low for the same reason.
+ * he and the dead next to him show through a tomb, a tree or a pier. Round that, anything tall
+ * that stands over the fight (within `CLEAR_R` m of him, and of the Bell-Eater while it is up)
+ * thins to a sparse ghost of itself, so a tree's crown or a crypt roof never hides the dead he
+ * is fighting. Both cost no draw. On the camera's side of any ground the edge is kept low for
+ * the same reason.
  *
  * Layout comes from `rules/yard.ts`: buildings, trees, monuments, pools and braziers stand
  * exactly at those spots. Headstones are decoration only: never on an obstacle, a path or a
@@ -127,12 +130,39 @@ export interface Yard {
   litCount: number;
   /** Layers to draw, a bitmask of `YARD_LAYER` (dev toggle; all by default). */
   layers: number;
+  /**
+   * Where the Bell-Eater stands, and whether it is up: the yard opens a clearing round it as it
+   * does round the hero (it opens and closes over `CLEAR_FADE_S`). Set before `draw`.
+   */
+  bossAt(x: number, z: number, up: boolean): void;
+  /** How open the Bell-Eater's clearing is, 0..1 (for tests and the dev probe). */
+  readonly bossClear: number;
   /** (`fx`, `fz`) is where the Warden stands: fires and mist are drawn round him. */
   draw(frame: Frame, time: number, fx: number, fz: number): void;
   dispose(): void;
 }
 
 // ------------------------------------------------------------ stone material --
+
+/**
+ * The clearing round the fight (`fs_stone`). A surface is thinned where the line of sight
+ * through it lands, at `CLEAR_CHEST` height, within `CLEAR_R` m of the hero (fading out by
+ * `CLEAR_R_EDGE`), or within the wider ring round the Bell-Eater while it is up. Only what
+ * stands higher than `CLEAR_LOW` thins, fully from `CLEAR_HIGH`, and at most `CLEAR_MAX` of it
+ * goes, so a tree over the fight is a faint screen of itself and not a hole in the world.
+ * The edge is 1.2 m wide and the hero walks about 5 m/s, so a prop he walks past fades in
+ * about a quarter of a second, and one he stands by never flickers.
+ */
+export const CLEAR_CHEST = 0.9;
+export const CLEAR_LOW = 1.25;
+export const CLEAR_HIGH = 2.0;
+export const CLEAR_R = 8;
+export const CLEAR_R_EDGE = 9.2;
+export const CLEAR_BOSS_R = 6.5;
+export const CLEAR_BOSS_R_EDGE = 7.7;
+export const CLEAR_MAX = 0.8;
+/** Seconds the Bell-Eater's clearing takes to open or close. */
+export const CLEAR_FADE_S = 0.2;
 
 /** Surface kinds of the stone mesh, carried in each vertex's `uv.x`. */
 // `lamp` is grave-light: a pale surface that glows of itself (a landmark's lit top).
@@ -168,7 +198,11 @@ ${WGSL_PBR}
       hero = vec4f(lp.x - (${HERO_LIGHT_OFFSET[0].toFixed(2)}), 1.0, lp.z - (${HERO_LIGHT_OFFSET[2].toFixed(2)}), 1.0);
     }
   }
+  // The draw's own params carry the Bell-Eater's clearing (x, z, strength); keep them aside.
+  let boss = o.params;
   o.params = hero;
+  o.world = boss.xy;
+  o.size = vec2f(boss.z, 0.0);
   return o;
 }
 
@@ -257,7 +291,23 @@ fn gw_ign(p: vec2f) -> f32 {
   let wide_hole = smoothstep(0.5, 3.0, tf);
   let open = (1.0 - smoothstep(mix(0.85, 1.15, wide_hole), mix(1.2, 1.6, wide_hole), d))
     * smoothstep(-0.1, 0.12, tf) * smoothstep(0.3, 0.8, P.y) * in.params.w;
-  if (open * 1.2 > gw_ign(floor(in.clip.xy)) + 0.1) { discard; }
+  // The clearing: what stands up over the fight thins to a ghost. Follow the line of sight
+  // through this surface down to a dead man's chest height; where it lands within a few metres
+  // of the hero (or of the Bell-Eater while it is up) the surface stands over the fight, and
+  // most of it is let through. Headstones and low walls stay whole: only what rises above a
+  // man's chest thins, and it keeps a sparse screen of itself so the yard still reads.
+  let eye = camera.camera_pos.xyz;
+  let over = P.y - ${CLEAR_CHEST.toFixed(2)};
+  let reach = (eye.y - ${CLEAR_CHEST.toFixed(2)}) / max(eye.y - P.y, 1e-3);
+  let lands = eye.xz + (P.xz - eye.xz) * reach;
+  let tall = smoothstep(${CLEAR_LOW.toFixed(2)}, ${CLEAR_HIGH.toFixed(2)}, P.y) * step(0.0, over);
+  let near_hero = (1.0 - smoothstep(${CLEAR_R.toFixed(2)}, ${CLEAR_R_EDGE.toFixed(2)},
+    length(lands - in.params.xz))) * in.params.w;
+  let near_boss = (1.0 - smoothstep(${CLEAR_BOSS_R.toFixed(2)}, ${CLEAR_BOSS_R_EDGE.toFixed(2)},
+    length(lands - in.world))) * in.size.x;
+  let clear = max(near_hero, near_boss) * tall * ${CLEAR_MAX.toFixed(2)};
+  let dith = gw_ign(floor(in.clip.xy));
+  if (open * 1.2 > dith + 0.1 || clear > dith) { discard; }
   // A pale rim round the hole, so it reads as an opening and not as a hole in the picture.
   let rim = smoothstep(0.25, 0.75, open) * (1.0 - smoothstep(0.75, 1.0, open));
   c = mix(c, c * 1.25 + vec3f(0.01), rim * 0.5);
@@ -276,6 +326,12 @@ fn gw_ign(p: vec2f) -> f32 {
   return o;
 }
 `;
+
+/** The Bell-Eater's clearing one step on: toward 1 while it is up, toward 0 once it is gone. */
+export function stepClear(open: number, up: boolean, dt: number): number {
+  const k = dt / CLEAR_FADE_S;
+  return up ? Math.min(1, open + k) : Math.max(0, open - k);
+}
 
 // ------------------------------------------------------------------ helpers --
 
@@ -2015,7 +2071,8 @@ const MIST_TILE = 76;
 
 /** Draw options, built once. The ground also takes the Warden's own light (`HERO_LAYER`). */
 const GROUND_DRAW = { castShadow: false, layers: 1 | HERO_LAYER } as const;
-const PROP_DRAW = { castShadow: true } as const;
+const PROP_PARAMS = new Float32Array(4);
+const PROP_DRAW = { castShadow: true, params: PROP_PARAMS as ArrayLike<number> };
 
 /** Which tree stands at each of the rules' tree spots, by district. */
 function plantTree(p: Parts, rng: Random, o: YardObstacle, n: number): void {
@@ -2158,6 +2215,10 @@ export function createYard(renderer: Renderer): Yard {
   const mistParams = new Float32Array(4);
   const mistInst = { tint: mistTint as ArrayLike<number>, params: mistParams as ArrayLike<number> };
 
+  let bossUp = false;
+  let bossClear = 0;
+  let lastTime = Number.NaN;
+
   const yard: Yard = {
     braziers,
     headstones,
@@ -2168,8 +2229,22 @@ export function createYard(renderer: Renderer): Yard {
     litDist,
     litCount: 0,
     layers: YARD_LAYER.all,
+    get bossClear() {
+      return bossClear;
+    },
+    bossAt(x, z, up) {
+      bossUp = up;
+      if (up) {
+        PROP_PARAMS[0] = x;
+        PROP_PARAMS[1] = z;
+      }
+    },
     draw(frame, time, fx, fz) {
       const layers = yard.layers;
+      const dt = Number.isNaN(lastTime) ? 0 : Math.min(0.1, Math.max(0, time - lastTime));
+      lastTime = time;
+      bossClear = stepClear(bossClear, bossUp, dt);
+      PROP_PARAMS[2] = bossClear;
       if (layers & YARD_LAYER.ground) {
         frame.mesh(groundMesh, ground.material, groundT, GROUND_DRAW);
       }
