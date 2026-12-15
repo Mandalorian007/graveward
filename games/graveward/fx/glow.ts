@@ -4,7 +4,8 @@
  * blend mode is one instance list and one draw however many shapes it carries.
  *
  * params: x = shape (SHAPE_*), y = shape knob (edge softness, ring thickness, ...), z = white-hot
- * core amount (0..1), w = a second knob (arc half-angle, wisp phase, 1 = a beam with hard ends).
+ * core amount (0..1), w = a second knob (arc half-angle, wisp phase, 1 = a beam with hard ends,
+ * a ring's dash count).
  * The quad's uv (`in.local`) spans the shape; colour is `tint`.
  *
  * The state marks are four different silhouettes, the same four the HUD draws (ui/glyphs.ts
@@ -34,11 +35,29 @@ export const SHAPE_LANE = 9;
  * to `1 - k`, so at k = 1 the whole circle is cut. Drawn dark (alpha), it reads under a crowd.
  */
 export const SHAPE_CUT = 10;
+/** Strength of a warning's hatching where it has filled; and the bars across its half width. */
+export const WARN_HATCH = 0.16;
+export const HATCH_BARS = 3.0;
+/**
+ * The hero's own rings are dashed (SHAPE_RING with `w` dashes); danger never is. A ring of
+ * radius `r` metres gets one dash about every 0.6 m of line, an even count, at least 8.
+ */
+export function ringDashes(r: number): number {
+  return Math.max(8, 2 * Math.round((Math.PI * r) / 1.2));
+}
 
 export const GLOW_WGSL = /* wgsl */ `
 // Signed distance to a lozenge, half-width a and half-height b.
 fn gw_lozenge(p: vec2f, a: f32, b: f32) -> f32 {
   return (abs(p.x) / a + abs(p.y) / b - 1.0) * (a * b / sqrt(a * a + b * b));
+}
+
+/** How strong a warning's hatching is where it has filled (shapes 8 and 9). */
+const WARN_HATCH = ${WARN_HATCH.toFixed(3)};
+
+/** Diagonal bars across a warning: 1 on a bar, 0 between. */
+fn gw_hatch(p: vec2f) -> f32 {
+  return 1.0 - smoothstep(0.16, 0.26, abs(fract((p.x + p.y) * ${HATCH_BARS.toFixed(1)}) - 0.5));
 }
 
 @fragment fn fs_main(in: VSOut) -> FragOut {
@@ -55,9 +74,15 @@ fn gw_lozenge(p: vec2f, a: f32, b: f32) -> f32 {
     }
     case 1u: {
       // Ring of thickness k, its outer edge at r = 1. No fill: a ring never veils what is in it.
+      // params.w > 0: that many dashes round it. A dashed ring is the hero's own (a reach, a
+      // flash of his skill); danger is never dashed (D-010, the hero mark in art/hero-mark.ts).
       let d = abs(r - (1.0 - k));
       g = 1.0 - smoothstep(0.0, k, d);
       g = g * g;
+      if (in.params.w > 0.5) {
+        let f = abs(fract(atan2(p.x, p.y) / 6.2831853 * in.params.w) - 0.5) * 2.0;
+        g = g * smoothstep(0.38, 0.5, f);
+      }
     }
     case 2u: {
       // Beam along v, soft across u; k sharpens the core. Soft ends, or hard ends (w = 1) so
@@ -141,9 +166,12 @@ fn gw_lozenge(p: vec2f, a: f32, b: f32) -> f32 {
       let front = (1.0 - smoothstep(0.0, 0.05, abs(r - k))) * step(0.02, k);
       let fill = 1.0 - smoothstep(k - 0.02, k, r);
       let line = max(max(rim, side), front * 0.8);
+      // Danger fills and is hatched: what has filled is struck through with bars, so it never
+      // reads as the hero's own clean, dashed rings.
+      let hatch = gw_hatch(p) * step(0.02, k);
       // core below zero: the flat underlay (the whole area, no lines).
       let under = step(in.params.z, -0.5);
-      g = inA * inR * mix(max(line, 0.008 + 0.07 * fill), 1.0, under);
+      g = inA * inR * mix(max(line, 0.008 + 0.07 * fill + hatch * (0.04 + WARN_HATCH * fill)), 1.0, under);
       core = inA * inR * line;
     }
     case 9u: {
@@ -159,10 +187,10 @@ fn gw_lozenge(p: vec2f, a: f32, b: f32) -> f32 {
       let front = (1.0 - smoothstep(0.0, ev, abs(v - k))) * step(0.02, k);
       let fill = 1.0 - smoothstep(k - ev * 0.5, k, v);
       let ch = abs(fract(v / max(in.params.w, 0.01) * 0.5 + ax * 0.5) - 0.5);
-      let chevron = (1.0 - smoothstep(0.06, 0.1, ch)) * 0.04;
+      let chevron = (1.0 - smoothstep(0.06, 0.1, ch)) * step(0.02, k);
       let line = max(rim, front * 0.8);
       let under = step(in.params.z, -0.5);
-      g = mix(max(line, 0.008 + 0.07 * fill + chevron), 1.0, under);
+      g = mix(max(line, 0.008 + 0.07 * fill + chevron * (0.04 + WARN_HATCH * fill)), 1.0, under);
       core = line;
     }
     case 10u: {

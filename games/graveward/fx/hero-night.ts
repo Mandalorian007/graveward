@@ -13,7 +13,7 @@ import { botChoice, botInput } from '../rules/bot';
 import { createSim } from '../rules/run';
 import type { ClassId, RunEvent, RunInput } from '../rules/types';
 import { createBasis, readBasis } from './batch';
-import { HeroProbe } from './hero';
+import { feetLight, HeroProbe } from './hero';
 import { createFxOn } from './index';
 
 export const CAM_DIST = 22;
@@ -53,6 +53,8 @@ export interface Seen {
   aroundMax: number;
   /** Mean light round his feet per glow shape (probe.aroundBy), for reading a failure. */
   aroundBy: string;
+  /** fx point light on the worst spot of the ground round his feet, worst frame (hero.ts). */
+  feet: number;
 }
 
 /**
@@ -92,6 +94,7 @@ export function night(
     aroundMean: 0,
     aroundMax: 0,
     aroundBy: '',
+    feet: 0,
   }));
   const aroundBy = windows.map(() => new Float32Array(32));
   const start = windows[0]![1];
@@ -162,6 +165,7 @@ export function night(
       lit += Math.max(l.color[0]!, l.color[1]!, l.color[2]!) * f * f;
     }
     out.light = Math.max(out.light, lit);
+    out.feet = Math.max(out.feet, feetLight(lights.points, v.hero.x, v.hero.z));
   }
   fx.dispose();
   for (const s of seen) {
@@ -187,7 +191,7 @@ export function logSeen(what: string, s: Seen): void {
   console.log(
     `${what}: frames ${s.frames} share max ${s.max.toFixed(2)} mean ${s.mean.toFixed(3)} ` +
       `over a tenth ${s.over} light ${s.light.toFixed(2)} around mean ${s.aroundMean.toFixed(3)} ` +
-      `max ${s.aroundMax.toFixed(2)} (by${s.aroundBy}) worst ${s.worst}`,
+      `max ${s.aroundMax.toFixed(2)} (by${s.aroundBy}) feet ${s.feet.toFixed(2)} worst ${s.worst}`,
   );
 }
 

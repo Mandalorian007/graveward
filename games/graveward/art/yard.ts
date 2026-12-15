@@ -149,7 +149,16 @@ function v3(c: Rgb): string {
  * on. Stone gets rain streaks, lichen on what faces the sky and a damp dark foot. The ambient
  * term is weighted by how much sky a face sees, so a shadowed prop keeps its form.
  */
-const STONE_WGSL = /* wgsl */ `
+/**
+ * The most light one pixel of stone may give back. The cut-away opens the far side of a yew's
+ * head or a tomb's inside, whose faces turn away from the eye; the engine's specular term on
+ * such a face, with the Warden's light close above it, ran past a thousand, and bloom spread
+ * those few pixels into a white disc 120 px across that hid him (9:24, seed 4242). Brazier-lit
+ * marble is about 3 at most, so this costs the yard nothing it shows.
+ */
+export const STONE_LIT_MAX = 4;
+
+export const STONE_WGSL = /* wgsl */ `
 ${WGSL_PBR}
 
 @group(1) @binding(1) var gwSamp: sampler;
@@ -264,8 +273,9 @@ fn gw_ign(p: vec2f) -> f32 {
 
   let v = normalize(camera.camera_pos.xyz - P);
   let sky = 0.58 + 0.42 * n.y;
-  let lit = engine_pbr_layers(
-    c, metal, rough, n, v, P, sky, vec3f(0.0), engine_instance_layers(in.flags),
+  let lit = min(
+    engine_pbr_layers(c, metal, rough, n, v, P, sky, vec3f(0.0), engine_instance_layers(in.flags)),
+    vec3f(${STONE_LIT_MAX.toFixed(1)}),
   );
   var o: FragOut;
   // Grave-light glows of itself, with a slow uneven breath so it reads as a flame behind horn.

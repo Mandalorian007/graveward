@@ -11,6 +11,7 @@
  * share of the Warden was washed out or blacked out on any frame.
  */
 import type { ViewBasis } from './batch';
+import { HATCH_BARS, WARN_HATCH } from './glow';
 
 /** Half the width and half the height (m) of the box round the Warden, facing the camera. */
 export const HERO_HALF_W = 0.6;
@@ -175,6 +176,20 @@ function ss(a: number, b: number, v: number): number {
   return t * t * (3 - 2 * t);
 }
 
+function fract(x: number): number {
+  return x - Math.floor(x);
+}
+
+/** A dashed ring's dash at angle `ang` (rad), of `n` dashes: 1 on a dash, 0 in a gap. */
+export function ringDash(ang: number, n: number): number {
+  return ss(0.38, 0.5, Math.abs(fract((ang / (Math.PI * 2)) * n) - 0.5) * 2);
+}
+
+/** A warning's diagonal bars at (px, py) in -1..1: 1 on a bar, 0 between. */
+export function warnHatch(px: number, py: number): number {
+  return 1 - ss(0.16, 0.26, Math.abs(fract((px + py) * HATCH_BARS) - 0.5));
+}
+
 export function shapeAlpha(
   shape: number,
   k: number,
@@ -194,6 +209,7 @@ export function shapeAlpha(
     case 1: {
       g = 1 - ss(0, k, Math.abs(r - (1 - k)));
       g *= g;
+      if (w > 0.5) g *= ringDash(Math.atan2(px, py), w);
       break;
     }
     case 2: {
@@ -264,7 +280,13 @@ export function shapeAlpha(
       const front = (1 - ss(0, 0.05, Math.abs(r - k))) * (k >= 0.02 ? 1 : 0);
       const fill = 1 - ss(k - 0.02, k, r);
       const line = Math.max(rim, side, front * 0.8);
-      g = inA * inR * (core <= -0.5 ? 1 : Math.max(line, 0.008 + 0.07 * fill));
+      const hatch = warnHatch(px, py) * (k >= 0.02 ? 1 : 0);
+      g =
+        inA *
+        inR *
+        (core <= -0.5
+          ? 1
+          : Math.max(line, 0.008 + 0.07 * fill + hatch * (0.04 + WARN_HATCH * fill)));
       break;
     }
     case 9: {
@@ -279,7 +301,12 @@ export function shapeAlpha(
       const front = (1 - ss(0, ev, Math.abs(v - k))) * (k >= 0.02 ? 1 : 0);
       const fill = 1 - ss(k - ev * 0.5, k, v);
       const line = Math.max(rim, front * 0.8);
-      g = core <= -0.5 ? 1 : Math.max(line, 0.008 + 0.07 * fill);
+      const ch = Math.abs(fract((v / Math.max(w, 0.01)) * 0.5 + ax * 0.5) - 0.5);
+      const chevron = (1 - ss(0.06, 0.1, ch)) * (k >= 0.02 ? 1 : 0);
+      g =
+        core <= -0.5
+          ? 1
+          : Math.max(line, 0.008 + 0.07 * fill + chevron * (0.04 + WARN_HATCH * fill));
       break;
     }
     default:
@@ -300,6 +327,58 @@ export const BLACK = 0.5;
 const AROUND_R = [0.9, 1.5, 2.1] as const;
 const AROUND_N = 16;
 export const AROUND_SAMPLES = AROUND_R.length * AROUND_N;
+
+/**
+ * The most fx's point lights together may throw on the ground round his feet (the AROUND rings,
+ * 0.9 to 2.1 m), as the brightest channel times the `(1 - d/radius)²` falloff at the worst spot.
+ * Unguarded, a first chain's light (2.2 x its size) landing beside him threw 3 to 5 there; a
+ * candle's own pool throws about 1.
+ */
+export const FEET_LIGHT = 0.9;
+
+/**
+ * The most one point light at (x, y, z) can throw on any spot of the ground round his feet: at the
+ * point of the rings nearest it. Per unit of strength, so the caller multiplies by its colour.
+ */
+export function feetFall(
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  hx: number,
+  hz: number,
+): number {
+  const d = Math.hypot(x - hx, z - hz);
+  const lo = AROUND_R[0];
+  const hi = AROUND_R[AROUND_R.length - 1];
+  const dh = d < lo ? lo - d : d > hi ? d - hi : 0;
+  const f = Math.max(0, 1 - Math.hypot(dh, y) / radius);
+  return f * f;
+}
+
+/** Light on the worst spot of the ground round his feet from a set of point lights (tests). */
+export function feetLight(
+  points: readonly { position: ArrayLike<number>; color: ArrayLike<number>; radius: number }[],
+  hx: number,
+  hz: number,
+): number {
+  let worst = 0;
+  for (const r of AROUND_R) {
+    for (let k = 0; k < AROUND_N; k++) {
+      const a = (k / AROUND_N) * Math.PI * 2;
+      const gx = hx + Math.sin(a) * r;
+      const gz = hz + Math.cos(a) * r;
+      let lit = 0;
+      for (const l of points) {
+        const dd = Math.hypot(l.position[0]! - gx, l.position[1]!, l.position[2]! - gz);
+        const f = Math.max(0, 1 - dd / l.radius);
+        lit += Math.max(l.color[0]!, l.color[1]!, l.color[2]!) * f * f;
+      }
+      worst = Math.max(worst, lit);
+    }
+  }
+  return worst;
+}
 
 export class HeroProbe {
   /** Light added over each sample this frame (the brightest channel, after alpha). */

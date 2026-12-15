@@ -281,9 +281,9 @@ export class GlowBatch extends BatchBase {
    * A circle on the ground drawn as a line: short strips end to end (set a hard-ended
    * `SHAPE_BEAM` first). A ring quad shades the whole square it sits in; this shades only the
    * line, so a wide ring costs a tenth of the fragments. `halfWidth` is the strip's half width
-   * (the visible line is about a third of it).
+   * (the visible line is about a third of it). `dash` draws every other strip.
    */
-  ringLine(x: number, y: number, z: number, r: number, halfWidth: number): void {
+  ringLine(x: number, y: number, z: number, r: number, halfWidth: number, dash = false): void {
     const n = r < 3 ? 24 : r < 6 ? 32 : 44;
     const step = (Math.PI * 2) / n;
     // Corners sit a little outside the circle so the line's middle follows it.
@@ -294,7 +294,8 @@ export class GlowBatch extends BatchBase {
       const a = i * step;
       const qx = x + Math.cos(a) * rr;
       const qz = z + Math.sin(a) * rr;
-      this.strip(px, pz, qx, qz, y, halfWidth);
+      // Dashed: every other strip, so the line is broken (the hero's own; see `ring` in fx).
+      if (!dash || (i & 1) === 1) this.strip(px, pz, qx, qz, y, halfWidth);
       px = qx;
       pz = qz;
     }
