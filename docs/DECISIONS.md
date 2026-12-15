@@ -160,3 +160,8 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - Tall scenery near the hero (and near the Bell-Eater while it is up) thins to a stippled ghost; ground, fences and the dead never do. At the boss the camera keeps the Bell-Eater clear of the skill bar.
   - Lit stone is capped per pixel, and fx lights share one budget at the hero's feet, so no flash can white him out.
 - **Why:** the critic lost the hero mid-night and read warnings as his own rings.
+
+## D-020: At the boss, its warnings are the loudest marks
+- **Date:** 2026-12-15. **Status:** active.
+- **Decision:** while the Bell-Eater is up, the hero's own glow, marks, lights and white particles are held under a loudness cap, and every boss warning at every point of its windup stays above 1.5× that cap. `fx.ring` takes a required style, `'mine'` or `'warn'`, so no ring can borrow the hero's language by default (D-019).
+- **Why:** at the boss our own white effects outshone the attacks the player has to dodge.
