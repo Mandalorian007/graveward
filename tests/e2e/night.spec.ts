@@ -78,8 +78,9 @@ test('a seeded night: a rite, a level-up by keyboard, chains, an elite, and an e
 test('around midnight a second rite is offered, from the ones you did not take', async ({
   page,
 }) => {
-  test.setTimeout(180_000);
-  await boot(page, night('seed=3&bot=walk&speed=32'));
+  test.setTimeout(240_000);
+  // Seed 4: the rules bot lives to dawn on it, so it sees 7:00 (seed 3 falls near 6:15).
+  await boot(page, night('seed=4&bot=walk&speed=32'));
   const dusk = await armed(page, 'rite');
   await expect(dusk).toHaveAttribute('data-dusk', '');
   const first = await dusk.locator('[data-rite]').first().getAttribute('data-rite');
@@ -104,14 +105,14 @@ test('around midnight a second rite is offered, from the ones you did not take',
     }, 30);
   });
 
-  // Five minutes of night at 32x, plus every level-up: well past the default wait.
+  // Seven minutes of night at 32x, plus every level-up: well past the default wait.
   const mid = page.locator('[data-panel="rite"]:not([data-arming])');
-  await expect(mid).toBeVisible({ timeout: 120_000 });
+  await expect(mid).toBeVisible({ timeout: 150_000 });
   await expect(mid).toHaveAttribute('data-midnight', '');
   await expect(mid).toContainText('Midnight rite');
   const s = await gw(page);
-  expect(s.time).toBeGreaterThanOrEqual(299);
-  expect(s.time).toBeLessThan(365);
+  expect(s.time).toBeGreaterThanOrEqual(419);
+  expect(s.time).toBeLessThan(485);
   // The rite already taken is not offered again.
   const offered = await mid
     .locator('[data-rite]')

@@ -566,10 +566,10 @@ Branch `ws/w4-unions`. Brief: unions, two new vows, an Awakened Oath for every s
 - **Carrion Verdict** (Last Words + Murder of Ravens). A pale flock circles you and dives on one Named enemy; each strike also pecks one Pinned beside it (three times the damage). When the Named dies the verdict passes to the next, with a "carrion call" arc.
 - **Breaking Wheel** (Coffin Nails + Hearse Wheel), my own. Spiked wheels roll out and fling nails as they go. Pinned enemies take the wheel's full blow three times over ("Nailed and broken").
 - **Unmarked Grave** (vow). Earned by sealing 3 open graves. A pit opens under the thickest part of the crowd, drags them in and pays the Pinned more.
-- **Deathwatch** (vow). Earned by 60 s in candlelight. A black beetle swarm hunts the nearest elite (the crowd if there is none) and ticks faster as the elite weakens; rank 3 adds a second swarm.
+- **Deathwatch** (vow). Earned by 90 s in candlelight with one of the dead within 3 m. A black beetle swarm hunts the nearest elite (the crowd if there is none) and ticks faster as the elite weakens; rank 3 adds a second swarm.
 - Earning a vow is announced in one line. The gold "matches" line now covers union and awakened prerequisites.
 - **Awakened Oaths** for Coffin Nails, Hearse Wheel, Passing Bell, Last Words (Roll Call: every free name at once), Grasping Plot and Murder of Ravens. Each has a keepsake, and each changes the skill on screen.
-- **Rites**: Quiet Hour (skills wait 30% less; a shard left for 8 s shrinks, flickers and fades) and Bound Dead (marked dead take 40% more, unmarked take 15% less), my own. **Midnight rite**: after the first Grave Knight falls, near 5:00, a second pick from three of the four rites you did not take.
+- **Rites**: Quiet Hour (skills wait 30% less; a shard left for 8 s shrinks, flickers and fades) and Bound Dead (marked dead take 30% more, unmarked take 15% less), my own. **Midnight rite**: after the first Grave Knight falls, near 7:00, a second pick from three of the four rites you did not take.
 
 ## Shared files touched (all additive)
 
@@ -580,14 +580,15 @@ Branch `ws/w4-unions`. Brief: unions, two new vows, an Awakened Oath for every s
 - `fx/parts.ts`, `fx/index.ts` (registration, shard fade). New file: `fx/vows.ts`.
 - `audio/bank.ts` (four casts), `audio/route.ts`.
 - `ui/glyphs.ts`, `ui/copy.ts`, `ui/hud.ts`, `ui/panels.ts` (rite and union cards, `data-midnight`).
-- Dev only, inert in production: `main.ts`, `game/shell.ts`, `scenes/night.ts` gain a `?build=id:rank:oath,...&keep=id:rank&rites=a,b` practice route (`practice` in the dev levers).
+- The dev `?build=` route is gone; main's practice yard covers it, and the codex and yard pickers read the new unions, vows and rites from content.
+- Second pass: `ui/report.ts` (attack nouns for stone and earth), `rules/ground.ts` (candle credit, Deathwatch near test), `rules/skills/{candles,rings,pallbearers}.ts`.
 - `docs/design/build-design.md` (rites rows, midnight paragraph).
 - Tests: `build.test.ts`, `content.test.ts`, `review.test.ts`, `promise.test.ts` (27 new promises), `pace.test.ts`, `sim.test.ts`, `tests/e2e/night.spec.ts` (midnight test). New: `rules/skills/wave4.test.ts`, `rules/build/wave4.test.ts`.
 - Not updated: `fx/fake-view.ts` and `scenes/dev/hud.ts` (dev galleries only).
 
 ## Proposed for DECISIONS.md (PM writes)
 
-> **Wave 4 build.** Unions: Funeral March, Carrion Verdict (Last Words + Murder of Ravens), Breaking Wheel (Coffin Nails + Hearse Wheel). Iron Maiden is not made. Vows: Ossuary Choir, Unmarked Grave (seal 3 open graves), Deathwatch (60 s in candlelight); conditions are tracked in the rules and announced in one line. Every skill has an Awakened Oath. Rites are five: Salt, Open Gate, Mourning, Quiet Hour, Bound Dead. Three are offered at dusk; after the first Grave Knight falls, three of the four not taken are offered once more (the midnight rite). Practice nights get no midnight rite. `ShardView.fade` is an optional contract field for the Quiet Hour. The bot takes rites in the order Mourning, Salt, Quiet Hour, Bound Dead, Open Gate.
+> **Wave 4 build.** Unions: Funeral March, Carrion Verdict (Last Words + Murder of Ravens), Breaking Wheel (Coffin Nails + Hearse Wheel). Iron Maiden is not made. Vows: Ossuary Choir, Unmarked Grave (seal 3 open graves), Deathwatch (90 s in candlelight with one of the dead within 3 m); conditions are tracked in the rules and announced in one line. Every skill has an Awakened Oath. Rites are five: Salt, Open Gate, Mourning, Quiet Hour, Bound Dead. Three are offered at dusk; after the first Grave Knight falls, three of the four not taken are offered once more (the midnight rite, 7:00 to 8:00). Mourning is always one of the three at dusk. Salt raises the crowd 1.25 times. The bot aims at one union at a time (the pair with the highest ranks). Practice nights get no midnight rite. `ShardView.fade` is an optional contract field for the Quiet Hour. The bot takes Mourning at dusk; at midnight it takes Bound Dead or Open Gate on two nights in three.
 
 ## Measured
 
@@ -629,3 +630,38 @@ Bot sims, 20 seeds (`night-1`..`night-20`), full nights:
 
 - Captured in the browser through the dev practice route (`?build=`) and read cold: Breaking Wheel, Carrion Verdict, Unmarked Grave, Deathwatch (on the crowd), all six Awakened Oaths, both new rites, and the midnight panel in a real seeded night (e2e). Shots are in `docs/design/screens/local/w4-unions/`.
 - Not verified: Deathwatch chasing an elite in the browser (rules-tested only); the Unmarked Grave's drag reads in motion (a still shows only the ring); a hand-played night that reaches a union without the practice route; frame rate with the new fx under a full crowd.
+
+## Second pass (PM review of the unions)
+
+- Mourning is always one of the three dusk rites (`DUSK_RITE`). The midnight rite moved to 7:00 to 8:00. Bound Dead's marked bonus went from 40% to 30%. The bot takes Bound Dead or Open Gate at two midnights in three.
+- Salt raises the crowd 1.25 times (`params.crowd`, read in the director's `screenFloor` and `target`). With it, the median Salt lull is at or above Mourning's in every minute from 1 to 6 (seeds 1 to 8).
+- The bot aims at one union at a time: the pair it holds with the highest ranks. It used to pull at every half it owned, so Breaking Wheel's cheap halves won.
+- Funeral March: 54 damage every 1.8 s (was 42 every 2.1 s).
+- Deathwatch needs 90 s in candlelight with one of the dead within 3 m. Earliest earn: bot 3:26. The kiter was 2:32 at 75 s and was not measured again at 90 s. With 4 m and 60 s the bot earned it at 1:24.
+- Vespers candles belong to the Passing Bell. `placeCandle` takes an owner, and the toll chain credits the candle's owner.
+- The Breaking Wheel is iron and wood: no fire, trail or light, and eight small glints on the spike tips.
+- The dev `?build=` route is dropped; the practice yard covers it.
+
+Unions and vows, final numbers (Deathwatch at 75 s, Bound Dead at 40%; the last two changes came after):
+
+| | Bot, 20 nights | Kiter, 32 nights |
+|---|---|---|
+| Carrion Verdict | 4 | 1 |
+| Breaking Wheel | 4 | 2 |
+| Funeral March | 2 | 8 |
+| Vow taken: Ossuary / Unmarked / Deathwatch | 8 / 1 / 1 | 9 / 0 / 8 |
+| Dawn | 9 | 5 |
+
+Bounds restored to main's numbers: the level median, the minute-10 low, the lulls at minutes 1 to 4 and 6, deaths per minute for the bot, the review stand-still bound, promise and the Bell-Eater rise. The sim test also allows the Veiled Helm warning.
+
+Not restored (PM decides):
+- Bell-Eater fight median 39.5 s; the bound is 40 s.
+- Kiter at level 22 by dawn: 3; the bound is 4. Kiter at dawn: 4; the bound is 8. Main is 9 of 16 on seeds 1 to 16 but 2 of 16 on seeds 17 to 32.
+- Kiter deaths: 4 in one minute; the bound is 3.
+- Far-yard crowd ratio 1.167; the bound is 1.15.
+- Minute-5 lull worst 32; the bound is 34. Walking warden at minute 9: 0.30; the bound is 0.35. Both moved with the Deathwatch change.
+- `fx/hero.test` seed 1 Bell-Eater 0.31; the bound is 0.25. The fx are main's hurt markers and telegraphs (slots 17, 18 and 25), not union fx. Main fails the same probe on seeds 2, 3 and 5.
+- On the kiter, Funeral March is reached 8 times to Carrion Verdict's 1. The kiter is weak on most seeds, and the Pallbearers and Bell builds are the ones that live long enough.
+- E2E: the midnight test now runs on seed 4, where the bot lives past 7:00. The yard's union note says "their union" again.
+
+Gate (second pass, merged with main 58f250a): `pnpm build` passes. `pnpm test:e2e` passes 40 of 40. `NODE_ENV=development pnpm check` passes typecheck, lint, boundaries and public; unit tests are 856 of 864, and all 8 failures are the bounds listed above. Stills: `docs/design/screens/local/w4-unions/breaking-6m-{400,415}.png` and `deathwatch-elite-{1,2}.png` / `deathwatch-elite-b-1.png`.

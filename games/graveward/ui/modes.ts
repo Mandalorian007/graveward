@@ -177,7 +177,7 @@ export function yardUnionNote(p: YardPicks): string {
   return yardUnions(p)
     .map((u) => {
       const [a, b] = UNION_PARTS[u]!;
-      return `${SKILLS[a].name} and ${SKILLS[b].name} hold their Oaths: ${SKILLS[u].name} comes to you as the night opens.`;
+      return `${SKILLS[a].name} and ${SKILLS[b].name} hold their Oaths: their union, ${SKILLS[u].name}, comes to you as the night opens.`;
     })
     .join(' ');
 }

@@ -654,7 +654,7 @@ export function createSim(opts: RunOptions): {
     }
     shrines.step(dt);
     stepShards(dt);
-    // Vows earned by deed: three open graves sealed, 75 s in candlelight with the dead close.
+    // Vows earned by deed: three open graves sealed, 90 s in candlelight with the dead close.
     if (!practice) {
       if (w.gravesSealed >= UNMARKED_SEALS) deed('unmarked-grave');
       if (w.candleTime >= DEATHWATCH_SECONDS) deed('deathwatch');

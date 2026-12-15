@@ -185,17 +185,17 @@ There are ten items, two per slot. Each raises one flag equal to its id. `params
 - **Salvage** is automatic: the piece a new one replaces pays a reroll (`applyGear`). There is no way to take nothing.
 
 ## Rites (`content/rites.ts`)
-`dealRites(rng)` returns all three in a stable order at dusk. `applyRite(build, id)` takes one, and each rite can be taken only once.
+`dealRites(rng)` returns all three in a stable order at dusk. Mourning is always one of the three at dusk (`DUSK_RITE`); the other two are dealt from the rest. `applyRite(build, id)` takes one, and each rite can be taken only once.
 
 | Flag | Name | Rule | Numbers | Read by |
 |---|---|---|---|---|
-| `rite:salt` | Rite of Salt | Ground effects are twice as large and last half as long. | `groundRadius` × 2, `groundDuration` × 0.5, folded into `Modifiers` | every ground effect (through `Modifiers`) |
+| `rite:salt` | Rite of Salt | Ground effects are twice as large and last half as long. | `groundRadius` × 2, `groundDuration` × 0.5, folded into `Modifiers`; `crowd` 1.25 (the director raises that many times the dead, so the wider ground does not empty the screen in the lulls) | every ground effect (through `Modifiers`), director |
 | `rite:open-gate` | Rite of the Open Gate | Twice the dead, twice the shards. | `spawn` 2 (multiplier on the director's spawn budget), `shards` 2 (multiplier on each shard's XP) | director, shard drop |
 | `rite:mourning` | Rite of Mourning | Every elite you kill makes you permanently stronger tonight. | `damagePerElite` 0.1 (every skill +10% damage per elite killed, additive: 3 elites = × 1.3), `lifePerElite` 0.1 (max life +10% per elite, additive, and heal the gain) | elite kill → run state |
 | `rite:quiet-hour` | Rite of the Quiet Hour | Skills come round much faster, but shards fade if you leave them. | `cooldown` × 0.7 (folded into `Modifiers`), `fadeAfter` 8 (seconds a shard lies before it fades) | every skill cooldown (through `Modifiers`), shard step |
-| `rite:bound-dead` | Rite of the Bound Dead | The marked dead break easily. The unmarked are harder to kill. | `marked` 1.4 (damage × on the Pinned, Named or in candlelight), `unmarked` 0.85 (damage × on every other enemy) | `world.hit` |
+| `rite:bound-dead` | Rite of the Bound Dead | The marked dead break easily. The unmarked are harder to kill. | `marked` 1.3 (damage × on the Pinned, Named or in candlelight), `unmarked` 0.85 (damage × on every other enemy) | `world.hit` |
 
-Three of the five are dealt at dusk. After the first Grave Knight falls (no earlier than 5:00, and at 6:00 at the latest) a **midnight rite** is dealt: three of the four not taken. The second rite stacks with the first for the rest of the night (`content/rites.ts` `MIDNIGHT_RITE`).
+Three of the five are dealt at dusk. After the first Grave Knight falls (no earlier than 7:00, and at 8:00 at the latest) a **midnight rite** is dealt: three of the four not taken. The second rite stacks with the first for the rest of the night (`content/rites.ts` `MIDNIGHT_RITE`).
 
 ## Union: Funeral March
 - `availableUnion(build)` returns `'funeral-march'` when Passing Bell and Pallbearers are both rank 6, and you don't already have it. Otherwise it returns `null`. rules-core puts it on the next reliquary (`Pending.reliquary.union`).

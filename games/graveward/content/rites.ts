@@ -65,10 +65,10 @@ export const RITES: Record<RiteId, RiteData> = {
     name: 'Rite of the Bound Dead',
     rule: 'The marked dead break easily. The unmarked are harder to kill.',
     detail:
-      'The Pinned, the Named and the dead in candlelight take 40% more damage. Every other enemy takes 15% less.',
+      'The Pinned, the Named and the dead in candlelight take 30% more damage. Every other enemy takes 15% less.',
     flag: 'rite:bound-dead',
     mods: {},
-    params: { marked: 1.4, unmarked: 0.85 },
+    params: { marked: 1.3, unmarked: 0.85 },
   },
 };
 

@@ -21,7 +21,7 @@ const TAU = Math.PI * 2;
 const RIM = 0.8 / 3;
 const BEETLES = 9;
 
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const clamp01 = (v: number) => Math.min(Math.max(v, 0), 1);
 const hash01 = (n: number) => {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);

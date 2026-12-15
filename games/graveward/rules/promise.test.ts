@@ -2141,7 +2141,7 @@ P['rite:quiet-hour'] = {
   },
 };
 P['rite:bound-dead'] = {
-  says: 'The marked dead break easily. The unmarked are harder to kill. The Pinned, the Named and the dead in candlelight take 40% more damage. Every other enemy takes 15% less.',
+  says: 'The marked dead break easily. The unmarked are harder to kill. The Pinned, the Named and the dead in candlelight take 30% more damage. Every other enemy takes 15% less.',
   holds: () => {
     const taken = (rites: RiteId[], mark: 'pinned' | 'lit' | null) => {
       const l = lab(mark === 'lit' ? [own(CANDLES)] : [], { rites });
@@ -2156,8 +2156,8 @@ P['rite:bound-dead'] = {
     };
     near(taken([], null), 100, 0.001);
     near(taken(['bound-dead'], null), 85, 0.001);
-    near(taken(['bound-dead'], 'pinned'), 140, 0.001);
-    near(taken(['bound-dead'], 'lit'), 140, 0.001);
+    near(taken(['bound-dead'], 'pinned'), 130, 0.001);
+    near(taken(['bound-dead'], 'lit'), 130, 0.001);
   },
 };
 

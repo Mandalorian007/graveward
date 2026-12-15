@@ -192,9 +192,9 @@ describe('Awakened Oaths change their skill', () => {
 const CANDLE: OwnedSkill = { id: 'vigil-candles', rank: 1, oath: null, endless: 0 };
 
 describe('earning a vow by deed', () => {
-  it('the deeds are three seals and 75 s of candlelight with the dead within 3 m', () => {
+  it('the deeds are three seals and 90 s of candlelight with the dead within 3 m', () => {
     expect(UNMARKED_SEALS).toBe(3);
-    expect(DEATHWATCH_SECONDS).toBe(75);
+    expect(DEATHWATCH_SECONDS).toBe(90);
     expect(DEATHWATCH_NEAR).toBe(3);
   });
 

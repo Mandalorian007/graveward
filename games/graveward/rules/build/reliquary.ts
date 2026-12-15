@@ -141,7 +141,7 @@ export const UNMARKED_SEALS = 3;
  * Seconds inside candlelight, with the dead within `DEATHWATCH_NEAR` metres, that earn Deathwatch.
  * Standing in your own light far from the crowd does not count: the watch is kept over the dead.
  */
-export const DEATHWATCH_SECONDS = 75;
+export const DEATHWATCH_SECONDS = 90;
 export const DEATHWATCH_NEAR = 3;
 
 /** True when `vow` is earned: Ossuary Choir from the build, the others by deed (`vowsEarned`). */
