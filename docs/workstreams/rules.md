@@ -579,3 +579,10 @@ Requests:
 - QA/HUD: `codex.spec.ts`, "a pad turns pages with the bumpers", failed once in a full e2e run (section still on "skills"). It then passed 15 of 15 on its own and in a full re-run, so it is a flake, not this lane's.
 
 Gate: `NODE_ENV=development pnpm check` 808/808, `pnpm build` ok, `pnpm test:e2e` 39 passed (on the second run; see the flake above).
+
+# 2026-12-14 (w5-earth): the earth's name and its mark
+
+- Player-facing name of the `earth` hazard is now "hands from the earth": cause "Hands from the earth killed you.", blows "2 hands from the earth", the word under a hurt number "Hands", and the Shambler codex line. Internal ids (`earth`, `HurtAttack 'earth'`) are unchanged. `ui/report.test.ts` pins the new wording.
+- Word check against every skill, oath and awakened name: the hazards and the dead now share no word with a skill. One near miss left for the PM: the boss "Bell-Eater" shares "bell" with the skill "Passing Bell" (and its "toll" with the chain "Toll for the flame").
+- `fx/hazards.ts`: the earth warning gets its own mark on the top layer (over lane boxes and the crowd): a second ash rim just outside, and eight claws pointing in that lengthen as it fills, with soot under each claw. Ash-white only; no state hue, no violet. The headstone circle stays plain, so the two no longer look alike.
+- Captures (git-ignored), `docs/design/screens/local/w5-earth/`: `before-earth-700/830`, `before-s13-earth-830`, `after-earth-700/830(-b)`, `after-s13-earth-830`. Read cold: before, the seed-13 ring at 8:30 is a plain white circle cut by a Knight's lane; after, the claws read through the lane. When the patch sits right under the Warden among candles, the claws are still partly washed out.

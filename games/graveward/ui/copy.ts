@@ -256,7 +256,7 @@ export const ATTACK_WORD: Record<HurtAttack, string> = {
   charge: 'Charge',
   toll: 'Toll',
   stone: 'Headstone',
-  earth: 'Grasped',
+  earth: 'Hands',
 };
 
 /** "A Grave Knight", for the line when an elite climbs out. */

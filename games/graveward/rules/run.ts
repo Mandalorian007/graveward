@@ -87,16 +87,16 @@ const ATTACK_WORD: Record<HurtAttack, string> = {
   charge: 'charge',
   toll: 'toll',
   stone: 'thrown headstone',
-  earth: 'grasping earth',
+  earth: 'hands from the earth',
 };
 
 /**
  * "A Grave Knight's cleave", "The Bell-Eater's slam", "A shambler's touch", "A Brute's thrown
- * headstone", "The grasping earth".
+ * headstone", "Hands from the earth".
  */
 export function deathText(by: EnemyKind, attack: HurtAttack): string {
   // The earth is the yard's, not one of the dead's.
-  if (attack === 'earth') return 'The grasping earth';
+  if (attack === 'earth') return 'Hands from the earth';
   const name = KIND_STATS[ENEMY_KINDS.indexOf(by)]!.name;
   const who = by === 'bell-eater' ? name : `${/^[AEIOU]/i.test(name) ? 'An' : 'A'} ${name}`;
   return `${who}'s ${ATTACK_WORD[attack]}`;
