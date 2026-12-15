@@ -153,6 +153,18 @@ const CSS = `
   border: 1px solid var(--gw-bronze-dim); border-radius: 6px; font: 600 var(--gw-t-m) var(--gw-body); color: var(--gw-bone); white-space: nowrap; }
 .gw-cx-touches { display: flex; flex-wrap: wrap; gap: 6px; }
 
+.gw-cx-blows, .gw-cx-marks, .gw-cx-facts { display: grid; gap: 5px; }
+.gw-cx-blow { display: grid; gap: 2px; padding: calc(6 * var(--gw-u)) calc(12 * var(--gw-u)); background: #07080b;
+  border: 1px solid var(--gw-bronze-dim); border-radius: 6px; font: 400 var(--gw-t-m)/1.35 var(--gw-body); color: var(--gw-bone); }
+.gw-cx-blow-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.gw-cx-blow-head b { font: 700 var(--gw-t-m) var(--gw-display); letter-spacing: .04em; color: var(--gw-bone); }
+.gw-cx-blow-head small, .gw-cx-fact small { font: 700 var(--gw-t-xs) var(--gw-display); letter-spacing: .14em; text-transform: uppercase; color: var(--gw-muted); }
+.gw-cx-mark { display: grid; grid-template-columns: minmax(96px, auto) 1fr; gap: 10px; align-items: center;
+  font: 400 var(--gw-t-m)/1.35 var(--gw-body); color: var(--gw-bone); }
+.gw-cx-fact { display: grid; grid-template-columns: minmax(84px, calc(150 * var(--gw-u))) 1fr; gap: 10px; align-items: baseline;
+  font: 400 var(--gw-t-m)/1.35 var(--gw-body); color: var(--gw-bone); }
+.gw-cx-state-title { padding-bottom: 4px; }
+
 .gw-cx-written { display: grid; gap: 6px; }
 .gw-cx-bar { display: grid; grid-template-columns: minmax(96px, calc(150 * var(--gw-u))) 1fr minmax(52px, auto); align-items: center; gap: 12px;
   font: 600 var(--gw-t-m) var(--gw-body); color: var(--gw-bone); }
@@ -175,7 +187,7 @@ const CSS = `
   .gw-cx-page { padding: 10px 14px 12px; gap: 6px; }
   .gw-cx-entry-name { font-size: 20px; padding-bottom: 4px; }
   .gw-cx-lore { font-size: 13.5px; }
-  .gw-cx-text, .gw-cx-use, .gw-cx-ranks li, .gw-cx-oath span { font-size: 12.5px; }
+  .gw-cx-text, .gw-cx-use, .gw-cx-ranks li, .gw-cx-oath span, .gw-cx-blow, .gw-cx-mark, .gw-cx-fact { font-size: 12.5px; }
   .gw-cx-rec { padding: 4px 8px; }
   .gw-cx-rec b { font-size: 16px; }
   .gw-cx-records .gw-cx-rec b { font-size: 18px; }
@@ -187,9 +199,9 @@ const CSS = `
 @media (max-width: 700px) {
   .gw-cx-head { flex-wrap: wrap; padding: 6px 10px; gap: 6px 10px; }
   .gw-cx-title { font-size: 18px; flex: 1; }
-  .gw-cx-tabs { order: 3; flex: 1 0 100%; justify-content: flex-start; }
-  .gw-cx-tab { flex: 1 0 auto; min-width: 0; padding: 0 10px; }
-  .gw-cx-tab-name { font-size: 12px; }
+  .gw-cx-tabs { order: 3; flex: 1 0 100%; justify-content: flex-start; gap: 3px; overflow-x: auto; }
+  .gw-cx-tab { flex: 1 1 auto; min-width: 0; padding: 0 4px; }
+  .gw-cx-tab-name { font-size: 11px; letter-spacing: .04em; white-space: nowrap; }
   .gw-cx-book, .gw-cx[data-section="dead"] .gw-cx-book { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .gw-cx[data-section="dead"] .gw-cx-book { grid-template-rows: auto var(--gw-cx-stage-h, minmax(0, 40fr)) minmax(0, 60fr); }
   .gw-cx-index { flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--gw-bronze-dim);

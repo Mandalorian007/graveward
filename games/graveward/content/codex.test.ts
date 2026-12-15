@@ -6,7 +6,7 @@ describe('codex content', () => {
   it('has words for every one of the dead, with no numbers in them', () => {
     for (const kind of ENEMY_KINDS) {
       const l = deadLore(kind);
-      for (const line of [l.rank, l.lore, l.does, l.hurts, l.handle]) {
+      for (const line of [l.rank, l.lore, l.does, l.hurts, l.handle, ...Object.values(l.marks)]) {
         expect(line.length, kind).toBeGreaterThan(3);
         expect(line, kind).not.toMatch(/\d/);
       }
@@ -14,8 +14,14 @@ describe('codex content', () => {
     }
   });
 
-  it('names four pages and how each kind of find is found', () => {
-    expect(CODEX_SECTIONS.map((s) => s.id)).toEqual(['dead', 'skills', 'things', 'records']);
+  it('names five pages and how each kind of find is found', () => {
+    expect(CODEX_SECTIONS.map((s) => s.id)).toEqual([
+      'dead',
+      'skills',
+      'things',
+      'yard',
+      'records',
+    ]);
     for (const how of Object.values(CODEX_COPY.unseenHow)) expect(how.length).toBeGreaterThan(10);
   });
 });

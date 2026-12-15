@@ -2,7 +2,9 @@
  * The words the HUD and panels print, read by id. This file is a thin adapter: the copy itself
  * belongs to the content tables (`content/`), and the UI only decides how to lay it out.
  */
+
 import { type CardText, cardText, unionText } from '../content/cards';
+import { ATTACK_WORDS, attackWords } from '../content/codex';
 import { GEAR } from '../content/gear';
 import { KEEPSAKE_MAX_RANK, KEEPSAKES } from '../content/keepsakes';
 import { RITES } from '../content/rites';
@@ -261,13 +263,13 @@ export function chainCopy(chainId: string): ChainCopy | null {
 
 /** The word under a hurt number for a blow that was drawn on the ground first. */
 export const ATTACK_WORD: Record<HurtAttack, string> = {
-  touch: '',
-  cleave: 'Cleave',
-  slam: 'Slam',
-  charge: 'Charge',
-  toll: 'Toll',
-  stone: 'Headstone',
-  earth: 'Hands',
+  touch: ATTACK_WORDS.touch.short,
+  cleave: ATTACK_WORDS.cleave.short,
+  slam: ATTACK_WORDS.slam.short,
+  charge: ATTACK_WORDS.charge.short,
+  toll: ATTACK_WORDS.toll.short,
+  stone: ATTACK_WORDS.stone.short,
+  earth: ATTACK_WORDS.earth.short,
 };
 
 /** "A Grave Knight", for the line when an elite climbs out. */
@@ -336,6 +338,6 @@ export function endCopy(r: RunResult, gaveUp: boolean = !r.won && !r.death): End
           ? 'Where a headstone will land is drawn on the ground first. Step out of the circle.'
           : r.death.attack === 'earth'
             ? 'The ground shows a ring before it opens. Step off it before the hands come up.'
-            : `A ${ATTACK_WORD[r.death.attack].toLowerCase()} is drawn on the ground before it lands. Step out of the shape.`,
+            : `A ${attackWords(r.death.by, r.death.attack).one} is drawn on the ground before it lands. Step out of the shape.`,
   };
 }

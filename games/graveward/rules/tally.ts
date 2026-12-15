@@ -70,7 +70,7 @@ const MARKS: readonly NightMarkKind[] = [
 ];
 const MARK_LEVEL = 0;
 
-const ATTACKS: readonly HurtAttack[] = [
+export const ATTACKS: readonly HurtAttack[] = [
   'touch',
   'cleave',
   'slam',

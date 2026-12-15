@@ -10,7 +10,15 @@
  *
  * Read-only: nothing here changes the save.
  */
-import { CODEX_COPY, CODEX_SECTIONS, type CodexSection } from '../content/codex';
+import {
+  CODEX_COPY,
+  CODEX_SECTIONS,
+  type CodexSection,
+  GROUND_SIGNS,
+  type PlaceId,
+  SIGN_NAME,
+  SIGNS_INTRO,
+} from '../content/codex';
 import { GEAR } from '../content/gear';
 import { KEEPSAKE_MAX_RANK, KEEPSAKES } from '../content/keepsakes';
 import { RITES } from '../content/rites';
@@ -18,6 +26,7 @@ import { CHAINS, maxRank, SKILLS, UNION_PARTS } from '../content/skills';
 import type { CodexSave } from '../game/codex-save';
 import type { BestNight } from '../game/save';
 import {
+  type ClassId,
   ENEMY_KINDS,
   type EnemyKind,
   type GearSlot,
@@ -29,16 +38,23 @@ import {
 import {
   type CodexEntry,
   chainSources,
+  classFacts,
   codexIndex,
   count,
   deadFacts,
   deadName,
+  hazardFacts,
+  type ModeId,
+  modeFacts,
   nightName,
+  placeFacts,
   recordLines,
   sectionCount,
   sectionFresh,
   slotName,
+  stateFacts,
   times,
+  type YardFacts,
 } from './codex-model';
 import { ensureCodexStyles } from './codex-style';
 import { joinNames } from './copy';
@@ -209,6 +225,8 @@ export function codexPanel(o: CodexOptions): CodexView {
         const c = CHAINS.find((x) => x.id === e.id);
         return c ? stateMark(doc, c.state) : emptyGlyph(doc);
       }
+      case 'state':
+        return stateMark(doc, e.id as StateId);
       default:
         return null;
     }
@@ -362,6 +380,28 @@ export function codexPanel(o: CodexOptions): CodexView {
     page.append(measures);
     page.append(h('What it does'), para('gw-cx-text', f.does));
     page.append(h('How it hurts you'), para('gw-cx-text', f.hurts));
+    const blows = el(doc, 'div', 'gw-cx-blows');
+    for (const a of f.attacks) {
+      const row = el(doc, 'div', 'gw-cx-blow');
+      row.dataset.attack = a.attack;
+      const head = el(doc, 'div', 'gw-cx-blow-head');
+      head.append(el(doc, 'b', '', a.name), el(doc, 'small', '', a.blow.word));
+      row.append(head, el(doc, 'span', '', a.warn));
+      blows.append(row);
+    }
+    page.append(blows);
+    page.append(h('When it comes'), para('gw-cx-text gw-cx-when', f.when));
+    if (f.marks.length > 0) {
+      page.append(h('The marks on it'));
+      const marks = el(doc, 'div', 'gw-cx-marks');
+      for (const m of f.marks) {
+        const row = el(doc, 'div', 'gw-cx-mark');
+        row.dataset.state = m.state;
+        row.append(stateChip(doc, m.state), el(doc, 'span', '', m.text));
+        marks.append(row);
+      }
+      page.append(marks);
+    }
     page.append(h('How to handle it'), para('gw-cx-text', f.handle));
     page.append(
       record([
@@ -370,6 +410,69 @@ export function codexPanel(o: CodexOptions): CodexView {
         ['First met', nightName(r.met)],
       ]),
     );
+  };
+
+  const paras = (list: readonly string[]) => {
+    for (let i = 0; i < list.length; i++) {
+      page.append(para(i === 0 ? 'gw-cx-lore' : 'gw-cx-text', list[i]!));
+    }
+  };
+
+  const namedList = (f: YardFacts) => {
+    if (f.list.length === 0) return;
+    if (f.listHead) page.append(h(f.listHead));
+    const box = el(doc, 'div', 'gw-cx-oaths');
+    for (const l of f.list) {
+      const card = el(doc, 'div', 'gw-cx-oath');
+      card.append(el(doc, 'b', '', l.name), el(doc, 'span', '', l.text));
+      box.append(card);
+    }
+    page.append(box);
+  };
+
+  /** A page of the yard: kicker, name, words, labelled facts and a named list. */
+  const yardPage = (f: YardFacts) => {
+    page.append(kicker(f.kicker), name(f.name));
+    paras(f.paras);
+    if (f.rows.length > 0) {
+      const box = el(doc, 'div', 'gw-cx-facts');
+      for (const r of f.rows) {
+        const row = el(doc, 'div', 'gw-cx-fact');
+        row.append(el(doc, 'small', '', r.label), el(doc, 'span', '', r.value));
+        box.append(row);
+      }
+      page.append(box);
+    }
+    namedList(f);
+  };
+
+  const statePage = (st: StateId) => {
+    const f = stateFacts(st);
+    page.dataset.state = st;
+    page.append(kicker(f.kicker));
+    const title = el(doc, 'div', 'gw-cx-state-title');
+    title.append(stateChip(doc, st));
+    page.append(title);
+    paras(f.paras);
+    const left = el(doc, 'div', 'gw-cx-touches');
+    for (const id of f.leftBy) left.append(skillLine(id));
+    page.append(h('Left by'), left);
+    namedList(f);
+  };
+
+  const signsPage = () => {
+    page.append(kicker('Danger'), name('Warnings on the ground'), para('gw-cx-lore', SIGNS_INTRO));
+    const box = el(doc, 'div', 'gw-cx-facts');
+    for (const [kind, text] of Object.entries(GROUND_SIGNS)) {
+      const row = el(doc, 'div', 'gw-cx-fact');
+      row.dataset.sign = kind;
+      row.append(
+        el(doc, 'small', '', SIGN_NAME[kind as keyof typeof GROUND_SIGNS]),
+        el(doc, 'span', '', text),
+      );
+      box.append(row);
+    }
+    page.append(box);
   };
 
   const ranksList = (lines: readonly string[], first: number): HTMLElement => {
@@ -603,6 +706,18 @@ export function codexPanel(o: CodexOptions): CodexView {
       case 'union':
       case 'vow':
         return specialPage(e);
+      case 'state':
+        return statePage(e.id as StateId);
+      case 'hazard':
+        return yardPage(hazardFacts(e.id));
+      case 'signs':
+        return signsPage();
+      case 'place':
+        return yardPage(placeFacts(e.id as PlaceId));
+      case 'class':
+        return yardPage(classFacts(e.id as ClassId));
+      case 'mode':
+        return yardPage(modeFacts(e.id as ModeId));
       default:
         return recordsPage();
     }

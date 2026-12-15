@@ -7,6 +7,7 @@
  * reliquary, dawn) pause the night until `choose` answers them.
  */
 
+import { attackWords } from '../content/codex';
 import { NIGHT_RULES } from '../content/daily';
 import { GEAR } from '../content/gear';
 import { CHAIN_IDS } from '../content/skills';
@@ -81,18 +82,8 @@ export const MAX_FRAME = 0.25;
 /** Undrained events are dropped past this many (a caller that never drains cannot grow memory). */
 const EVENT_CAP = 8192;
 
-const ATTACK_WORD: Record<HurtAttack, string> = {
-  touch: 'touch',
-  cleave: 'cleave',
-  slam: 'slam',
-  charge: 'charge',
-  toll: 'toll',
-  stone: 'thrown headstone',
-  earth: 'hands from the earth',
-};
-
 /**
- * "A Grave Knight's cleave", "The Bell-Eater's slam", "A shambler's touch", "A Brute's thrown
+ * "A Grave Knight's cleave", "A Wraith's lunge", "The Bell-Eater's slam", "A shambler's touch", "A Brute's thrown
  * headstone", "Hands from the earth".
  */
 export function deathText(by: EnemyKind, attack: HurtAttack): string {
@@ -100,7 +91,7 @@ export function deathText(by: EnemyKind, attack: HurtAttack): string {
   if (attack === 'earth') return 'Hands from the earth';
   const name = KIND_STATS[ENEMY_KINDS.indexOf(by)]!.name;
   const who = by === 'bell-eater' ? name : `${/^[AEIOU]/i.test(name) ? 'An' : 'A'} ${name}`;
-  return `${who}'s ${ATTACK_WORD[attack]}`;
+  return `${who}'s ${attackWords(by, attack).one}`;
 }
 
 /** Seconds of play between one reliquary choice and the next. */

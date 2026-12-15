@@ -4,12 +4,12 @@
  * It reads only the night's `RunResult` and content data; the shell adds what only it knows
  * (that the night was given up, the records before tonight).
  */
+import { attackWords } from '../content/codex';
 import { SKILLS } from '../content/skills';
 import { KIND_STATS } from '../rules/enemies';
 import type {
   DeathDetail,
   EnemyKind,
-  HurtAttack,
   KeepsakeId,
   NightMarkKind,
   RiteId,
@@ -164,16 +164,6 @@ export interface Report {
   hasStats: boolean;
 }
 
-const ATTACK_NOUN: Record<HurtAttack, [string, string]> = {
-  touch: ['touch', 'touches'],
-  cleave: ['cleave', 'cleaves'],
-  slam: ['slam', 'slams'],
-  charge: ['charge', 'charges'],
-  toll: ['toll', 'tolls'],
-  stone: ['thrown headstone', 'thrown headstones'],
-  earth: ['hand from the earth', 'hands from the earth'],
-};
-
 function kindName(kind: EnemyKind): string {
   return KIND_STATS[ENEMY_KINDS.indexOf(kind)]?.name ?? humanize(kind);
 }
@@ -247,14 +237,15 @@ function causeLine(r: RunResult, fallback: string): string {
   const d = r.death;
   if (!d?.detail?.elite || d.by === 'bell-eater') return fallback;
   // The same words as the plain line, with the one fact it leaves out.
-  return `An elite ${kindName(d.by)}'s ${ATTACK_NOUN[d.attack][0]} killed you.`;
+  return `An elite ${kindName(d.by)}'s ${attackWords(d.by, d.attack).one} killed you.`;
 }
 
 function blowsOf(d: DeathDetail): ReportBlow[] {
   const total = d.sources.reduce((n, s) => n + s.amount, 0);
   return d.sources.slice(0, 3).map((s) => {
     const name = `${s.elite && s.by !== 'bell-eater' ? 'elite ' : ''}${kindName(s.by)}`;
-    const noun = ATTACK_NOUN[s.attack][s.hits === 1 ? 0 : 1];
+    const words = attackWords(s.by, s.attack);
+    const noun = s.hits === 1 ? words.one : words.many;
     return {
       // The earth is the buried dead's, not one Shambler's: "2 hands from the earth".
       what: s.attack === 'earth' ? `${count(s.hits)} ${noun}` : `${count(s.hits)} ${name} ${noun}`,
