@@ -190,6 +190,45 @@ describe('a grave remembers who dug it', () => {
     expect(sim.run.result!().chainsFired).toBe(3);
   });
 
+  it('credits the chains a Gravekeeper grave starts to the Gravekeeper, not to any skill', () => {
+    const sim = createSim({ seed: 'keeper', classId: 'ossuarist', practice: { skills: [] } });
+    const w = sim.w;
+    const reach = w.cls.gravekeeper!.reach - 0.5;
+    // Three of the dead fall in his ring: the third leaves his grave.
+    for (let d = 0; d < w.cls.gravekeeper!.every; d++) {
+      const i = w.en.spawn(0, w.hero.x + reach, w.hero.z + d * 0.1, 1, 0);
+      w.en.view.phase[i] = 1;
+      w.kill(i);
+    }
+    const kept = w.ground.live.find((g) => g.kind === 'grave');
+    expect(kept?.keeper).toBe(true);
+    expect(kept?.skill).toBeNull();
+    const plot = w.addGrave(2, 2, 'grasping-plot');
+    expect(plot.keeper).toBe(false);
+    for (const g of [kept!, plot]) {
+      w.chain(
+        'the-graves-hold',
+        'gravediggers-arc',
+        'grasping-plot',
+        g.x,
+        g.z,
+        0,
+        0,
+        g.skill,
+        g.keeper,
+      );
+    }
+    const stats = sim.run.result!().stats!;
+    const row = (id: string) => stats.skills.find((k) => k.id === id);
+    expect(stats.keeperChains).toBe(1);
+    expect(row('grasping-plot')?.chainsStarted).toBe(1);
+    expect(row('grasping-plot')?.chainsFinished).toBe(2);
+    expect(row('gravediggers-arc')).toBeUndefined();
+    // A night with no Gravekeeper graves says nothing of him.
+    const warden = createSim({ seed: 'keeper', classId: 'warden' });
+    expect(warden.run.result!().stats!.keeperChains).toBeUndefined();
+  });
+
   it('the cap on graves still holds whoever dug them', () => {
     const w = createSim({ seed: 'owner-cap', classId: 'warden' }).w;
     for (let k = 0; k < GRAVE_CAP + 6; k++) w.addGrave(k, 0, k % 2 ? 'grasping-plot' : null);
@@ -238,7 +277,9 @@ describe('the tally of a whole night', () => {
     expect(s.chains.reduce((n, c) => n + c.count, 0)).toBe(r.chainsFired);
     expect(s.chains.map((c) => c.id).sort()).toEqual([...r.chainsSeen].sort());
     // A grave the Grave Shroud dug starts a chain no skill is credited with.
-    expect(s.skills.reduce((n, k) => n + k.chainsStarted, 0)).toBeLessThanOrEqual(r.chainsFired);
+    expect(
+      s.skills.reduce((n, k) => n + k.chainsStarted, 0) + (s.keeperChains ?? 0),
+    ).toBeLessThanOrEqual(r.chainsFired);
     expect(s.skills.reduce((n, k) => n + k.chainsFinished, 0)).toBe(r.chainsFired);
     expect(s.timeline.life.length).toBe(Math.floor(r.time / s.timeline.every));
     expect(s.timeline.dead.length).toBe(s.timeline.life.length);

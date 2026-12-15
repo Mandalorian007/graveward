@@ -10,6 +10,7 @@ import {
   CHAIN_SMALL,
   ChainSizer,
   chainState,
+  GEAR_SOUND,
   LANDING_SOUND,
   newCues,
   routeEvent,
@@ -52,6 +53,7 @@ const ALL: RunEvent[] = [
   { type: 'dawn' },
   { type: 'death' },
   { type: 'ward', by: 'warding-nail', x: 0, z: 0 },
+  { type: 'gear', gear: 'headsmans-axe', x: 0, z: 0 },
 ];
 
 describe('event routing', () => {
@@ -64,7 +66,7 @@ describe('event routing', () => {
       for (let i = 0; i < n; i++) expect(BANK[cues[i]!.name], e.type).toBeDefined();
       types.add(e.type);
     }
-    expect(types.size).toBe(17);
+    expect(types.size).toBe(18);
   });
 
   it('every skill has its own cast and a hit', () => {
@@ -247,6 +249,19 @@ describe('event routing', () => {
       expect(c.spatial && c.full).toBe(true);
       expect(c.x).toBe(-6);
     }
+  });
+
+  it('the Headsman’s Axe falls where it struck; Mourning Plate is heard at your feet', () => {
+    const names = Object.values(GEAR_SOUND);
+    expect(new Set(names).size).toBe(names.length);
+    const cues = newCues();
+    expect(routeEvent({ type: 'gear', gear: 'headsmans-axe', x: 8, z: 0 }, cues)).toBe(1);
+    expect(cues[0]!.name).toBe('gear.axe');
+    expect(cues[0]!.spatial && !cues[0]!.full).toBe(true);
+    expect(cues[0]!.x).toBe(8);
+    expect(routeEvent({ type: 'gear', gear: 'mourning-plate', x: 1, z: 2 }, cues)).toBe(1);
+    expect(cues[0]!.name).toBe('gear.plate');
+    expect(cues[0]!.spatial && cues[0]!.full).toBe(true);
   });
 
   it('the three new skills each cast and hit in a sound of their own', () => {

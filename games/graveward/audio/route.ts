@@ -6,6 +6,7 @@ import { SKILLS } from '../content/skills';
 import { LUNGE } from '../rules/lunge';
 import type {
   EnemyKind,
+  GearProc,
   RunEvent,
   Shrine,
   SkillId,
@@ -164,6 +165,12 @@ export const WARD_SOUND: Readonly<Record<WardBy, SoundName>> = {
   'honor-guard': 'ward.honor',
 };
 
+/** Gear at work, in sound. */
+export const GEAR_SOUND: Readonly<Record<GearProc, SoundName>> = {
+  'headsmans-axe': 'gear.axe',
+  'mourning-plate': 'gear.plate',
+};
+
 /**
  * The sound of a windup that has just begun, or null. `by` is the kind of the one winding it up
  * when it is known. A Grave Knight's charge is its lunge; a wraith's lunge is a `charge` of the
@@ -307,6 +314,11 @@ export function routeEvent(
       // It happened to the hero: heard from the striker's side, at full level.
       set(a, WARD_SOUND[e.by], 1, 1, e.x, e.z, true);
       a.full = true;
+      return 1;
+    case 'gear':
+      // The axe falls in the crowd, where it struck; the plate is at the hero's feet, full level.
+      set(a, GEAR_SOUND[e.gear], 1, 1, e.x, e.z, true);
+      a.full = e.gear === 'mourning-plate';
       return 1;
     default: {
       // Compile-time proof that every `RunEvent` is routed: a new variant fails to typecheck here.

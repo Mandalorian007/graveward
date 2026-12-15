@@ -93,6 +93,8 @@ export class Tally {
   private readonly byKind = new Uint32Array(ENEMY_KINDS.length);
   private elites = 0;
   private taken = 0;
+  /** Chains started from graves the Gravekeeper dug. */
+  private keeper = 0;
 
   private readonly life = new Float32Array(TALLY.sampleCap);
   private readonly dead = new Uint16Array(TALLY.sampleCap);
@@ -142,6 +144,11 @@ export class Tally {
       this.bestKills = this.momentKills;
       this.bestT = b * TALLY.momentSeconds;
     }
+  }
+
+  /** A chain began on a grave the Ossuarist's Gravekeeper dug: his, not any skill's. */
+  keeperChain(): void {
+    this.keeper++;
   }
 
   /** A chain fired: `from` left the state (null: no skill did), `to` set it off. */
@@ -292,6 +299,7 @@ export class Tally {
       elitesKilled: this.elites,
       damageTaken: Math.round(this.taken),
       shards: Math.round(shards),
+      ...(this.keeper > 0 ? { keeperChains: this.keeper } : {}),
       chains,
       chainBurst: { count: this.bestBurst, t: this.bestBurstT },
       bestMoment: { kills: this.bestKills, t: this.bestT, seconds: TALLY.momentSeconds },

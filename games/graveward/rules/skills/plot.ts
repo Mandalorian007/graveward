@@ -169,6 +169,7 @@ export function openPlot(w: World, s: OwnedSkill, x: number, z: number): Ground 
       w.hero.x,
       w.hero.z,
       g.skill,
+      g.keeper,
     );
     w.ground.removeAt(grave);
   }

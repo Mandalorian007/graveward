@@ -645,6 +645,7 @@ export function createSim(opts: RunOptions): {
           if (order[k]!.s.id === 'vigil-candles') own = order[k]!.s;
         }
         placeCandle(w, own, w.hero.x, w.hero.z);
+        w.emit({ type: 'gear', gear: 'mourning-plate', x: w.hero.x, z: w.hero.z });
       }
     }
     shrines.step(dt);

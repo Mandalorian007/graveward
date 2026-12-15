@@ -241,10 +241,37 @@ describe('skills the build does not hold', () => {
     const arc = buildReport(r).skills.find((k) => k.id === 'gravediggers-arc')!;
     expect(arc.name).toBe('Fresh graves');
     expect(arc.detail).toBe('Dug by your other skills');
-    // The Ossuarist digs his own, and the row says so.
-    const oss = buildReport({ ...r, build: { ...r.build, classId: 'ossuarist' } });
-    expect(oss.skills.find((k) => k.id === 'gravediggers-arc')!.detail).toBe(
-      'Dug by your Gravekeeper and skills',
+    // The Sexton's Ledger digs the Arc's graves without the Arc, and the row says so.
+    const ledger = buildReport({
+      ...r,
+      build: { ...r.build, gear: { ...r.build.gear, relic: 'sextons-ledger' } },
+    });
+    expect(ledger.skills.find((k) => k.id === 'gravediggers-arc')!.detail).toBe(
+      "Dug by your Sexton's Ledger",
     );
+  });
+
+  it('credits the Gravekeeper’s graves to him, on a line of his own, not to Fresh graves', () => {
+    const r: RunResult = {
+      ...died,
+      build: {
+        ...died.build,
+        classId: 'ossuarist',
+        skills: [{ id: 'grasping-plot', rank: 5, oath: null, endless: 0 }],
+      },
+      stats: {
+        ...died.stats!,
+        damage: 100,
+        damageOther: 0,
+        keeperChains: 41,
+        skills: [
+          { id: 'grasping-plot', damage: 100, kills: 9, chainsStarted: 0, chainsFinished: 41 },
+        ],
+      },
+    };
+    const m = buildReport(r);
+    expect(m.keeperChains).toBe(41);
+    expect(m.skills.map((k) => k.name)).not.toContain('Fresh graves');
+    expect(buildReport(died).keeperChains).toBe(0);
   });
 });

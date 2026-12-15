@@ -15,7 +15,13 @@ const CSS = `
 /* The report is taller than a dialog: it may use the whole window, and scrolls inside its sheet. */
 .tc-panel.gw-stack-panel:has(.gw-report) { max-width: 100%; max-height: 100%; overflow: visible; }
 ${R} { padding: 6px; }
+/* The report may use the window's full height, short of the safe area (a phone's notch and home
+   bar), and is never taller than that: the sheet's own scroll, not the window's edge, takes
+   whatever does not fit, so the buttons are always on screen. */
+/* (The second selector outranks the engine's own host padding for touch-sized screens.) */
+.tc-panel-host:has(.gw-report), .tc-overlay[data-units] .tc-layer[data-layer] .tc-panel-host:has(.gw-report) { padding-top: var(--tc-safe-top-px, 0px); padding-bottom: var(--tc-safe-bottom-px, 0px); }
 ${R} > .gw-sheet { width: min(calc(100vw - 16px), calc(1130 * var(--gw-u))); min-width: 0; align-items: stretch;
+  max-height: calc(100dvh - var(--tc-safe-top-px, 0px) - var(--tc-safe-bottom-px, 0px) - 12px);
   display: flex; flex-direction: column; gap: calc(9 * var(--gw-u)); padding: calc(13 * var(--gw-u)) calc(24 * var(--gw-u)) 0; }
 ${R} .gw-rtop { display: flex; flex-direction: column; align-items: center; gap: calc(7 * var(--gw-u)); }
 ${R} .gw-banner { font-size: max(22px, calc(36 * var(--gw-u))); }
@@ -101,7 +107,7 @@ ${R} .gw-raxis { display: flex; justify-content: space-between; font-size: var(-
   font-variant-numeric: tabular-nums lining-nums; }
 
 /* Build, the dead and the chains side by side; what you carried in a strip under them. */
-${R} .gw-rcols2 { display: grid; grid-template-columns: minmax(0, 2.9fr) minmax(0, 1.05fr) minmax(0, 1fr);
+${R} .gw-rcols2 { display: grid; grid-template-columns: minmax(0, 2.75fr) minmax(0, 1.05fr) minmax(0, 1.2fr);
   grid-template-areas: "build dead chains" "carried carried carried"; gap: calc(7 * var(--gw-u)) calc(26 * var(--gw-u)); align-items: start; }
 ${R} .gw-rcols2[data-plain] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-areas: "build chains" "carried carried"; }
 ${R} .gw-rcol[data-col="build"] { grid-area: build; }
@@ -110,8 +116,8 @@ ${R} .gw-rcol[data-col="chains"] { grid-area: chains; }
 ${R} .gw-rcol[data-col="carried"] { grid-area: carried; }
 ${R} .gw-rcol { display: flex; flex-direction: column; gap: calc(6 * var(--gw-u)); min-width: 0; }
 ${R} .gw-rskills { display: flex; flex-direction: column; gap: calc(3 * var(--gw-u)); }
-${R} .gw-rrow { display: grid; grid-template-columns: minmax(0, 1fr) calc(104 * var(--gw-u)) 4em 3.4em 10.2em;
-  align-items: center; gap: calc(12 * var(--gw-u)); font-size: var(--gw-t-s); color: var(--gw-parch); }
+${R} .gw-rrow { display: grid; grid-template-columns: minmax(0, 1fr) calc(76 * var(--gw-u)) 4em 3.4em 10.2em;
+  align-items: center; gap: calc(10 * var(--gw-u)); font-size: var(--gw-t-s); color: var(--gw-parch); }
 /* The column heads share the rows' grid (same font size on the row, smaller on the words). */
 ${R} .gw-rcols > span { font-size: var(--gw-t-xs); color: var(--gw-muted); }
 ${R} .gw-rcols .gw-rshare { display: block; }
@@ -181,6 +187,26 @@ ${R} .gw-sheet > .gw-actions { background: #0c0e12; border-top: 1px solid var(--
   ${R} .gw-rrow .gw-rnum::after { content: ' ' attr(data-label); font-weight: 400; color: var(--gw-muted); font-size: var(--gw-t-xs); }
   ${R} .gw-rrow .gw-rchains[data-none] { display: none; }
   ${R} .gw-rblow .gw-rbar { display: none; }
+}
+/* A wide screen (1366x768, 1280x720, 1920x1080): sizes scale with the window, so it is the
+   shape that runs out of height. Three columns fit, and a long night packs closer to stay on
+   one screen. */
+@media (min-width: 1001px) and (min-aspect-ratio: 3/2) {
+  ${R} > .gw-sheet { gap: calc(6 * var(--gw-u)); padding-top: calc(10 * var(--gw-u)); }
+  ${R} .gw-rtop { gap: calc(3 * var(--gw-u)); }
+  ${R} .gw-banner { font-size: max(22px, calc(32 * var(--gw-u))); }
+  ${R} .gw-rcause { gap: calc(3 * var(--gw-u)); }
+  ${R} .gw-rtiles { padding: calc(3 * var(--gw-u)) 0; }
+  ${R} .gw-rnotes { margin-top: calc(-2 * var(--gw-u)); }
+  ${R} .gw-rnight { gap: calc(3 * var(--gw-u)); }
+  ${R} .gw-rplot { height: max(52px, calc(62 * var(--gw-u))); }
+  ${R} .gw-rcol { gap: calc(4 * var(--gw-u)); }
+  ${R} .gw-rskills, ${R} .gw-rkinds, ${R} .gw-rchainlist { gap: calc(1 * var(--gw-u)); }
+  ${R} .gw-rname > i { width: max(16px, calc(17 * var(--gw-u))); height: max(16px, calc(17 * var(--gw-u))); }
+  ${R} .gw-rchain > i { height: max(14px, calc(15 * var(--gw-u))); }
+  ${R} .gw-rfacts { padding-top: calc(3 * var(--gw-u)); margin: 0 0 calc(2 * var(--gw-u)); }
+  ${R} .gw-ritems { padding-top: calc(4 * var(--gw-u)); }
+  ${R} .gw-sheet > .gw-actions { padding: calc(6 * var(--gw-u)) 0 calc(7 * var(--gw-u)); }
 }
 /* A short window (a phone held sideways): tighter, and the sheet scrolls under fixed buttons. */
 @media (max-height: 520px) {

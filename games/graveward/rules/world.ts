@@ -477,6 +477,8 @@ export class World {
   private readonly chainFired = new Uint8Array(CHAINS.length);
   /** Last time each chain fired (to keep the flash honest but not a strobe). */
   private readonly chainLast = new Float64Array(CHAINS.length).fill(-1);
+  /** When the Headsman's Axe was last heard (its `gear` events are folded, as chains are). */
+  private axeLast = -1;
   /** How many times each chain fired this night (every firing, flashes or not). */
   readonly chainCount = new Uint32Array(CHAINS.length);
   /** Candle-school casts this step, for the Ossuary Choir to echo (pooled). */
@@ -740,6 +742,11 @@ export class World {
       !(this.en.flags[i]! & F_ELITE) &&
       v.hp01[i]! < P.axeUnder
     ) {
+      // Heard once for a swing that takes several: repeats closer than 0.1 s are one event.
+      if (this.time - this.axeLast >= 0.1) {
+        this.axeLast = this.time;
+        this.emit({ type: 'gear', gear: 'headsmans-axe', x: v.x[i]!, z: v.z[i]! });
+      }
       this.kill(i);
       return true;
     }
@@ -827,7 +834,7 @@ export class World {
       this.buried++;
       if (this.buried >= keeper.every) {
         this.buried = 0;
-        if (!dug) this.addGrave(x, z, null);
+        if (!dug) this.addGrave(x, z, null).keeper = true;
       }
     }
     if (en.flags[i]! & F_ELITE) {
@@ -913,7 +920,8 @@ export class World {
    * one event so a slam over ten pinned dead flashes once. (x, z) is where the state was cashed
    * in; (sx, sz) is where the blow came from (the event's source end). `credit` is the skill
    * the report credits with leaving the state, when it is not the chain's own `from` (a grave
-   * another skill dug; null: no skill).
+   * another skill dug; null: no skill). `keeper`: the state was a grave the Gravekeeper dug, and
+   * the chain is his in the report (not any skill's).
    */
   chain(
     id: ChainId,
@@ -924,10 +932,12 @@ export class World {
     sx: number,
     sz: number,
     credit: SkillId | null = from,
+    keeper = false,
   ): void {
     const k = CHAIN_INDEX[id];
     this.chainCount[k]!++;
-    this.tally.chain(credit, to, this.time);
+    this.tally.chain(keeper ? null : credit, to, this.time);
+    if (keeper) this.tally.keeperChain();
     const first = this.chainFired[k] === 0;
     if (!first && this.time - this.chainLast[k]! < 0.12) return;
     if (first) {

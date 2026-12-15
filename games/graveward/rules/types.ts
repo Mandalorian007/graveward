@@ -357,10 +357,19 @@ export type RunEvent =
    * Pinned), the Veiled Helm (an elite's first blow) or the pallbearers' Honor Guard. `x, z` is
    * the striker. Not sent for the Grave Shroud, whose time under the earth is in the view.
    */
-  | { type: 'ward'; by: WardBy; x: number; z: number };
+  | { type: 'ward'; by: WardBy; x: number; z: number }
+  /**
+   * Gear did its work (additive, w8): the Headsman's Axe finished one of the Pinned (`x, z` is
+   * where it fell; repeats closer than 0.1 s are folded into one), or Mourning Plate lit a
+   * candle at the hero's feet (`x, z` is the hero).
+   */
+  | { type: 'gear'; gear: GearProc; x: number; z: number };
 
 /** What turned a blow (`ward` event). */
 export type WardBy = 'warding-nail' | 'veiled-helm' | 'honor-guard';
+
+/** Gear whose work is heard (`gear` event). */
+export type GearProc = 'headsmans-axe' | 'mourning-plate';
 
 /**
  * How the dead hurt you: by touch, or by one of the telegraphed attacks. `stone` is a Brute's
@@ -558,6 +567,11 @@ export interface RunStats {
   damageTaken: number;
   /** What the shards you gathered were worth (one for each of the common dead). */
   shards: number;
+  /**
+   * Chains started from fresh graves the Ossuarist's Gravekeeper dug (additive, w8; absent on
+   * older results: none). They are counted here and in no skill's `chainsStarted`.
+   */
+  keeperChains?: number;
   /** How often each kind of chain fired; only kinds that fired, most first. */
   chains: { id: string; count: number }[];
   /** The most chains set off within one second, and when (0 when none fired). */

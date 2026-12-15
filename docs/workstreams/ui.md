@@ -289,3 +289,44 @@ I swept every menu and panel at 390x844, 844x390, 1366x768 and 1920x1080. Screen
 - `tests/e2e/codex.spec.ts`: the pad press is held and released across animation frames, not 120 ms of wall clock.
 - `index.html`: an inline SVG favicon (a bone headstone on iron, bronze ground line), so the site no longer asks for `/favicon.ico`.
 - Shared files touched: `ui/hud.ts` (calls `chainHalvesLine`), `content/daily.ts`, `index.html`, `tests/e2e/codex.spec.ts`.
+
+## Wave 8: polish, report fit, keeper credit, gear sounds (2026-12-14)
+**The report fits.** `ui/report-style.ts`:
+- The sheet's height is capped at the window minus the safe area, not `100vh - 12px` inside the host's modal padding. The host keeps only the safe-area padding top and bottom (a second selector outranks the engine's touch-size host padding). Before this, the sheet sat 2 px past the bottom of a phone screen.
+- Wide screens (`min-width: 1001px` and aspect ≥ 3:2, so 1366x768, 1280x720 and 1920x1080) pack closer, and the fullest possible dawn fits on one screen. Before, it ran 99 px past at 1366x768.
+- Chains get a wider column and the skill share bar a narrower one, so no chain or skill name is cut short with an ellipsis. Before, "The bell knows the name" and "Carried by candlelight NEW" were cut.
+- Phones (844x390 and 390x844) scroll inside the sheet, and the buttons stay fixed on screen.
+
+`tests/e2e/report-fixture.ts` builds the fullest report: a real seed-7 night, with every slot, union, vow, gear piece, keepsake, rite, chain kind, record and note. `tests/e2e/report-layout.spec.ts` shows it through the real panel host at 1366x768, 1280x720, 1920x1080, 844x390 and 390x844. At each size it fails if:
+- anything runs past the sheet across;
+- any text is cut short;
+- the sheet leaves the window;
+- the desktop sizes do not fit on one screen;
+- either button is not fully on screen.
+
+Where the sheet scrolls, it checks that the last line can be scrolled to above the buttons.
+
+**Gravekeeper credit.**
+- Graves the Ossuarist's Gravekeeper digs are marked `keeper` (in `rules/pools.ts`).
+- Chains from them count in a new `RunStats.keeperChains`, not in any skill's row. Before, they were credited to nobody, and the report showed them as "Fresh graves".
+- The report adds the line "Your Gravekeeper's graves started N chains."
+- The "Fresh graves" row now says what really dug them: the Sexton's Ledger, or "your other skills".
+
+**Gear sounds.**
+- The rules emit `{ type: 'gear', gear: 'headsmans-axe' | 'mourning-plate', x, z }`. The axe's emit is folded to one per 0.1 s.
+- In audio:
+  - `gear.axe` is a swish, chop and thud. Payoff tier, gate 0.25 s with a burst of 3.
+  - `gear.plate` is a knock and a warm flare. Must tier, event gate.
+
+**Contract additions for the PM** (`rules/types.ts`, additive):
+- the RunEvent `gear`;
+- `type GearProc`;
+- `RunStats.keeperChains?: number`.
+
+**Shared files touched.**
+- `rules/types.ts`, `rules/world.ts`, `rules/run.ts`, `rules/tally.ts`, `rules/pools.ts`
+- `rules/skills/{hound,plot,candles}.ts`
+- `rules/promise.test.ts`, `rules/tally.test.ts`
+- `audio/bank.ts`, `audio/route.ts`, and their tests
+
+**Not verified.** I have not heard the two new sounds by ear. They follow the bank's recipes and pass the bank and route tests.

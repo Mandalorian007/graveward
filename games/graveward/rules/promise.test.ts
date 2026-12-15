@@ -1960,10 +1960,22 @@ P['gear:mourning-plate'] = {
       l.go(0.2);
       candles();
       const c = l.ground('candle')[0];
-      return { life: l.w.hero.hpMax, lit, atFeet: c ? Math.hypot(c.x, c.z) < 0.01 : false };
+      // Each candle it lights is heard (a `gear` event at the hero's feet).
+      const heard = l.events.filter((e) => e.type === 'gear' && e.gear === 'mourning-plate');
+      return {
+        life: l.w.hero.hpMax,
+        lit,
+        atFeet: c ? Math.hypot(c.x, c.z) < 0.01 : false,
+        heard: heard.length,
+      };
     };
-    expect(plate({})).toEqual({ life: 100, lit: [0, 0, 0], atFeet: false });
-    expect(plate(wear('mourning-plate'))).toEqual({ life: 130, lit: [1, 1, 2], atFeet: true });
+    expect(plate({})).toEqual({ life: 100, lit: [0, 0, 0], atFeet: false, heard: 0 });
+    expect(plate(wear('mourning-plate'))).toEqual({
+      life: 130,
+      lit: [1, 1, 2],
+      atFeet: true,
+      heard: 2,
+    });
   },
 };
 P['gear:grave-shroud'] = {
@@ -2185,10 +2197,19 @@ P['gear:headsmans-axe'] = {
       out.push(l.alive(free));
       l.w.hit(l.idx(elite), 90, null);
       out.push(l.alive(elite));
-      return out;
+      // The axe is heard once, where its one kill fell (a `gear` event for the sound).
+      l.go(0.05);
+      const heard = l.events.flatMap((e) =>
+        e.type === 'gear' && e.gear === 'headsmans-axe' ? [e] : [],
+      );
+      return { out, heard: heard.length, at: heard[0] ? [heard[0].x, heard[0].z] : null };
     };
-    expect(axe({})).toEqual([true, true, true, true]);
-    expect(axe(wear('headsmans-axe'))).toEqual([true, false, true, true]);
+    expect(axe({})).toEqual({ out: [true, true, true, true], heard: 0, at: null });
+    expect(axe(wear('headsmans-axe'))).toEqual({
+      out: [true, false, true, true],
+      heard: 1,
+      at: [0, 20],
+    });
   },
 };
 P['gear:headsmans-axe:cost'] = {

@@ -151,6 +151,8 @@ export interface Report {
   skills: ReportSkill[];
   /** Damage that no skill dealt (a shrine's fire), as a share; 0 when none. */
   otherShare01: number;
+  /** Chains begun on graves the Ossuarist's Gravekeeper dug (credited to no skill); 0 when none. */
+  keeperChains: number;
   totalDamage: number;
   kinds: ReportKind[];
   elitesKilled: number;
@@ -260,14 +262,14 @@ function skillDetail(r: RunResult, id: SkillId): string {
   const data = SKILLS[id];
   if (!owned) {
     // A skill the build no longer holds: spent in a union. (Graves are credited to whoever dug
-    // them, so an Arc row without the Arc should not occur; the words stay as a fallback.)
+    // them, and the Gravekeeper's to him alone; an Arc row without the Arc is the Sexton's
+    // Ledger's graves, which the rules count as the Arc's.)
     for (const k of r.build.skills) {
       if (UNION_PARTS[k.id]?.includes(id)) return `Joined into ${skillName(k.id)}`;
     }
     if (id !== 'gravediggers-arc') return 'No longer in your build';
-    // The Ossuarist's Gravekeeper digs graves of its own.
-    return r.build.classId === 'ossuarist'
-      ? 'Dug by your Gravekeeper and skills'
+    return r.build.gear.relic === 'sextons-ledger'
+      ? `Dug by your ${gearName('sextons-ledger')}`
       : 'Dug by your other skills';
   }
   const oath =
@@ -482,6 +484,7 @@ export function buildReport(r: RunResult, x: ReportExtras = {}): Report {
     tiles: tilesOf(r, x),
     skills,
     otherShare01: s && total > 0 ? s.damageOther / total : 0,
+    keeperChains: s?.keeperChains ?? 0,
     totalDamage: total,
     kinds,
     elitesKilled: s?.elitesKilled ?? 0,
