@@ -182,3 +182,12 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - In a press, the dead between the camera and the hero thin to a stipple within about 1.2 m of him (never more than 72% of a body; Brutes and knights less; the Bell-Eater never). They still hit him.
   - On a laptop the camera puts the hero's feet at the middle of the play area the HUD leaves.
 - **Why:** the w11 critic lost the hero from 7:00, read a deadly warning as a pickup, and lost the life value under a number.
+
+## D-023: Choices wait out a wind-up; gold marks one best fit; a sound budget the mixer keeps
+- **Date:** 2026-12-15. **Status:** active.
+- **Decision:**
+  - A level-up or casket waits (the night running) until a nearby elite or Bell-Eater wind-up lands, and for 1.5 s after an elite or the boss rises; never longer than 2.5 s (`rules/hold.ts`). Wind-ups of the common dead do not hold it.
+  - Gold on a choice marks only the single best fit, with its reason in plain words.
+  - The mixer starts at most 26 one-shot sounds in any second; lower-priority sounds give way first; warnings are never dropped, only queued.
+  - The end screen offers the same class again or the class choice.
+- **Why:** the w11 critic lost a boss wind-up under a level-up panel, and gold on every card meant nothing.
