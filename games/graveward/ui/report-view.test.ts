@@ -85,4 +85,11 @@ describe('the report on the page', () => {
     expect(root.querySelector('.gw-rblows')).toBeNull();
     expect(root.querySelector('.gw-rmark[data-kind="death"]')).toBeNull();
   });
+
+  it('gives the Gravekeeper his own line for the chains his graves started', () => {
+    const kept = { ...died, stats: { ...died.stats!, keeperChains: 12 } };
+    const line = open({ result: kept }).root.querySelector<HTMLElement>('[data-keeper]');
+    expect(line?.textContent).toBe("Your Gravekeeper's graves started 12 chains.");
+    expect(open().root.querySelector('[data-keeper]')).toBeNull();
+  });
 });

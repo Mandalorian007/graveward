@@ -185,6 +185,7 @@ function lightGraves(w: World, s: OwnedSkill): void {
       h.x,
       h.z,
       g.skill,
+      g.keeper,
     );
     placeCandle(w, s, g.x, g.z, ON_GRAVE);
   }

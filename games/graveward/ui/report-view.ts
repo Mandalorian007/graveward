@@ -171,6 +171,18 @@ function skillTable(doc: Document, m: Report): HTMLElement {
   if (m.otherShare01 >= 0.005) {
     table.append(el(doc, 'p', 'gw-rempty', `Shrines did the other ${percent(m.otherShare01)}.`));
   }
+  if (m.keeperChains > 0) {
+    // The Ossuarist's passive is no skill, so his graves' chains are a line, not a row.
+    const n = m.keeperChains;
+    const line = el(
+      doc,
+      'p',
+      'gw-rempty',
+      `Your Gravekeeper's graves started ${count(n)} ${n === 1 ? 'chain' : 'chains'}.`,
+    );
+    line.dataset.keeper = String(n);
+    table.append(line);
+  }
   return table;
 }
 

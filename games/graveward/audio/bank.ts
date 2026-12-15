@@ -1699,6 +1699,67 @@ export const BANK = {
     2,
   ),
   /**
+   * The Headsman's Axe finishes one of the Pinned: a short rising swish, then the blade biting
+   * deep, a heavy low chop with a dry wooden crack. No ring: the iron tick is Pinned's alone.
+   */
+  'gear.axe': sfx(
+    spec(0.42, [
+      {
+        source: noise('white', 581),
+        env: env(0.05, 0.02),
+        filter: bp(2400, 1.6, 4200),
+        gain: 0.35,
+      },
+      {
+        source: osc('triangle', 118, { freqEnd: 62 }),
+        env: pluck(0.16),
+        start: 0.055,
+        filter: lp(900),
+        gain: 0.75,
+      },
+      {
+        source: noise('pink', 582),
+        env: pluck(0.04),
+        start: 0.055,
+        filter: bp(1700, 1.8),
+        gain: 0.6,
+      },
+      { source: noise('brown', 583), env: pluck(0.12), start: 0.06, filter: lp(400), gain: 0.5 },
+    ]),
+    { minGap: 0.25, burst: 3, window: 1 },
+    2,
+    0.55,
+    0.5,
+    2,
+  ),
+  /**
+   * Mourning Plate lights a candle at your feet: a dull knock on the plate, then a wick catching,
+   * a soft breathy flare that rises. Heard at your feet, never louder than the hurt that set it.
+   */
+  'gear.plate': sfx(
+    spec(0.55, [
+      {
+        source: osc('triangle', 300, { freqEnd: 240 }),
+        env: pluck(0.07),
+        filter: lp(1400),
+        gain: 0.4,
+      },
+      {
+        source: noise('pink', 591),
+        env: env(0.06, 0.35),
+        start: 0.05,
+        filter: bp(700, 1.4, 1500),
+        gain: 0.45,
+      },
+      { source: sine(392, { freqEnd: 440 }), env: env(0.08, 0.32), start: 0.06, gain: 0.16 },
+    ]),
+    GATE.event,
+    3,
+    0.4,
+    0.3,
+    2,
+  ),
+  /**
    * The Grave Shroud: you sink into the earth. Soil pouring in and closing over, the world going
    * muffled (a filter falling away), a slow sinking tone.
    */
@@ -2303,13 +2364,13 @@ export const TIER_COUNT = 7;
 
 function tierOf(name: string): number {
   if (
-    /^(hurt|warn\.|hazard\.|ward\.|shroud\.|mend\.|low\.life|level|boss\.|elite\.rise|death|dawn|dusk|horde|union|vow)/.test(
+    /^(hurt|warn\.|hazard\.|ward\.|gear\.plate|shroud\.|mend\.|low\.life|level|boss\.|elite\.rise|death|dawn|dusk|horde|union|vow)/.test(
       name,
     )
   )
     return TIER.must;
   if (/^chain\..*\.first$/.test(name) || name === 'kill.knight') return TIER.must;
-  if (/^(chain\.|shrine\.|grave\.sealed|cast\.bell)/.test(name)) return TIER.payoff;
+  if (/^(chain\.|shrine\.|grave\.sealed|cast\.bell|gear\.axe)/.test(name)) return TIER.payoff;
   if (name.startsWith('cast.')) return TIER.cast;
   if (name.startsWith('kill.')) return TIER.kill;
   if (name.startsWith('hit.')) return TIER.hit;

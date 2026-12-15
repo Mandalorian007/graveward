@@ -8,6 +8,8 @@ import type { GroundEffect, GroundKind, SkillActor, SkillId, StateId } from './t
 export interface Ground extends GroundEffect {
   /** The skill that made it (null for open graves). */
   skill: SkillId | null;
+  /** A fresh grave the Ossuarist's Gravekeeper dug (the report credits its chains to him). */
+  keeper: boolean;
   /** Damage per tick, and seconds to the next tick. */
   dmg: number;
   tick: number;
@@ -47,6 +49,7 @@ export class GroundPool {
       life: 0,
       state: null,
       skill: null,
+      keeper: false,
       dmg: 0,
       tick: 0,
       used: 0,
@@ -61,6 +64,7 @@ export class GroundPool {
     g.life = ttl;
     g.state = state;
     g.skill = skill;
+    g.keeper = false;
     g.dmg = 0;
     g.tick = 0;
     g.used = 0;

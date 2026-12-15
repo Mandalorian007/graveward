@@ -104,12 +104,15 @@ describe('sound bank', () => {
       'ward.nail',
       'ward.helm',
       'ward.honor',
+      'gear.plate',
       'shroud.sink',
       'shroud.rise',
       'mend.lantern',
     ] as SoundName[]) {
       expect(tier(n), n).toBe(TIER.must);
     }
+    // The axe is the build paying out in the crowd, beside the chains.
+    expect(tier('gear.axe')).toBe(TIER.payoff);
     expect(SOUND_TIER.length).toBe(SOUND_NAMES.length);
     expect(tier('chain.pinned')).toBe(TIER.payoff);
     expect(tier('chain.pinned.small')).toBe(TIER.payoff);
@@ -211,6 +214,8 @@ describe('sound bank', () => {
       'ward.nail',
       'ward.helm',
       'ward.honor',
+      'gear.axe',
+      'gear.plate',
       'shroud.sink',
       'shroud.rise',
       'mend.lantern',
