@@ -135,37 +135,60 @@ export function drawStone(tg: Telegraph, h: HazardDraw): void {
 }
 
 const TEETH = 8;
+const RIM_SEGS = 24;
+/** Within `NEAR` metres of the Warden the earth's top-layer mark is gone; full from `FAR`. */
+const NEAR = 0.8;
+const FAR = 2;
 
 /**
  * The earth's own mark, over everything (the top layer, so neither a Knight's lane nor the crowd
  * hides it): a second rim just outside the first, and a row of claws pointing in from it that
  * lengthen as the ring fills, like a trap's jaws closing. No other warning has claws, so the
- * eye finds it in a lit crowd and the headstone circle is never mistaken for it. Ash-white, the
- * warning's own colour; nothing allocates.
+ * eye finds it in a lit crowd and the headstone circle is never mistaken for it. Being on top,
+ * every piece fades out near the Warden (the hero guard's `away`), so it never draws over him.
+ * Ash-white, the warning's own colour; nothing allocates.
  */
 function earthTeeth(tg: Telegraph, h: HazardDraw, k: number): void {
   const { top, dark } = h;
+  const g = top.guard;
   const d = NEUTRAL.danger;
   const beat = 0.5 + 0.5 * Math.sin(h.time * (8 + 22 * k * k));
   const a = (0.75 + 0.25 * k) * (0.7 + 0.3 * beat);
-  top.rgb(d, 1.3, 0.6 * a, 0.9).shape(SHAPE_BEAM, 0.5, 0.9, 1);
-  top.ringLine(tg.x, 0.06, tg.z, tg.r * 1.12, 0.07);
+  // The second rim, segment by segment, so the part near him can fade alone.
+  const step = (Math.PI * 2) / RIM_SEGS;
+  const rr = (tg.r * 1.12) / Math.cos(step * 0.5);
+  let px = tg.x + rr;
+  let pz = tg.z;
+  for (let i = 1; i <= RIM_SEGS; i++) {
+    const qx = tg.x + Math.cos(i * step) * rr;
+    const qz = tg.z + Math.sin(i * step) * rr;
+    const f = g === null ? 1 : g.away((px + qx) * 0.5, (pz + qz) * 0.5, NEAR, FAR);
+    if (f > 0.01) {
+      top.rgb(d, 1.3, 0.6 * a * f, 0.9 * f).shape(SHAPE_BEAM, 0.5, 0.9, 1);
+      top.strip(px, pz, qx, qz, 0.06, 0.07);
+    }
+    px = qx;
+    pz = qz;
+  }
   const outer = tg.r * 1.1;
   const inner = tg.r * (0.88 - 0.33 * k);
-  // Soot under each claw first, so it cuts out of a lit floor; then the claw itself on top.
-  dark.color(0, 0, 0, 0.75, 0).shape(SHAPE_BEAM, 0, 0, 0);
   for (let i = 0; i < TEETH; i++) {
     const t = (i / TEETH) * Math.PI * 2 + tg.id * 0.9;
     const s = Math.sin(t);
     const c = Math.cos(t);
-    dark.strip(tg.x + s * outer, tg.z + c * outer, tg.x + s * inner, tg.z + c * inner, 0.03, 0.3);
-  }
-  top.rgb(d, 1.5, a, 1.1).shape(SHAPE_BEAM, 0.6, 0.9, 0);
-  for (let i = 0; i < TEETH; i++) {
-    const t = (i / TEETH) * Math.PI * 2 + tg.id * 0.9;
-    const s = Math.sin(t);
-    const c = Math.cos(t);
-    top.strip(tg.x + s * outer, tg.z + c * outer, tg.x + s * inner, tg.z + c * inner, 0.06, 0.15);
+    const ox = tg.x + s * outer;
+    const oz = tg.z + c * outer;
+    const ix = tg.x + s * inner;
+    const iz = tg.z + c * inner;
+    // Soot under the claw, so it cuts out of a lit floor (on the ground: never over him).
+    dark.color(0, 0, 0, 0.75, 0).shape(SHAPE_BEAM, 0, 0, 0);
+    dark.strip(ox, oz, ix, iz, 0.03, 0.3);
+    // The claw fades by its nearer end: no part of it lies over him.
+    const f = g === null ? 1 : Math.min(g.away(ox, oz, NEAR, FAR), g.away(ix, iz, NEAR, FAR));
+    if (f > 0.01) {
+      top.rgb(d, 1.5, a * f, 1.1 * f).shape(SHAPE_BEAM, 0.6, 0.9, 0);
+      top.strip(ox, oz, ix, iz, 0.06, 0.15);
+    }
   }
 }
 
