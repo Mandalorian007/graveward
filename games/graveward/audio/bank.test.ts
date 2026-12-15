@@ -96,6 +96,17 @@ describe('sound bank', () => {
       'dusk',
       'dawn',
       'death',
+      'warn.stone',
+      'warn.earth',
+      'warn.charge',
+      'hazard.stone',
+      'hazard.earth',
+      'ward.nail',
+      'ward.helm',
+      'ward.honor',
+      'shroud.sink',
+      'shroud.rise',
+      'mend.lantern',
     ] as SoundName[]) {
       expect(tier(n), n).toBe(TIER.must);
     }
@@ -165,6 +176,50 @@ describe('sound bank', () => {
         expect(near(r, STATE_VOICE.pinned.fm), `${name} uses the iron of Pinned`).toBe(false);
         expect(near(r, STATE_VOICE.named.fm), `${name} uses the glint of Named`).toBe(false);
       }
+    }
+  });
+
+  it('what hurts or helps the warden never borrows a state voice', () => {
+    // The warnings, the hazards landing, the gear that turns a blow, the shroud and the lantern:
+    // none is FM (Pinned and Named are), none is a warm triangle in D major (Candlelight), and
+    // none is a low D (a fresh grave).
+    const names = SOUND_NAMES.filter((n) => /^(warn|hazard|ward|shroud|mend)\./.test(n));
+    expect(names.length).toBeGreaterThanOrEqual(13);
+    for (const name of names) {
+      const v = voices(name);
+      expect(v.fm, name).toEqual([]);
+      for (const t of v.tones) {
+        if (t.wave === 'triangle') {
+          expect([0, 4, 7], `${name} ${t.freq}`).not.toContain(pitchClass(t.freq));
+        }
+        if (t.freq < 160) expect(pitchClass(t.freq), `${name} ${t.freq}`).not.toBe(0);
+      }
+    }
+  });
+
+  it('each new hazard and gear sound is its own recipe', () => {
+    // Two sounds that are meant to be told apart must not be the same layers.
+    const recipe = (n: SoundName) => JSON.stringify(BANK[n].spec.layers);
+    const set = [
+      'warn.stone',
+      'warn.earth',
+      'warn.charge',
+      'warn.lunge',
+      'warn.heavy',
+      'hazard.stone',
+      'hazard.earth',
+      'ward.nail',
+      'ward.helm',
+      'ward.honor',
+      'shroud.sink',
+      'shroud.rise',
+      'mend.lantern',
+    ] as SoundName[];
+    expect(new Set(set.map(recipe)).size).toBe(set.length);
+    // A warning lasts as long as the windup it counts down (1 s), give or take the strike.
+    for (const n of ['warn.stone', 'warn.earth', 'warn.charge'] as SoundName[]) {
+      expect(BANK[n].spec.duration, n).toBeGreaterThanOrEqual(1);
+      expect(BANK[n].spec.duration, n).toBeLessThanOrEqual(1.2);
     }
   });
 

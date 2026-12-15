@@ -28,7 +28,13 @@
 import type { AudioEngine, Voice } from '@thunderclap-engine/engine/audio';
 import { NIGHT_EVENTS } from '../content/night';
 import type { GwCtx } from '../game/ctx';
-import type { RunEvent, RunView, Telegraph } from '../rules/types';
+import {
+  ENEMY_KINDS,
+  type EnemyKind,
+  type RunEvent,
+  type RunView,
+  type Telegraph,
+} from '../rules/types';
 import {
   BANK,
   SOUND_INDEX,
@@ -42,7 +48,7 @@ import {
 import { Budget, CrowdMeter, crowdLevel, FrameBatch, RateGate, VoicePool } from './limit';
 import { GameClock, holdWanted, NightMood } from './mood';
 import { createMusic, type MusicDirector } from './music';
-import { ChainSizer, type Cue, newCues, routeEvent, telegraphSound } from './route';
+import { ChainSizer, type Cue, LANDING_SOUND, newCues, routeEvent, telegraphSound } from './route';
 import { NIGHT_SECONDS } from './score';
 
 export type MusicMood = 'title' | 'night' | 'elite' | 'boss' | 'dawn' | 'silent';
@@ -52,7 +58,9 @@ export interface Sound {
   onEvents(events: readonly RunEvent[], count: number): void;
   /**
    * What the run shows that has no event: call once per simulated step with the run's view. A
-   * windup that has just begun gives its warning; the Bell-Eater's hide turning a blow clangs.
+   * windup that has just begun gives its warning; a thrown headstone or the grasping earth
+   * sounds as it lands; the Bell-Eater's hide turning a blow clangs; the Grave Shroud's sinking
+   * and rising, and the lantern starting to mend, each have their sound.
    */
   watch(view: RunView): void;
   setIntensity(night01: number, life01: number): void;
@@ -96,6 +104,8 @@ const SHARD_STREAK_GAP = 0.6;
 /** Half the width of the view at the hero's depth, in world units: the edge of the stereo field. */
 const HALF_VIEW = 14;
 const HOLD_TICK_MS = 100;
+/** Ground hazards remembered as landed (more than can be on the ground at once). */
+const LANDED_RING = 32;
 
 const UI_SOUND: Readonly<Record<UiSound, SoundName>> = {
   hover: 'ui.hover',
@@ -123,6 +133,16 @@ const DUCKS: Readonly<Partial<Record<SoundName, readonly [number, number]>>> = {
   'elite.rise': [0.45, 1800],
   death: [0.45, 1400],
 };
+
+/** The kind of the enemy with id `id`, or null when it is not in the view. */
+function kindOf(v: RunView, id: number): EnemyKind | null {
+  const en = v.enemies;
+  if (!en || id <= 0) return null;
+  for (let i = 0; i < en.count; i++) {
+    if (en.id[i] === id) return ENEMY_KINDS[en.kind[i] as number] ?? null;
+  }
+  return null;
+}
 
 /** Register every sound with the engine (once per engine) and start rendering them. */
 export function defineSounds(audio: AudioEngine): void {
@@ -179,6 +199,10 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
   // What `watch` remembers.
   let telTop = -1;
   let absorbT = 1e9;
+  const landed = new Int32Array(LANDED_RING).fill(-1);
+  let landedHead = 0;
+  let shroudT = 0;
+  let mending = false;
 
   // The crowd beds.
   const hits = new CrowdMeter();
@@ -322,6 +346,11 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
     }
   };
 
+  const hasLanded = (id: number) => {
+    for (let i = 0; i < LANDED_RING; i++) if (landed[i] === id) return true;
+    return false;
+  };
+
   return {
     onEvents(events, count) {
       if (disposed) return;
@@ -379,19 +408,41 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
       let top = telTop;
       for (let i = 0; i < tels.length; i++) {
         const t = tels[i] as Telegraph;
-        if (t.id <= telTop) continue;
-        if (t.id > top) top = t.id;
-        const name = telegraphSound(t);
-        if (!name) continue;
-        // A warning is heard from its side, and never quieter for being far.
-        place(t.x, t.z);
-        cue(name, 1, outPan);
+        if (t.id > telTop) {
+          if (t.id > top) top = t.id;
+          const name = telegraphSound(t, t.kind === 'charge' ? kindOf(v, t.enemyId) : null);
+          if (name) {
+            // A warning is heard from its side, and never quieter for being far.
+            place(t.x, t.z);
+            cue(name, 1, outPan);
+          }
+        }
+        // A ground hazard landing: the stone strikes, the hands come up. Once each.
+        const land = LANDING_SOUND[t.kind];
+        if (land && t.t >= 1 && !hasLanded(t.id)) {
+          landed[landedHead] = t.id;
+          landedHead = (landedHead + 1) % LANDED_RING;
+          place(t.x, t.z);
+          cue(land, outGain, outPan);
+        }
       }
       telTop = top;
       // The hide turned a blow: its clock went back to zero.
       const a = v.bossAbsorbT ?? 1e9;
       if (v.bossPhase > 0 && a < absorbT && a < 0.25) cue('boss.glance');
       absorbT = a;
+      const h = v.hero;
+      if (h) {
+        // The Grave Shroud: sinking into the earth, and coming back up out of it.
+        const u = h.untouchableT;
+        if (u > 0 && shroudT <= 0) cue('shroud.sink');
+        else if (u <= 0 && shroudT > 0 && h.hp > 0) cue('shroud.rise');
+        shroudT = u;
+        // The lantern starts to mend her.
+        const m = h.lanternMend === true;
+        if (m && !mending) cue('mend.lantern');
+        mending = m;
+      }
     },
     setIntensity(night01, life01) {
       if (disposed) return;
@@ -443,6 +494,10 @@ export function createSoundFor(audio: AudioEngine, view: () => ArrayLike<number>
         dawnAt = -1;
         telTop = -1;
         absorbT = 1e9;
+        landed.fill(-1);
+        landedHead = 0;
+        shroudT = 0;
+        mending = false;
         chains.clear();
       }
       hits.reset();

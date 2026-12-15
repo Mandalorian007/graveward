@@ -1,7 +1,7 @@
 import type { AudioEngine } from '@thunderclap-engine/engine/audio';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LUNGE } from '../rules/lunge';
-import type { RunEvent, RunView, Telegraph } from '../rules/types';
+import { ENEMY_KINDS, type RunEvent, type RunView, type Telegraph } from '../rules/types';
 import { BUDGET_BURST, createSoundFor, type Sound } from './index';
 import { HOLD_AFTER } from './mood';
 import { HOLD_BED } from './music';
@@ -271,6 +271,115 @@ describe('createSound', () => {
     run(1.5);
     sound.watch(viewOf([tel(3, 'toll')]));
     expect(named('warn.toll', from).length).toBe(1);
+  });
+
+  it('a thrown stone and the grasping earth warn apart, and each lands once', () => {
+    run(1);
+    const from = clock();
+    const stone = tel(10, 'stone', -8);
+    const earth = tel(11, 'earth', 8);
+    for (let i = 0; i < 90; i++) {
+      // Both wind up over a second, land, then lie there for a while.
+      const t = Math.min(1, i / 60);
+      stone.t = t;
+      earth.t = t;
+      stone.grow = earth.grow = i > 60 ? (i - 60) / 60 : 0;
+      vi.advanceTimersByTime(FRAME);
+      sound.watch(viewOf([stone, earth]));
+      sound.setIntensity(night01, life01);
+    }
+    expect(named('warn.stone', from).length).toBe(1);
+    expect(named('warn.earth', from).length).toBe(1);
+    expect(named('warn.ground', from).length).toBe(0);
+    expect(named('hazard.stone', from).length).toBe(1);
+    expect(named('hazard.earth', from).length).toBe(1);
+    expect((named('hazard.stone', from)[0] as Play).pan).toBeLessThan(-0.3);
+    expect((named('hazard.earth', from)[0] as Play).pan).toBeGreaterThan(0.3);
+    // The landing comes a second after the warning: on the strike.
+    const w = named('warn.stone', from)[0] as Play;
+    const l = named('hazard.stone', from)[0] as Play;
+    expect(l.at - w.at).toBeGreaterThan(0.9);
+    expect(l.at - w.at).toBeLessThan(1.1);
+  });
+
+  it("the Grave Knight's lunge has its own warning, known by who winds it up", () => {
+    run(1);
+    const from = clock();
+    const enemies = {
+      count: 2,
+      id: Uint32Array.from([40, 41]),
+      kind: Uint8Array.from([
+        ENEMY_KINDS.indexOf('grave-knight'),
+        ENEMY_KINDS.indexOf('bell-eater'),
+      ]),
+    };
+    const knight = { ...tel(40, 'charge', -6), r: 1.2, len: 9 };
+    sound.watch({ ...viewOf([knight]), enemies } as unknown as RunView);
+    run(1);
+    const boss = { ...tel(41, 'charge', 6), r: 1.6, len: 14 };
+    sound.watch({ ...viewOf([boss]), enemies } as unknown as RunView);
+    expect(named('warn.charge', from).length).toBe(1);
+    expect(named('warn.heavy', from).length).toBe(1);
+    expect(named('warn.lunge', from).length).toBe(0);
+  });
+
+  it('a blow turned by gear is heard, from the striker, through a spent budget', () => {
+    run(1);
+    const from = clock();
+    const wards: RunEvent[] = [
+      { type: 'ward', by: 'warding-nail', x: -9, z: 0 },
+      { type: 'ward', by: 'veiled-helm', x: 0, z: 0 },
+      { type: 'ward', by: 'honor-guard', x: 9, z: 0 },
+    ];
+    run(3, (f) => {
+      const ev: RunEvent[] = [];
+      for (let i = 0; i < 12; i++) ev.push(hit(i), kill(i));
+      if (f === 30 || f === 90 || f === 150) ev.push(wards[(f - 30) / 60] as RunEvent);
+      return ev;
+    });
+    expect(named('ward.nail', from).length).toBe(1);
+    expect(named('ward.helm', from).length).toBe(1);
+    expect(named('ward.honor', from).length).toBe(1);
+    expect((named('ward.nail', from)[0] as Play).pan).toBeLessThan(-0.3);
+    expect((named('ward.honor', from)[0] as Play).pan).toBeGreaterThan(0.3);
+  });
+
+  it('the Grave Shroud sinks and rises once each, and the lantern mends with one sigh', () => {
+    run(1);
+    const from = clock();
+    const hero = { untouchableT: 0, hp: 20, hpMax: 100, lanternMend: false };
+    const look = () => sound.watch({ ...viewOf([]), hero } as unknown as RunView);
+    const steps = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        vi.advanceTimersByTime(FRAME);
+        look();
+        sound.setIntensity(night01, life01);
+      }
+    };
+    steps(10);
+    hero.untouchableT = 2;
+    steps(60);
+    hero.untouchableT = 0;
+    steps(30);
+    expect(named('shroud.sink', from).length).toBe(1);
+    expect(named('shroud.rise', from).length).toBe(1);
+    // Mending starts: one sound, however long it goes on.
+    hero.lanternMend = true;
+    steps(120);
+    expect(named('mend.lantern', from).length).toBe(1);
+    // In and out of the light at once is not a nag.
+    for (let k = 0; k < 6; k++) {
+      hero.lanternMend = k % 2 === 0 ? false : true;
+      steps(10);
+    }
+    expect(named('mend.lantern', from).length).toBe(1);
+    // A hero who dies under the earth does not rise.
+    hero.untouchableT = 2;
+    steps(10);
+    hero.hp = 0;
+    hero.untouchableT = 0;
+    steps(10);
+    expect(named('shroud.rise', from).length).toBe(1);
   });
 
   it('the hide turning a blow clangs', () => {

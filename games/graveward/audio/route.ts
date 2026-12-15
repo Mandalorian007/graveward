@@ -4,7 +4,15 @@
  */
 import { SKILLS } from '../content/skills';
 import { LUNGE } from '../rules/lunge';
-import type { EnemyKind, RunEvent, Shrine, SkillId, StateId, Telegraph } from '../rules/types';
+import type {
+  EnemyKind,
+  RunEvent,
+  Shrine,
+  SkillId,
+  StateId,
+  Telegraph,
+  WardBy,
+} from '../rules/types';
 import type { SoundName } from './bank';
 
 export interface Cue {
@@ -131,16 +139,43 @@ export const TELEGRAPH_SOUND: Readonly<Record<Telegraph['kind'], SoundName | nul
   charge: 'warn.heavy',
   toll: 'warn.toll',
   rise: null,
-  stone: 'warn.ground',
-  earth: 'warn.ground',
+  stone: 'warn.stone',
+  earth: 'warn.earth',
 };
 
 /**
- * The sound of a windup that has just begun, or null. A wraith's lunge is a `charge` of the
- * lunge's own length (`rules/lunge.ts`); every other charge is a heavy one.
+ * What a windup sounds like when it lands, for the ground hazards (the stone striking, the hands
+ * coming up). The others land on the hero, and `hurt` is their sound.
  */
-export function telegraphSound(t: Telegraph): SoundName | null {
-  if (t.kind === 'charge' && t.len === LUNGE.len && t.r === LUNGE.halfWidth) return 'warn.lunge';
+export const LANDING_SOUND: Readonly<Record<Telegraph['kind'], SoundName | null>> = {
+  cleave: null,
+  slam: null,
+  charge: null,
+  toll: null,
+  rise: null,
+  stone: 'hazard.stone',
+  earth: 'hazard.earth',
+};
+
+/** What turned a blow, in sound. */
+export const WARD_SOUND: Readonly<Record<WardBy, SoundName>> = {
+  'warding-nail': 'ward.nail',
+  'veiled-helm': 'ward.helm',
+  'honor-guard': 'ward.honor',
+};
+
+/**
+ * The sound of a windup that has just begun, or null. `by` is the kind of the one winding it up
+ * when it is known. A Grave Knight's charge is its lunge; a wraith's lunge is a `charge` of the
+ * lunge's own length (`rules/lunge.ts`); the Bell-Eater's charge is a heavy one.
+ */
+export function telegraphSound(t: Telegraph, by: EnemyKind | null = null): SoundName | null {
+  if (t.kind === 'charge') {
+    if (by === 'grave-knight') return 'warn.charge';
+    if (by === 'wraith' || (by === null && t.len === LUNGE.len && t.r === LUNGE.halfWidth)) {
+      return 'warn.lunge';
+    }
+  }
   return TELEGRAPH_SOUND[t.kind];
 }
 
@@ -267,6 +302,11 @@ export function routeEvent(
       return 1;
     case 'death':
       set(a, 'death', 1, 1, 0, 0, false);
+      return 1;
+    case 'ward':
+      // It happened to the hero: heard from the striker's side, at full level.
+      set(a, WARD_SOUND[e.by], 1, 1, e.x, e.z, true);
+      a.full = true;
       return 1;
     default: {
       // Compile-time proof that every `RunEvent` is routed: a new variant fails to typecheck here.

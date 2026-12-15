@@ -334,14 +334,17 @@ export const BANK = {
     0.55,
     1,
   ),
-  /** Fence Line: iron tearing up through the earth, picket after picket. */
+  /**
+   * Fence Line: iron tearing up through the earth, picket after picket. The pickets clank short
+   * and dry: a long ring would be Pinned's struck iron, and Pinned's tick speaks when they pin.
+   */
   'cast.fence': sfx(
     spec(0.5, [
       { source: noise('brown', 301), env: env(0.02, 0.3), filter: lp(520), gain: 0.7 },
       ...[0, 0.04, 0.08, 0.12, 0.16].map(
         (t, i): Layer => ({
-          source: sine(1180 + i * 130, { fm: { ratio: 2.41, index: 2.2, indexEnd: 0 } }),
-          env: pluck(0.11, 0.002),
+          source: sine(1180 + i * 130, { fm: { ratio: 2.41, index: 1.4, indexEnd: 0 } }),
+          env: pluck(0.045, 0.002),
           start: t,
           gain: 0.34,
           pan: (i - 2) * 0.22,
@@ -599,12 +602,12 @@ export const BANK = {
     0.28,
     2,
   ),
-  /** A picket going in: iron through old bone. */
+  /** A picket going in: iron through old bone, a dry clank with no ring. */
   'hit.fence': sfx(
     spec(0.18, [
       {
-        source: sine(820, { fm: { ratio: 2.41, index: 1.8, indexEnd: 0 } }),
-        env: pluck(0.07, 0.002),
+        source: sine(820, { fm: { ratio: 2.41, index: 1.2, indexEnd: 0 } }),
+        env: pluck(0.035, 0.002),
         gain: 0.5,
       },
       { source: noise('pink', 331), env: pluck(0.05), filter: bp(900, 1.2), gain: 0.6 },
@@ -1402,33 +1405,119 @@ export const BANK = {
     2,
   ),
   /**
-   * The ground is marked: a thrown headstone's circle or the grasping earth. Four dry ticks
-   * climbing through the one-second warning, the last on the strike, so the ear counts down with
-   * the dark cut closing on the ring. Clicks, not tones: nothing a state's voice owns.
+   * A Brute wrenches up a headstone and hurls it at where you will be (`STONE.time`, 1 s). Stone
+   * grinding out of the earth, then a whistle falling toward you as it flies, and three bright
+   * stone clacks counting down to the strike. Falling pitch: it comes from above.
    */
-  'warn.ground': sfx(
-    spec(1.05, [
-      ...[0, 0.32, 0.6, 0.84].map(
+  'warn.stone': sfx(
+    spec(1.02, [
+      { source: crackle(110, 501, 0.006), env: env(0.04, 0.26), filter: bp(760, 1.2), gain: 0.7 },
+      { source: noise('brown', 502), env: env(0.05, 0.25), filter: lp(520), gain: 0.5 },
+      {
+        source: noise('white', 503),
+        env: env(0.62, 0.08),
+        start: 0.3,
+        filter: bp(2900, 9, 950),
+        gain: 0.75,
+      },
+      {
+        source: sine(1240, { freqEnd: 590 }),
+        env: env(0.6, 0.08),
+        start: 0.3,
+        gain: 0.09,
+      },
+      ...[0.36, 0.62, 0.86].map(
         (start, i): Layer => ({
-          source: noise('white', 475 + i),
-          env: env(0.002, 0.035),
-          filter: bp(1400 + 650 * i, 6),
+          source: noise('white', 504 + i),
+          env: env(0.002, 0.03),
+          filter: bp(2300 + 500 * i, 5),
           start,
-          gain: 0.55 + 0.15 * i,
+          gain: 0.5 + 0.15 * i,
         }),
       ),
-      {
-        source: osc('triangle', 300, { freqEnd: 720 }),
-        env: env(0.8, 0.1),
-        filter: lp(1600),
-        gain: 0.12,
-      },
     ]),
     { minGap: 0.25, burst: 3, window: 1.2 },
     3,
     0.45,
     0.5,
     3,
+  ),
+  /**
+   * The grasping earth: a patch of ground is about to open (`EARTH.windup`, 1 s). Knocking from
+   * under the ground, four muffled blows coming closer, over a rumble rising out of the dirt and
+   * a trickle of soil. Rising, low and dull: it comes from below.
+   */
+  'warn.earth': sfx(
+    spec(1.02, [
+      ...[0, 0.32, 0.6, 0.84].map(
+        (start, i): Layer => ({
+          source: sine(178 - 6 * i, { freqEnd: 112 }),
+          env: pluck(0.07, 0.003),
+          start,
+          gain: 0.45 + 0.17 * i,
+        }),
+      ),
+      ...[0, 0.32, 0.6, 0.84].map(
+        (start, i): Layer => ({
+          source: noise('pink', 511 + i),
+          env: env(0.003, 0.05),
+          filter: lp(720 + 160 * i),
+          start,
+          gain: 0.5 + 0.15 * i,
+        }),
+      ),
+      { source: noise('brown', 515), env: env(0.85, 0.12), filter: lp(160, 520), gain: 0.5 },
+      { source: crackle(45, 516, 0.004), env: env(0.8, 0.1), filter: hp(1600), gain: 0.25 },
+    ]),
+    { minGap: 0.25, burst: 3, window: 1.2 },
+    3,
+    0.5,
+    0.4,
+    3,
+  ),
+  /**
+   * A Grave Knight braces to lunge down its lane (`KNIGHT.lungeWindup`, 1 s). Iron boots
+   * stamping faster and faster, a blade dragged along the lane rising to a hiss, and a rush of
+   * air as it drives. Struck armour, not a ring: no state's iron.
+   */
+  'warn.charge': sfx(
+    spec(1.16, [
+      ...[0, 0.3, 0.52, 0.68, 0.8, 0.89].map(
+        (start, i): Layer => ({
+          source: noise('white', 521 + i),
+          env: pluck(0.045, 0.002),
+          filter: [bp(1900, 2.5), hp(500)],
+          start,
+          gain: 0.4 + 0.08 * i,
+        }),
+      ),
+      ...[0, 0.3, 0.52, 0.68, 0.8, 0.89].map(
+        (start, i): Layer => ({
+          source: sine(140 - 6 * i, { freqEnd: 84 }),
+          env: pluck(0.08, 0.002),
+          start,
+          gain: 0.4 + 0.06 * i,
+        }),
+      ),
+      {
+        source: noise('white', 528),
+        env: env(0.88, 0.06),
+        filter: bp(800, 9, 3600),
+        gain: 0.55,
+      },
+      {
+        source: noise('pink', 529),
+        env: env(0.02, 0.18),
+        start: 0.96,
+        filter: lp(2600),
+        gain: 0.7,
+      },
+    ]),
+    { minGap: 0.4, burst: 2, window: 1.6 },
+    3,
+    0.55,
+    0.5,
+    2,
   ),
   /** The Bell-Eater swings its bell back: the toll heard backwards, swelling to the strike. */
   'warn.toll': sfx(
@@ -1502,6 +1591,164 @@ export const BANK = {
     { minGap: 5 },
     3,
     0.5,
+    0,
+    1,
+  ),
+
+  // ---- the ground hazards landing (heard once each, where they land) -----------
+  /** A thrown headstone strikes: a heavy stone thud, a crack and chips scattering. */
+  'hazard.stone': sfx(
+    spec(0.5, [
+      { source: sine(92, { freqEnd: 48 }), env: pluck(0.2), gain: 0.8 },
+      {
+        source: osc('triangle', 196, { freqEnd: 120 }),
+        env: pluck(0.1),
+        filter: lp(900),
+        gain: 0.5,
+      },
+      { source: noise('white', 531), env: pluck(0.07), filter: bp(1700, 1.1), gain: 0.8 },
+      { source: crackle(220, 532, 0.003), env: env(0.005, 0.22), filter: bp(3200, 1), gain: 0.5 },
+    ]),
+    { minGap: 0.12, burst: 3, window: 1 },
+    2,
+    0.5,
+    0.8,
+    3,
+  ),
+  /**
+   * The grasping earth erupts: soil bursting up, bony fingers clattering as they close, and a
+   * low groan of the buried dead under it.
+   */
+  'hazard.earth': sfx(
+    spec(0.85, [
+      { source: noise('brown', 541), env: env(0.006, 0.35), filter: lp(1100, 300), gain: 0.75 },
+      { source: crackle(170, 542, 0.005), env: env(0.02, 0.5), filter: bp(2100, 1.3), gain: 0.6 },
+      {
+        source: osc('sawtooth', 104, { freqEnd: 92, vibrato: { rate: 6, depth: 25 } }),
+        env: env(0.06, 0.55),
+        filter: [bp(480, 3), hp(120)],
+        gain: 0.4,
+      },
+    ]),
+    { minGap: 0.15, burst: 3, window: 1 },
+    2,
+    0.5,
+    0.6,
+    3,
+  ),
+
+  // ---- what your gear and the lantern do for you --------------------------
+  /**
+   * The Warding Nail turns a blow: a hard wooden tock, the blow glancing off with a short swish.
+   * Its striker is Pinned, and Pinned's own tick says so; this is the blow that missed you.
+   */
+  'ward.nail': sfx(
+    spec(0.36, [
+      { source: noise('white', 551), env: pluck(0.02, 0.001), filter: bp(3100, 2), gain: 0.7 },
+      { source: osc('triangle', 560, { freqEnd: 470 }), env: pluck(0.06), gain: 0.5 },
+      { source: noise('pink', 552), env: env(0.01, 0.22), filter: bp(1500, 2, 520), gain: 0.5 },
+    ]),
+    GATE.event,
+    3,
+    0.5,
+    0.5,
+    2,
+  ),
+  /** The Veiled Helm: an elite's first blow passes through the veil, a cloth flutter and a slow beating tone. */
+  'ward.helm': sfx(
+    spec(0.6, [
+      { source: noise('pink', 561), env: env(0.02, 0.4), filter: bp(760, 2, 380), gain: 0.35 },
+      { source: sine(740), env: env(0.03, 0.5), gain: 0.3 },
+      { source: sine(746), env: env(0.03, 0.5), gain: 0.3, pan: 0.3 },
+    ]),
+    GATE.event,
+    3,
+    0.45,
+    0.3,
+    2,
+  ),
+  /** The pallbearers' Honor Guard catches the blow on the coffin: two dull wooden knocks. */
+  'ward.honor': sfx(
+    spec(0.4, [
+      {
+        source: osc('triangle', 208, { freqEnd: 150 }),
+        env: pluck(0.09),
+        filter: lp(1200),
+        gain: 0.6,
+      },
+      {
+        source: osc('triangle', 196, { freqEnd: 140 }),
+        env: pluck(0.08),
+        start: 0.09,
+        filter: lp(1100),
+        gain: 0.45,
+      },
+      { source: noise('pink', 571), env: pluck(0.05), filter: bp(1000, 1.5), gain: 0.5 },
+      {
+        source: noise('pink', 572),
+        env: pluck(0.05),
+        start: 0.09,
+        filter: bp(900, 1.5),
+        gain: 0.4,
+      },
+    ]),
+    GATE.event,
+    3,
+    0.5,
+    0.4,
+    2,
+  ),
+  /**
+   * The Grave Shroud: you sink into the earth. Soil pouring in and closing over, the world going
+   * muffled (a filter falling away), a slow sinking tone.
+   */
+  'shroud.sink': sfx(
+    spec(1.2, [
+      { source: noise('brown', 581), env: env(0.05, 1.0), filter: lp(1800, 160), gain: 0.8 },
+      { source: crackle(90, 582, 0.005), env: env(0.05, 0.7), filter: lp(2400, 500), gain: 0.4 },
+      { source: sine(165, { freqEnd: 82 }), env: env(0.08, 1.0), gain: 0.35 },
+    ]),
+    { minGap: 1 },
+    3,
+    0.55,
+    0,
+    1,
+  ),
+  /** The Grave Shroud lets go: you break back up through the soil, and can be hurt again. */
+  'shroud.rise': sfx(
+    spec(0.7, [
+      { source: noise('brown', 591), env: env(0.25, 0.35), filter: lp(240, 1900), gain: 0.7 },
+      { source: crackle(140, 592, 0.004), env: env(0.2, 0.3), filter: bp(1800, 1), gain: 0.45 },
+      {
+        source: noise('white', 593),
+        env: env(0.03, 0.2),
+        start: 0.3,
+        filter: bp(1100, 2),
+        gain: 0.4,
+      },
+      { source: sine(82, { freqEnd: 165 }), env: env(0.25, 0.3), gain: 0.3 },
+    ]),
+    { minGap: 1 },
+    3,
+    0.5,
+    0,
+    1,
+  ),
+  /**
+   * The Lamplighter steps into candlelight hurt, and her lantern starts to mend her: a soft
+   * glass hum settling up a semitone into C and G (a sigh that resolves), and a breath of air.
+   * Sines, not Candlelight's warm triangles in D.
+   */
+  'mend.lantern': sfx(
+    spec(1.3, [
+      { source: sine(494, { freqEnd: 523.25 }), env: env(0.3, 0.9), gain: 0.4 },
+      { source: sine(784), env: env(0.5, 0.75), gain: 0.2 },
+      { source: sine(1046.5), env: env(0.45, 0.7), gain: 0.07 },
+      { source: noise('pink', 601), env: env(0.3, 0.7), filter: bp(1700, 2), gain: 0.18 },
+    ]),
+    { minGap: 4 },
+    3,
+    0.35,
     0,
     1,
   ),
@@ -2056,7 +2303,9 @@ export const TIER_COUNT = 7;
 
 function tierOf(name: string): number {
   if (
-    /^(hurt|warn\.|low\.life|level|boss\.|elite\.rise|death|dawn|dusk|horde|union|vow)/.test(name)
+    /^(hurt|warn\.|hazard\.|ward\.|shroud\.|mend\.|low\.life|level|boss\.|elite\.rise|death|dawn|dusk|horde|union|vow)/.test(
+      name,
+    )
   )
     return TIER.must;
   if (/^chain\..*\.first$/.test(name) || name === 'kill.knight') return TIER.must;

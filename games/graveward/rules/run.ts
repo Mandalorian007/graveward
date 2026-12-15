@@ -541,6 +541,7 @@ export function createSim(opts: RunOptions): {
     hv.guard01 = h.guard;
     hv.hurtT = h.hurtT;
     hv.untouchableT = h.shroudT;
+    if (w.cls.lantern) hv.lanternMend = w.heroLit && h.hp > 0 && h.hp < h.hpMax;
     view.bossPhase = w.bossPhase;
     view.bossHide01 =
       w.bossId !== 0 && w.bossHideMax > 0 ? Math.min(1, w.bossHide / w.bossHideMax) : 1;
