@@ -330,6 +330,49 @@ describe('HUD', () => {
     expect(spawn).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps damage numbers out from under the gained-item note, as wide as it really is', () => {
+    // An upright phone: the note takes 72% of the width and runs down to 45% of the height,
+    // far past the 27% toast band. A number at (0.7, 0.4) sits under it.
+    const run = (measured: boolean) => {
+      const { layer, spawn, view } = setup();
+      const gain = layer.querySelector<HTMLElement>('.gw-gain')!;
+      const root = layer.querySelector<HTMLElement>('.gw-hud')!;
+      if (measured) {
+        root.getBoundingClientRect = () => new DOMRect(0, 0, 390, 844);
+        gain.getBoundingClientRect = () => new DOMRect(390 - 281, 84, 281, 0.45 * 844 - 84);
+      }
+      const vp = new Float32Array(16);
+      vp[0] = 1;
+      vp[9] = -1;
+      vp[15] = 1;
+      const cam = { viewProjection: vp, screen: CAM.screen };
+      view.update(model({ keepsakes: [], gear: {}, rites: [] }), cam);
+      view.update(model({ keepsakes: [{ id: 'tallow', rank: 1 }], gear: {}, rites: [] }), cam);
+      expect(gain.hasAttribute('data-show')).toBe(true);
+      const hit: RunEvent = {
+        type: 'hit',
+        enemyId: 1,
+        x: 0.4,
+        z: -0.2,
+        amount: 10,
+        crit: false,
+        skill: null,
+      };
+      view.onEvents([hit], 1, cam);
+      const now = vi.spyOn(performance, 'now');
+      for (let i = 0; i < 4; i++) {
+        clockMs += 100;
+        now.mockReturnValue(clockMs);
+        view.update(model({ keepsakes: [{ id: 'tallow', rank: 1 }], gear: {}, rites: [] }), cam);
+      }
+      now.mockRestore();
+      return spawn.mock.calls.length;
+    };
+    // Unmeasured (no layout), the band is the narrow one and the number is drawn; measured, not.
+    expect(run(false)).toBe(1);
+    expect(run(true)).toBe(0);
+  });
+
   it('says one number per target, small for a chip, and a chain payoff in its state colour', () => {
     const { spawn, view } = setup();
     view.update(model(), CAM);

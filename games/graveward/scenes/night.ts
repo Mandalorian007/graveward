@@ -241,10 +241,19 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
 
   /**
    * Dev builds only: where the warden and the camera's focus are, for the scripts that measure
-   * how much of him is in view (`window.__gwCam`). Nothing reads it in a production build.
+   * how much of him is in view (`window.__gwCam`), and the window shape the rules were last told
+   * (`shape`). Nothing reads it in a production build.
    */
   const devCam = import.meta.env.DEV
-    ? { x: 0, z: 0, fx: 0, fz: 0, dist: CAM_DIST, warden: art.warden }
+    ? {
+        x: 0,
+        z: 0,
+        fx: 0,
+        fz: 0,
+        dist: CAM_DIST,
+        warden: art.warden,
+        shape: { aspect: 16 / 9, pull: 1 },
+      }
     : null;
   if (devCam) (window as unknown as { __gwCam?: typeof devCam }).__gwCam = devCam;
 
@@ -258,6 +267,9 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
     viewH = typeof window === 'undefined' ? 0 : window.innerHeight;
     const aspect = width / Math.max(1, height);
     pull = framePull(aspect, CAM_DIST);
+    // The rules raise the dead just past the edge of this window, not of a 16:9 one.
+    run.setView?.({ aspect, pull });
+    if (devCam) devCam.shape = { aspect, pull };
     // Far enough for the pulled-back camera to see the far fence on an upright phone.
     ctx.camera.setPerspective(NIGHT_FOV, aspect, 0.5, 160 * pull);
     if (!framed) {

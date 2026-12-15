@@ -113,6 +113,15 @@ test.describe('an upright phone', () => {
     );
     expect(bb).toBeLessThanOrEqual(2);
 
+    // The rules were told the phone's shape, so the dead rise past its edges, not a 16:9 one's.
+    const shape = await page.evaluate(
+      () =>
+        (window as unknown as { __gwCam: { shape: { aspect: number; pull: number } } }).__gwCam
+          .shape,
+    );
+    expect(shape.aspect).toBeCloseTo(390 / 844, 2);
+    expect(shape.pull).toBeGreaterThan(2);
+
     // The warden stands near the middle, clear of every HUD block.
     const hero = await heroBox(page);
     expect(Math.abs(hero.x + hero.w / 2 - 195)).toBeLessThan(60);

@@ -18,7 +18,6 @@
 import { NIGHT_STAGES } from '../content/night';
 import { K_BRUTE, K_SHAMBLER, KIND_STATS, PHASE_ACTIVE } from './enemies';
 import type { Telegraph } from './types';
-import { screenReach } from './view';
 import { HERO, type World } from './world';
 
 export const STONE = {
@@ -232,7 +231,7 @@ export class Hazards {
       const dx = v.x[i]! - h.x;
       const dz = v.z[i]! - h.z;
       if (dx * dx + dz * dz < STONE.near * STONE.near) continue;
-      if (screenReach(dx, dz) > STONE.screen) continue;
+      if (w.frame.reach(dx, dz) > STONE.screen) continue;
       // Where you will be when it lands, if you keep walking as you are; inside the fence.
       let lx = h.x + this.velX * STONE.lead;
       let lz = h.z + this.velZ * STONE.lead;

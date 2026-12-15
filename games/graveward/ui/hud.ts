@@ -521,8 +521,26 @@ export function buildHud(ctx: HudCtx): HudView {
   // ----- bands
   const win = doc.defaultView;
   let bands: HudBands = bandsFor(win?.innerHeight ?? 0);
+  /**
+   * The bands with the toast band where the gained-item note really is while it shows: on an
+   * upright phone it is far wider than `toastWidth` (style.ts lets it take 72% of the width), so
+   * numbers and the pointer keep out of the note itself, not out of a narrower band beside it.
+   * One object, refilled when the note shows, hides or the window changes.
+   */
+  const live: { -readonly [K in keyof HudBands]: HudBands[K] } = { ...bands };
+  const fitToast = () => {
+    Object.assign(live, bands);
+    if (gainLeft <= 0) return;
+    const r = gain.getBoundingClientRect();
+    const f = root.getBoundingClientRect();
+    if (r.width <= 0 || f.width <= 0 || f.height <= 0) return;
+    // Measured from its width, not its left: it slides in from the right as it shows.
+    live.toastWidth = Math.max(bands.toastWidth, r.width / f.width);
+    live.toastBottom = Math.max(bands.toastBottom, (r.bottom - f.top) / f.height);
+  };
   const onResize = () => {
     bands = bandsFor(win?.innerHeight ?? 0);
+    fitToast();
   };
   win?.addEventListener('resize', onResize);
 
@@ -570,7 +588,7 @@ export function buildHud(ctx: HudCtx): HudView {
       if (y01 > bands.bottom) return true;
       if ((lineLeft > 0 || tagLeft > 0) && y01 - FLOAT_RISE < bands.bannerBottom) return true;
     }
-    if (gainLeft > 0 && x01 > 1 - bands.toastWidth && y01 - FLOAT_RISE < bands.toastBottom)
+    if (gainLeft > 0 && x01 > 1 - live.toastWidth && y01 - FLOAT_RISE < live.toastBottom)
       return true;
     if (!big && off < HERO_BOX_X && y01 > HERO_BOX_TOP && y01 < HERO_BOX_BOTTOM) return true;
     return false;
@@ -722,6 +740,7 @@ export function buildHud(ctx: HudCtx): HudView {
     gainText.textContent = text;
     flag(gain, 'show', true);
     gainLeft = GAIN_SECONDS;
+    fitToast();
   }
 
   function slotOf(id: SkillId): SlotEls | null {
@@ -1147,14 +1166,17 @@ export function buildHud(ctx: HudCtx): HudView {
       ran += dt;
       if (gainLeft > 0) {
         gainLeft -= dt;
-        if (gainLeft <= 0) flag(gain, 'show', false);
+        if (gainLeft <= 0) {
+          flag(gain, 'show', false);
+          fitToast();
+        }
       }
       // The first night's prompts run on the night's clock (they wait while a panel is open),
       // and "moved" is the view moving: the camera follows the Warden.
       const gdt = lastTime < 0 ? 0 : Math.max(0, Math.min(0.25, hud.time - lastTime));
       lastTime = hud.time;
       const vp = camera.viewProjection;
-      pointer.update(dt, bossView, vp, bands);
+      pointer.update(dt, bossView, vp, live);
       const cx = vp[12] ?? 0;
       const cy = vp[13] ?? 0;
       const moved = Math.abs(cx - camX) + Math.abs(cy - camY) > 1e-4;
