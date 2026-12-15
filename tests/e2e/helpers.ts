@@ -25,6 +25,8 @@ export interface GwState {
   elites: number;
   boss: number;
   death: string | null;
+  heroClass: string;
+  startSkill: string;
   paused: boolean;
 }
 
@@ -80,6 +82,17 @@ export async function armed(page: Page, kind: string): Promise<Locator> {
 /** A button by the words on it. */
 export const button = (page: Page, name: string | RegExp): Locator =>
   page.getByRole('button', { name });
+
+/**
+ * From the title: "Begin the night", then the class choice (the Warden unless `who` is given).
+ * The night is open when this returns.
+ */
+export async function beginNight(page: Page, who: 'warden' | 'lamplighter' = 'warden') {
+  await button(page, 'Begin the night').click();
+  const choice = await armed(page, 'class');
+  await choice.locator(`[data-class="${who}"]`).click();
+  await expect(screen(page, 'night')).toBeAttached();
+}
 
 /** Dev server: answer every choice from now on as the rules bot would, without the panels. */
 export function autoPick(page: Page): Promise<void> {

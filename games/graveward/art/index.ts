@@ -11,8 +11,9 @@
 import { PostStack } from '@thunderclap-engine/engine/post';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { GwCtx } from '../game/ctx';
-import type { RunView } from '../rules/types';
+import type { ClassId, RunView } from '../rules/types';
 import { type Crowd, createCrowd } from './dead';
+import { createLamplighter, type Lamplighter } from './lamplighter';
 import {
   ART_POINT_LIGHTS,
   BRAZIER_POWER,
@@ -40,6 +41,15 @@ export interface WorldArtParts extends WorldArt {
   readonly yard: Yard;
   readonly crowd: Crowd;
   readonly warden: Warden;
+  /**
+   * Which class's body the hero is drawn with. The Warden's (the default) is the path the night
+   * has always taken; any other class's model is built the first time it is asked for.
+   */
+  heroClass: ClassId;
+  /** The Lamplighter's model, once `heroClass` has asked for it; null before. */
+  readonly lamplighter: Lamplighter | null;
+  /** A skill has cast: the hero's model makes its cast gesture, if it has one. */
+  heroCast(): void;
   readonly night: NightLights;
   /** Whether to draw the Warden (the title backdrop hides him). */
   showHero: boolean;
@@ -84,12 +94,20 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
   let lastTime = Number.NaN;
   let dawn = 0;
   let sawBell = false;
+  let lamplighter: Lamplighter | null = null;
 
   const art: WorldArtParts = {
     yard,
     crowd,
     warden,
     night,
+    heroClass: 'warden',
+    get lamplighter() {
+      return lamplighter;
+    },
+    heroCast() {
+      if (art.heroClass === 'lamplighter') lamplighter?.cast();
+    },
     showHero: true,
     dawnOverride: -1,
     get dawn() {
@@ -131,7 +149,17 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
       }
 
       const hero = view.hero;
-      if (art.showHero) {
+      if (art.showHero && art.heroClass === 'lamplighter') {
+        lamplighter ??= createLamplighter(renderer);
+        lamplighter.draw(frame, hero, dt);
+        // The ground finds the hero by this light (see `yard.ts`), so it stays where it is for
+        // every class. Her own light is the lantern, pushed after it.
+        heroPos[0] = hero.x - 0.7;
+        heroPos[1] = 2.9;
+        heroPos[2] = hero.z + 0.7;
+        lights.points.push(heroLight);
+        lights.points.push(lamplighter.lamp);
+      } else if (art.showHero) {
         warden.draw(frame, hero, dt);
         // His light hangs over him, a little toward the camera, so it falls on the side the
         // player sees and pools on the ground at his feet. It never flickers.
@@ -213,6 +241,7 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
       yard.dispose();
       crowd.dispose();
       warden.dispose();
+      lamplighter?.dispose();
     },
   };
   return art;

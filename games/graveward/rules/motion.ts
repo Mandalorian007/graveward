@@ -107,7 +107,7 @@ export function moveHero(w: World, input: RunInput, dt: number): void {
   }
   const len = Math.hypot(mx, mz);
   const pushing = len > 0.05;
-  const speed = HERO.speed * w.mods.moveSpeed;
+  const speed = w.cls.speed * w.mods.moveSpeed;
   // Walking velocity eases toward the stick: a few frames to full speed, fewer to stop.
   const k = pushing ? speed / Math.max(1, len) : 0;
   // (Integrated exactly, so one long step and many short ones walk the same distance.)
@@ -182,6 +182,11 @@ export function moveEnemies(w: World, dt: number): void {
   const h = w.hero;
   const decay = Math.exp(-6 * dt);
   const q = w.q0;
+  // The Lamplighter's lantern: the dead inside its light walk slower (their own pace only;
+  // knocks and pushes are not slowed).
+  const lantern = w.cls.lantern;
+  const lampReach = lantern ? lantern.reach : 0;
+  const lampPace = lantern ? 1 - lantern.slow : 1;
   for (let i = 0; i < v.count; i++) {
     const kind = v.kind[i]!;
     const stats = KIND_STATS[kind]!;
@@ -223,7 +228,7 @@ export function moveEnemies(w: World, dt: number): void {
     let vx = 0;
     let vz = 0;
     if (!pinned && !stunned) {
-      const sp = en.speed[i]!;
+      const sp = dist <= lampReach ? en.speed[i]! * lampPace : en.speed[i]!;
       vel.x = (dx / dist) * sp;
       vel.z = (dz / dist) * sp;
       v.yaw[i] = Math.atan2(dx, dz);

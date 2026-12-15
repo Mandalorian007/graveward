@@ -778,3 +778,43 @@ Captures: `screens/local/w3-map2/tour-s5-*.png` and `s{1,2,3}-*.png`. The Warden
 - **Pacing:** the "last minute costs a walking warden life" test turns on a median of a few nights; it is 0.47 on main and moved to 0.75 from one stone or a lap change. It needs more nights or a margin.
 - **Fx:** `fx/hero.test.ts` sits near SHARE_MAX on some seeds (0.27 on seed 4 at one point; main failed seeds 2 and 3 with six seeds). The on-top skill shapes (ring, beam, arc, sector, lane) are not covered by the hero guard.
 - **HUD / summary:** there is no minimap; the pointer carries finding. `placeWords` could name the district ("in the mere").
+
+## 2026-12-14: Wave 4, the Lamplighter (w4-class)
+
+A second hero, and a class-select step before the night. Captures are in `screens/local/w4-class/`, which is git-ignored.
+
+### Her body
+- **Lamp-oil green cloth, `#4f7322` (hue ~87)** (`LAMP_HEX` in `art/palette.ts`). It sits at least 45° from every state hue (grave 160, candlelight 30) and from the Warden's violet. It stays dark and low in chroma, so it cannot read as Fresh graves' soul green. Violet stays his alone.
+- She has a long coat, a hood, a satchel and a pole lantern. Her one light is a warm point light from the lantern, coloured `FIRE.brazierLight` like the yard's braziers and not a state colour. On a 'cast' she makes a short raise-the-lantern gesture (`art.heroCast()`).
+- **On the ground:** a pale-ash footing ring like his, plus a thin warm ring at the lantern's reach (`CLASSES.lamplighter.lantern.reach`). That second ring is the truth of the rule: the dead inside it walk slower.
+- Turnarounds (`turn-{warden,lamplighter}-{0,90,180,270}.png`): at every facing she reads as a different person from him, with a different colour, shape and light.
+
+### The class choice (`ui/classes.ts`, `scenes/backdrop.ts`, `scenes/title.ts`)
+- "Who walks tonight" has two cards: the school, the name, one feel line, Life and pace, the skills she can begin with, and the passive in plain words. The backdrop camera eases in close on the focused class, and the figure turns slowly.
+- Keys: arrows/Tab, Enter, 1 and 2, Esc goes back. When the pointer is over a card, that card takes the focus, so only one card is lit.
+- Wide screens put the figure on the left and the cards on the right. Tall screens put the heading at the top, the picture band in the middle and the cards in a row at the bottom. The camera centres the figure when the window is portrait (decided from the window, because the canvas is letterboxed to 16:9).
+- Captures: `choice-1366x768-*.png`, `choice-390x844-*.png`, `e2e-choice-*.png`.
+
+### Seen in a browser night (seed 3, bot, `night-lamplighter-s3-*.png`)
+She won: dawn at level 27, 13,825 slain, and the Bell-Eater killed with 76% life left at its worst. She stays findable in the crowd, because the green coat and the lantern light are the only things of that colour.
+
+### Requests
+- None for art. The merge notes are in rules.md.
+
+### Open issues
+- Nothing on screen names the reach ring. A new player sees a warm circle and has to work out that it slows the dead. A first-night hint ("Your lantern slows the dead inside its light") would fix it; that is the UI/onboarding lane.
+- At 390x844 the figure is small, because the picture is a 16:9 band in a tall page.
+- In short landscape (667x375) the cards cover most of the figure.
+
+### Not verified
+- Her body at the moment of death. The night that killed her (seed 7, standing still, "A Wraith's charge" at 1:09) went straight to the end panel at speed 12 (`death-lamplighter-*.png`).
+- Eight-direction captures inside a crowd. Only the four turnaround facings in open ground, plus crowd stills from the bot's night, were taken.
+- Frame rate. Her one extra point light and two ring instances were not measured on an integrated GPU.
+
+## 2026-12-14: the Lamplighter, round 2 (w4-class)
+Captures are in `screens/local/w4-class2/`, which is git-ignored.
+
+- **Her cloth is now warm olive drab, `#6e6a34`** (dark `#3a381e`, light `#a29e84`). It replaces lamp-oil green, which could read as grave green. In OKLab the coat has chroma 0.075 at hue 105, so it sits 60° from grave green (165) and far from UI gold, candle orange and violet. `art/lamplighter.test.ts` checks every entry in OKLab: its distance from each state colour and from gold, its hue gap from violet and from grave green, and a chroma cap. In the 4:00 and 8:00 crowds (`night-1366-240.png`, `night-1366-480.png`) she reads as khaki next to the green grave wisps.
+- **The lantern ring is fainter** (strength 0.3 → 0.22). It is still the brazier's warm light and no state colour. The first time one of the dead walks into it, a one-line hint names it (`night-1366-hint.png`, at 0:02).
+- **Tall screens:** while the class choice is open, the picture band is drawn larger. It is scaled 1.9× and moved up into the empty space under the heading (CSS in `ui/classes.ts`). The camera stands back a little (`scenes/backdrop.ts`: dist 4.8, lift 1.3). At 390x844 she now stands about 330 px tall, hood to hem, lantern pole included (`choice-390-lamp.png`, `choice-390-warden.png`). The cost is softness, because the band's pixels are scaled up.
+- Round 3, with main at 0a55ac7 (`screens/local/w4-class3/`): `choice-1366-lamp.png` (Life 80, and the note that an Ossuary Iron pick is the Warden's), `choice-390-lamp.png`, `ossuary-1366.png`, `night-1366-240.png` (88 of 88) and `night-1366-480.png` (alive at 8:00, level 22). The shared world keeps her figure: the night sets `heroClass` after `worldArt`, and the end's dawn shows whoever walked.

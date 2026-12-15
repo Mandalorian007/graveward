@@ -15,6 +15,7 @@
 import { dailyFor } from '../rules/daily';
 import { afterNight, type RemembranceLine, unlocksFor } from '../rules/ossuary';
 import type {
+  ClassId,
   NightRuleId,
   RunMode,
   RunOptions,
@@ -69,8 +70,13 @@ export interface EndInfo {
 
 export interface FlowScenes<S> {
   title(): S;
-  /** `run`: the mode's extra options for `createRun` (left out on a plain night). */
-  night(opts: { seed: number; unlocks: RunUnlocks; run?: Partial<RunOptions> }): S;
+  /** `classId`: who walks it. `run`: the mode's extra options for `createRun` (left out on a plain night). */
+  night(opts: {
+    seed: number;
+    classId: ClassId;
+    unlocks: RunUnlocks;
+    run?: Partial<RunOptions>;
+  }): S;
   end(info: EndInfo): S;
   /** The codex, opened from the title. */
   codex(): S;
@@ -144,9 +150,20 @@ export class Flow<S> {
     this.plan = { mode: 'night' };
     const s = seed ?? this.opts.newSeed?.() ?? freshSeed();
     this.seedNow = s;
+    const data = this.save.get();
+    const classId = data.settings.heroClass;
     // What the Ossuary holds goes with every night (an empty object when it holds nothing).
-    const unlocks = unlocksFor(this.save.get().ossuary);
-    this.go('night', this.scenes.night({ seed: s, unlocks }));
+    const unlocks = unlocksFor(data.ossuary);
+    this.go('night', this.scenes.night({ seed: s, classId, unlocks }));
+  }
+
+  /** The class choice was made: remember it, then begin the night as that class. */
+  beginAs(classId: ClassId, seed?: number): void {
+    this.save.update((d) => {
+      d.settings.heroClass = classId;
+      return d;
+    });
+    this.begin(seed);
   }
 
   /** The practice yard as set up: nothing the Ossuary holds goes with it, and nothing is kept. */
@@ -154,7 +171,11 @@ export class Flow<S> {
     this.plan = { mode: 'practice', yard };
     const s = seed ?? this.opts.newSeed?.() ?? freshSeed();
     this.seedNow = s;
-    this.go('night', this.scenes.night({ seed: s, unlocks: {}, run: { mode: 'practice', yard } }));
+    const classId = this.save.get().settings.heroClass;
+    this.go(
+      'night',
+      this.scenes.night({ seed: s, classId, unlocks: {}, run: { mode: 'practice', yard } }),
+    );
   }
 
   /**
@@ -169,6 +190,8 @@ export class Flow<S> {
       'night',
       this.scenes.night({
         seed: d.seed,
+        // The class picked last walks the daily night too: the seed, skill and rule are shared.
+        classId: this.save.get().settings.heroClass,
         unlocks: { startSkill: d.skill },
         run: { mode: 'daily', rule: d.rule },
       }),

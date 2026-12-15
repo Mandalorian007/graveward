@@ -98,9 +98,11 @@ test('Up and Down walk every control in settings, sliders included', async ({ pa
   await expect(button(page, 'Back')).toBeFocused();
 });
 
-test('Enter on the title begins the night', async ({ page }) => {
+test('Enter on the title, then Enter on the class choice, begins the night', async ({ page }) => {
   await boot(page, PREVIEW_URL);
   await armed(page, 'title');
+  await tap(page, 'Enter');
+  await armed(page, 'class');
   await tap(page, 'Enter');
   await expect(screen(page, 'night')).toBeAttached();
 });
@@ -109,6 +111,8 @@ test('a night given up shows on the title as the best night', async ({ page }) =
   await boot(page, PREVIEW_URL);
   await armed(page, 'title');
   await expect(panel(page, 'title')).not.toContainText('Best night');
+  await tap(page, 'Enter');
+  await armed(page, 'class');
   await tap(page, 'Enter');
   await expect(screen(page, 'night')).toBeAttached();
   // The night opens on its first choice; the pause menu waits behind it.

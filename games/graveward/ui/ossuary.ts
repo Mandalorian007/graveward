@@ -6,6 +6,7 @@
  *
  * Gold here means "yours", as everywhere in the UI. No state colour is used.
  */
+import { CLASSES, type ClassData } from '../content/classes';
 import { KEEPSAKES } from '../content/keepsakes';
 import {
   OSSUARY,
@@ -29,10 +30,11 @@ import {
   setStartSkill,
   startKeepsakeChoices,
   startSkillChoices,
+  startSkillSuits,
   tierOpen,
   unlocksFor,
 } from '../rules/ossuary';
-import type { KeepsakeId, SkillId } from '../rules/types';
+import type { ClassId, KeepsakeId, SkillId } from '../rules/types';
 import { el } from './dom';
 import { keepsakeGlyph, skillGlyph } from './glyphs';
 import { type PanelCtx, showPanel } from './index';
@@ -41,6 +43,7 @@ import { play, type UiSound } from './shared';
 import { ensureUiStyles } from './style';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const SCHOOL_WORD: Record<string, string> = { iron: 'Iron', candle: 'Candle', bone: 'Bone' };
 const STYLE_ID = 'gw-ossuary-style';
 
 /** The Ossuary's own rules, beside the UI lane's sheet (ui/style.ts is not this lane's). */
@@ -238,8 +241,8 @@ export function nicheStatus(state: OssuaryState, e: OssuaryEntry): string {
 }
 
 /** What buying this niche changes, in numbers or names: the preview under its effect. */
-export function nicheChange(state: OssuaryState, e: OssuaryEntry): string {
-  const n = nightStart(state);
+export function nicheChange(state: OssuaryState, e: OssuaryEntry, cls?: ClassData): string {
+  const n = nightStart(state, cls?.life);
   const g = e.grant;
   switch (g.kind) {
     case 'reroll':
@@ -256,7 +259,11 @@ export function nicheChange(state: OssuaryState, e: OssuaryEntry): string {
       const names = DEALT_SKILLS.filter((id) => SKILLS[id].school === g.school).map(
         (id) => SKILLS[id].name,
       );
-      return `Choose from: ${names.join(', ')}.`;
+      const keeps = cls && cls.id !== 'warden' && cls.school !== g.school;
+      const tail = keeps
+        ? ` For the Warden only: the ${cls.name.replace(/^The /, '')} keeps her own ${SCHOOL_WORD[cls.school]} skill.`
+        : '';
+      return `Choose from: ${names.join(', ')}.${tail}`;
     }
     case 'start-keepsake':
       return `${KEEPSAKES[g.id].name}: ${KEEPSAKES[g.id].ranks[0]}`;
@@ -268,10 +275,12 @@ export function nicheChange(state: OssuaryState, e: OssuaryEntry): string {
 }
 
 /** One plain sentence: what the next night starts with. */
-export function carryLine(state: OssuaryState): string {
-  const n = nightStart(state);
+export function carryLine(state: OssuaryState, cls?: ClassData): string {
+  const n = nightStart(state, cls?.life);
+  const school = cls?.school === 'candle' ? 'a Candle' : 'an Iron';
+  const suits = n.skill && (!cls || startSkillSuits(cls.id, n.skill));
   const parts = [
-    n.skill ? SKILLS[n.skill].name : 'an Iron skill the night chooses',
+    n.skill && suits ? SKILLS[n.skill].name : `${school} skill the night chooses`,
     n.keepsake ? KEEPSAKES[n.keepsake].name : 'no keepsake',
     `${n.rerolls} rerolls`,
     n.banishes === 1 ? '1 banish' : `${n.banishes} banishes`,
@@ -290,12 +299,15 @@ export interface OssuaryPanelOptions {
   onBack(): void;
   sound?(kind: UiSound): void;
   doc?: Document;
+  /** Who walks next (the class picked last): life and the starting school read from it. */
+  heroClass?: ClassId;
 }
 
 export function ossuaryPanel(o: OssuaryPanelOptions): PanelView {
   const doc = o.doc ?? document;
   ensureStyles(doc);
   let state = o.state;
+  const cls = o.heroClass ? CLASSES[o.heroClass] : undefined;
   let selected: string = OSSUARY.find((e) => buyState(state, e.id) === 'ok')?.id ?? OSSUARY[0]!.id;
   /** The niche a touch may buy: the one that was already selected when the finger came down. */
   let armedTap: string | null = null;
@@ -365,7 +377,7 @@ export function ossuaryPanel(o: OssuaryPanelOptions): PanelView {
     detail.dataset.state = st;
     detail.dataset.niche = e.id;
     detail.replaceChildren(el(doc, 'h3', '', e.name), el(doc, 'p', '', e.effect));
-    const change = st === 'owned' ? '' : nicheChange(state, e);
+    const change = st === 'owned' ? '' : nicheChange(state, e, cls);
     if (change) detail.append(el(doc, 'p', 'gw-oss-change', change));
     detail.append(el(doc, 'p', 'gw-oss-status', nicheStatus(state, e)));
     for (const [id, b] of niches) {
@@ -496,6 +508,16 @@ export function ossuaryPanel(o: OssuaryPanelOptions): PanelView {
         row.append(c);
       }
       carry.append(row);
+      if (state.startSkill && cls && !startSkillSuits(cls.id, state.startSkill)) {
+        carry.append(
+          el(
+            doc,
+            'small',
+            '',
+            `For the Warden only: the ${cls.name.replace(/^The /, '')} keeps her own first skill.`,
+          ),
+        );
+      }
     }
     const keeps = startKeepsakeChoices(state);
     if (keeps.length > 0) {
@@ -523,7 +545,7 @@ export function ossuaryPanel(o: OssuaryPanelOptions): PanelView {
     }
     const next = el(doc, 'p', 'gw-oss-next');
     next.dataset.ossuaryNext = '';
-    next.append(el(doc, 'b', '', 'Next night: '), doc.createTextNode(carryLine(state)));
+    next.append(el(doc, 'b', '', 'Next night: '), doc.createTextNode(carryLine(state, cls)));
     carry.append(next);
     if (!emberLit(state) && state.owned.includes('ember')) {
       carry.append(
@@ -650,6 +672,8 @@ function nearest(root: HTMLElement, from: HTMLElement, dx: number, dy: number): 
 export interface OssuaryStore {
   get(): OssuaryState;
   set(next: OssuaryState): void;
+  /** The class picked last, if the save knows one. */
+  heroClass?(): ClassId;
 }
 
 /** Show the Ossuary over the title. Returns a closer. `onClose` runs once it is shut. */
@@ -669,6 +693,7 @@ export function openOssuary(ctx: PanelCtx, store: OssuaryStore, onClose?: () => 
     onBack: shut,
     sound: (kind) => play(ctx, kind),
     doc: ctx.ui.layers.panels.ownerDocument,
+    heroClass: store.heroClass?.(),
   });
   close = showPanel(ctx, view, { label: 'The Ossuary' });
   return shut;

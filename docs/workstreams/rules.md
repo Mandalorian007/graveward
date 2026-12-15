@@ -586,3 +586,88 @@ Gate: `NODE_ENV=development pnpm check` 808/808, `pnpm build` ok, `pnpm test:e2e
 - Word check against every skill, oath and awakened name: the hazards and the dead now share no word with a skill. One near miss left for the PM: the boss "Bell-Eater" shares "bell" with the skill "Passing Bell" (and its "toll" with the chain "Toll for the flame").
 - `fx/hazards.ts`: the earth warning gets its own mark on the top layer (over lane boxes and the crowd): a second ash rim just outside, and eight claws pointing in that lengthen as it fills, with soot under each claw. Ash-white only; no state hue, no violet. The headstone circle stays plain, so the two no longer look alike.
 - Captures (git-ignored), `docs/design/screens/local/w5-earth/`: `before-earth-700/830`, `before-s13-earth-830`, `after-earth-700/830(-b)`, `after-s13-earth-830`. Read cold: before, the seed-13 ring at 8:30 is a plain white circle cut by a Knight's lane; after, the claws read through the lane. When the patch sits right under the Warden among candles, the claws are still partly washed out.
+## 2026-12-14: Wave 4, the Lamplighter (w4-class)
+
+### What the player gets
+- Before the night they choose who walks. **The Warden** is unchanged (iron school, Life 100, speed 5, Guard). **The Lamplighter** is candle school, Life 80, speed 5.4, and begins with Vigil Candles or Passing Bell. Her passive is **Lantern**: the dead within 3.4 m walk 25% slower, and candlelight she stands in mends her at 1.5 life a second.
+- All of it is data in `content/classes.ts` (`CLASSES`, `CLASS_ORDER`, `isClassId`). `World.cls` carries it, so life, speed, the slow and the mend are read from the class and not from `HERO`.
+- The choice is saved in `Settings.heroClass` and defaults to 'warden'. Settings is repaired on load, so a save without it loads as the Warden and keeps its bests. Unknown ids repair to warden. A test in `game/save.test.ts` covers both. "Another night" keeps the class.
+
+### The Warden path
+- Before main's pacing merge, the Warden's night was checked step for step (hp, kills, level and position digests over 120 s on two seeds) against the commit before classes: identical. `rules/class.test.ts` now checks determinism and that the Lamplighter's night differs, instead of hard-coded digests that every pacing change would break.
+
+### Win rates (8 seeds, to the end of the boss, `botChoice` picks)
+Simulated to the end of the boss or death on this branch (before main's pacing round 3). W is a win, D a death, then the time and level.
+- Warden kiter **4/8**: 641W 441D 324D 642W 445D 653W 636W 584D. Warden bot **4/8**.
+- Lamplighter kiter **7/8**: 630W 630W 635W 643W 685W 417D 655W 635W. Lamplighter bot **6/8**.
+- **She is the stronger class by a clear margin.** I tried mend 0.6, then life 65 with speed 5.25: 7/8 both times, with the same seed (6) dying. So her body numbers are not what carries her. The likely cause is the candle starters (Vigil Candles, Passing Bell) against the iron ones. That is a skill-balance call for the rules-build lane after the merge, so I left her at 80 / 5.4 / mend 1.5.
+
+### Edits outside the lane (all additive; the PM merges)
+`rules/types.ts` (`ClassId` widened: a contract, so please confirm), `rules/world.ts`, `rules/motion.ts`, `rules/run.ts`, `rules/build/index.ts`, `game/save.ts`, `game/flow.ts`, `game/shell.ts`, `game/dev.ts`, `main.ts` (`?class=` dev lever), `scenes/night.ts`, `scenes/title.ts`, `scenes/backdrop.ts`, `scenes/dev/hero.ts`, `art/index.ts`, `art/palette.ts`, `art/bodies.ts`, `art/rig.ts`, `tests/e2e/boot.spec.ts`, `tests/e2e/helpers.ts`. New: `content/classes.ts`, `ui/classes.ts`, `art/lamplighter*.ts`, `rules/class.test.ts`, `tests/e2e/class.spec.ts`.
+
+### Merge notes for the PM
+- `git merge-tree` against main showed one conflict, the heal line in `rules/run.ts`. I moved the lantern mend to its own line after the practice line. Expect small manual merges in `game/flow.ts` (main adds `unlocks` to the night options), `game/save.ts` (ossuary), and `scenes/title.ts` (the Ossuary door).
+- **main's `tests/e2e/ossuary.spec.ts`** clicks "Begin the night" and expects the night. After the merge it has to go through the class step; use `beginNight(page, 'warden')` from `tests/e2e/helpers.ts`.
+- **main's ossuary life boon** scales from `HERO.life`. For her it should scale from `w.cls.life`.
+- Her balance was tuned before pacing round 3. Re-run the win rates after the merge.
+
+### Proposed for DECISIONS.md (the PM writes it)
+> **Two classes.** The player chooses the Warden or the Lamplighter before each night, and the choice is remembered (`Settings.heroClass`). A class is data (`content/classes.ts`): life, speed, starting skills by school, and one passive. The Lamplighter wears lamp-oil green `#4f7322`; violet stays the Warden's. Her lantern light is the warm brazier light of the yard and never a state colour.
+
+### Still wrong, worst first
+1. Nothing in the night says what the lantern ring does (see art.md).
+2. Her viability on main after pacing round 3 is unknown until after the merge.
+3. The choice screen in portrait has a small figure.
+
+### Gate
+`NODE_ENV=development pnpm check`: pass (42 files, 663 tests). `pnpm build`: pass, check-dist ok. `pnpm test:e2e`: 29 pass, none skipped.
+
+### Not verified
+- Anything on main after pacing round 3 or the ossuary, because the branch is not merged.
+- Hand play. Her browser nights were driven by the bot.
+
+## 2026-12-14: Wave 4, the Lamplighter, round 2 (w4-class)
+
+### What changed
+- **Merged main** (Ossuary, codex, end report, practice yard and daily night). The night starts as the class picked last, with the Ossuary's unlocks. Practice and daily nights walk as the class picked last too: `scenes/night.ts` puts `classId` after `...opts.run`, so the choice wins over the mode's options.
+- **Save v4**, chained after the modes lane's v3: `MIGRATIONS[3]` adds `settings.heroClass` (an older save walks as the Warden). Tests load v1, v2 and v3 saves and keep their bests, Ossuary, codex and daily record (`game/save.test.ts`).
+- **The Ossuary's life boon scales from the class's own life** (`mods.maxLife *= 1 + boon.life / w.cls.life`; `nightStart(state, baseLife)`), and the Ossuary's carry line says her life and "a Candle skill".
+- **Her numbers stay as first shipped:** Life 80, speed 5.4, reach 3.4, lantern slow 25%, mend in candlelight 1.5 a second. Before main's pacing pass (`ws/w3-pace4`) she needed Life 50 to match; after it, Life 50 left the kiter at 2 of 16, and the first numbers land within one night for both drivers.
+- **A first-night line** for the lantern ring (`hud.tell`): the first time one of the dead steps inside her ring, "Lantern / The dead inside your ring walk slower / Candlelight you stand in mends you". Once a session (`UiShared.lanternTold`), in bone, never over a teach prompt.
+
+### Parity (16 seeds, to dawn, after merging main's pacing pass)
+| | Warden | Lamplighter 80 / 5.4 / 25% / 1.5 (shipped) | 50 / 5.2 / 15% / 0.5 | 80 / 5.2 / 15% / 0.5 | 70 / 5.2 / 15% / 0.5 |
+|---|---|---|---|---|---|
+| Kiter | 9 | **9** | 2 | 7 | 6 |
+| Bot | 10 | **11** | 9 | 11 | 12 |
+
+Both drivers are within one night, and `rules/class-parity-kite.test.ts` and `rules/class-parity-bot.test.ts` hold that strictly (±1). Before main's pacing pass the Warden's bot reached dawn only 5 times, and no number of hers could match it. That gap came from the pacing and is gone. Sixteen seeds are noisy: one seed swings a count by one, and 70 / 5.4 / 20% / 1.0 gave the kiter 3. Any future pacing change should rerun both tests.
+
+### Edits outside the lane (additive)
+`rules/run.ts`, `rules/ossuary.ts`, `ui/ossuary.ts`, `ui/hud.ts`, `ui/index.ts`, `ui/shared.ts`, `game/flow.ts`, `game/save.ts`, `game/shell.ts`, `scenes/night.ts`, `scenes/title.ts`, `tests/e2e/ossuary.spec.ts`, `game/codex-save.test.ts` and `game/ossuary.test.ts` (their expected settings gain `heroClass: 'warden'`).
+
+### Proposed for DECISIONS.md (the PM writes it)
+> Replace "lamp-oil green `#4f7322`" with "warm olive drab `#6e6a34`". Lamplighter numbers unchanged: Life 80, speed 5.4, lantern reach 3.4, slow 25%, candlelight mend 1.5 a second; class parity is a test (±1 dawn of 16 for the kiter and the bot). Save v4 adds `settings.heroClass`.
+
+### Still wrong
+- Parity rests on 16 seeds, and pacing changes move it (above).
+- The Ossuary's copy still speaks to the Warden ("The Warden's hand", "instead of an Iron one"). A bought Iron start skill overrides her Candle starter. That is the Ossuary lane's call.
+- The title "GRAVEWARD" is clipped at 390 px wide (title panel, not this lane).
+
+## 2026-12-14: the Lamplighter, round 3 (w4-class): merged with main at 0a55ac7
+- **Merged main** (one world per session, the audio and paint warm-ups behind the title). The night gets the shared `worldArt(ctx)` and then sets `art.heroClass = classId`; the class choice still wins. The end scene's daylight figure is now whoever walked the night (`EndOptions.heroClass`, from the save).
+- **The Ossuary's first skill and the class's own.** I measured giving the Lamplighter an Iron pick as a second skill (16 seeds, kiter / bot). Coffin Nails: Warden 4 / 9, Lamplighter with both 10 / 12. Gravedigger's Arc: 14 / 14 against 7 / 15. A free second skill is a balance problem, so the pick goes only where it suits: the Warden takes any pick, and the Lamplighter only a Candle one (`startSkillSuits` in `rules/ossuary.ts`). Otherwise she keeps her own starter. Her class card says so ("Coffin Nails, chosen in the Ossuary, walks with the Warden only."), and so do the Ossuary's carry box and niche preview. A suiting pick shows on the card as "Begins with, from the Ossuary".
+- **Ossuary copy:** "The Warden's hand" is now "The gravedigger's hand", alongside the chandler's and the sexton's. Each hand says "Choose a … skill to start the night with." `docs/design/ossuary.md` still names the Warden's hand. That table is the Ossuary lane's (Request).
+- **"72 of 72" was true.** That capture was taken at Life 50: 50 × 1.3 (Mourning Plate) × 1.1 (one Mourning stack) = 72. At Life 80 the HUD reads 88 of 88 at 4:00 and 95 of 112 at 8:00 (four stacks).
+- Shared files touched in this round: `scenes/end.ts`, `game/shell.ts`, `scenes/title.ts`, `rules/ossuary.ts`, `ui/ossuary.ts` (+ test), `content/ossuary.ts`, `ui/classes.ts` (+ new `ui/classes.test.ts`).
+
+## 2026-12-14: the Lamplighter, round 4 (w4-class): merged with main at 0f9415f
+- **Merged main** (map round 2: the kiter laps at 22 m, 7 m off the wall). Conflicts were only the backdrop imports (kept `ClassId` and `YARD_HOME_RADIUS`) and `art.md` (kept both sides).
+- **Parity is sturdier.** Both parity tests now run 32 seeds (`PARITY_SEEDS`, 1 to 32) and allow ±2 nights, which is still ±1 per 16. At 16 seeds one pacing change could move a class by two nights. On the merged code, with her numbers unchanged (Life 80, speed 5.4, slow 25%, mend 1.5):
+
+  | Driver | Warden | Lamplighter |
+  |---|---|---|
+  | Kiter | 15 / 32 | 16 / 32 |
+  | Bot | 21 / 32 | 21 / 32 |
+
+  No retune was needed. Seeds 1 to 16 alone: kiter 8 against 10, bot 10 against 11.

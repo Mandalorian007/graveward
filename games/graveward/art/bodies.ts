@@ -62,29 +62,38 @@ export interface Body {
 const PI = Math.PI;
 type V3 = readonly [number, number, number];
 
-function cyl(rTop: number, rBot: number, sides = 6): Geometry {
+export function cyl(rTop: number, rBot: number, sides = 6): Geometry {
   return cylinder({ radius: [rTop, rBot], height: 1, segments: [sides, 1] });
 }
 
-function ball(r: number, sub = 1): Geometry {
+export function ball(r: number, sub = 1): Geometry {
   return icosphere({ radius: r, subdivisions: sub });
 }
 
 /** A tapered limb from `a` (radius `ra`) to `b` (radius `rb`). */
-function seg(p: Parts, c: Rgb, a: V3, b: V3, ra: number, rb: number, joint: number, sides = 6) {
+export function seg(
+  p: Parts,
+  c: Rgb,
+  a: V3,
+  b: V3,
+  ra: number,
+  rb: number,
+  joint: number,
+  sides = 6,
+) {
   // The unit cylinder's top (+y) lands on `b`.
   p.add(cyl(rb, ra, sides), c, limb(a[0], a[1], a[2], b[0], b[1], b[2]), joint);
 }
 
 /** Leg joints for a humanoid with hips at `hipY`, spread `x`. */
-function legJoints(hipY: number, x: number, swing: number): Joint[] {
+export function legJoints(hipY: number, x: number, swing: number): Joint[] {
   return [
     { pivot: [x, hipY, 0], swing, phase: 0, idle: 0.02 },
     { pivot: [-x, hipY, 0], swing, phase: PI, idle: 0.02 },
   ];
 }
 
-function shinJoints(kneeY: number, x: number, knee: number): Joint[] {
+export function shinJoints(kneeY: number, x: number, knee: number): Joint[] {
   return [
     { pivot: [x, kneeY, 0], parent: J_LEG_L, base: knee * 0.5, swing: knee * 0.5, phase: -PI / 2 },
     { pivot: [-x, kneeY, 0], parent: J_LEG_R, base: knee * 0.5, swing: knee * 0.5, phase: PI / 2 },
@@ -92,14 +101,14 @@ function shinJoints(kneeY: number, x: number, knee: number): Joint[] {
 }
 
 /** Scale a finished body about its feet (geometry and joint pivots). */
-function scaled(g: Geometry, joints: Joint[], k: number): Geometry {
+export function scaled(g: Geometry, joints: Joint[], k: number): Geometry {
   transformGeometry(g, trs(0, 0, 0, 0, 0, 0, k));
   for (const j of joints) j.pivot = [j.pivot[0] * k, j.pivot[1] * k, j.pivot[2] * k];
   return g;
 }
 
 /** A flat plate cut to `outline` (x, y pairs), `depth` thick, with chamfered edges. */
-function cut(outline: number[], depth: number, bevel = 0): Geometry {
+export function cut(outline: number[], depth: number, bevel = 0): Geometry {
   return extrude(outline, { depth, bevel });
 }
 
@@ -109,7 +118,7 @@ function cut(outline: number[], depth: number, bevel = 0): Geometry {
  * and go across a body in the night; this stays, so its masses read in any light. Glowing parts
  * are left alone.
  */
-function bake(g: Geometry, height: number, sky = 0.2, feet = 0.12): Geometry {
+export function bake(g: Geometry, height: number, sky = 0.2, feet = 0.12): Geometry {
   const v = g.vertices;
   for (let i = 0; i < v.length; i += 12) {
     if (v[i + 7] > 0) continue;

@@ -69,9 +69,9 @@ export const OSSUARY: readonly OssuaryEntry[] = [
   {
     id: 'iron-hand',
     tier: 1,
-    name: "The Warden's hand",
+    name: "The gravedigger's hand",
     cost: 20,
-    effect: 'Choose which Iron skill you start the night with.',
+    effect: 'Choose an Iron skill to start the night with.',
     grant: { kind: 'start-school', school: 'iron' },
   },
   {
@@ -162,7 +162,7 @@ export const OSSUARY: readonly OssuaryEntry[] = [
     tier: 3,
     name: "The chandler's hand",
     cost: 110,
-    effect: 'You may start the night with a Candle skill instead of an Iron one.',
+    effect: 'Choose a Candle skill to start the night with.',
     grant: { kind: 'start-school', school: 'candle' },
   },
   {
@@ -170,7 +170,7 @@ export const OSSUARY: readonly OssuaryEntry[] = [
     tier: 3,
     name: "The sexton's hand",
     cost: 110,
-    effect: 'You may start the night with a Bone skill instead of an Iron one.',
+    effect: 'Choose a Bone skill to start the night with.',
     grant: { kind: 'start-school', school: 'bone' },
   },
   {

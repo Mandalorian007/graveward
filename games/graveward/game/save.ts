@@ -7,7 +7,9 @@
  * kept). Version 1 grew the Ossuary additively (a v1 save without it repairs to an empty one).
  * Version 2 added the codex (`game/codex-save.ts`); a version-1 save is carried over by
  * `MIGRATIONS[1]` with its settings, bests and Ossuary untouched. Version 3 added the daily
- * night's bests and streak (`daily`); `MIGRATIONS[2]` gives an older save an empty record.
+ * night's bests and streak (`daily`); `MIGRATIONS[2]` gives an older save an empty record. Version 4
+ * added the class picked last (`settings.heroClass`); `MIGRATIONS[3]` makes an older save's the
+ * Warden, the only class there was.
  */
 import {
   createSaveStore,
@@ -15,14 +17,15 @@ import {
   type SaveStore,
   type SaveStoreOptions,
 } from '@thunderclap-engine/engine/save';
+import { isClassId } from '../content/classes';
 import { addDays, isDateKey } from '../rules/daily';
 import { emptyOssuary, type OssuaryState, repairOssuary } from '../rules/ossuary';
-import type { RunResult } from '../rules/types';
+import type { ClassId, RunResult } from '../rules/types';
 import { type CodexSave, codexFromV1, defaultCodex, repairCodex } from './codex-save';
 
 export const SAVE_GAME_ID = 'graveward';
 export const SAVE_SLOT = 'main';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export interface Settings {
   /** Camera shake on heavy hits and the Bell-Eater: 0 (off) to 1 (full). */
@@ -33,6 +36,11 @@ export interface Settings {
   reducedFlashes: boolean;
   /** Draw the scene with fewer pixels while frames run late (game/quality.ts). */
   adaptive: boolean;
+  /**
+   * The class picked last: the class choice opens on it and "Another night" keeps it. A save
+   * from before the Lamplighter has none and loads as the Warden.
+   */
+  heroClass: ClassId;
 }
 
 /** The best night so far, field by field (each is its own best, not one night's). */
@@ -88,6 +96,7 @@ export const defaultSettings = (): Settings => ({
   damageNumbers: true,
   reducedFlashes: false,
   adaptive: true,
+  heroClass: 'warden',
 });
 
 export const defaultBest = (): BestNight => ({
@@ -129,6 +138,7 @@ export function repairSettings(raw: unknown): Settings {
     damageNumbers: bool(raw.damageNumbers, d.damageNumbers),
     reducedFlashes: bool(raw.reducedFlashes, d.reducedFlashes),
     adaptive: bool(raw.adaptive, d.adaptive),
+    heroClass: isClassId(raw.heroClass) ? raw.heroClass : d.heroClass,
   };
 }
 
@@ -285,6 +295,13 @@ export const MIGRATIONS: Migrations = {
   2: (data) => {
     const d = isObject(data) ? data : {};
     return { ...d, daily: isObject(d.daily) ? d.daily : defaultDaily() };
+  },
+  /** 3 → 4: the class choice arrives; a save from before it walked as the Warden. */
+  3: (data) => {
+    const d = isObject(data) ? data : {};
+    const settings = isObject(d.settings) ? d.settings : {};
+    const heroClass = isClassId(settings.heroClass) ? settings.heroClass : 'warden';
+    return { ...d, settings: { ...settings, heroClass } };
   },
 };
 

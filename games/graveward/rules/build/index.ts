@@ -6,6 +6,7 @@
  * rites, the allocation-free modifiers fold, helpers) sit beside them.
  * docs/design/build-design.md has every number and flag.
  */
+import { CLASSES } from '../../content/classes';
 import type { Random } from '../rng';
 import type { BuildState, ClassId, SkillId } from '../types';
 import { START_BANISHES, START_REROLLS } from './deal';
@@ -55,16 +56,12 @@ export {
   vowReady,
 } from './reliquary';
 
-/** The Warden starts with one random Iron skill. */
-export const IRON_STARTERS: readonly SkillId[] = [
-  'gravediggers-arc',
-  'coffin-nails',
-  'hearse-wheel',
-];
+/** The Warden starts with one random Iron skill (content/classes.ts holds each class's list). */
+export const IRON_STARTERS: readonly SkillId[] = CLASSES.warden.starters;
 
 /** C13: a fresh build for the night: one starting skill, no gear, two rerolls, one banish. */
 export function createBuild(classId: ClassId, rng: Random): BuildState {
-  const start = rng.pick(IRON_STARTERS);
+  const start = rng.pick(CLASSES[classId].starters);
   return {
     classId,
     skills: [{ id: start, rank: 1, oath: null, endless: 0 }],

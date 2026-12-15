@@ -20,6 +20,7 @@
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { Sound } from '../audio';
+import { CLASSES } from '../content/classes';
 import { createFx } from '../fx';
 import type { GwCtx } from '../game/ctx';
 import type { NightProbe } from '../game/dev';
@@ -32,6 +33,7 @@ import { botChoice, botInput } from '../rules/bot';
 import { createRun, nightCodex } from '../rules/run';
 import type {
   Choice,
+  ClassId,
   Pending,
   RunEvent,
   RunHud,
@@ -42,6 +44,7 @@ import type {
 } from '../rules/types';
 import { createHud, openChoice, type UiConfig } from '../ui';
 import { bandsFor } from '../ui/bands';
+import { shared } from '../ui/shared';
 import { worldArt } from './world';
 
 /** Isometric camera: 45 degrees round, looking down ~52 degrees, this far from its focus. */
@@ -81,6 +84,8 @@ const LEAD_EASE = 3;
 
 export interface NightOptions {
   seed: number;
+  /** Who walks the night (the class choice). Default: the Warden. */
+  classId?: ClassId;
   /** What the Ossuary sends into the night (rules/ossuary.ts `unlocksFor`). */
   unlocks?: RunUnlocks;
   /** The session's sound. */
@@ -114,18 +119,44 @@ export interface NightScene extends Scene<unknown, Frame, Camera> {
 }
 
 export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
+  const classId = opts.classId ?? 'warden';
   const run = createRun({
     ...opts.run,
     seed: opts.seed,
-    classId: 'warden',
+    classId,
     unlocks: opts.unlocks,
   });
   let falls = 0;
   // The session's one yard (scenes/world.ts), built behind the title: not rebuilt per night.
   const art = worldArt(ctx);
+  art.heroClass = classId;
   applyNightLook(ctx);
   const fx = createFx(ctx);
   const hud = createHud(ctx);
+  // The lantern is told once a session, the first time one of the dead walks into its ring:
+  // the line names what the faint ring on the ground is, while it is doing it.
+  const share = shared(ctx);
+  const lanternReach = CLASSES[classId].lantern?.reach ?? 0;
+  const tellLantern = (view: typeof run.view) => {
+    const h = view.hero;
+    const e = view.enemies;
+    const r2 = lanternReach * lanternReach;
+    for (let i = 0; i < e.count; i++) {
+      const dx = (e.x[i] ?? 0) - h.x;
+      const dz = (e.z[i] ?? 0) - h.z;
+      if (dx * dx + dz * dz > r2) continue;
+      if (
+        hud.tell(
+          'Lantern',
+          'The dead inside your ring walk slower',
+          'Candlelight you stand in mends you',
+        )
+      ) {
+        share.lanternTold = true;
+      }
+      return;
+    }
+  };
   const sound = opts.sound;
   const input: RunInput = { moveX: 0, moveZ: 0 };
   const events: RunEvent[] = [];
@@ -233,7 +264,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       const e = events[i];
       if (!e) continue;
       // Shake and hit-stop are fx's (`fx.feel`, fx/weight.ts): sized there, event by event.
-      if (e.type === 'elite-rise') {
+      if (e.type === 'cast') art.heroCast();
+      else if (e.type === 'elite-rise') {
         if (probe) probe.elites++;
       } else if (e.type === 'chain') {
         chains.add(e.chainId);
@@ -376,6 +408,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         probe.elites = 0;
         probe.boss = 0;
         probe.death = null;
+        probe.heroClass = classId;
+        probe.startSkill = run.build.skills[0]?.id ?? '';
       }
     },
     choose(choice) {
@@ -508,6 +542,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       perf?.end(SEC.fx);
       perf?.begin();
       hud.update(run.hud(), camera, run.view);
+      if (lanternReach > 0 && !share.lanternTold) tellLantern(view);
       perf?.end(SEC.ui);
       if (perf) {
         const e = view.enemies;

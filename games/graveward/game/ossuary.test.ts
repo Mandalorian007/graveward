@@ -42,7 +42,7 @@ describe('the save keeps the Ossuary', () => {
     };
     const r = repairSave(old);
     expect(r.best).toEqual(old.best);
-    expect(r.settings).toEqual(old.settings);
+    expect(r.settings).toEqual({ ...old.settings, heroClass: 'warden' });
     expect(r.ossuary).toEqual(emptyOssuary());
   });
 

@@ -52,6 +52,8 @@ export interface Hud {
   dispose(): void;
   /** Optional: same as `configureUi(ctx, config)`, applied to this HUD at once. */
   configure?(config: UiConfig): void;
+  /** A one-off line explaining something new (a class's passive). False: not now, ask again. */
+  tell(small: string, big: string, sub?: string, seconds?: number): boolean;
 }
 
 export function createHud(ctx: GwCtx): Hud {
@@ -64,6 +66,7 @@ export function createHud(ctx: GwCtx): Hud {
     show: () => view.show(),
     hide: () => view.hide(),
     dispose: () => view.dispose(),
+    tell: (small, big, sub, seconds) => view.tell(small, big, sub, seconds),
     configure(config) {
       configureUi(ctx, config);
       view.refresh();

@@ -208,7 +208,7 @@ describe('the codex in the save', () => {
     expect(SAVE_VERSION).toBeGreaterThanOrEqual(2);
     const now = createGwSave({ storage, autoFlush: false, debounceMs: 0 }).get();
     // An older save without the detail switch gets its default; the rest is kept as written.
-    expect(now.settings).toEqual({ ...v1.settings, adaptive: true });
+    expect(now.settings).toEqual({ ...v1.settings, adaptive: true, heroClass: 'warden' });
     expect(now.best).toEqual(v1.best);
     // A save from before the Ossuary starts with an empty one.
     expect(now.ossuary).toEqual(emptyOssuary());
@@ -260,7 +260,7 @@ describe('the codex in the save', () => {
 
     const store = createGwSave({ storage, autoFlush: false, debounceMs: 0 });
     const now = store.get();
-    expect(now.settings).toEqual(v1.settings);
+    expect(now.settings).toEqual({ ...v1.settings, heroClass: 'warden' });
     expect(now.best).toEqual(v1.best);
     expect(now.ossuary).toEqual(ossuary);
     expect(now.codex.seen).toEqual(['chain:carrion-call']);

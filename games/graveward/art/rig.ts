@@ -97,6 +97,11 @@ export interface RigLook {
   fill?: number;
 }
 
+/** The see-through outline's colour: pale, with a breath of the hero's own cloth in it. */
+const ghostDecl = (cloth: Rgb): string =>
+  `const RIG_GHOST = vec3f(${cloth.map((c, i) => (c * 0.45 + GLOW.sword[i] * 0.5).toFixed(4)).join(', ')});`;
+const GHOST_DECL = ghostDecl(HERO.cloak);
+
 const RIG_WGSL = /* wgsl */ `
 ${WGSL_PBR}
 
@@ -117,7 +122,7 @@ struct Rig {
 @group(1) @binding(0) var<uniform> rig: Rig;
 const RIG_FLASH = vec3f(${GLOW.flash.map((c) => c.toFixed(4)).join(', ')});
 const RIG_WARD = vec3f(${GLOW.sword.map((c) => c.toFixed(4)).join(', ')});
-const RIG_GHOST = vec3f(${HERO.cloak.map((c, i) => (c * 0.45 + GLOW.sword[i] * 0.5).toFixed(4)).join(', ')});
+${GHOST_DECL}
 
 fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   let cx = cos(ax);
@@ -436,10 +441,12 @@ export function createGhostMaterial(
   label: string,
   look: RigLook,
   joints: readonly Joint[],
+  /** The cloth colour the outline leans to (default: the Warden's violet). */
+  cloth?: Rgb,
 ): Material {
   const m = renderer.createMaterial({
     label,
-    wgsl: RIG_WGSL,
+    wgsl: cloth ? RIG_WGSL.replace(GHOST_DECL, ghostDecl(cloth)) : RIG_WGSL,
     vertexEntry: 'vs_rig',
     fragmentEntry: 'fs_rig_ghost',
     uniformBytes: UNIFORM_FLOATS * 4,

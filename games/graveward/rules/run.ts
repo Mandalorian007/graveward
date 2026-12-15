@@ -264,7 +264,7 @@ export function createSim(opts: RunOptions): {
   };
   const rebuild = () => {
     computeModifiersInto(build, mods);
-    if (boon.life > 0) mods.maxLife *= 1 + boon.life / HERO.life;
+    if (boon.life > 0) mods.maxLife *= 1 + boon.life / w.cls.life;
     if (boon.reach > 0) mods.pickupRadius += boon.reach;
     w.flags = readFlags(mods, flags);
     syncLife();
@@ -483,8 +483,8 @@ export function createSim(opts: RunOptions): {
     kills: 0,
     chainsFired: 0,
     hp01: 1,
-    hp: HERO.life,
-    hpMax: HERO.life,
+    hp: w.cls.life,
+    hpMax: w.cls.life,
     guard01: 0,
     slots,
     keepsakes: build.keepsakes,
@@ -615,6 +615,8 @@ export function createSim(opts: RunOptions): {
       w.heal(HERO.mend * (1 - w.hero.hp / w.hero.hpMax) ** HERO.mendCurve * dt);
     }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
+    // The Lamplighter's lantern: candlelight she stands in mends her.
+    if (w.hero.hp > 0 && w.cls.lantern && w.heroLit) w.heal(w.cls.lantern.mend * dt);
     if (w.tally.sampleDue(w.time)) {
       w.tally.sample(w.time, w.hero.hp / w.hero.hpMax, countCrowd(TALLY.nearReach).onScreen);
     }

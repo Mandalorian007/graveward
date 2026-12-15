@@ -6,7 +6,7 @@
  */
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
-import { armed, boot, button, DEV_URL, gw, panel, screen, shot, tap } from './helpers';
+import { armed, beginNight, boot, button, DEV_URL, gw, panel, screen, shot, tap } from './helpers';
 
 const SAVE_KEY = 'thunderclap:graveward:main';
 const firstSkill = (page: Page) => page.locator('.gw-slot').first();
@@ -51,8 +51,7 @@ test('a lost night pays remembrance, it buys a niche, and the next night starts 
   // Nothing to spend and no night played: the door is not there yet.
   await expect(title.locator('[data-action="ossuary"]')).toHaveCount(0);
 
-  await button(page, 'Begin the night').click();
-  await expect(screen(page, 'night')).toBeAttached();
+  await beginNight(page, 'warden');
   await expect(firstSkill(page)).not.toHaveAttribute('title', 'Hearse Wheel');
   await expect(screen(page, 'end')).toBeAttached({ timeout: 200_000 });
   const end = await armed(page, 'end');
@@ -84,8 +83,7 @@ test('a lost night pays remembrance, it buys a niche, and the next night starts 
   await expect(page.locator('[data-ossuary-count]')).toHaveText(`${earned - 20} remembrance`);
 
   // The next night starts with the chosen skill.
-  await button(page, 'Begin the night').click();
-  await expect(screen(page, 'night')).toBeAttached();
+  await beginNight(page, 'warden');
   await expect(firstSkill(page)).toHaveAttribute('title', 'Hearse Wheel');
   await shot(page, 'w4-ossuary/e2e-next-night');
 });
@@ -106,7 +104,7 @@ test('the Ember and a second look are felt at dusk, and taking it all back refun
   await expect(page.locator('[data-ossuary-next]')).toContainText('3 rerolls');
   await button(page, /Back/).click();
 
-  await button(page, 'Begin the night').click();
+  await beginNight(page, 'warden');
   await armed(page, 'rite');
   await tap(page, 'Digit1');
   // The Ember: a card before the night has moved, at level 2, with three rerolls to spend.

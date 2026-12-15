@@ -16,6 +16,8 @@ import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { focusableWithin } from '@thunderclap-engine/engine/ui';
 import { createSound, defineSounds, type Sound } from '../audio';
 import { dailyFor } from '../rules/daily';
+import { unlocksFor } from '../rules/ossuary';
+import type { ClassId } from '../rules/types';
 import { createCodexScene } from '../scenes/codex';
 import { createEndScene } from '../scenes/end';
 import { createNightScene, type NightScene } from '../scenes/night';
@@ -85,6 +87,8 @@ export interface DevLevers {
   night?: boolean;
   /** main.ts is about to open a dev scene: start no scene and no session sound. */
   devScene?: boolean;
+  /** Who walks the night (`?class=lamplighter`); otherwise the class picked last. */
+  heroClass?: ClassId;
 }
 
 export interface Shell {
@@ -142,6 +146,7 @@ export function startShell(
             return d;
           });
         },
+        heroClass: () => save.get().settings.heroClass,
       },
       () => {
         save.flush();
@@ -185,7 +190,8 @@ export function startShell(
           best: save.get().best,
           version: __APP_VERSION__,
           sound: sound(),
-          onBegin: () => flow.begin(dev?.seed),
+          heroClass: dev?.heroClass ?? save.get().settings.heroClass,
+          onBegin: (classId) => flow.beginAs(classId, dev?.seed),
           onSettings: showSettings,
           // The door shows once there has been a night: before that there is nothing to spend.
           ossuary:
@@ -195,6 +201,8 @@ export function startShell(
           onCodex: () => flow.toCodex(),
           daily: { note: dailyNote(), onOpen: showDaily },
           onPractice: showYard,
+          // Read when the choice opens: the Ossuary may have changed it since the title came up.
+          ossuarySkill: () => unlocksFor(save.get().ossuary).startSkill ?? null,
         });
       },
       codex: () => {
@@ -206,9 +214,10 @@ export function startShell(
           onBack: () => flow.toTitle(),
         });
       },
-      night: ({ seed, unlocks, run }) => {
+      night: ({ seed, classId, unlocks, run }) => {
         night = createNightScene(ctx, {
           seed,
+          classId,
           unlocks,
           run,
           // One "would have fallen" notice at a time, and none left over the end report.
@@ -234,7 +243,11 @@ export function startShell(
       },
       end: (info) => {
         night = null;
-        return createEndScene(ctx, { info, sound: sound() });
+        return createEndScene(ctx, {
+          info,
+          sound: sound(),
+          heroClass: save.get().settings.heroClass,
+        });
       },
     },
     { latch: () => latchHeld(input) },
@@ -364,7 +377,7 @@ export function startShell(
       perf,
       quality,
       state: () => ({ ...probe, scene: flow.state, paused: pauseScene !== null }),
-      begin: (seed) => flow.begin(seed),
+      begin: (seed, classId) => (classId ? flow.beginAs(classId, seed) : flow.begin(seed)),
       pause,
       toTitle: () => flow.toTitle(),
       toCodex: () => flow.toCodex(),
@@ -397,7 +410,9 @@ export function startShell(
   // here, behind the title, the click only resumes it. Without a gesture it starts suspended,
   // and the engine's own gesture listener still resumes it.
   window.setTimeout(() => void engine.audio.unlock(), AUDIO_EARLY_MS);
-  if (dev?.night) flow.begin(dev.seed);
-  else flow.toTitle();
+  if (dev?.night) {
+    if (dev.heroClass) flow.beginAs(dev.heroClass, dev.seed);
+    else flow.begin(dev.seed);
+  } else flow.toTitle();
   return { ctx, flow, settings, pause };
 }

@@ -11,6 +11,7 @@ import type { Sound } from '../audio';
 import type { GwCtx } from '../game/ctx';
 import type { EndInfo } from '../game/flow';
 import { remembranceLine } from '../rules/ossuary';
+import type { ClassId } from '../rules/types';
 import { type PanelCtx, showPanel } from '../ui';
 import { endCopy } from '../ui/copy';
 import { type ReportNote, reportPanel } from '../ui/report-view';
@@ -20,12 +21,15 @@ import { createBackdrop } from './backdrop';
 export interface EndOptions {
   info: EndInfo;
   sound: Sound;
+  /** Who walked the night: the one left standing in the dawn. */
+  heroClass?: ClassId;
 }
 
 export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Frame, Camera> {
   const { info } = opts;
-  // A night that was won ends in daylight, with the Warden still standing in it.
+  // A night that was won ends in daylight, with whoever walked it still standing in it.
   const backdrop = createBackdrop(ctx, 2.4, info.result.won, info.result.won);
+  backdrop.showClass(opts.heroClass ?? 'warden', false);
   let close: (() => void) | null = null;
 
   return {
