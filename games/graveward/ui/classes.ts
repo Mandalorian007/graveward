@@ -1,10 +1,10 @@
 /**
- * The class choice: the step between "Begin the night" and the night. Two cards (who, what they
+ * The class choice: the step between "Begin the night" and the night. One card for each class (who, what they
  * begin with, their passive, their life and pace, one line of how they play) on one side of the
  * screen; the yard behind shows the focused class's body turning (scenes/title.ts drives that
  * through `onFocus`).
  *
- * Keys: the arrows walk the cards, Enter or 1/2 picks, Escape goes back to the title. A pad's
+ * Keys: the arrows walk the cards, Enter or a card's number picks, Escape goes back to the title. A pad's
  * stick and A do the same through the shell; a finger taps a card or Back.
  *
  * Its own small stylesheet (`gw-class-style`), on top of the shared panel look in style.ts.
@@ -45,6 +45,14 @@ export function classStats(c: ClassData): { life: string; pace: string } {
 function orNames(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
+}
+
+/** "the Warden and the Ossuarist": the classes an Ossuary first skill walks with. */
+function ownerName(skill: SkillId): string {
+  const names = CLASS_ORDER.filter((id) => startSkillSuits(id, skill)).map((id) =>
+    CLASSES[id].name.replace(/^The /, 'the '),
+  );
+  return names.join(' and ');
 }
 
 export function classPanel(o: ClassPanelOptions): PanelView {
@@ -107,7 +115,7 @@ export function classPanel(o: ClassPanelOptions): PanelView {
           doc,
           'span',
           'gw-class-note',
-          `${skillName(chosen)}, chosen in the Ossuary, walks with the Warden only.`,
+          `${skillName(chosen)}, chosen in the Ossuary, walks with ${ownerName(chosen)} only.`,
         ),
       );
     }
@@ -123,8 +131,12 @@ export function classPanel(o: ClassPanelOptions): PanelView {
     );
     b.addEventListener('click', () => o.onPick(id));
     b.addEventListener('focus', () => o.onFocus(id));
-    // The card under the pointer takes the focus, so one card is lit and the figure is its class.
-    b.addEventListener('pointerenter', () => b.focus({ preventScroll: true }));
+    // The card under a moving pointer takes the focus, so one card is lit and the figure is its
+    // class. Only a move counts: a card that opens under a resting pointer (where "Begin the
+    // night" was clicked) leaves the remembered class lit.
+    b.addEventListener('pointermove', () => {
+      if (doc.activeElement !== b) b.focus({ preventScroll: true });
+    });
     faces.push(b);
     row.append(b);
     if (id === o.initial) focusEl = b;
@@ -138,7 +150,7 @@ export function classPanel(o: ClassPanelOptions): PanelView {
   const foot = el(doc, 'div', 'gw-class-foot');
   const hint = el(doc, 'p', 'gw-hint');
   hint.append(
-    el(doc, 'span', 'gw-for-keys', 'Enter or 1 and 2 to choose. Esc goes back.'),
+    el(doc, 'span', 'gw-for-keys', `Enter or 1 to ${CLASS_ORDER.length} to choose. Esc goes back.`),
     el(doc, 'span', 'gw-for-pad', 'A to choose.'),
     el(doc, 'span', 'gw-for-touch', 'Tap who walks tonight.'),
   );
@@ -200,6 +212,23 @@ const CSS = `
   padding-top: calc(7 * var(--gw-u)); }
 .gw-class-passive b { color: var(--gw-bone); }
 .gw-class-foot { display: flex; align-items: center; gap: calc(16 * var(--gw-u)); }
+@media (min-aspect-ratio: 1/1) {
+  /* Three cards in a column: the life and pace beside the name, the starting skills on the line
+     after their label, so all three fit a 768-high screen. */
+  .gw-card.gw-class-card { display: grid; grid-template-columns: 1fr auto; align-items: center;
+    column-gap: calc(10 * var(--gw-u)); padding-top: calc(12 * var(--gw-u)); padding-bottom: calc(12 * var(--gw-u)); }
+  .gw-class-card > * { grid-column: 1 / -1; }
+  .gw-class-card > .gw-kicker { grid-row: 1; }
+  .gw-class-card > .gw-title { grid-row: 2; grid-column: 1; }
+  .gw-class-card > .gw-class-stats { grid-row: 2; grid-column: 2; }
+  .gw-class-card > .gw-class-feel { grid-row: 3; }
+  .gw-class-card > .gw-class-starts { grid-row: 4; }
+  .gw-class-card > .gw-class-passive { grid-row: 5; }
+  .gw-class-card .gw-title { font-size: max(18px, calc(25 * var(--gw-u))); }
+  .gw-class-starts { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: calc(12 * var(--gw-u)); }
+  .gw-class-note { flex-basis: 100%; }
+  .gw-class-col { width: min(100%, calc(600 * var(--gw-u))); }
+}
 @media (max-aspect-ratio: 1/1) {
   /* The picture is a band across the middle of a tall screen: the heading above it, the cards below.
      While the choice is open the band is drawn larger, up into the empty room under the heading, so
@@ -222,17 +251,20 @@ const CSS = `
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
   .gw-class-col { gap: 5px; width: min(100%, 420px); margin-right: 16px; padding: 4px 6px; }
-  .gw-class-col .gw-dusk-kicker, .gw-class-label { display: none; }
+  .gw-class-col .gw-dusk-kicker, .gw-class-label, .gw-class-feel { display: none; }
   .gw-class-head, .gw-class-low, .gw-class-cards { gap: 5px; }
   .gw-class-col .gw-heading { font-size: 18px; margin: 0; line-height: 1.1; }
   .gw-class-stats b { padding: 0 8px; }
   .gw-class-foot .gw-btn { padding-top: 4px; padding-bottom: 4px; min-height: 0; }
-  .gw-class-starts, .gw-class-passive { padding-top: 4px; }
-  .gw-card.gw-class-card { padding: 7px 10px; gap: 3px; width: 100%; }
+  .gw-class-starts, .gw-class-passive { padding-top: 3px; }
+  .gw-card.gw-class-card { padding: 5px 10px; gap: 2px; width: 100%; }
   .gw-class-card .gw-title { font-size: 16px; }
   .gw-class-feel, .gw-class-passive { font-size: 11.5px; line-height: 1.2; }
   .gw-class-skill { font-size: 11px; }
   .gw-class-foot .gw-hint { display: none; }
+  /* Three cards fill the height: Back stands at the lower left, under the figure. */
+  .gw-class-foot { position: fixed; left: 12px; bottom: 10px; }
+  .gw-class-card > .gw-class-stats { margin-right: 30px; }
 }
 `;
 

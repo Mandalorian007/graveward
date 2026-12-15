@@ -264,7 +264,11 @@ function skillDetail(r: RunResult, id: SkillId): string {
     for (const k of r.build.skills) {
       if (UNION_PARTS[k.id]?.includes(id)) return `Joined into ${skillName(k.id)}`;
     }
-    return id === 'gravediggers-arc' ? 'Dug by your other skills' : 'No longer in your build';
+    if (id !== 'gravediggers-arc') return 'No longer in your build';
+    // The Ossuarist's Gravekeeper digs graves of its own.
+    return r.build.classId === 'ossuarist'
+      ? 'Dug by your Gravekeeper and skills'
+      : 'Dug by your other skills';
   }
   const oath =
     owned.oath === 'awakened'

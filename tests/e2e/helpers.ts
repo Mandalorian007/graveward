@@ -87,7 +87,10 @@ export const button = (page: Page, name: string | RegExp): Locator =>
  * From the title: "Begin the night", then the class choice (the Warden unless `who` is given).
  * The night is open when this returns.
  */
-export async function beginNight(page: Page, who: 'warden' | 'lamplighter' = 'warden') {
+export async function beginNight(
+  page: Page,
+  who: 'warden' | 'lamplighter' | 'ossuarist' = 'warden',
+) {
   await button(page, 'Begin the night').click();
   const choice = await armed(page, 'class');
   await choice.locator(`[data-class="${who}"]`).click();

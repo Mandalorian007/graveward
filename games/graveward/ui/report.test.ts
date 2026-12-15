@@ -241,5 +241,10 @@ describe('skills the build does not hold', () => {
     const arc = buildReport(r).skills.find((k) => k.id === 'gravediggers-arc')!;
     expect(arc.name).toBe('Fresh graves');
     expect(arc.detail).toBe('Dug by your other skills');
+    // The Ossuarist digs his own, and the row says so.
+    const oss = buildReport({ ...r, build: { ...r.build, classId: 'ossuarist' } });
+    expect(oss.skills.find((k) => k.id === 'gravediggers-arc')!.detail).toBe(
+      'Dug by your Gravekeeper and skills',
+    );
   });
 });

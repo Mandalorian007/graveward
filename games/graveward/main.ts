@@ -6,7 +6,7 @@
  *   ?scene=night    straight into a night (with ?seed=, ?bot=1, ?speed=N)
  *   ?seed=<n>       the night's seed (also for "Begin the night")
  *   ?bot=1          the rules bot walks and picks; no choice panels
- *   ?class=<id>     who walks (warden, lamplighter): ?scene=night starts as them; the choice opens on them
+ *   ?class=<id>     who walks (warden, lamplighter, ossuarist): ?scene=night starts as them; the choice opens on them
  *   ?bot=walk       the rules bot walks; every choice still opens its panel
  *   ?speed=<n>      run n fixed steps per tick (1..64); `__gw.speed(n)` changes it mid-night
  *   ?perf=1         the frame meter's overlay (game/perf.ts); `__gw.perf.report()` has the numbers

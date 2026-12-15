@@ -160,6 +160,30 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       return;
     }
   };
+  // The Gravekeeper likewise, the first time a fresh grave opens inside his ring.
+  const keepReach = CLASSES[classId].gravekeeper?.reach ?? 0;
+  const tellKeeper = (view: typeof run.view) => {
+    const h = view.hero;
+    const r2 = keepReach * keepReach;
+    const gs = view.ground;
+    for (let i = 0; i < gs.length; i++) {
+      const g = gs[i]!;
+      if (g.kind !== 'grave' || g.ttl < g.life - 0.5) continue;
+      const dx = g.x - h.x;
+      const dz = g.z - h.z;
+      if (dx * dx + dz * dz > r2) continue;
+      if (
+        hud.tell(
+          'Gravekeeper',
+          'The dead in your ring leave graves',
+          'Stand on a fresh grave to mend',
+        )
+      ) {
+        share.keeperTold = true;
+      }
+      return;
+    }
+  };
   const sound = opts.sound;
   const input: RunInput = { moveX: 0, moveZ: 0 };
   const events: RunEvent[] = [];
@@ -552,6 +576,7 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       perf?.begin();
       hud.update(run.hud(), camera, run.view);
       if (lanternReach > 0 && !share.lanternTold) tellLantern(view);
+      if (keepReach > 0 && !share.keeperTold) tellKeeper(view);
       perf?.end(SEC.ui);
       if (perf) {
         const e = view.enemies;

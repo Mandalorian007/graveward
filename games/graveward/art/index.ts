@@ -23,6 +23,7 @@ import {
   type NightLights,
   setDawn,
 } from './lights';
+import { createOssuarist, type Ossuarist } from './ossuarist';
 import { FIRE, GLOW } from './palette';
 import { createWarden, type Warden } from './warden';
 import { BRAZIER_FIRE_Y, createYard, FIRE_RANGE, type Yard } from './yard';
@@ -48,6 +49,8 @@ export interface WorldArtParts extends WorldArt {
   heroClass: ClassId;
   /** The Lamplighter's model, once `heroClass` has asked for it; null before. */
   readonly lamplighter: Lamplighter | null;
+  /** The Ossuarist's model, once `heroClass` has asked for it; null before. */
+  readonly ossuarist: Ossuarist | null;
   /** A skill has cast: the hero's model makes its cast gesture, if it has one. */
   heroCast(): void;
   readonly night: NightLights;
@@ -95,6 +98,7 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
   let dawn = 0;
   let sawBell = false;
   let lamplighter: Lamplighter | null = null;
+  let ossuarist: Ossuarist | null = null;
 
   const art: WorldArtParts = {
     yard,
@@ -105,8 +109,12 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
     get lamplighter() {
       return lamplighter;
     },
+    get ossuarist() {
+      return ossuarist;
+    },
     heroCast() {
       if (art.heroClass === 'lamplighter') lamplighter?.cast();
+      else if (art.heroClass === 'ossuarist') ossuarist?.cast();
     },
     showHero: true,
     dawnOverride: -1,
@@ -159,6 +167,13 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
         heroPos[2] = hero.z + 0.7;
         lights.points.push(heroLight);
         lights.points.push(lamplighter.lamp);
+      } else if (art.showHero && art.heroClass === 'ossuarist') {
+        ossuarist ??= createOssuarist(renderer);
+        ossuarist.draw(frame, hero, dt);
+        heroPos[0] = hero.x - 0.7;
+        heroPos[1] = 2.9;
+        heroPos[2] = hero.z + 0.7;
+        lights.points.push(heroLight);
       } else if (art.showHero) {
         warden.draw(frame, hero, dt);
         // His light hangs over him, a little toward the camera, so it falls on the side the
@@ -242,6 +257,7 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
       crowd.dispose();
       warden.dispose();
       lamplighter?.dispose();
+      ossuarist?.dispose();
     },
   };
   return art;

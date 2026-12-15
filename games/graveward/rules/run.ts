@@ -663,6 +663,8 @@ export function createSim(opts: RunOptions): {
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
     // The Lamplighter's lantern: candlelight she stands in mends her.
     if (w.hero.hp > 0 && w.cls.lantern && w.heroLit) w.heal(w.cls.lantern.mend * dt);
+    // The Ossuarist's Gravekeeper: a fresh grave he stands on mends him.
+    if (w.hero.hp > 0 && w.cls.gravekeeper && w.heroOnGrave) w.heal(w.cls.gravekeeper.mend * dt);
     if (w.tally.sampleDue(w.time)) {
       w.tally.sample(w.time, w.hero.hp / w.hero.hpMax, countCrowd(TALLY.nearReach).onScreen);
     }

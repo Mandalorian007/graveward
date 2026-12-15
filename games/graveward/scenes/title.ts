@@ -5,7 +5,7 @@
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
-import { HERO_HEX, LAMP_HEX } from '../art/palette';
+import { HERO_HEX, LAMP_HEX, OSS_HEX } from '../art/palette';
 import type { Sound } from '../audio';
 import type { GwCtx } from '../game/ctx';
 import { warmPaint } from '../game/paintwarm';
@@ -78,7 +78,7 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
       ctx,
       classPanel({
         initial: shown,
-        accent: { warden: HERO_HEX.cloak, lamplighter: LAMP_HEX.coat },
+        accent: { warden: HERO_HEX.cloak, lamplighter: LAMP_HEX.coat, ossuarist: OSS_HEX.coat },
         onFocus: (id) => {
           shown = id;
           backdrop.showClass(id, true);

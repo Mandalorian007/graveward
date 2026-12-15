@@ -6,7 +6,7 @@ import { classPanel } from './classes';
 const cards = (ossuarySkill: SkillId | null) => {
   const view = classPanel({
     initial: 'warden',
-    accent: { warden: '#000', lamplighter: '#000' },
+    accent: { warden: '#000', lamplighter: '#000', ossuarist: '#000' },
     onFocus: () => {},
     onPick: () => {},
     onBack: () => {},
@@ -14,7 +14,7 @@ const cards = (ossuarySkill: SkillId | null) => {
   });
   const card = (id: string) =>
     view.element.querySelector<HTMLElement>(`[data-class="${id}"]`)?.textContent ?? '';
-  return { warden: card('warden'), lamp: card('lamplighter') };
+  return { warden: card('warden'), lamp: card('lamplighter'), oss: card('ossuarist') };
 };
 
 describe('the class cards and the Ossuary first skill', () => {
@@ -36,5 +36,13 @@ describe('the class cards and the Ossuary first skill', () => {
     const c = cards('vigil-candles');
     expect(c.lamp).toContain('Begins with, from the Ossuary');
     expect(c.lamp).not.toContain('Passing Bell');
+  });
+
+  it('a Bone choice walks with the Ossuarist and the Warden, not the Lamplighter', () => {
+    const c = cards('grasping-plot');
+    expect(c.oss).toContain('Begins with, from the Ossuary');
+    expect(c.oss).toContain('Gravekeeper');
+    expect(c.warden).toContain('Begins with, from the Ossuary');
+    expect(c.lamp).toContain('walks with the Warden and the Ossuarist only.');
   });
 });
