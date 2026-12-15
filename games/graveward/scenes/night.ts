@@ -35,6 +35,7 @@ import type {
   Choice,
   ClassId,
   Pending,
+  RiteId,
   RunEvent,
   RunHud,
   RunInput,
@@ -101,6 +102,8 @@ export interface NightOptions {
   run?: Partial<RunOptions>;
   /** Practice yard with "can't die": a blow would have ended you (called once per fall). */
   onFall?(falls: number): void;
+  /** The night's first step, the Rite sworn (called once; Stormwatch, docs/stormwatch.md). */
+  onBegun?(rite: RiteId | undefined): void;
 }
 
 export interface NightScene extends Scene<unknown, Frame, Camera> {
@@ -189,6 +192,8 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
    * with the HUD away, and the HUD comes up when the run is free to move.
    */
   let dusk = run.pending?.kind === 'rite';
+  /** The night has taken its first step (after dusk): `onBegun` has been called. */
+  let begun = false;
   let unResize: (() => void) | null = null;
 
   // Camera focus (XZ), the step before and now, for interpolation; the warden's last position
@@ -470,6 +475,10 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         if (dusk) {
           dusk = false;
           hud.show();
+        }
+        if (!begun) {
+          begun = true;
+          opts.onBegun?.(run.build.rites[0]);
         }
         perf?.begin();
         if (botWalks) botInput(run, input);

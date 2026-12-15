@@ -23,6 +23,7 @@ import { createEndScene } from '../scenes/end';
 import { createNightScene, type NightScene } from '../scenes/night';
 import { createPauseScene, type PauseScene } from '../scenes/pause';
 import { createTitleScene } from '../scenes/title';
+import { installStormwatch, type NightReport } from '../stormwatch';
 import { configureUi } from '../ui';
 import { defaultYardPicks, openDaily, openYard, type YardPicks } from '../ui/modes';
 import { openOssuary } from '../ui/ossuary';
@@ -131,6 +132,9 @@ export function startShell(
   };
 
   let night: NightScene | null = null;
+  // Stormwatch (docs/stormwatch.md): null while the hub URL is null, and then nothing below runs.
+  const stormwatch = installStormwatch(engine.host);
+  let report: NightReport | null = null;
   let pauseScene: PauseScene | null = null;
   let swallowPause = false;
 
@@ -215,6 +219,7 @@ export function startShell(
         });
       },
       night: ({ seed, classId, unlocks, run }) => {
+        report = stormwatch?.night({ classId, mode: run?.mode }) ?? null;
         night = createNightScene(ctx, {
           seed,
           classId,
@@ -233,9 +238,11 @@ export function startShell(
           perf,
           bot: dev?.bot,
           speed: dev?.speed,
+          onBegun: report?.begun,
           onEnd: (result) => {
             fallToast?.dismiss();
             fallToast = null;
+            report?.ended(result);
             flow.end(result);
           },
         });
@@ -285,7 +292,10 @@ export function startShell(
       onCodex: openCodexOverNight,
       onGiveUp: () => {
         const n = night;
-        if (n) flow.end(n.giveUpResult(), true);
+        if (!n) return;
+        const result = n.giveUpResult();
+        report?.ended(result);
+        flow.end(result, true);
       },
       onClosed: () => {
         pauseScene = null;
