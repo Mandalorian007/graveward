@@ -110,3 +110,35 @@ The PM writes this file, and only the PM. It is append-only: a later entry super
 The owner approved switching Stormwatch on. Production builds report `night_begun` and `night_ended` (with `daily: true` only on the daily night; the practice yard sends nothing) to the hub at `https://opulent-cat-636.convex.site`, game id `graveward`, from the Pages origin. Dev servers never reach the real hub: they use a loopback `?sw_hub=` stand-in, and e2e routes every request to the hub origin. `check-dist` fails if Stormwatch is on and no built file names the hub.
 
 Link Discord ships with it, as in last-rune D-055: the last title entry ("Link Discord", or "Linked as <name>" which opens Settings) and one Discord row in Settings with Unlink. Linking always asks first and keeps the save. Setting the URL back to `null` is the kill switch: no hub calls and no Discord UI anywhere.
+
+## D-014: The Warden is a knight in steel and red, not violet
+- **Date:** 2026-12-14. **Status:** active. **Amends:** D-010 (violet is no longer the Warden's).
+- **Decision:**
+  - The Warden wears the pitch scene's look: steel plate (`#8a8f98`), a deep red cloak (`#7e171b`, edge `#3e0c0e`), dulled brass trim and a pale blade, with no glow. The guard tests that once reserved violet now reserve this red for him.
+  - His cloak sits near the life orb's red. That is accepted: one is in the world and the other is UI, and neither is a state hue.
+  - No class may drift back toward the old violet (`#8f52c4` and its shades); the class colour tests name it.
+- **Why:** the owner found the violet hero read wrong and asked for the pitch knight.
+
+## D-015: Three classes: the Warden, the Lamplighter and the Ossuarist
+- **Date:** 2026-12-14. **Status:** active.
+- **Decision:**
+  - The Ossuarist joins as the third pitch class: an umber gravedigger (`OSS_HEX`), Life 110, 4.8 m/s, starting with one of Pallbearers, Murder of Ravens, Grasping Plot or Restless Hound. His passive, Gravekeeper, opens fresh graves near him.
+  - `ClassId` gains `'ossuarist'`. Stormwatch payloads carry it as `class`, and the hub grants "The Ossuarist's Dawn". Any new class, rite or payload field is told to the Stormwatch team before it ships.
+  - Light round any hero's feet stays under the 0.12 readability bound; the Ossuarist meets it by hushing candles, chain rings and the chorister near the hero, never by loosening the bound.
+- **Why:** the pitch promised three classes; parity is held by the paired class test (D-009).
+
+## D-016: Unions, vows, Awakened Oaths and the sounds that go with them
+- **Date:** 2026-12-14. **Status:** active.
+- **Decision:**
+  - Two skills that chain into each other can join as a union (the Breaking Wheel, the Carrion Verdict). A vow is a run-long promise taken at the midnight rite. Every skill has an Awakened Oath at its top rank.
+  - A union's chain banner names the two skills it joins, never one name twice.
+  - Additive contract: the `ward` RunEvent with `WardBy`, and `HeroView.lanternMend?`, so audio can voice guards, wards and the lantern's mending. Rules emit; audio only listens.
+- **Why:** build depth for the survivors loop, kept readable: every new effect states its source on screen and in sound.
+
+## D-017: The run knows the player's real screen (`Run.setView`)
+- **Date:** 2026-12-14. **Status:** active.
+- **Decision:**
+  - The scene tells the run the window's shape (`ViewShape { aspect, pull }`, optional `Run.setView`). The director raises the dead just past the edge of the player's real screen, so an upright phone never sees them rise at its top and bottom.
+  - Unset, a nonsense shape, or an unpulled shape within 1% of 16:9 is the 16:9 reference, so seeds, tests and desktop nights are byte-identical. Phones in landscape use their real shape and their nights differ slightly.
+  - Upright phones fill the screen; the camera keeps 8.5 m of warning room on the short side.
+- **Why:** the first phone layout let the dead rise in view, which reads as unfair.
