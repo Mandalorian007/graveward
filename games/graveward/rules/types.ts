@@ -246,7 +246,10 @@ export interface RunView {
   actors: readonly SkillActor[];
   shards: ShardView;
   shrines: readonly Shrine[];
-  /** Arena radius in metres (the fence). */
+  /**
+   * The yard's bounding radius in metres: everything is within this of the origin. The yard is
+   * not a circle; its edge is `yardDepth` / `clampToYard` in `rules/yard.ts`.
+   */
   arenaRadius: number;
   /** Enemy attacks being wound up. Pooled objects: read them, do not keep them. */
   telegraphs: readonly Telegraph[];

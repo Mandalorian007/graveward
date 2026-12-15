@@ -18,7 +18,8 @@
  *   the head that lights the shoulders. The instance's `uv.z` carries the state bits.
  *
  * Per instance: `params` = walk phase, gait, dissolve, reach; `uv` = seed, charge, state bits,
- * flinch; `tint` = wear; `emissive` = hit flash. One `InstanceList` and one draw per kind.
+ * flinch; `tint` = wear; `emissive` = hit flash, or below 0 a silhouette (`Crowd.silhouette`).
+ * One `InstanceList` and one draw per kind.
  */
 import {
   loadTexture,
@@ -478,6 +479,10 @@ fn dead_fogged(c: vec3f, wp: vec3f) -> vec3f {
     lit = mix(lit, rig.edge.rgb * 0.8, e);
     glow += rig.edge.rgb * e * 0.25;
   }
+  // A silhouette (the codex's unmet dead, a negative emissive): a black shape, no eyes, no bell.
+  let shown = 1.0 - saturate(-in.emissive);
+  lit *= shown;
+  glow *= shown;
   var o: FragOut;
   o.color = vec4f(lit, 1.0);
   o.emissive = vec4f(dead_fogged(glow, in.worldPos), 1.0);

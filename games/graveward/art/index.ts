@@ -24,7 +24,7 @@ import {
 } from './lights';
 import { FIRE, GLOW } from './palette';
 import { createWarden, type Warden } from './warden';
-import { BRAZIER_FIRE_Y, createYard, type Yard } from './yard';
+import { BRAZIER_FIRE_Y, createYard, FIRE_RANGE, type Yard } from './yard';
 
 export { KIND_HEIGHT, KIND_RADIUS, WARDEN_HEIGHT, WARDEN_RADIUS } from './bodies';
 export { ART_POINT_LIGHTS, FX_POINT_LIGHTS, NIGHT_POST } from './lights';
@@ -47,6 +47,12 @@ export interface WorldArtParts extends WorldArt {
   dawnOverride: number;
   /** How far the night has turned to first light, 0..1. */
   readonly dawn: number;
+  /**
+   * Start drawing a new scene with this art (one world art serves the title, every night and
+   * the end: building it costs most of a second). Clears the clock and the dawn, which starts
+   * at `dawn` (0..1), and sets `showHero` and `dawnOverride` to their defaults.
+   */
+  reset(dawn?: number): void;
 }
 
 const KNIGHT = 3;
@@ -89,14 +95,26 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
     get dawn() {
       return dawn;
     },
+    reset(to = 0) {
+      lastTime = Number.NaN;
+      dawn = Math.min(1, Math.max(0, to));
+      sawBell = false;
+      art.showHero = true;
+      art.dawnOverride = -1;
+    },
     draw(frame, _camera, view, _alpha, time) {
       const dt = Number.isNaN(lastTime) ? 1 / 60 : Math.min(0.1, Math.max(0, time - lastTime));
       lastTime = time;
       frame.lights = lights;
       lights.points.length = 0;
 
-      // Braziers: an uneven flicker, the sum of two sines and a fast jitter.
-      for (let i = 0; i < braziers.length; i++) {
+      // The yard first: it finds the braziers near enough to the Warden to burn this frame.
+      yard.draw(frame, time, view.hero.x, view.hero.z);
+
+      // Braziers: an uneven flicker, the sum of two sines and a fast jitter. Only the nearest
+      // few are lit (the map is far wider than the light budget), fading in as he comes near.
+      for (let n = 0; n < yard.litCount; n++) {
+        const i = yard.lit[n];
         const s = i * 2.31;
         const f =
           0.78 +
@@ -104,14 +122,13 @@ export function createWorldArtFor(renderer: GwCtx['renderer']): WorldArtParts {
           0.08 * Math.sin(time * 13.7 + s * 1.7) * Math.sin(time * 3.1 + s);
         const c = brazierCol[i];
         // The fires pale as the day comes.
-        const fk = BRAZIER_POWER * f * (1 - 0.7 * dawn);
+        const near = Math.min(1, (FIRE_RANGE - yard.litDist[n]) / 8);
+        const fk = BRAZIER_POWER * f * (1 - 0.7 * dawn) * near;
         c[0] = FIRE.brazierLight[0] * fk;
         c[1] = FIRE.brazierLight[1] * fk;
         c[2] = FIRE.brazierLight[2] * fk;
         if (lights.points.length < ART_POINT_LIGHTS) lights.points.push(braziers[i]);
       }
-
-      yard.draw(frame, time);
 
       const hero = view.hero;
       if (art.showHero) {

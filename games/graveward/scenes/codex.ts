@@ -450,6 +450,8 @@ export function createCodexScene(
       const reach = known && beat > 8.6;
       const hx = reach ? track + Math.sin(yaw) * 0.9 : track + 1e4;
       const hz = reach ? Math.cos(yaw) * 0.9 : 0;
+      // One not met is a black shape: no eyes, no lit bell to give it away.
+      crowd.silhouette = 1 - lit;
       crowd.draw(frame, enemies, hx, hz, 1 / 60, time, 1);
     },
   };
