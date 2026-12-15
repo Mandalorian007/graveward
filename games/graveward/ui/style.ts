@@ -511,6 +511,8 @@ const CSS = `
 .gw-trade[data-trade="free"] .gw-trade-name { font-weight: 600; font-size: var(--gw-t-s); color: var(--gw-muted); }
 .gw-trade[data-trade="lose"] .gw-body { font-size: var(--gw-t-s); color: var(--gw-muted); }
 .gw-trade-pay { font: 600 var(--gw-t-s) var(--gw-body); color: var(--gw-parch); }
+.gw-trade-cost { font: 600 var(--gw-t-s) var(--gw-body); color: var(--gw-parch); }
+.gw-trade-with { font: 600 var(--gw-t-s) var(--gw-body); color: var(--gw-muted); }
 .gw-trade-warn { font: 600 var(--gw-t-s) var(--gw-body); color: var(--gw-bone); border-left: 2px solid var(--gw-bronze); padding-left: 6px; }
 .gw-card.gw-union { border-color: color-mix(in srgb, var(--gw-gold) 75%, var(--gw-bronze)); background: linear-gradient(180deg, #2a2517, #12110d); }
 

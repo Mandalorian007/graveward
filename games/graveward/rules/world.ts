@@ -336,6 +336,8 @@ const P = {
   crownLit: GEAR['crown-of-tapers'].params.lit ?? 0.7,
   lidMost: GEAR['coffin-lid-plate'].params.most ?? 12,
   tallowShare: GEAR['tallow-mail'].params.share ?? 0.5,
+  tallowDark: GEAR['tallow-mail'].params.dark ?? 1.25,
+  watchHarder: GEAR['deathwatch-helm'].params.harder ?? 1.25,
   nailSeconds: GEAR['warding-nail'].params.seconds ?? 3,
   nailReady: GEAR['warding-nail'].params.ready ?? 15,
 } as const;
@@ -759,7 +761,8 @@ export class World {
     const stats = KIND_STATS[kindIdx]!;
     // Open Gate's "twice the shards" comes from twice the dead (director.ts).
     const xp = stats.xp;
-    if (xp > 0) this.shards.add(x, z, xp);
+    // Sexton's Ledger: the Named drop no shard of their own.
+    if (xp > 0 && !(named && this.flags.sextonsLedger)) this.shards.add(x, z, xp);
     // Epitaph Mask: every Named enemy drops three extra shards.
     if (named && this.flags.epitaphMask) {
       for (let k = 0; k < P.maskShards; k++) this.shards.add(x + (k - 1) * 0.35, z - 0.3, 1);
@@ -964,9 +967,13 @@ export class World {
       return 0;
     }
     let dmg = amount * (1 - h.guard);
-    // Tallow Mail: the dead standing in candlelight hurt you half as much.
-    if (this.flags.tallowMail && i >= 0 && this.en.view.states[i]! & STATE_BIT.candlelight) {
-      dmg *= P.tallowShare;
+    // Tallow Mail: the dead standing in candlelight hurt you half as much, the rest a quarter more.
+    if (this.flags.tallowMail && i >= 0) {
+      dmg *= this.en.view.states[i]! & STATE_BIT.candlelight ? P.tallowShare : P.tallowDark;
+    }
+    // Deathwatch Helm: the Named hit you a quarter harder.
+    if (this.flags.deathwatchHelm && i >= 0 && this.en.view.states[i]! & STATE_BIT.named) {
+      dmg *= P.watchHarder;
     }
     // Coffin-Lid Plate: no single blow takes more than so much.
     if (this.flags.coffinLidPlate && dmg > P.lidMost) dmg = P.lidMost;

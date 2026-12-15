@@ -36,7 +36,7 @@ import {
   clock,
   eliteName,
   GEAR_SLOTS,
-  gearCopy,
+  gearLine,
   gearName,
   isVow,
   keepsakeName,
@@ -1085,11 +1085,7 @@ export function buildHud(ctx: HudCtx): HudView {
           );
           g.root.title = `${SLOT_NAME[slot]}: ${id ? gearName(id) : 'empty'}`;
           if (id && primed) {
-            showGain(
-              `New ${SLOT_NAME[slot].toLowerCase()}`,
-              gearName(id),
-              gearCopy(id)?.text ?? '',
-            );
+            showGain(`New ${SLOT_NAME[slot].toLowerCase()}`, gearName(id), gearLine(id));
           }
         }
       }

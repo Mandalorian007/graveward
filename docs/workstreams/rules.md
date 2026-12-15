@@ -616,3 +616,58 @@ Warden's body (`art/gear.ts`), and a glyph of its own in the gear panel, the HUD
    Sexton's Ledger, Lamplighter's Boots, Headsman's Axe.
 2. The balance is a knife edge: one more item or one more roll on the loot stream moves it.
 3. The casket card has no gold "works with" line yet.
+
+## 2026-12-14: Wave 5: gear port (branch ws/w5-gear3)
+Gear 2 merged onto main 0a55ac7 (merge commit 83bbe74): `rules.md` keeps both logs, `bot.ts`
+keeps main's walking plus gear 2's pick score, and `World.hurt` keeps main's `tally.hurt` and
+the gear effects. Main's own tests (pace, sim, ossuary, build, fx/hero) pass unchanged.
+
+### Real costs (each is a "You give up" line on the card, held by a promise test)
+- Coffin-Lid Plate: you have 15% less life (`maxLife` 0.85).
+- Tallow Mail: the dead out of the light hurt you a quarter more (`dark` 1.25).
+- Deathwatch Helm: the Named hit you a quarter harder (`harder` 1.25).
+- Sexton's Ledger: the Named drop no shard of their own.
+- Lamplighter's Boots: shards must come 40% nearer before you gather them (`pickupRadius` 0.6).
+- Headsman's Axe: your skills come round 10% slower (`cooldown` 1.1).
+- The Long Spade, Pallbearer's Tread and Restless Boots had their cost inside the text; it now
+  stands on its own line. `GearDef.cost` is optional and additive.
+
+### Numbers moved (gear only; no shared rule or threshold)
+Mourning Plate candles at most once a second (life stays 30%, which main's build test pins);
+Grave Shroud once every 40 s; Warding Nail pins for 3.5 s (the `PIN.most` cap) and is ready
+after 8 s; Crown of Tapers 25% faster; Rosary 2 life a chain, up to 20 a second, and it works
+with the six chain skills; Coffin-Lid 10; Lamplighter's every ten metres.
+
+### Measured (bot `night-1..20`; kiter seeds 1-16)
+- Bot: W on 2, 7, 11, 13, 15 (5 of 20; main is also 5). Bell-Eater fights 34, 38, 51, 52, 61
+  (median 51; the test asks for 40). Kiter: 9 of 16 see dawn; the pace criteria pass.
+- Robustness: changing any one of Grave Shroud, Coffin-Lid, Tallow, Deathwatch or Lamplighter's
+  by one step keeps the kiter passing with 8-9 wins, and keeps the boss median at 46-51.
+- Still edgy: bot wins sit at the floor of 5, and `fx/hero` seed 4 flips with roughly half of
+  all single-number changes (one frame of beams over him at 0.26-0.31 against 0.25). That test
+  turns on where the bot happens to stand, not on gear; see Requests.
+
+### UI and art
+- Casket card: a gold "Works with your [glyph] Skill" line when the piece touches a skill you
+  hold; the cost leads the "You give up" block; an empty slot with a cost no longer says
+  "Nothing".
+- Codex Finds page, end-report items, practice-yard picker and the new-gear toast all show
+  each piece's own glyph and its cost.
+- Worn gear is darker (wax, bone and linen tones about half as bright) and the Grave Shroud is
+  two bands, a knot and a tail, so the Warden reads as steel at 8:00 among pale dead. Gear uses
+  greys, wood and dark wax: no state hue.
+
+### Shared files touched
+`ui/panels.ts`, `ui/panels.test.ts`, `ui/copy.ts`, `ui/style.ts`, `ui/hud.ts`, `ui/codex.ts`,
+`ui/report.ts`, `ui/report-view.ts`, `ui/modes.ts`, `art/gear.ts`, `rules/world.ts`,
+`rules/bot.ts` (merge), `docs/design/build-design.md`.
+
+### Requests
+- fx lane: `fx/hero.test` seed 4 is a coin flip under any rules change. A max over one frame
+  of one seed is fragile; a high percentile, or more seeds, would hold.
+- Proposed for DECISIONS: "Every gear piece states its cost on its own line; a piece with no
+  cost is one whose price is a skill it needs or a wait."
+
+### Still wrong, worst first
+1. Bot wins sit at 5 of 20, the floor of the sim range.
+2. `fx/hero` seed 4 flips with small, unrelated changes (above).

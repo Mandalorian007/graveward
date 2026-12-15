@@ -1356,11 +1356,16 @@ for (const rank of [1, 2, 3]) {
 const wear = (...gear: GearId[]) => ({ gear });
 
 P['gear:long-spade'] = {
-  says: "Gravedigger's Arc reaches twice as far and swings 35% slower.",
+  says: "Gravedigger's Arc reaches twice as far.",
   holds: () => {
     expect(arcReaches(1, 0, 5.6)).toBe(false);
     expect(arcReaches(1, 0, 5.6, wear('long-spade'))).toBe(true);
     expect(arcReaches(1, 0, 7.4, wear('long-spade'))).toBe(false);
+  },
+};
+P['gear:long-spade:cost'] = {
+  says: 'It swings 35% slower.',
+  holds: () => {
     const gap = (rest: object) => {
       const l = lab([own(ARC)], rest);
       l.dummy(0, 1.6);
@@ -1465,7 +1470,7 @@ P['gear:epitaph-mask'] = {
   },
 };
 P['gear:mourning-plate'] = {
-  says: '30% more life. Taking a hit lights a Vigil Candle at your feet, at most once every two seconds.',
+  says: '30% more life. Taking a hit lights a Vigil Candle at your feet, at most once a second.',
   holds: () => {
     const plate = (rest: object) => {
       const l = lab([own(ARC)], rest);
@@ -1479,7 +1484,8 @@ P['gear:mourning-plate'] = {
       l.hurt(foe, 1);
       l.go(0.5);
       candles();
-      l.go(1.2);
+      // Seven tenths later, past the second but well short of two: it lights again.
+      l.go(0.2);
       l.hurt(foe, 1);
       l.go(0.2);
       candles();
@@ -1491,7 +1497,7 @@ P['gear:mourning-plate'] = {
   },
 };
 P['gear:grave-shroud'] = {
-  says: 'When your life falls below 30%, you sink into the earth for two seconds where nothing can touch you, and leave a fresh grave. Once a minute.',
+  says: 'When your life falls below 30%, you sink into the earth for two seconds where nothing can touch you, and leave a fresh grave. Once every 40 seconds.',
   holds: () => {
     const l = lab([own(NAILS)], wear('grave-shroud'));
     const foe = l.dummy(0, 20);
@@ -1514,10 +1520,10 @@ P['gear:grave-shroud'] = {
     expect(l.hurt(foe, 50, 0, 'slam')).toBe(0);
     l.go(0.2);
     expect(seen.untouchableT).toBe(0);
-    // Two seconds are up: blows land again, and the shroud does not answer twice in a minute.
+    // Two seconds are up: blows land again, and the shroud does not answer twice in 40 seconds.
     expect(l.hurt(foe, 1)).toBe(1);
     expect(h.shroudT).toBe(0);
-    l.go(55);
+    l.go(35);
     h.hp = 29;
     expect(l.hurt(foe, 1)).toBe(1);
     expect(h.shroudT).toBe(0);
@@ -1536,15 +1542,8 @@ P['gear:grave-shroud'] = {
   },
 };
 P['gear:pallbearers-tread'] = {
-  says: 'You move 12% slower, but nothing can push you.',
+  says: 'Nothing can push you.',
   holds: () => {
-    const walk = (rest: object) => {
-      const l = lab([own(NAILS)], rest);
-      l.input.moveX = 1;
-      l.go(2);
-      return l.w.hero.x;
-    };
-    near(walk(wear('pallbearers-tread')) / walk({}), 0.88, 0.005);
     const shoved = (rest: object) => {
       const l = lab([own(NAILS)], rest);
       const foe = l.dummy(0, -6, { kind: K_KNIGHT });
@@ -1557,9 +1556,35 @@ P['gear:pallbearers-tread'] = {
     expect(shoved(wear('pallbearers-tread'))).toBe(0);
   },
 };
-P['gear:restless-boots'] = {
-  says: 'Skills come round 15% faster while you move and 25% slower while you stand still.',
+P['gear:pallbearers-tread:cost'] = {
+  says: 'You move 12% slower.',
   holds: () => {
+    const walk = (rest: object) => {
+      const l = lab([own(NAILS)], rest);
+      l.input.moveX = 1;
+      l.go(2);
+      return l.w.hero.x;
+    };
+    near(walk(wear('pallbearers-tread')) / walk({}), 0.88, 0.005);
+  },
+};
+P['gear:restless-boots'] = {
+  says: 'Skills come round 15% faster while you move.',
+  holds: () => {
+    const base = restlessGap({}, false);
+    near(restlessGap({}, true), base, 0.01);
+    near(restlessGap(wear('restless-boots'), true) / base, 0.85, 0.02);
+  },
+};
+P['gear:restless-boots:cost'] = {
+  says: 'Skills come round 25% slower while you stand still.',
+  holds: () => {
+    near(restlessGap(wear('restless-boots'), false) / restlessGap({}, false), 1.25, 0.02);
+  },
+};
+/** Seconds between Passing Bell's tolls, walking a slow circle or standing still. */
+function restlessGap(rest: object, moving: boolean): number {
+  {
     const gap = (rest: object, moving: boolean) => {
       const l = lab([own(BELL)], rest);
       let s = 0;
@@ -1573,12 +1598,9 @@ P['gear:restless-boots'] = {
         BELL,
       );
     };
-    const base = gap({}, false);
-    near(gap({}, true), base, 0.01);
-    near(gap(wear('restless-boots'), true) / base, 0.85, 0.02);
-    near(gap(wear('restless-boots'), false) / base, 1.25, 0.02);
-  },
-};
+    return gap(rest, moving);
+  }
+}
 P['gear:bell-ringers-rope'] = {
   says: 'Passing Bell and Funeral March toll a second time, a moment after the first.',
   holds: () => {
@@ -1604,7 +1626,7 @@ P['gear:bell-ringers-rope'] = {
   },
 };
 P['gear:rosary-of-teeth'] = {
-  says: 'Every chain that fires heals you 1 life, up to 5 a second.',
+  says: 'Every chain that fires heals you 2 life, up to 20 a second.',
   holds: () => {
     const after = (rest: object) => {
       const l = lab([own(WHEEL)], rest);
@@ -1618,10 +1640,10 @@ P['gear:rosary-of-teeth'] = {
     const bare = after({});
     const worn = after(wear('rosary-of-teeth'));
     // Mending is slower the more life you have, so the life gained is a hair under the heal.
-    near(worn.w.hero.hp - bare.w.hero.hp, 1, 0.04);
-    // Nine chains in one breath heal five, not nine.
-    const hp = worn.w.hero.hp;
-    for (const c of [
+    near(worn.w.hero.hp - bare.w.hero.hp, 2, 0.08);
+    // Every chain there is, again and again as fast as chains can fire: over two seconds it
+    // heals forty (20 a second), not the hundreds the chains alone would give.
+    const ids = [
       'nailed-and-broken',
       'crushed-in-place',
       'pecked-where-they-stand',
@@ -1631,10 +1653,18 @@ P['gear:rosary-of-teeth'] = {
       'the-bell-knows-the-name',
       'carried-by-candlelight',
       'carrion-call',
-    ] as const) {
-      worn.w.chain(c, NAILS, WHEEL, 0, 0, 0, 0);
-    }
-    near(worn.w.hero.hp - hp, 5, 0.001);
+    ] as const;
+    const storm = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 0.125) {
+        for (const c of ids) worn.w.chain(c, NAILS, WHEEL, 0, 0, 0, 0);
+        worn.go(0.125);
+      }
+    };
+    worn.w.hero.hp = 10;
+    storm(1);
+    const hp = worn.w.hero.hp;
+    storm(2);
+    near(worn.w.hero.hp - hp, 40, 1.5);
   },
 };
 P['gear:sextons-flail'] = {
@@ -1691,6 +1721,20 @@ P['gear:headsmans-axe'] = {
     expect(axe(wear('headsmans-axe'))).toEqual([true, false, true, true]);
   },
 };
+P['gear:headsmans-axe:cost'] = {
+  says: 'Your skills come round 10% slower.',
+  holds: () => {
+    // Every skill, not only the ones that pin.
+    for (const skill of [ARC, BELL]) {
+      const gap = (rest: object) => {
+        const l = lab([own(skill)], rest);
+        l.dummy(0, 1.6);
+        return castGap(l.go(20), skill);
+      };
+      near(gap(wear('headsmans-axe')) / gap({}), 1.1, 0.02);
+    }
+  },
+};
 P['gear:deathwatch-helm'] = {
   says: 'Whatever hurts you is Named until it dies. The Named take more damage from everything.',
   holds: () => {
@@ -1736,12 +1780,27 @@ P['gear:deathwatch-helm'] = {
     expect(l.named(foe)).toBe(false);
   },
 };
+P['gear:deathwatch-helm:cost'] = {
+  says: 'The Named hit you a quarter harder.',
+  holds: () => {
+    const blows = (rest: object) => {
+      const l = lab([own(ARC)], rest);
+      const foe = l.dummy(0, 20);
+      const other = l.dummy(0, -20);
+      l.go(0.1);
+      // The first blow names it; the second comes from the Named. The other's first is plain.
+      return [l.hurt(foe, 8), l.hurt(foe, 8), l.hurt(other, 8)];
+    };
+    expect(blows({})).toEqual([8, 8, 8]);
+    expect(blows(wear('deathwatch-helm'))).toEqual([8, 10, 8]);
+  },
+};
 P['gear:crown-of-tapers'] = {
-  says: 'While you stand in candlelight, your skills come round 30% faster.',
+  says: 'While you stand in candlelight, your skills come round 25% faster.',
   holds: () => {
     // Standing on your own candles you are always lit; with no candle the crown does nothing.
     const gap = (skill: SkillId, rest: object) => castGap(lab([own(skill)], rest).go(30), skill);
-    near(gap(CANDLES, wear('crown-of-tapers')) / gap(CANDLES, {}), 0.7, 0.03);
+    near(gap(CANDLES, wear('crown-of-tapers')) / gap(CANDLES, {}), 0.75, 0.04);
     const cold = lab([own(ARC)], wear('crown-of-tapers'));
     cold.dummy(0, 1.6);
     const bare = lab([own(ARC)]);
@@ -1750,7 +1809,7 @@ P['gear:crown-of-tapers'] = {
   },
 };
 P['gear:coffin-lid-plate'] = {
-  says: 'No single blow can take more than 12 of your life.',
+  says: 'No single blow can take more than 10 of your life.',
   holds: () => {
     const blows = (rest: object) => {
       const l = lab([own(ARC)], rest);
@@ -1759,7 +1818,17 @@ P['gear:coffin-lid-plate'] = {
       return [8, 12, 30, 60].map((n) => l.hurt(foe, n, 0, 'slam'));
     };
     expect(blows({})).toEqual([8, 12, 30, 60]);
-    expect(blows(wear('coffin-lid-plate'))).toEqual([8, 12, 12, 12]);
+    expect(blows(wear('coffin-lid-plate'))).toEqual([8, 10, 10, 10]);
+  },
+};
+P['gear:coffin-lid-plate:cost'] = {
+  says: 'You have 15% less life.',
+  holds: () => {
+    const life = (rest: object) => lab([own(ARC)], rest).go(0.1).w.hero.hpMax;
+    near(life(wear('coffin-lid-plate')) / life({}), 0.85, 0.01);
+    expect(lab([own(ARC)], wear('coffin-lid-plate')).go(0.1).w.hero.hp).toBe(
+      life(wear('coffin-lid-plate')),
+    );
   },
 };
 P['gear:tallow-mail'] = {
@@ -1775,18 +1844,32 @@ P['gear:tallow-mail'] = {
       return [l.hurt(lit, 10), l.hurt(dark, 10)];
     };
     expect(blows({})).toEqual([10, 10]);
-    expect(blows(wear('tallow-mail'))).toEqual([5, 10]);
+    expect(blows(wear('tallow-mail'))).toEqual([5, 12.5]);
+  },
+};
+P['gear:tallow-mail:cost'] = {
+  says: 'The dead out of the light hurt you a quarter more.',
+  holds: () => {
+    // With no candle anywhere, every blow is a quarter more.
+    const blow = (rest: object) => {
+      const l = lab([own(ARC)], rest);
+      const foe = l.dummy(0, 20, { kind: K_KNIGHT });
+      l.go(0.1);
+      return [l.hurt(foe, 8), l.hurt(foe, 20, 0, 'slam')];
+    };
+    expect(blow({})).toEqual([8, 20]);
+    expect(blow(wear('tallow-mail'))).toEqual([10, 25]);
   },
 };
 P['gear:lamplighters-boots'] = {
-  says: 'Every fifteen metres you walk leaves a lit candle behind you.',
+  says: 'Every ten metres you walk leaves a lit candle behind you.',
   holds: () => {
     const walk = (rest: object) => {
       const l = lab([own(ARC)], rest);
       const lit: number[] = [];
       l.input.moveX = 1;
-      // 2.9 s at 5 m/s is short of fifteen metres; 3.2 s is past it.
-      l.go(2.9);
+      // 1.9 s at 5 m/s is short of ten metres; 2.2 s is past it.
+      l.go(1.9);
       lit.push(l.ground('candle').length);
       l.go(0.3);
       lit.push(l.ground('candle').length);
@@ -1816,6 +1899,26 @@ P['gear:lamplighters-boots'] = {
     mine.input.moveX = 1;
     mine.go(3.3);
     expect(both.ground('candle').length).toBe(mine.ground('candle').length + 1);
+  },
+};
+P['gear:lamplighters-boots:cost'] = {
+  says: 'Shards must come 40% nearer before you gather them.',
+  holds: () => {
+    // A shard laid at a distance: taken from where it lies only when it is within reach.
+    const takes = (rest: object, d: number) => {
+      const l = lab([own(ARC)], rest);
+      l.go(0.1);
+      const at = l.w.mods.pickupRadius;
+      l.w.shards.add(d, 0, 1);
+      l.go(1.5);
+      return { at, taken: l.w.shards.view.count === 0 };
+    };
+    const bare = takes({}, 2);
+    const worn = takes(wear('lamplighters-boots'), 2);
+    near(worn.at / bare.at, 0.6, 0.001);
+    expect(bare.taken).toBe(true);
+    expect(worn.taken).toBe(false);
+    expect(takes(wear('lamplighters-boots'), 1.2).taken).toBe(true);
   },
 };
 P['gear:sextons-boots'] = {
@@ -1857,7 +1960,7 @@ P['gear:sextons-boots'] = {
   },
 };
 P['gear:warding-nail'] = {
-  says: 'The first enemy to strike you is Pinned for 3 seconds and its blow misses. Ready again after 15 seconds.',
+  says: 'The first enemy to strike you is Pinned for 3.5 seconds and its blow misses. Ready again after 8 seconds.',
   holds: () => {
     const struck = (rest: object) => {
       const l = lab([own(ARC)], rest);
@@ -1866,7 +1969,7 @@ P['gear:warding-nail'] = {
       l.go(0.1);
       const out = [l.hurt(a, 10), l.hurt(b, 10)];
       const held = l.w.en.pinT[l.idx(a)]!;
-      l.go(14.7);
+      l.go(7.7);
       out.push(l.hurt(b, 10));
       l.go(0.4);
       out.push(l.hurt(b, 10), l.hurt(a, 10));
@@ -1876,7 +1979,7 @@ P['gear:warding-nail'] = {
     expect(struck({})).toEqual({ out: [10, 10, 10, 10, 10], held: 0, a: false, b: false });
     expect(struck(wear('warding-nail'))).toEqual({
       out: [0, 10, 10, 0, 10],
-      held: 3,
+      held: 3.5,
       a: true,
       b: true,
     });
@@ -1928,6 +2031,29 @@ P['gear:sextons-ledger'] = {
       graves: 0,
       candles: 0,
     });
+  },
+};
+P['gear:sextons-ledger:cost'] = {
+  says: 'The Named drop no shard of their own.',
+  holds: () => {
+    const drops = (rest: object) => {
+      const l = lab([own(WORDS)], rest);
+      const strong = l.dummy(6, 3, { hp: 5e5 });
+      const plain = l.dummy(-9, -9, { hp: 10 });
+      l.go(2);
+      expect(l.named(strong)).toBe(true);
+      const out: number[] = [];
+      for (const id of [plain, strong]) {
+        const before = l.w.shards.view.count;
+        l.w.kill(l.idx(id));
+        out.push(l.w.shards.view.count - before);
+      }
+      return out;
+    };
+    expect(drops({})).toEqual([1, 1]);
+    expect(drops(wear('sextons-ledger'))).toEqual([1, 0]);
+    // The Epitaph Mask's three are its own, and still fall.
+    expect(drops(wear('sextons-ledger', 'epitaph-mask'))).toEqual([1, 3]);
   },
 };
 
@@ -2035,7 +2161,11 @@ function contentLines(): Map<string, string> {
       out.set(`keepsake:${k.id}:${r + 1}`, text);
     });
   }
-  for (const id of GEAR_IDS) out.set(`gear:${id}`, GEAR[id].text);
+  for (const id of GEAR_IDS) {
+    out.set(`gear:${id}`, GEAR[id].text);
+    const cost = GEAR[id].cost;
+    if (cost) out.set(`gear:${id}:cost`, cost);
+  }
   for (const r of Object.values(RITES)) out.set(`rite:${r.id}`, `${r.rule} ${r.detail}`);
   return out;
 }

@@ -85,7 +85,8 @@ export function kitSkips(kit: WardenKit | undefined): KitSkips {
     sword: !!kit?.weapon && WEAPONS.includes(kit.weapon),
     helm: !!kit?.helm && HELMS.includes(kit.helm),
     plume: kit?.helm === 'crown-of-tapers',
-    pauldrons: !!kit?.armor && ARMORS.includes(kit.armor),
+    // The shroud winds over his own plate, pauldrons and all: his steel still shows.
+    pauldrons: !!kit?.armor && ARMORS.includes(kit.armor) && kit.armor !== 'grave-shroud',
   };
 }
 
@@ -149,13 +150,16 @@ export function addKit(f: KitFrame, kit: WardenKit | undefined): void {
   const black = lin(SURFACE.pitch);
   const leather = lin(SURFACE.leather);
   const wood = mul(lin(SURFACE.wood), 1.15);
-  const wax = mul(lin(SURFACE.bone), 1.1);
-  const bone = lin(SURFACE.bone);
-  const linen = mul(lin(SURFACE.boneOld), 1.05);
-  const linenD = mul(lin(SURFACE.boneDark), 0.7);
+  // The dead are bone-pale, so nothing he wears is: in a crowd at 8:00, under candles, a pale
+  // piece read as one of them. His "pale" gear is a dim, dirty tone well under the bone of the
+  // dead, so he stays the one dark, steel-and-violet figure in the middle of the pack.
+  const wax = mul(lin(SURFACE.bone), 0.5);
+  const bone = mul(lin(SURFACE.bone), 0.45);
+  const linen = mul(lin(SURFACE.boneOld), 0.4);
+  const linenD = mul(lin(SURFACE.boneDark), 0.26);
   const mud = lin(SURFACE.mound);
-  const pale = mul(lin(SURFACE.boneDark), 1.0);
-  const paleD = mul(lin(SURFACE.boneDark), 0.55);
+  const pale = mul(lin(SURFACE.boneDark), 0.5);
+  const paleD = mul(lin(SURFACE.boneDark), 0.28);
 
   const { hy, shX, shY, hipX } = f;
 
@@ -442,19 +446,12 @@ export function addKit(f: KitFrame, kit: WardenKit | undefined): void {
       break;
     }
     case 'grave-shroud': {
-      // Winding cloth over the plate: pale bands round the trunk, each at its own tilt, a
-      // knot at the breast and a tail of it down his right side.
+      // Winding cloth over the plate: two dim bands across the upper trunk (his plate still
+      // shows under them), a knot at the breast and a short tail down his right side.
       wrap(linen, 1.42, 0.292, 0.085, 0.16);
       wrap(linenD, 1.33, 0.298, 0.07, -0.1);
-      wrap(linen, 1.235, 0.29, 0.09, 0.12);
-      wrap(linen, 1.14, 0.262, 0.07, -0.14);
       p.add(F(ball(0.06)), linen, trs(-0.1, 1.34, 0.235, 0, 0, 0, 1.2, 1, 0.7), J_SPINE);
-      slab(linen, [0.1, 0.36, 0.02], trs(-0.2, 1.0, 0.19, 0.1, -0.5, 0.08), J_SPINE);
-      slab(linenD, [0.1, 0.05, 0.022], trs(-0.215, 0.8, 0.175, 0.1, -0.5, 0.08), J_SPINE);
-      // And a mantle of it over both shoulders in place of the pauldrons, darker at its hem.
-      const mantle = trs(0, 0, -0.01, 0, 0, 0, 1.2, 1, 0.9);
-      p.add(plate([0.43, 1.34, 0.4, 1.44, 0.3, 1.53, 0.17, 1.585], 8), linen, mantle, J_SPINE);
-      p.add(plate([0.445, 1.3, 0.435, 1.35], 8), linenD, mantle, J_SPINE);
+      slab(linen, [0.1, 0.24, 0.02], trs(-0.2, 1.08, 0.19, 0.1, -0.5, 0.08), J_SPINE);
       break;
     }
     case 'coffin-lid-plate': {

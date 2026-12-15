@@ -43,7 +43,14 @@ import {
 import { ensureCodexStyles } from './codex-style';
 import { joinNames } from './copy';
 import { el } from './dom';
-import { emptyGlyph, gearGlyph, keepsakeGlyph, riteGlyph, skillGlyph, stateMark } from './glyphs';
+import {
+  emptyGlyph,
+  gearItemGlyph,
+  keepsakeGlyph,
+  riteGlyph,
+  skillGlyph,
+  stateMark,
+} from './glyphs';
 import { type PanelView, stateChip } from './panels';
 import { ensureUiStyles } from './style';
 
@@ -191,7 +198,11 @@ export function codexPanel(o: CodexOptions): CodexView {
       case 'keepsake':
         return keepsakeGlyph(doc, e.id as KeepsakeId);
       case 'gear':
-        return gearGlyph(doc, (GEAR as Record<string, { slot: GearSlot }>)[e.id]?.slot ?? 'relic');
+        return gearItemGlyph(
+          doc,
+          e.id,
+          (GEAR as Record<string, { slot: GearSlot }>)[e.id]?.slot ?? 'relic',
+        );
       case 'rite':
         return riteGlyph(doc, e.id as RiteId);
       case 'chain': {
@@ -481,6 +492,7 @@ export function codexPanel(o: CodexOptions): CodexView {
     if (!e.known) return lockedPage('Gear', CODEX_COPY.unseenHow.gear);
     const g = (GEAR as Record<string, (typeof GEAR)[keyof typeof GEAR]>)[e.id]!;
     page.append(kicker(`Gear · ${slotName(g.slot)}`), name(g.name), para('gw-cx-text', g.text));
+    if (g.cost) page.append(h('You give up'), para('gw-cx-text', g.cost));
     if (g.touches.length > 0) {
       const row = el(doc, 'div', 'gw-cx-touches');
       for (const id of g.touches) row.append(skillLine(id));
