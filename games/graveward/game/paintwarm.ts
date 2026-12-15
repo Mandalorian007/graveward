@@ -222,6 +222,7 @@ export function warmPaint(doc: Document, force = false, debug = false): number {
   warmed = true;
   const styles = doc.querySelectorAll('style');
   if (styles.length === 0 || typeof doc.body?.attachShadow !== 'function') return 0;
+  performance.mark('gw:warm-paint');
   const host = doc.createElement('div');
   host.setAttribute('aria-hidden', 'true');
   host.style.cssText =
@@ -269,5 +270,6 @@ export function warmPaint(doc: Document, force = false, debug = false): number {
       win.requestAnimationFrame(() => win.requestAnimationFrame(() => host.remove()));
     }, SHOW_MS);
   } else host.remove();
+  performance.measure('gw:warm-paint', 'gw:warm-paint');
   return trees.length;
 }

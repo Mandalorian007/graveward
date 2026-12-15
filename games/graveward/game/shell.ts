@@ -133,7 +133,11 @@ export function startShell(
   defineSounds(engine.audio);
   let session: Sound | null = null;
   const sound = (): Sound => {
-    session ??= createSound(ctx);
+    if (!session) {
+      performance.mark('gw:sound');
+      session = createSound(ctx);
+      performance.measure('gw:sound', 'gw:sound');
+    }
     return session;
   };
 
@@ -209,6 +213,7 @@ export function startShell(
     {
       title: (how) => {
         night = null;
+        performance.mark('gw:title');
         return createTitleScene(ctx, {
           choose: how?.choose,
           best: save.get().best,
@@ -241,6 +246,7 @@ export function startShell(
       },
       night: ({ seed, classId, unlocks, run }) => {
         report = stormwatch?.night({ classId, mode: run?.mode }) ?? null;
+        performance.mark('gw:night');
         night = createNightScene(ctx, {
           seed,
           classId,
@@ -268,6 +274,7 @@ export function startShell(
             flow.end(result);
           },
         });
+        performance.measure('gw:night', 'gw:night');
         return night;
       },
       end: (info) => {
