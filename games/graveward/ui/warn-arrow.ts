@@ -158,13 +158,11 @@ export function createWarnArrow(doc: Document): WarnArrow {
       if (!shown || !words) return;
       const x = Math.round(place.x01 * 1000);
       const y = Math.round(place.y01 * 1000);
-      if (x !== px) {
+      if (x !== px || y !== py) {
         px = x;
-        root.style.left = `${x / 10}%`;
-      }
-      if (y !== py) {
         py = y;
-        root.style.top = `${y / 10}%`;
+        // A composited move in the HUD's size-container units: no layout (style.ts `.gw-hud`).
+        root.style.transform = `translate(${x / 10}cqw, ${y / 10}cqh)`;
       }
       const d = Math.round((place.angle * 180) / Math.PI);
       if (d !== deg) {

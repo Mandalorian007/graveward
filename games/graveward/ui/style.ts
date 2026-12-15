@@ -48,7 +48,9 @@ const CSS = `
 .gw-glyph { display: block; width: 100%; height: 100%; }
 
 /* ---------------------------------------------------------------- HUD */
-.gw-hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 2px 6px #000, 0 0 2px #000; }
+/* A size container: the marks that follow the dead (threat-mark.ts, warn-arrow.ts) move by a
+   composited transform in its cqw/cqh, not by left/top, so following the Bell-Eater costs no layout. */
+.gw-hud { position: absolute; inset: 0; pointer-events: none; text-shadow: 0 2px 6px #000, 0 0 2px #000; container-type: size; }
 .gw-hud[hidden] { display: none; }
 .gw-hud { transition: opacity .2s ease; }
 /* The off-screen pointer: bone on iron, quiet. Never a state hue, never gold. */
@@ -69,7 +71,7 @@ const CSS = `
 .gw-hud:has(> .gw-teach[data-show]) .gw-pointer[data-zone="low"] { opacity: 0; }
 .gw-pointer-why { font: 600 var(--gw-t-xs) var(--gw-body); color: var(--gw-bone); letter-spacing: .01em; }
 .gw-pointer-why[hidden] { display: none; }
-.gw-warnarrow { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: left .06s linear, top .06s linear; }
+.gw-warnarrow { position: absolute; left: 0; top: 0; width: 0; height: 0; transform: translate(50cqw, 50cqh); will-change: transform; transition: transform .06s linear; }
 /* The boss warning arrow (warn-arrow.ts): the warnings' own look, ash-white on soot with a hot rim. */
 .gw-warnarrow[hidden] { display: none; }
 .gw-warnarrow-arrow { position: absolute; left: 0; top: 0; width: max(34px, calc(44 * var(--gw-u))); height: max(34px, calc(44 * var(--gw-u)));
@@ -87,7 +89,7 @@ const CSS = `
 /* Where the great ones are (threat-mark.ts): the warnings' look, a step quieter. Over its head a
    name on soot with a hot rim and a notch down at it; off screen an arrow at the edge, the name
    and how far. Never a state hue, never gold, never the bone of the pointer to places. */
-.gw-threat { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: left .06s linear, top .06s linear; }
+.gw-threat { position: absolute; left: 0; top: 0; width: 0; height: 0; transform: translate(50cqw, 50cqh); will-change: transform; transition: transform .06s linear; }
 .gw-threat[hidden] { display: none; }
 .gw-threat-arrow { display: none; }
 .gw-threat-name { font: 700 var(--gw-t-xs) var(--gw-display); letter-spacing: .12em; text-transform: uppercase; color: #f2e9da;

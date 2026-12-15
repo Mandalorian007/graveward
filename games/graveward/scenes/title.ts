@@ -9,6 +9,7 @@ import { HERO_HEX, LAMP_HEX, OSS_HEX } from '../art/palette';
 import type { Sound } from '../audio';
 import type { GwCtx } from '../game/ctx';
 import { warmPaint } from '../game/paintwarm';
+import { warmPostPasses } from '../game/post';
 import type { BestNight } from '../game/save';
 import type { ClassId, SkillId } from '../rules/types';
 import { configureUi, showPanel, type TitleOptions as TitlePanelOptions, titlePanel } from '../ui';
@@ -109,7 +110,11 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
       else showTitle(true);
       // Paint every HUD and panel look once while the title stands still (game/paintwarm.ts).
       // Left to the dusk screen, its long frame landed on the click that begins the night.
-      warm = window.setTimeout(() => warmPaint(document), PAINT_WARM_MS);
+      // The post passes the night does not use are warmed with it (game/post.ts).
+      warm = window.setTimeout(() => {
+        warmPaint(document);
+        warmPostPasses(ctx);
+      }, PAINT_WARM_MS);
     },
     exit() {
       window.clearTimeout(warm);

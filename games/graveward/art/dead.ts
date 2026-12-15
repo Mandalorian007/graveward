@@ -229,7 +229,9 @@ export function createCrowd(renderer: Renderer): Crowd {
         if (e.phase[i] === 1 && (x - hx) ** 2 + (z - hz) ** 2 < POCKET_NEAR * POCKET_NEAR)
           pressed++;
         const s = slotOf(id, x, z);
-        const moved = Math.hypot(x - tX[s], z - tZ[s]);
+        const mdx = x - tX[s];
+        const mdz = z - tZ[s];
+        const moved = Math.sqrt(mdx * mdx + mdz * mdz);
         // A teleport (a respawn reusing an id) is not a stride.
         const step = moved < 2 ? moved : 0;
         tX[s] = x;
@@ -341,7 +343,7 @@ export function createCrowd(renderer: Renderer): Crowd {
           gait *= 1 - d;
         } else {
           // Reaching for the Warden when close.
-          const d = Math.hypot(hx - x, hz - z);
+          const d = Math.sqrt((hx - x) * (hx - x) + (hz - z) * (hz - z));
           reach = Math.max(0, Math.min(1, (1.4 + h * 0.25 - d) / 0.8));
           // The step: the body rises and falls twice a stride, and leans into a run.
           y = -bobs[k] * gait * (0.5 + 0.5 * Math.cos(tPhase[s] * 2));
@@ -413,7 +415,7 @@ export function createCrowd(renderer: Renderer): Crowd {
         // And softer still pressed round the hero, where a pale wall hid him.
         let flash = 0;
         if (hit < HIT_FLASH) {
-          const dh = Math.hypot(hx - x, hz - z);
+          const dh = Math.sqrt((hx - x) * (hx - x) + (hz - z) * (hz - z));
           const near = dh >= 4 ? 1 : dh <= 1.2 ? 0 : (dh - 1.2) / 2.8;
           flash = (1 - hit / HIT_FLASH) * (big ? 0.3 : 0.6) * crowdFlash * (0.4 + 0.6 * near);
         }

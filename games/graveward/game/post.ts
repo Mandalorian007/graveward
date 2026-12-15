@@ -37,3 +37,15 @@ export function setDawnLook(ctx: GwCtx, dawn: number): void {
     post.settings.grade.exposure = NIGHT_EXPOSURE + DAWN_EXPOSURE * dawn;
   }
 }
+
+/**
+ * Make and warm every post pass that is off now (the engine's `warmAll`), on a still screen: the
+ * title, or the dusk rite when the night is entered without one. Left to the engine, the passes
+ * the night never turns on (FXAA, outline, AO, DOF, TAA, SSR, motion blur, the upscale the
+ * resolution governor may need) were compiled one a frame some 120 frames into the night, nine
+ * pipelines in play (measured, scripts/perf-boss.mjs). Does nothing once they are warm.
+ */
+export function warmPostPasses(ctx: GwCtx): void {
+  const post = ctx.renderer.post;
+  if (post instanceof PostStack && post.coldPasses > 0) post.warmAll();
+}
