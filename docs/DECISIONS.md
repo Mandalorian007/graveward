@@ -259,3 +259,16 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - Level-up, union, vow and boss death use a tallow crown (`F_CROWN`, tallow particles), not a white pillar. The pillar is kept for the Named state.
 - **Why:** after D-028, six skills were faint rather than distinct.
 - **Open:** the Restless Hound is bone among bone dead.
+
+## D-031: The dead come from a front; the night leaves an open side
+- **Date:** 2026-12-15. **Status:** active. Amends D-016, D-018 and D-024.
+- **Decision:**
+  - Most of the dead (70% of the trickle, plus every pack and wave) come from a front: a 150° span facing a feature of the yard. It is held for 20–40 s, then swung 60–150°.
+  - A 120° open side opposite the front raises nothing new, and it is kept at least 60° off the back of a walking player.
+  - Full surrounds are scripted rings, exactly two a night (5:45 and 9:00), warned for 2 s by marks on the ground. The night opens with a wave on the first front.
+  - The Brute wall: Brutes on the field are capped by minute (3 at minute 3 up to 9 at minute 9, twice under Open Gate). Only the three nearest close in. Headstones are thrown at most two at a time, 1.2 s apart, and never at a hero with no open path out.
+  - Skill numbers (w13): Plot 4 dps, Candles 6 dps every 3 s, Pallbearers 56, Ravens 34, Wheel 14, Arc 25, Nails 16 every 0.95 s, Hound bite 115.
+  - Warden Guard: reach 3.4, 6% per enemy, 25% cap per Iron skill, 75% overall. Lamplighter lantern: reach 2.6, mend 0.6 a second.
+  - Open Gate's line says what it does: "Twice the dead, twice the shards. You level up faster."
+- **Why:** the user found that the dead spawned all round at once, so play stayed in a small circle. A 90° way out is now open in 64–84% of seconds, against 5–56% before, and every driver covers more ground.
+- **Open:** the plain Warden reaches dawn on 7 of 30 nights, Plot carries about half of most builds, and surrounds leave no readable gap. All three go to w14-balance.

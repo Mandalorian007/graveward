@@ -32,7 +32,7 @@ export const HOUND = {
   most: 5,
   /** Every hound at once, the ones that rise for a single hunt included. */
   max: 10,
-  bite: 95,
+  bite: 115,
   cooldown: 2.6,
   speed: 13,
   dragSpeed: 9,

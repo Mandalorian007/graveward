@@ -123,10 +123,10 @@ export const HERO = {
   /** Seconds of mercy after a hit (no more contact damage). */
   mercy: 0.9,
   /** Guard: reach, per-enemy reduction per Iron skill, and the cap per Iron skill and overall. */
-  guardReach: 2.4,
-  guardPerEnemy: 0.03,
-  guardCapPerIron: 0.15,
-  guardCapMax: 0.45,
+  guardReach: 3.4,
+  guardPerEnemy: 0.06,
+  guardCapPerIron: 0.25,
+  guardCapMax: 0.75,
   /**
    * Mending: life per second at the edge of death, falling in a straight line to nothing at full
    * life. A flat trickle paid back every scratch of the middle of the night, so a walking warden

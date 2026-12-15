@@ -25,7 +25,7 @@ import {
 } from './common';
 
 export const ARC = {
-  damage: 21,
+  damage: 25,
   cooldown: 1.3,
   reach: 3.2,
   /** Half-angle of the swing: 60 degrees (a 120-degree sweep), 90 from rank 3. */

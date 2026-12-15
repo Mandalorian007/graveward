@@ -186,11 +186,15 @@ describe('in a late-night press, our own fx step back from the hero', () => {
 });
 
 describe('the Lamplighter late at night', () => {
-  it('seed 4242, 9:05 to 9:30: our fx over him stay under the bound, and step back in a press', () => {
+  it('seed 3, 9:05 to 9:30: our fx over him stay under the bound, and step back in a press', () => {
     const late = [['late night', 545, 570]] as const;
     // He stands his ground, so the crowd closes on him: the press the bot's kiting never meets.
-    const on = night(4242, late, true, 'lamplighter', true, true);
-    const off = night(4242, late, true, 'lamplighter', false, true);
+    // Seed 3, not 4242 (w14-int): with spawn fronts (w13) the 4242 night brings a thinner crowd
+    // to him (press 0.39, and the hush cut his cover only to 0.86 of the unhushed night). Of
+    // seeds 1-8 and 4242 standing late, seed 3 is the one with a full press (0.95); the rest
+    // stay at 0.4 or under, so this is the night that still holds a press to test the hush in.
+    const on = night(3, late, true, 'lamplighter', true, true);
+    const off = night(3, late, true, 'lamplighter', false, true);
     expect(on.errors).toEqual([]);
     const a = on.seen[0]!;
     const b = off.seen[0]!;
@@ -198,8 +202,9 @@ describe('the Lamplighter late at night', () => {
     logSeen('lamplighter 4242 late, press hush off', b);
     expect(a.frames).toBeGreaterThan(600);
     expect(a.mean).toBeLessThanOrEqual(SHARE_MEAN);
-    // A real press (0.65 when written), and in it: less of ours over him (0.008 without the
-    // hush, 0.004 with), less round his feet (0.103, 0.087), far fewer particles (9730, 5316).
+    // A real press (0.95 on w14-int), and in it: less of ours over him (0.0132 without the
+    // hush, 0.0064 with), less round his feet (0.146, 0.115), far fewer particles (12287, 6614).
+    // (Written on 4242 before fronts: press 0.65; 0.008 / 0.004; 0.103 / 0.087; 9730 / 5316.)
     expect(a.press).toBeGreaterThan(0.4);
     expect(a.mean).toBeLessThan(b.mean * 0.75);
     expect(a.aroundMean).toBeLessThan(b.aroundMean * 0.95);

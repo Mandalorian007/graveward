@@ -20,7 +20,7 @@ export const RAVENS = {
   count: 3,
   countMore: 2,
   max: 8,
-  damage: 24,
+  damage: 34,
   cooldown: 1.7,
   orbit: 1.8,
   orbitSpeed: 2.6,

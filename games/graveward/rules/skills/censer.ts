@@ -36,7 +36,7 @@ export const CENSER = {
   again: 0.7,
   height: 1.1,
   puffEvery: 0.16,
-  puffLife: 1.8,
+  puffLife: 1.2,
   /** Rank 4. */
   puffLifeMul: 2,
   puffRadius: 0.95,

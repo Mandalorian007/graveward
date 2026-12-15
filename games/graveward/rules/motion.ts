@@ -33,6 +33,49 @@ export const BRUTE_SWING = {
 } as const;
 
 /**
+ * The heavy dead take turns (w13 critic: packs of 7 to 10 Brutes boxed the hero in by minute 6).
+ * Only the `most` nearest Brutes close in; any other inside `ring` metres stands where it is,
+ * in plain sight, until one of those falls or the hero walks off. So there is always a way
+ * between them for a hero who looks.
+ */
+export const BRUTE_CROWD = {
+  most: 3,
+  ring: 7,
+} as const;
+
+/** Scratch for the nearest Brutes' distances (no allocation per step). */
+const bruteNear = new Float64Array(BRUTE_CROWD.most);
+
+/** How near a Brute must be to keep closing in: the `most`-th nearest Brute's distance. */
+function bruteHold(w: World): number {
+  const v = w.en.view;
+  const h = w.hero;
+  const m = BRUTE_CROWD.most;
+  let n = 0;
+  for (let i = 0; i < v.count; i++) {
+    if (v.kind[i] !== K_BRUTE || v.phase[i] === PHASE_DYING) continue;
+    const d = Math.hypot(v.x[i]! - h.x, v.z[i]! - h.z);
+    if (n < m) {
+      // Insertion into the short sorted list.
+      let k = n++;
+      while (k > 0 && bruteNear[k - 1]! > d) {
+        bruteNear[k] = bruteNear[k - 1]!;
+        k--;
+      }
+      bruteNear[k] = d;
+    } else if (d < bruteNear[m - 1]!) {
+      let k = m - 1;
+      while (k > 0 && bruteNear[k - 1]! > d) {
+        bruteNear[k] = bruteNear[k - 1]!;
+        k--;
+      }
+      bruteNear[k] = d;
+    }
+  }
+  return n < m ? Number.POSITIVE_INFINITY : bruteNear[m - 1]!;
+}
+
+/**
  * Pushes a circle at (x, z) radius r out of every yard obstacle and inside the fence. The yard
  * is not a circle: `fence` is read as `ARENA_RADIUS` less how far inside the yard's edge to stay.
  * A fence moved out past the map (`World.yardRadius`, tests only) is a plain disc of that size.
@@ -197,6 +240,7 @@ export function moveEnemies(w: World, dt: number): void {
   const lantern = w.cls.lantern;
   const lampReach = lantern ? lantern.reach : 0;
   const lampPace = lantern ? 1 - lantern.slow : 1;
+  const hold = bruteHold(w);
   for (let i = 0; i < v.count; i++) {
     const kind = v.kind[i]!;
     const stats = KIND_STATS[kind]!;
@@ -240,7 +284,9 @@ export function moveEnemies(w: World, dt: number): void {
     if (!pinned && !stunned) {
       // A Brute winding up a swing stands its ground and turns to keep you in front of it.
       const planted = en.swingT[i]! > 0;
-      const base = planted ? 0 : en.speed[i]!;
+      // Waiting its turn: more Brutes than `BRUTE_CROWD.most` are nearer the hero.
+      const waits = kind === K_BRUTE && dist > hold && dist < BRUTE_CROWD.ring;
+      const base = planted || waits ? 0 : en.speed[i]!;
       const sp = dist <= lampReach ? base * lampPace : base;
       vel.x = (dx / dist) * sp;
       vel.z = (dz / dist) * sp;

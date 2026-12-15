@@ -79,7 +79,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
     starters: inGame(CANDLE_STARTERS, 'candle'),
     life: 80,
     speed: 5.4,
-    lantern: { reach: 3.4, slow: 0.25, mend: 0.75 },
+    lantern: { reach: 2.6, slow: 0.25, mend: 0.6 },
     gravekeeper: null,
   },
   ossuarist: {

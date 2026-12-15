@@ -2327,9 +2327,11 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         break;
       }
       case 'rise': {
-        // Not a blow: the earth where an elite is climbing out. A ring that tightens onto a dark
-        // patch (nothing fills, so it does not read as an attack), closed when it stands up. One
-        // of theirs, so in the warning colour, never the hero's pale.
+        // Not a blow: the earth where the dead are about to climb out. It marks an elite rising,
+        // and the 2 s warning of a scripted surround (w13 fronts: 12 marks in a ring round the
+        // hero at 5:45 and 9:00, each r = 1). A ring that tightens onto a dark patch (nothing
+        // fills, so it does not read as an attack), closed when they stand up. One of theirs, so
+        // in the warning colour, never the hero's pale.
         dark.rgb(NEUTRAL.soot, 1, 0.75, 0).shape(SHAPE_DISC, 0.4);
         dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
         glow.rgb(WARN, 1, 0.7, 0.5);

@@ -48,7 +48,12 @@ for (let k = 0; k < 8; k++) {
   DIR_X[k] = Math.cos((k * Math.PI) / 4);
   DIR_Z[k] = Math.sin((k * Math.PI) / 4);
 }
-const HEAVY = [1, 0.7, 2.2, 5, 8];
+/**
+ * How much each kind weighs when the player picks a way: shambler, wraith, Brute, Knight, boss.
+ * A first-time player does not yet fear a Brute more than the crowd (w13: at 2.2 the plain player
+ * gave Brutes a berth no hand player gave them, so the tables never saw the Brute wall).
+ */
+const HEAVY = [1, 0.7, 1.2, 5, 8];
 
 function seen(t: Telegraph): boolean {
   if (t.kind === 'rise') return false;

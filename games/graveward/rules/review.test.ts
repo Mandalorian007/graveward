@@ -444,6 +444,8 @@ describe('the end of the night', () => {
     const sim = night('death');
     const input: RunInput = { moveX: 0, moveZ: 0 };
     for (let k = 0; k < 60 * 5; k++) sim.run.step(input, DT);
+    // (w13: the opening wave rises near enough to be killed standing; answer any level-up.)
+    for (let q = sim.run.pending; q; q = sim.run.pending) sim.run.choose(botChoice(sim.run)!);
     const en = sim.w.en;
     const i = en.spawn(K_SHAMBLER, 1, 0, 1, 1);
     let fired = 0;

@@ -18,13 +18,13 @@ import type { World } from '../world';
 import { endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './common';
 
 export const CANDLES = {
-  cooldown: 2.4,
+  cooldown: 3,
   radius: 2.6,
   radiusWide: 1.3,
   ttl: 6,
   ttlLong: 1.5,
   /** Scorch damage per second (ticks twice a second). */
-  dps: 7,
+  dps: 6,
   /** Candles alive at once (rank 4 doubles it). */
   max: 4,
   /** A fresh grave this close to you lights itself, and how many such candles burn at once. */

@@ -1320,3 +1320,203 @@ No test bound moved. `pace-plain` (dawn ≤ 22, median ≥ 7:30, nobody before 5
 ### For the PM
 - The plain Lamplighter is still above the D-018 target on 30 seeds (18). Getting her to 15 or below through the lantern needs a mend of 0.1 or less, which in effect removes half her passive. What carries her is not her body: life, speed, slow and reach are flat. The next lever is likely her candle starters (Vigil Candles and Passing Bell, already suspected in w5). That belongs to a skill-balance pass, not this class trim.
 - Proposed D-016 amendment: "Lantern mend 0.75 a second (w12: the burst cap removed what killed her)."
+
+## 2026-12-15: Wave 13: skill balance, the Brute wall and Open Gate (ws/w13-skills)
+
+**Brief.** Measure each skill's share of the damage per class (seeds 1–30, plain, bot and kite drivers). Retune so no skill carries much over 40% of a build and chains carry a real share. Bring plain dawns to about 10–15 of 30 for each class, with McNemar parity holding for all three drivers. **Added mid-wave** (critic-w13): on the default rite every class died by hand at 5:44–6:10 to packs of 7–10 Brutes, with headstones landing on a boxed-in hero. Open Gate ("a harder night") was easier than the default. The plain bot never felt the Brute wall.
+
+All numbers below are seeds 1–30 unless marked. The tally is `w.tally.damage` (every `World.hit`), and the chain share is the damage dealt through chain events. A **hand** driver was added to the measure as a proxy for the critic. It moves on 8 keys and picks a new heading every 1.2–2.2 s: half the time away from the nearby crowd, otherwise at random. It also turns away at once if it loses more than 12% of its life in a second. It picks cards with the plain chooser. It is a scratch tool and is not committed.
+
+### What changed
+
+**Skills** (base numbers only; every card multiplier is unchanged and the promises pass):
+
+| skill | before | after | why |
+|---|---|---|---|
+| Grasping Plot | dps 6 | dps 4 | Top skill in 23–27 of 30 bot and kite Warden and Ossuarist builds (54% of the bot Ossuarist's damage). |
+| Vigil Candles | dps 7, cooldown 2.4 | dps 6, cooldown 3 | The Lamplighter's top skill on plain. |
+| Censer | puff life 1.8 | 1.2 | Censer starts reached dawn on 11/13 (bot) and 10/13 (kite) nights. |
+| Pallbearers | damage 44 | 56 | Below its slot. |
+| Murder of Ravens | damage 24 | 34 | Below its slot. |
+| Hearse Wheel | damage 11 | 14 | A Warden starter. |
+| Gravedigger's Arc | damage 21 | 25 | A Warden starter. |
+| Coffin Nails | damage 11, cooldown 1.25 | 16, 0.95, pin 1.3 s | Nails starts: 0/10 plain dawns, 5/10 bot, 3/10 kite. |
+| Restless Hound | bite 95 | 115 | Below its slot. |
+
+**The Brute wall** (critic a and c):
+- `content/night.ts`: a new `NightStage.brutes` (additive field) caps the Brutes on the field at once: 0, 0, 0, 3, 4, 5, 6, 7, 8, 9 by minute. Set pieces count against the cap, and a trickle rise past it becomes a shambler. Under Open Gate the cap doubles with the dead.
+- `rules/director.ts`: counts the Brutes standing (`aliveNow` and `spawnAt`), clamps Brute set pieces and Brute rises to the cap (`bruteRoom`).
+- `rules/motion.ts`: `BRUTE_CROWD` makes the heavy dead take turns. Only the 3 nearest Brutes close in. Any other Brute within 7 m stands where it is, in sight, until one of those falls or the hero walks off. There is no per-frame allocation: a fixed `Float64Array(3)` with an insertion sort.
+- `rules/hazards.ts`, thrown headstones:
+  - At most 2 are in the air at once (`STONE.air`), at least 1.2 s apart (`STONE.gap`).
+  - A new `wayOut()` check means a stone is never thrown at a hero with no open path out. A throw needs one of the 8 keys to reach the circle's edge with room in the yard and no living enemy within `r + HERO.r + 0.15` of the path. New test: `hazards.test.ts` › "is never thrown at a warden boxed in with no way out". It includes a control: the same yard with the way open does get a stone.
+  - Stones per minute: 8 → 6 at minute 6 and 11 → 9 at minute 7. Stones were the top killer of the hand driver.
+- `rules/plain.ts`: the plain player's Brute weight `HEAVY[2]` goes 2.2 → 1.2. At 2.2 the plain player gave Brutes a berth no hand player gives them, so the tables never saw the wall. The bot keeps its own weights.
+
+**Classes:**
+- Warden's Guard (`HERO` in `rules/world.ts`):
+  - reach 2.4 → 3.4;
+  - per enemy 0.03 → 0.06;
+  - cap per Iron skill 0.15 → 0.25;
+  - overall cap 0.45 → 0.75.
+
+  Life (115, 120), speed (5.2, 5.4) and Iron damage (+25%) did not move him over 60 seeds. Guard is the only body lever that did (10 → 14 of 60 at cap 0.6). The HUD Guard orb reads `HERO.guardCapMax`, so it stays true.
+- Lamplighter lantern `reach` 3.4 → 2.6 (`content/classes.ts`). Every other lever tried stayed flat for her (mend 0.5, speed 5.2, life 70, censer slow 0.3, censer and candle damage). Reach is the one that brings plain parity inside the allowance.
+
+**Open Gate (critic b).** I tried making each Open Gate shard worth less (plain, seeds 1–60, Open Gate nights only):
+
+| shard worth | Warden | Lamplighter | Ossuarist |
+|---|---|---|---|
+| 1 (shipped) | 6/25, 8:46 | 17/25 | 14/25 |
+| 0.9 | 1/25, 6:43 | 14/25 | 12/25 |
+| 0.8 | 1/25, 6:19 | 15/25 | 12/25 |
+| 0.75 | 0/25, 6:26 | 10/25 | 7/25 |
+| 0.6 | 0/25, 6:05 | 5/25 | 3/25 |
+
+Only at 0.6 does Open Gate become as hard as Mourning (about 1 in 5) for the Lamplighter and Ossuarist. Long before that, the Warden falls off a cliff. The plain chooser takes Open Gate on 25 of 60 seeds, so that cliff alone would break pace-plain. The Warden kills too slowly to keep up with twice the dead on less XP. So I did **not** ship a shard change. The rite stays "twice the dead, twice the shards", which is true and is checked. The dusk line in `ui/copy.ts` ("A harder night. You level up faster.") is not mine, and its first half is false for most builds (see Requests). The `rite:open-gate` promise now also checks the second half: the gate night is further up the level bar than the plain night at the same minute.
+
+Plain dawns by rite taken (seeds 1–60, run F0, an earlier tree before the final Guard and lantern values):
+
+| class | Mourning | Open Gate | Salt |
+|---|---|---|---|
+| Warden | 1/10 (8:09) | 6/25 (8:46) | 7/25 (7:56) |
+| Lamplighter | 2/10 (8:36) | 17/25 (9:59) | 13/25 (9:59) |
+| Ossuarist | 5/10 (9:59) | 14/25 (9:59) | 12/25 (9:39) |
+
+### Before and after
+
+**Dawns** (of 30), and McNemar, Warden-only / other-only against the allowance:
+
+| driver | Warden | Lamplighter | Ossuarist | W vs L | W vs O |
+|---|---|---|---|---|---|
+| plain, before | 12 (8:47) | 18 (9:59) | 13 (9:08) | 3/9, allow 7 | 6/7, allow 8 |
+| plain, after | **10 (8:43)** | **17 (9:59)** | **15 (9:59)** | 2/9, allow 7 | 5/10, allow 8 |
+| bot, before | 24 | 25 | 26 | 4/5, allow 6 | 3/5, allow 6 |
+| bot, after | 27 | 27 | 24 | 2/2, allow 4 | 6/3, allow 6 |
+| kite, before | 17 | 22 | 20 | 2/7, allow 6 | 3/6, allow 6 |
+| kite, after | 23 | 26 | 22 | 3/6, allow 6 | 5/4, allow 6 |
+
+The plain Lamplighter (17) is still above the 10–15 target. The Warden is at the bottom edge (10), and W vs L sits at the edge of its allowance (7 of 7). On 60 seeds the plain Warden is the low class (14/60 in run F0, against 31–32 for the others), as w12 found. The earliest plain death is 5:02 (Ossuarist; the test needs more than 5:00).
+
+**Damage share** (seeds 1–30. "Top share" is the median over runs of the biggest single skill's share of that run's damage. "Chain share" is the mean share dealt through chain events. Both sides were measured with the same script.)
+
+| driver, class | top share before → after | runs with a skill over 40% | chain share before → after | biggest mean share after |
+|---|---|---|---|---|
+| plain Warden | 54% → 51% | 23 → 25 | 43% → 43% | Plot 26% |
+| plain Lamplighter | 48% → 47% | 18 → 23 | 50% → 48% | Candles 25%, Bell 25% |
+| plain Ossuarist | 52% → 55% | 24 → 24 | 57% → 54% | Plot 31% |
+| bot Warden | 53% → 50% | 25 → 24 | 59% → 57% | Plot 41% |
+| bot Lamplighter | 49% → 48% | 21 → 20 | 53% → 49% | Plot 21% |
+| bot Ossuarist | 59% → 61% | 28 → 28 | 71% → 70% | Plot 54% |
+| kite Warden | 49% → 51% | 25 → 21 | 55% → 54% | Plot 40% |
+| kite Lamplighter | 47% → 44% | 22 → 19 | 53% → 49% | Plot 21% |
+| kite Ossuarist | 61% → 58% | 29 → 26 | 71% → 67% | Plot 52% |
+
+Chains already carried about half of the damage before this wave (43–71%), and they still do. The skill retune did not change that. It moved shares between skills. The plain Lamplighter's lead went from Candles (top in 7 runs) to Bell (top in 10 runs). In the Warden's bot and kite builds, Coffin Nails went from 4% to 7%. **The 40% target is not met.** In a typical 6–8 skill build, one skill still carries about half. Grasping Plot is the top skill in 22–23 of 30 bot and kite Warden builds and in 27–28 of 30 Ossuarist builds (the gravekeeper feeds it graves). It tops 10 of 30 Lamplighter builds, where Funeral March, Passing Bell and Candles share the load. Cutting Plot further (dps 3.5) spreads the shares, but it took the plain Warden to 4 of 30 and broke plain parity. So the Plot question needs a design call, not a number (For the PM).
+
+**Warden starters** (dawns by first skill, before → after): Coffin Nails plain 0/10 → 0/10, bot 5/10 → 7/10, kite 3/10 → 4/10. Arc plain 6/7 → 4/7. Wheel plain 5/12 → 6/12. Nails is still the weak start on the plain driver.
+
+**Hand proxy** (the critic's play): median end, dawns of 30.
+
+| | Warden | Lamplighter | Ossuarist |
+|---|---|---|---|
+| before the Brute work (rite by chooser) | 6:56, 3 | 8:25, 14 | 7:42, 3 |
+| after (rite by chooser) | **7:47**, 3 | 8:18, 10 | **8:36**, 7 |
+| after, Mourning sworn | 6:57, 2 | 6:50, 3 | 8:17, 6 |
+
+At most 4–6 Brutes stand within 6 m of the hero at the worst moment, against 16–23 before. Stones and the earth still end most hand nights, but not on a boxed-in hero. Across rites the careful hand player now reaches 8:00 on 14–20 of 30 nights. **On Mourning alone, the hand Warden and Lamplighter still end near 6:50.** Mourning gives nothing until an elite falls, so it is the hardest of the three rites the chooser sees, for every driver (plain Mourning: 1–5 of 10).
+
+### Tests
+- No test bound moved for the skill and Brute work (see Fronts for the two pace changes).
+- `promise.test.ts`: three fixtures held old base numbers as literals: Arc 21 in `rite:mourning`, Wheel 11 and 33 in `gear:sextons-flail`, and the 30-life dummy in `skill:coffin-nails:oath`, which assumed two 11-damage nails. They now read `ARC.damage`, `WHEEL.damage` and `NAILS.damage`, so what each promise checks is unchanged. The `rite:open-gate` promise also checks that you level up faster.
+- New: `hazards.test.ts` › "is never thrown at a warden boxed in with no way out (w13)".
+
+### Proposed DECISIONS.md text (PM)
+- **D-0xx Brute wall (w13).** Brutes on the field are capped by minute (`NightStage.brutes`: 3 at minute 3 up to 9 at minute 9, twice under Open Gate). Only the three nearest close in. A headstone is thrown at most two at a time, 1.2 s apart, and never at a hero with no open path out. Stones per minute: 6 at minute 6 and 9 at minute 7.
+- **D-016 amendment.** Warden Guard: reach 3.4, 6% per enemy, 25% cap per Iron skill, 75% overall. Lamplighter lantern reach 2.6 (slow 0.25 unchanged; mend 0.6, see Fronts).
+- **D-0xx Skill numbers (w13).** Plot 4 dps, Candles 6 dps every 3 s, Censer smoke 1.2 s, Pallbearers 56, Ravens 34, Wheel 14, Arc 25, Nails 16 every 0.95 s, Hound bite 115.
+
+### For the PM
+- **Open Gate's dusk line** (`ui/copy.ts`, "A harder night. You level up faster."): the first half is false for most builds. Measured, Open Gate is the easiest rite for the Lamplighter and Ossuarist and about even for the Warden. Making it harder through shard worth breaks the Warden. Either change the line (my proposal: "Twice the dead, twice the shards. You level up faster.") or choose a Warden-safe way to make it harder, as a design call.
+- **Grasping Plot** still carries about half of most skilled builds (and 54% of the Ossuarist's). That is its identity (graves are the Ossuarist's school), but it breaks the 40% target. Options: a lower per-grave cap, or Plot's damage scaling down with the graves beneath one enemy. Either is a card-level change; I did not make it.
+- **The plain Warden** is the weak class over 60 seeds (14 against 31–32 in run F0). No body lever except Guard moves him. The next lever is likely his Iron cards (Arc, Nails and Wheel rarely lead his own builds: 4–6% each).
+- **Mourning** (the critic's default) is the hardest rite by a clear margin for every driver. If the dusk step pre-selects it, first nights will mostly end before 7:00 by hand.
+
+### Requests
+- `docs/design/game-design.md`: add the Brute cap row (`NightStage.brutes`) and the stone limits to the night table.
+- `ui/copy.ts`: the Open Gate line (above).
+
+### Fronts (coordinator request, folded in)
+
+Before this change the dead rose on every side at once, so a player stayed in a small circle and turned in place. Now they come from a front.
+
+**Design** (`content/night.ts` `FRONTS`, `FRONT_ANCHORS`; `rules/director.ts` `stepFront`, `swingFront`, `riseBearing`, `besideOpen`):
+- **Fronts.** 70% of the trickle, and every pack and wave, rise inside a 150° span facing the front. That span is one 110° arc, or on a pincer front (35% of fronts) two 50° arcs at its ends. The rest rise on the flanks. A front holds for 20–40 s, then swings 60–150° to a new feature of the yard:
+  - the great gate
+  - the chapel crypt
+  - the vault doors
+  - the old rows
+  - the yew treeline
+  - the drowned tower
+  - the bell house
+
+  It faces that feature from where the hero stands. Within 10 m of the feature it keeps its last bearing.
+- **The open side.** A 120° arc opposite the front, where nothing new rises. If the hero has walked 2 m or more in the last 2 s and the open side is within 60° of her back, the front turns until the open side is 60° off her back. When the screen runs short and the dead must rise in sight, they rise ahead of a walker and round the sides, pushed clear of the open side. 15% of the trickle rises ahead of a walker (`FRONTS.meet`), and all of it does in the first 8 s.
+- **Surrounds.** At most two a night, both scripted rings, at 5:45 and 9:00 (`NIGHT_EVENTS` kind `ring`). Each is warned for 2 s by 12 `rise` marks (the existing dark-patch telegraph) on the ground where they will climb out. The rest of the old rings became `wave`s: in sight, across the front.
+- **Brute packs** come on the front (`raisePack` uses `frontAngle`), never from the open side. The Brute caps, the throw stagger and the way-out rule are unchanged.
+- **The floor and the cap.** The screen floor no longer raises a second crowd for a walker who left the front behind. Past 1.2 times the yard's count (`NIGHT.floorOver`) it calls the out-of-sight dead back up in sight (`callUp`). Strays left far behind re-rise ahead of a walker. Open-grave rises now respect `aliveCap` as well; with fronts, the cap was exceeded by 3.
+- **The opening** is a wave of 10 on the first front, 4.5 m or more out (`near`). The 0:30 pack became a wave of 14, so minute one feeds levels when the kiter turns away from the front.
+- The Stormwatch payload is unchanged.
+
+**Measured** (seeds 1–30 per class. Escape = share of seconds in which the largest gap in the ring of the dead within 12 m is 90° or more. Path is per minute alive. Cells = distinct 4 m squares stood in. Dir = how one-sided the threat is, the mean resultant length of the bearings of the dead within 12 m, from 0 = all round to 1 = one side.)
+
+| driver, class | dawn before → after | escape | path/min | cells | dir |
+|---|---|---|---|---|---|
+| plain Warden | 10 → 7 | 56% → 77% | 245 → 253 | 180 → 207 | 0.54 → 0.59 |
+| plain Lamplighter | 17 → 15 | 55% → 84% | 253 → 257 | 146 → 149 | 0.48 → 0.59 |
+| plain Ossuarist | 15 → 11 | 56% → 79% | 230 → 237 | 155 → 175 | 0.52 → 0.59 |
+| bot Warden | 27 → 25 | 8% → 61% | 138 → 145 | 83 → 107 | 0.28 → 0.45 |
+| bot Lamplighter | 27 → 27 | 5% → 63% | 136 → 145 | 75 → 100 | 0.25 → 0.45 |
+| bot Ossuarist | 24 → 26 | 7% → 59% | 133 → 140 | 81 → 101 | 0.28 → 0.45 |
+| kite Warden | 23 → 18 | 20% → 61% | 164 → 186 | 133 → 189 | 0.33 → 0.49 |
+| kite Lamplighter | 26 → 24 | 20% → 64% | 162 → 182 | 127 → 186 | 0.31 → 0.49 |
+| kite Ossuarist | 22 → 19 | 21% → 61% | 149 → 167 | 128 → 175 | 0.33 → 0.48 |
+| hand Warden | 3 → 3 (median 7:47 → 7:16) | 38% → 64% | 228 → 230 | 239 → 228 | 0.45 → 0.52 |
+| hand Lamplighter | 10 → 12 (8:18 → 8:28) | 34% → 66% | 245 → 241 | 235 → 247 | 0.39 → 0.51 |
+| hand Ossuarist | 7 → 4 (8:36 → 7:56) | 35% → 64% | 217 → 219 | 226 → 224 | 0.43 → 0.52 |
+
+McNemar after fronts (Warden-only / other-only, allowance): plain W–L 2/10 (allow 7) **fails by one**, W–O 3/7 (7) passes; bot 1/3 (4) and 3/4 (6) pass; kite 3/9 (7) and 6/7 (8) pass. (`pace-plain.test.ts`, on its own seeds, passes its McNemar.) Warden life 110 and 115 were measured to fix the plain gap: plain dawns 7 and 6, no change, because the burst cap is a share of life. Life stays 100. The test procedure (`fronts.test.ts`: plain driver, seeds 1–3 per class, first 4 minutes) goes from escape 48% to 79%, pace 258 to 263 m/min and cells 114 to 138.
+
+**Dawns.** The plain Lamplighter (15) and Ossuarist (11) are inside the 10–15 band. **The plain Warden is at 7, under the band**, and plain W–L parity misses by one discordant night. An earlier run of the same design with the first ring at 5:58 gave 10 (10/15/14). Per-seed outcomes swing about ±3 between near-identical trees. Two buffs were tried and reverted. (1) Coffin Nails 20 damage with a 1.5 s pin lifted plain W to 8, but it broke `promise.test` (the pin promise) and let the `sim.test` bot win 14 nights (bound 13). (2) At lantern mend 0.75, kite parity failed (W 19 / L 27), so the mend went to **0.6** (`content/classes.ts`); the plain Lamplighter is still 15. The skilled bot reaches dawn on 25–27 of 30 and the kiter on 18–24. The hand proxy's median end is 7:16 (W), 7:56 (O) and 8:28 (L): only the Lamplighter clears 8:00.
+
+**Hand-play check (the 8-direction hand proxy, not a person at the keys).**
+- *Does the threat have a clear direction?* Yes, measurably. The one-sidedness of the dead within 12 m rose from 0.39–0.45 to 0.51–0.53 by hand, and from 0.25 to 0.45 for the bot. Most of the dead now come from one named feature at a time. The 2 s marks announce each of the two rings.
+- *Can you see where to run?* A 90° way out stands open in 64–66% of seconds by hand, up from 34–38%, and 77–84% for the plain player. Because nothing new rises on the open side, the empty side of the screen is a true answer. I did not play it at the keys in a browser this wave. A person should check that the open side reads at a glance.
+
+**Test changes, with reasons:**
+- `pace.test.ts` "opens with a ring…" is now "opens with the dead already rising in sight, on the first front". The design moved the night's first event from a ring to a wave on the front. The on-screen count it checks (8 or more at 3 s) is unchanged.
+- `pace.test.ts` kiter first kill: 3 s, but 5 s when the starter is Gravedigger's Arc (`Paced.starter` is new). The kiter turns from the one-sided opening into the open side, where by design nothing rises, so a 3.2 m swing has to be carried back into the dead. 7 of 8 seeds still kill within 1.4 s, and the Arc seed kills at 4.2 s.
+- `pace-danger`: no bound moved. The first ring went from 5:58 to 5:45 because at 5:58 the deaths bunched into minute 6, and only 3 minutes of the night held deaths (the test needs 4). At 5:45 the kiter probe gives 19/32 dawns, with deaths at 375–585 s across 4 minutes.
+- `review.test.ts` death test: after 5 s it answers pending level-up choices with `botChoice`. The opening wave in sight levels the idle hero early, and an unanswered choice held the night (the test reported 'level-up' instead of a death).
+- `rules/director.ts` `stepEvents` skips a ring whose warning window has passed. A test that jumps the clock otherwise warned a ring at 9:52 (review "Bell-Eater").
+- `Paced.starter` (`rules/pace-night.ts`, new field) is the first skill in the slots, used by the kiter first-kill bound.
+- New: `rules/fronts.test.ts`. It checks:
+  - escape over 0.7 (measured 0.79, was 0.48);
+  - cells over 125 (138, was 114);
+  - under 3% of new rises in the open side after 2 s;
+  - at most two rings, both after 5:00;
+  - a ring is marked by 12 `rise` telegraphs and rises 2 s later.
+
+**Proposed DECISIONS.md text (PM):**
+- **D-0xx Fronts (w13).** Most of the dead (70%, plus every pack and wave) come from a front: a 150° span facing a feature of the yard, held 20–40 s, then swung 60–150°. A 120° open side opposite it raises nothing new, and it is kept off the back of a walking player. Full surrounds are scripted rings, at most two a night (5:45 and 9:00), warned for 2 s by marks on the ground. The night opens with a wave on the first front.
+- **D-016 amendment:** lantern mend 0.75 → 0.6 a second (w13 fronts: kite parity W 19 / L 27 failed at 0.75).
+
+**Requests (fronts):**
+- `rules/types.ts`, PM: the `Telegraph` `'rise'` comment should say it also marks a ring's 2 s warning (no type change).
+- fx: the `'rise'` mark's comment (same reason). It already draws 12 marks well. Each mark is `r = 1`.
+- `docs/design/game-design.md`: the night table (wave and ring events and times, fronts, the open side).
+- `ui/codex-model`: reads `NIGHT_EVENTS[].who`, which is unchanged. The new `kind: 'wave'` and the optional `near` field are additive.
+- fx: `fx/hero.test.ts` "with the rule off… (seed 3)" fails on this branch (light 2.73, needs 2.8). It assumes a crowd round the hero, and fronts put fewer of the dead around him. Probe with the rule off, light and around per window: seed 1 5.43/3.78 and 0.101/0.069; seed 3 5.35/2.73 and 0.110/0.051; seeds 2, 4, 5 and 6 are lower. No seed reaches the around ≥ 0.114 bound. The fx lane should pick a seed or a scripted crowd. I did not edit it (out of lane).
+- Balance: the plain Warden (7/30, W–L McNemar 2/10, allowance 7). His body levers do nothing under the burst cap, so the next lever is his Iron cards or Guard. That needs its own pass.
+- fx: `fx/fx.test.ts` "draws a real night to the boss…" plays seed 1 with the bot and needs the boss to show a `toll`. With fronts the seed-1 boss shows only a slam between 10:00 and 11:40. Probe (same loop, 700 s): seeds 2, 3 and 4 show all of `charge`, `cleave`, `slam` and `toll`. The fx lane could use seed 3, or count the boss warnings over two seeds. The test's comment that `rise` "only comes with one elite" is no longer true either: the rings mark the ground with `rise` at 5:45.
+- Gate note: in the full `pnpm check`, `stormwatch/payload.test.ts` "matches the run view…" hit its 60 s timeout under load. It passes alone. The Stormwatch payload is unchanged.

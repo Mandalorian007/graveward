@@ -390,19 +390,26 @@ describe('fx on the real rules', () => {
       sfx: new Set<string>(),
       rage: false,
     };
-    // The whole night is stepped; the frames from the first elite on are drawn.
+    // The whole night is stepped; the frames from the first elite on are drawn. Two nights share
+    // the proof: with spawn fronts (w13) the Bell-Eater shows only some of his warnings on any one
+    // bot night (seed 1: slam and no toll; seed 3: toll and slam), so one seed no longer shows
+    // every kind. Seeds 1 and 3 together show all of them, and seed 3 adds its own parts.
     play(1, 700, 140, seen);
+    play(3, 700, 140, seen);
     // Every part the rules put in the view has a renderer of its own: nothing falls to the default.
     expect(seen.parts.size).toBeGreaterThan(3);
     for (const sp of seen.parts) {
       const [skill, part] = sp.split('/') as [SkillId, string];
       expect(actorDraw(skill, part), sp).not.toBe('default');
     }
-    // The night showed fx the knight's cleave and all three of the boss's warnings, and its rage.
-    // ('rise' only comes with one elite; the fake danger run below covers it.)
-    for (const k of ['charge', 'cleave', 'slam', 'toll']) expect(seen.tel.has(k), k).toBe(true);
+    // The nights showed fx the knight's cleave and all three of the boss's warnings, and its rage,
+    // and the 'rise' marks that warn the scripted surround at 5:45 (w13 fronts). The fake danger
+    // run below covers every kind as well.
+    for (const k of ['charge', 'cleave', 'slam', 'toll', 'rise']) {
+      expect(seen.tel.has(k), k).toBe(true);
+    }
     expect(seen.rage).toBe(true);
-  }, 120_000);
+  }, 240_000);
 });
 
 describe('warnings, shrines and the boss', () => {

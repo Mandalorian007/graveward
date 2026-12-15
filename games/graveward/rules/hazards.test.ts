@@ -8,7 +8,7 @@ import { GEAR } from '../content/gear';
 import { NIGHT_STAGES } from '../content/night';
 import { PRACTICE } from './director';
 import { KNIGHT, REACTION } from './elites';
-import { K_BRUTE, PHASE_ACTIVE } from './enemies';
+import { K_BRUTE, K_SHAMBLER, PHASE_ACTIVE } from './enemies';
 import { EARTH, Hazards, STONE } from './hazards';
 import { createSim } from './run';
 import type { HurtAttack, RunInput, Telegraph } from './types';
@@ -86,7 +86,7 @@ function yard(time: number, o: { brute?: number; pinned?: boolean } = {}) {
     }
     return tel;
   };
-  return { sim, w, go, hits, id, input };
+  return { sim, w, go, hits, id, input, hz };
 }
 
 describe('the thrown headstone', () => {
@@ -111,6 +111,36 @@ describe('the thrown headstone', () => {
     const y = yard(420, { brute: 8, pinned: true });
     y.go('stone', 20, STONE.time + 0.2, false);
     expect(y.hits).toContain('stone');
+  });
+
+  it('is never thrown at a warden boxed in with no way out (w13)', () => {
+    // The same yard with the way open: a stone comes.
+    const open = yard(420, { brute: 8 });
+    let thrown = false;
+    for (let f = 0; f < 20 * 60 && !thrown; f++) {
+      open.sim.run.step(open.input, DT);
+      open.hz.step(DT, true, 1);
+      thrown = open.w.telegraphs.some((t) => t.kind === 'stone');
+    }
+    expect(thrown).toBe(true);
+    const y = yard(420, { brute: 8 });
+    const en = y.w.en;
+    // A ring of the dead held still around him: every way out is shut.
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * Math.PI * 2;
+      const i = en.spawn(K_SHAMBLER, Math.sin(a) * 1.4, Math.cos(a) * 1.4, 1, 1);
+      en.hpMax[i] = 1e6;
+      en.hp[i] = 1e6;
+      en.view.phase[i] = PHASE_ACTIVE;
+      en.speed[i] = 0;
+    }
+    y.w.hero.hpMax = 1e9;
+    y.w.hero.hp = 1e9;
+    for (let f = 0; f < 20 * 60; f++) {
+      y.sim.run.step(y.input, DT);
+      y.hz.step(DT, true, 1);
+      expect(y.w.telegraphs.some((t) => t.kind === 'stone')).toBe(false);
+    }
   });
 
   it('needs a Brute in sight, and none come before minute six', () => {

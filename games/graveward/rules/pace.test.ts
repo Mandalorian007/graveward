@@ -93,7 +93,10 @@ describe('the curve of the night', () => {
   it('gives the kiter a kill in three seconds and a second skill inside fifteen', () => {
     for (const p of kite()) {
       expect(p.firstKill).toBeGreaterThan(0);
-      expect(p.firstKill).toBeLessThanOrEqual(3);
+      // w13 (fronts): the night opens on one front, and the kiter turns from it into the open
+      // side, where nothing rises. A swing (the Arc: 3.2 m) must be carried back into the dead,
+      // so it has five seconds; a skill that reaches out still has three.
+      expect(p.firstKill).toBeLessThanOrEqual(p.starter === 'gravediggers-arc' ? 5 : 3);
       expect(p.lvl15).toBeGreaterThanOrEqual(2);
       // Wave 9: the early xp table holds minute one to a few hands, so 4 by 1:30 (was 5).
       expect(p.lvl90).toBeGreaterThanOrEqual(4);
@@ -187,9 +190,10 @@ describe('the plan of the night', () => {
     expect(NIGHT_STAGES[9]!.alive).toBeLessThan(NIGHT.aliveCap);
   });
 
-  it('opens with a ring of the dead already rising round the warden', () => {
+  it('opens with the dead already rising in sight, on the first front', () => {
+    // w13 (fronts): a wave on the front, not a ring round you; the night's two rings come late.
     expect(NIGHT_EVENTS[0]!.at).toBeLessThan(1);
-    expect(NIGHT_EVENTS[0]!.kind).toBe('ring');
+    expect(NIGHT_EVENTS[0]!.kind).toBe('wave');
     const sim = createSim({ seed: 3, classId: 'warden', rite: ritesFor(3)[0] });
     for (let f = 0; f < 3 * 60; f++) sim.run.step({ moveX: 0, moveZ: 0 }, DT);
     const v = sim.run.view;

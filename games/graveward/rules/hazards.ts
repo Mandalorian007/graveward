@@ -16,9 +16,10 @@
  * threat.test.ts). Pooled: no allocation per step.
  */
 import { NIGHT_STAGES } from '../content/night';
-import { K_BRUTE, K_SHAMBLER, KIND_STATS, PHASE_ACTIVE } from './enemies';
+import { K_BRUTE, K_SHAMBLER, KIND_STATS, PHASE_ACTIVE, PHASE_DYING } from './enemies';
 import type { Telegraph } from './types';
 import { HERO, type World } from './world';
+import { ARENA_RADIUS, yardDepth } from './yard';
 
 export const STONE = {
   /** Seconds from the warning to the stone landing (the warning shows all of it). */
@@ -39,7 +40,18 @@ export const STONE = {
   mercy: 1.1,
   /** Seconds the stone lies where it fell before it sinks. */
   lie: 1.4,
-  /** The most in the air at once, and how many of the dead are looked at each step. */
+  /**
+   * Staggered (w13 critic): at most `air` in the air at once, and at least `gap` seconds between
+   * one throw and the next, so two circles never close on the same step.
+   */
+  air: 2,
+  gap: 1.2,
+  /**
+   * A stone is never thrown at a hero with no way out: some key must walk clear of the circle
+   * without running into one of the dead (`clear`, metres of room beside the body).
+   */
+  clear: 0.15,
+  /** Slots (in the air and lying), and how many of the dead are looked at each step. */
   slots: 10,
   look: 48,
 } as const;
@@ -98,6 +110,7 @@ export class Hazards {
   private readonly throws: Throw[] = [];
   private readonly patches: Patch[] = [];
   private stoneDue = 0;
+  private stoneAt = -1e9;
   private earthDue = 0;
   private mercy = 0;
   private scan = 0;
@@ -236,6 +249,10 @@ export class Hazards {
     if (v.count === 0) return false;
     const s = this.freeThrowSlot();
     if (!s) return false;
+    if (w.time - this.stoneAt < STONE.gap) return false;
+    let air = 0;
+    for (const o of this.throws) if (o.mode === 1) air++;
+    if (air >= STONE.air) return false;
     for (let k = 0; k < Math.min(STONE.look, v.count); k++) {
       const i = this.scan++ % v.count;
       if (v.kind[i] !== K_BRUTE || v.phase[i] !== PHASE_ACTIVE) continue;
@@ -254,8 +271,14 @@ export class Hazards {
         lx *= max / lr;
         lz *= max / lr;
       }
+      // Boxed in: no stone (it waits for an opening, or a Brute with another aim).
+      if (!this.wayOut(lx, lz)) {
+        if (this.scan >= v.count) this.scan %= v.count;
+        return false;
+      }
       const fx = lx - v.x[i]!;
       const fz = lz - v.z[i]!;
+      this.stoneAt = w.time;
       const tel = w.addTelegraph(v.id[i]!, 'stone', lx, lz, Math.atan2(fx, fz));
       tel.r = STONE.r;
       tel.len = Math.hypot(fx, fz);
@@ -273,6 +296,49 @@ export class Hazards {
       return true;
     }
     if (this.scan >= v.count) this.scan %= v.count;
+    return false;
+  }
+
+  /**
+   * Whether the hero has a way out of a stone circle at (cx, cz): one of the eight keys walks
+   * them clear of it without meeting the body of one of the dead (wraiths drift through) or the
+   * fence. A hero outside the circle can always stop.
+   */
+  private wayOut(cx: number, cz: number): boolean {
+    const w = this.w;
+    const h = w.hero;
+    const R = STONE.r + HERO.r;
+    const ox = h.x - cx;
+    const oz = h.z - cz;
+    const c = ox * ox + oz * oz - R * R;
+    if (c >= 0) return true;
+    const en = w.en;
+    const v = en.view;
+    const n = w.grid.query(en, h.x, h.z, 2 * R + 1, w.q1);
+    for (let k = 0; k < 8; k++) {
+      const ux = Math.cos((k * Math.PI) / 4);
+      const uz = Math.sin((k * Math.PI) / 4);
+      // How far along this key the circle's edge is (the far root: the hero is inside).
+      const b = ox * ux + oz * uz;
+      const exit = -b + Math.sqrt(b * b - c);
+      const px = h.x + ux * exit;
+      const pz = h.z + uz * exit;
+      const room =
+        w.yardRadius > ARENA_RADIUS ? w.yardRadius - Math.hypot(px, pz) : yardDepth(px, pz);
+      if (room < HERO.r) continue;
+      let open = true;
+      for (let j = 0; j < n && open; j++) {
+        const e = w.q1[j]!;
+        if (v.phase[e] === PHASE_DYING || KIND_STATS[v.kind[e]!]!.ghost > 0.5) continue;
+        const ex = v.x[e]! - h.x;
+        const ez = v.z[e]! - h.z;
+        const along = ex * ux + ez * uz;
+        if (along <= 0 || along > exit + en.r[e]!) continue;
+        const side = Math.abs(ex * uz - ez * ux);
+        if (side < en.r[e]! + HERO.r + STONE.clear) open = false;
+      }
+      if (open) return true;
+    }
     return false;
   }
 

@@ -18,6 +18,9 @@ import { skillSlotsUsed } from './build';
 import { PRACTICE } from './director';
 import { K_KNIGHT, K_SHAMBLER, PHASE_ACTIVE } from './enemies';
 import { createSim } from './run';
+import { ARC as ARC_TUNE } from './skills/arc';
+import { NAILS as NAILS_TUNE } from './skills/nails';
+import { WHEEL as WHEEL_TUNE } from './skills/wheel';
 import type {
   BuildState,
   Card,
@@ -438,7 +441,8 @@ P['skill:coffin-nails:oath'] = {
   holds: () => {
     const burst = (oath: OwnedSkill['oath']) => {
       const l = lab([own(NAILS, oath ? 6 : 5, oath)]);
-      const a = l.dummy(0, 3, { hp: 30 });
+      // Two nails' worth of life at this rank: pinned by the first, killed by the second.
+      const a = l.dummy(0, 3, { hp: Math.round(NAILS_TUNE.damage * 1.4 * 1.4 * 1.5) });
       // Three neighbours well outside the fan.
       const n = [l.dummy(3, 3), l.dummy(-3, 3), l.dummy(3.2, 1.2)];
       l.go(1.15);
@@ -2179,11 +2183,16 @@ P['gear:sextons-flail'] = {
         moved: Math.hypot(p.x, p.z - 4) > 0.05,
       };
     };
-    expect(rolled({})).toEqual({ pinned: false, broke: false, hits: [11, 11], moved: true });
+    expect(rolled({})).toEqual({
+      pinned: false,
+      broke: false,
+      hits: [WHEEL_TUNE.damage, WHEEL_TUNE.damage],
+      moved: true,
+    });
     expect(rolled(wear('sextons-flail'))).toEqual({
       pinned: true,
       broke: true,
-      hits: [11, 33],
+      hits: [WHEEL_TUNE.damage, WHEEL_TUNE.damage * 3],
       moved: false,
     });
   },
@@ -2610,12 +2619,15 @@ P['rite:open-gate'] = {
         // Every kill leaves one shard on the ground (some are picked up in the same step).
         if (k > 0) shards += Math.max(0, sim.w.shards.view.count - before);
       }
-      return { risen, kills, shards };
+      const hud = sim.run.hud();
+      return { risen, kills, shards, level: hud.level + hud.xp01 };
     };
     const plain = night('mourning');
     const gate = night('open-gate');
     near(gate.risen / plain.risen, 2, 0.2);
     expect(gate.kills).toBeGreaterThan(plain.kills * 1.5);
+    // Twice the shards: you level up faster (the dusk line says so).
+    expect(gate.level, `${gate.level} / ${plain.level}`).toBeGreaterThan(plain.level);
   },
 };
 P['rite:mourning'] = {
@@ -2624,7 +2636,7 @@ P['rite:mourning'] = {
     const l = lab([own(ARC), own(BELL)], { rites: ['mourning'] });
     const d = l.dummy(0, 1.6);
     l.go(1);
-    expect(l.hits(d, ARC).at(-1)!.amount).toBe(21);
+    expect(l.hits(d, ARC).at(-1)!.amount).toBe(ARC_TUNE.damage);
     expect(l.w.hero.hpMax).toBe(100);
     for (let stack = 1; stack <= 2; stack++) {
       const k = l.dummy(0, 25, { kind: K_KNIGHT });
@@ -2639,7 +2651,7 @@ P['rite:mourning'] = {
     near(l.w.hero.hpMax, 120, 0.0001);
     // Every skill, 10% for each of the two.
     l.go(4.5);
-    near(l.hits(d, ARC).at(-1)!.amount, 21 * 1.2, 0.5);
+    near(l.hits(d, ARC).at(-1)!.amount, ARC_TUNE.damage * 1.2, 0.5);
     near(l.hits(d, BELL).at(-1)!.amount, 12 * 1.2, 0.5);
   },
 };

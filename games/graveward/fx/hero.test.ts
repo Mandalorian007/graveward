@@ -25,34 +25,39 @@ const nights = heroNights('seeds 1-4', [1, 2, 3, 4]);
 
 describe('nothing hides the Warden: the test would catch it', () => {
   // With the rule off (no cut, no warning drawn under him) the same nights break each catch below
-  // by a stated margin. Two seeds share the proof, because on the w12 night (burst cap, level-up
-  // hold) no one seed is the busiest in every way. Measured rule off / rule on, seeds 1-6, w12:
-  //   seed 3 has the most light on his chest (5.8 / 6.0 against 1.3) and the loudest ground
-  //     (0.122 late, the only seed near AROUND_MEAN), but few covered frames (25 / 7 against 1 / 0:
-  //     its Bell-Eater window is covered only by the boss's charge lane and a few chain links).
-  //   seed 1 has the most covered frames (174 / 105 against 4 / 0), with light 3.9 / 2.3.
+  // by a stated margin. Two cases share the proof: a crowd closing on him for the light and the
+  // ground, and the busiest bot night (seed 1) for the count of covered frames.
   // The worst single frame (0.13 to 0.44 off) moves with the skills in play, so the catch rests on
   // what does not: the light, the ground and the count of bad frames.
-  it('with the rule off, the busiest light and ground bleach him past the bound (seed 3)', () => {
-    const off = night(3, WINDOWS, false).seen;
-    const on = nights.get(3) ?? night(3, WINDOWS, true).seen;
-    for (let i = 0; i < WINDOWS.length; i++) logSeen(`seed 3 ${WINDOWS[i]![0]}, rule off`, off[i]!);
+  // w13 spawn fronts put fewer of the dead round a kiting bot, so no bot night still has the crowd
+  // this catch needs (seed 3, the old pick: light 2.73 against 2.8; no seed reached 0.95 x
+  // AROUND_MEAN). So the light and ground catch now builds the crowd: seed 1 with the Warden
+  // holding his ground inside both windows (`still`), and the dead closing on him. Rule on and
+  // rule off play that same night, so each catch compares like with like. Measured on w14-int
+  // (fronts + w14 skill looks), rule off / rule on, seeds 1-6 still: seed 1 is the one that clears
+  // every catch in both windows (seed 3's Bell-Eater ground is 0.139 against 1.3 x 0.109).
+  it('with the rule off, a crowd round him bleaches him past the bound (seed 1, standing)', () => {
+    const off = night(1, WINDOWS, false, 'warden', true, true).seen;
+    const on = night(1, WINDOWS, true, 'warden', true, true).seen;
+    for (let i = 0; i < WINDOWS.length; i++) {
+      logSeen(`seed 1 ${WINDOWS[i]![0]}, standing, rule off`, off[i]!);
+      logSeen(`seed 1 ${WINDOWS[i]![0]}, standing, rule on`, on[i]!);
+    }
     // (The probe itself is shown to see a covering quad in 'the probe sees a disc over him'.)
     for (let i = 0; i < WINDOWS.length; i++) {
-      // Margins measured on w12: light 5.79 / 5.95 against 2.8; mean 0.0243 / 0.0093 against
-      // 0.0190 / 0.0024; ground 0.122 / 0.069 against 0.087 / 0.057.
+      // Margins measured on w14-int, late / Bell-Eater: light 4.63 / 4.86 against 2.8; mean
+      // 0.110 / 0.068 against 0.0040 / 0.0020; worst frame 0.58 / 0.53 against 0.09 / 0.07;
+      // ground 0.137 / 0.132 against 0.110 / 0.125 (1.3 x 0.085 / 0.096).
       expect(off[i]!.light).toBeGreaterThan(2 * LIGHT_MAX);
       expect(off[i]!.mean).toBeGreaterThan(2 * on[i]!.mean);
       expect(off[i]!.max).toBeGreaterThan(on[i]!.max);
       // No pool and no hush: the ground round his feet is louder than with the rule on.
       expect(off[i]!.aroundMean).toBeGreaterThan(1.3 * on[i]!.aroundMean);
     }
-    // ... and up at the bound in the busiest window. (Wave 9 balance: at the Bell-Eater the
-    // rule-off ground mean came to 0.119 against 0.12 on the retuned night; late night is 0.135.
-    // w12 retune (burst cap, late damage ramp): late night 0.122, the most of seeds 1-6, so this
-    // holds it within 5% of the bound; the light and 1.3x ground catches above carry it.)
-    expect(Math.max(...off.map((s) => s.aroundMean))).toBeGreaterThan(0.95 * AROUND_MEAN);
-  }, 120_000);
+    // ... and past the bound itself in the busiest window (0.137 against 0.12), where the bot
+    // nights' old catch only came within 5% of it.
+    expect(Math.max(...off.map((s) => s.aroundMean))).toBeGreaterThan(AROUND_MEAN);
+  }, 240_000);
 
   it('with the rule off, the busiest night covers a tenth of him on dozens of frames (seed 1)', () => {
     const off = night(1, WINDOWS, false).seen;

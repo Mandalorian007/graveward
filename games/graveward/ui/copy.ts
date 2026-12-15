@@ -100,7 +100,7 @@ export interface RiteCopy {
 /** One plain line each on what kind of night a rite makes (the rules' numbers are in `detail`). */
 const RITE_FEEL: Record<RiteId, string> = {
   salt: 'A steady night. Good for your first.',
-  'open-gate': 'A harder night. You level up faster.',
+  'open-gate': 'Twice the dead, twice the shards. You level up faster.',
   mourning: 'A slow start. Strong by dawn.',
   'quiet-hour': 'A fast night. Keep moving or lose your shards.',
   'bound-dead': 'Mark them first, then kill them.',

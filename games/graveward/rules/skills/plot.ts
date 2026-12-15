@@ -22,7 +22,7 @@ export const PLOT = {
   ttl: 3.5,
   ttlMore: 2,
   /** Damage per second while held (ticks twice a second). */
-  dps: 6,
+  dps: 4,
   /** Pick the thickest dead within this range of you. */
   reach: 9,
   /** A fresh grave within this range of the spot takes the plot. */

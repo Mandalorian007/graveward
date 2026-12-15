@@ -30,6 +30,8 @@ export interface Paced {
   lvl90: number;
   lvl600: number;
   firstKill: number;
+  /** The skill the night began with. */
+  starter: string;
   mostShards: number;
   /** The most of the dead alive at once (not counting the dying, as the director counts them). */
   mostAlive: number;
@@ -95,6 +97,7 @@ export function pace(
     lvl90: 0,
     lvl600: 0,
     firstKill: -1,
+    starter: '',
     mostShards: 0,
     mostAlive: 0,
     lull: new Array<number>(10).fill(-1),
@@ -183,6 +186,7 @@ export function pace(
         out.dips++;
       } else if (hud.hp01 > 0.7) under = false;
     }
+    if (!out.starter) out.starter = hud.slots[0]?.id ?? '';
     if (out.firstKill < 0 && hud.kills > 0) out.firstKill = t;
     if (t <= 15) out.lvl15 = hud.level;
     if (t <= 60) out.lvl60 = hud.level;

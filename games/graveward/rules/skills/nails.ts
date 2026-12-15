@@ -13,8 +13,8 @@ import type { World } from '../world';
 import { aimFromHero, endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './common';
 
 export const NAILS = {
-  damage: 11,
-  cooldown: 1.25,
+  damage: 16,
+  cooldown: 0.95,
   count: 3,
   countWide: 5,
   /** Radians between nails in the fan. */
