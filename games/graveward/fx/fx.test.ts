@@ -49,7 +49,8 @@ describe('fx', () => {
     }
     expect(fake.errors).toEqual([]);
     // Every list, trail and the particle pool is one draw: a crowd never costs a draw per enemy.
-    expect(maxDraws).toBeLessThanOrEqual(20);
+    // 21: the pool under the hero is its own draw, after the glow.
+    expect(maxDraws).toBeLessThanOrEqual(21);
     fx.dispose();
   });
 
@@ -103,7 +104,7 @@ describe('fx under load', () => {
       run.drainEvents(events);
       for (let i = 0; i < e.count; i++) e.states[i] = 15;
       frameOf(s, run.view, events, lights, f);
-      expect(s.r.stats.drawCalls).toBeLessThanOrEqual(20);
+      expect(s.r.stats.drawCalls).toBeLessThanOrEqual(21);
       expect(lights.points.length).toBeLessThanOrEqual(FX_LIGHTS);
       expect(s.fx.stats.lights).toBeLessThanOrEqual(FX_LIGHTS);
       expect(s.fx.stats.dropped).toBe(0);
@@ -375,7 +376,7 @@ describe('fx on the real rules', () => {
     }
     expect(s.fake.errors).toEqual([]);
     expect(maxDraws).toBeGreaterThan(0);
-    expect(maxDraws).toBeLessThanOrEqual(20);
+    expect(maxDraws).toBeLessThanOrEqual(21);
     s.fx.dispose();
   };
 

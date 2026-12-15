@@ -10,7 +10,16 @@ import { describe, expect, it } from 'vitest';
 import { createBasis } from './batch';
 import { SHAPE_BEAM, SHAPE_DISC, SHAPE_RING, SHAPE_SIGIL, SHAPE_STAR } from './glow';
 import { HERO_HALF_H, HeroGuard, HeroProbe, shapeAlpha } from './hero';
-import { CAM_DIST, CAM_PITCH, heroNights, LIGHT_MAX, logSeen, night, WINDOWS } from './hero-night';
+import {
+  AROUND_MEAN,
+  CAM_DIST,
+  CAM_PITCH,
+  heroNights,
+  LIGHT_MAX,
+  logSeen,
+  night,
+  WINDOWS,
+} from './hero-night';
 
 const nights = heroNights('seeds 1-4', [1, 2, 3, 4]);
 
@@ -29,6 +38,8 @@ describe('nothing hides the Warden: the test would catch it', () => {
       expect(off[i]!.over).toBeGreaterThan(4 * on[i]!.over + 10);
       expect(off[i]!.mean).toBeGreaterThan(2 * on[i]!.mean);
       expect(off[i]!.max).toBeGreaterThan(on[i]!.max);
+      // No pool and no hush: the ground round his feet is loud past the bound.
+      expect(off[i]!.aroundMean).toBeGreaterThan(AROUND_MEAN);
     }
   }, 120_000);
 });

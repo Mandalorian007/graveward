@@ -290,6 +290,14 @@ export const WASH = 0.6;
 /** Alpha of dark fx over a sample past which he is blacked out. */
 export const BLACK = 0.5;
 
+/**
+ * The ground round the Warden's feet, for the surround measure: rings of samples on the ground
+ * this far out (m). A crowd of our own bright rings here is what lost him in the late night.
+ */
+const AROUND_R = [0.9, 1.5, 2.1] as const;
+const AROUND_N = 16;
+export const AROUND_SAMPLES = AROUND_R.length * AROUND_N;
+
 export class HeroProbe {
   /** Light added over each sample this frame (the brightest channel, after alpha). */
   readonly lit = new Float32Array(PROBE_SAMPLES);
@@ -303,6 +311,18 @@ export class HeroProbe {
   private readonly sx = new Float32Array(PROBE_SAMPLES);
   private readonly sy = new Float32Array(PROBE_SAMPLES);
   private readonly sz = new Float32Array(PROBE_SAMPLES);
+  /**
+   * The ground round his feet: light added there by depth-tested glow (the skills' rings, pools
+   * and flames), light from glow drawn over everything, and the veil's alpha (a dark pool drawn
+   * after the glow, so it dims the first and not the second).
+   */
+  readonly aroundLit = new Float32Array(AROUND_SAMPLES);
+  readonly aroundTop = new Float32Array(AROUND_SAMPLES);
+  readonly aroundVeil = new Float32Array(AROUND_SAMPLES);
+  /** Light round his feet per glow shape (+16 when drawn over everything), before the veil. */
+  readonly aroundBy = new Float32Array(32);
+  private readonly gx = new Float32Array(AROUND_SAMPLES);
+  private readonly gz = new Float32Array(AROUND_SAMPLES);
   private x = 0;
   private y = 0;
   private z = 0;
@@ -329,10 +349,109 @@ export class HeroProbe {
         i++;
       }
     }
+    this.aroundLit.fill(0);
+    this.aroundTop.fill(0);
+    this.aroundVeil.fill(0);
+    this.aroundBy.fill(0);
+    let j = 0;
+    for (const r of AROUND_R) {
+      for (let k = 0; k < AROUND_N; k++) {
+        const a = ((k + (r === AROUND_R[1] ? 0.5 : 0)) / AROUND_N) * Math.PI * 2;
+        this.gx[j] = x + Math.sin(a) * r;
+        this.gz[j] = z + Math.cos(a) * r;
+        j++;
+      }
+    }
   }
 
-  /** One glow quad, as drawn (after the guard). `dark` quads are alpha-blended, the rest add. */
-  add(m: Float32Array, tint: Float32Array, prm: Float32Array, onTop: boolean, dark: boolean): void {
+  /** The same quad at the ground samples round his feet (see `aroundLit`). */
+  private addAround(
+    m: Float32Array,
+    tint: Float32Array,
+    prm: Float32Array,
+    onTop: boolean,
+    dark: boolean,
+    veil: boolean,
+  ): void {
+    if (dark && !veil) return;
+    const b = this.basis;
+    const ax = m[0]!;
+    const ay = m[4]!;
+    const az = m[8]!;
+    const cx = m[2]!;
+    const cy = m[6]!;
+    const cz = m[10]!;
+    const a2 = ax * ax + ay * ay + az * az;
+    const c2 = cx * cx + cy * cy + cz * cz;
+    if (a2 < 1e-10 || c2 < 1e-10) return;
+    // Quick reject on the ground: the quad cannot reach the samples (2.1 m out, and anything
+    // standing up to a few metres tall leans over them in the view).
+    const reach = Math.sqrt(a2 + c2) * 0.5 + AROUND_R[AROUND_R.length - 1] + 3;
+    const qx = m[3]! - this.x;
+    const qz = m[11]! - this.z;
+    if (qx * qx + qz * qz > reach * reach) return;
+    const alpha = tint[3]!;
+    if (alpha <= 0.002) return;
+    const bright = Math.max(tint[0]!, tint[1]!, tint[2]!) * alpha;
+    const nx = ay * cz - az * cy;
+    const ny = az * cx - ax * cz;
+    const nz = ax * cy - ay * cx;
+    const shape = Math.round(prm[0]!);
+    // An enemy's warning is not clutter: it must read wherever he stands.
+    if (!veil && shape >= 8) return;
+    for (let i = 0; i < AROUND_SAMPLES; i++) {
+      const dx = this.gx[i]! - b.ex;
+      const dy = -b.ey;
+      const dz = this.gz[i]! - b.ez;
+      const dn = dx * nx + dy * ny + dz * nz;
+      if (Math.abs(dn) < 1e-9) continue;
+      const t = ((m[3]! - b.ex) * nx + (m[7]! - b.ey) * ny + (m[11]! - b.ez) * nz) / dn;
+      // Depth-tested quads count where they lie on or in front of the ground there.
+      if (t <= 0 || (!onTop && t > 1.0005)) continue;
+      const hx = b.ex + dx * t - m[3]!;
+      const hy = b.ey + dy * t - m[7]!;
+      const hz = b.ez + dz * t - m[11]!;
+      const u = (hx * ax + hy * ay + hz * az) / a2 + 0.5;
+      const v = (hx * cx + hy * cy + hz * cz) / c2 + 0.5;
+      if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+      const g = shapeAlpha(shape, prm[1]!, prm[2]!, prm[3]!, u, v);
+      if (veil) this.aroundVeil[i] = this.aroundVeil[i]! + g * alpha * (1 - this.aroundVeil[i]!);
+      else if (onTop) this.aroundTop[i] = this.aroundTop[i]! + g * bright;
+      else this.aroundLit[i] = this.aroundLit[i]! + g * bright;
+      if (!veil) {
+        const slot = (shape & 15) + (onTop ? 16 : 0);
+        this.aroundBy[slot] = this.aroundBy[slot]! + (g * bright) / AROUND_SAMPLES;
+      }
+    }
+  }
+
+  /**
+   * The mean light our fx leave on the ground round his feet this frame, after the veil: how
+   * loud the ring he stands in is. Enemy warnings are left out (they must be loud). Each sample
+   * counts at most 2 (past that it is white anyway).
+   */
+  around(): number {
+    let s = 0;
+    for (let i = 0; i < AROUND_SAMPLES; i++) {
+      const v = this.aroundLit[i]! * (1 - this.aroundVeil[i]!) + this.aroundTop[i]!;
+      s += Math.min(2, v);
+    }
+    return s / AROUND_SAMPLES;
+  }
+
+  /**
+   * One glow quad, as drawn (after the guard). `dark` quads are alpha-blended, the rest add;
+   * `veil` marks the dark pool drawn after the glow under the hero.
+   */
+  add(
+    m: Float32Array,
+    tint: Float32Array,
+    prm: Float32Array,
+    onTop: boolean,
+    dark: boolean,
+    veil = false,
+  ): void {
+    this.addAround(m, tint, prm, onTop, dark, veil);
     const b = this.basis;
     const ax = m[0]!;
     const ay = m[4]!;

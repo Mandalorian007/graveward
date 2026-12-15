@@ -28,6 +28,8 @@ export const RISE_TIME: readonly number[] = KIND_STATS.map((k) => k.rise);
 export const DIE_TIME: readonly number[] = KIND_STATS.map((k) => k.die);
 /** Seconds the hit flash lasts (the body turns pale ash; a colour, not bloom). */
 const HIT_FLASH = 0.15;
+/** Past this many dead on screen each hit flash is drawn softer (see `crowdFlash`). */
+const FLASH_CROWD = 120;
 /** Seconds a struck body takes to straighten again. */
 const FLINCH = 0.32;
 /** Instances per kind, in `ENEMY_KINDS` order. */
@@ -168,6 +170,9 @@ export function createCrowd(renderer: Renderer): Crowd {
       fill.fill(0);
       for (const l of lists) l.clear();
       const idt = dt > 1e-4 ? 1 / dt : 0;
+      // A thick crowd is struck all the time: at full strength its flashes turn the whole press
+      // pale and the hero is lost in it. The more there are, the softer each flash.
+      const crowdFlash = drawn <= FLASH_CROWD ? 1 : Math.max(0.35, FLASH_CROWD / drawn);
       for (let i = 0; i < e.count; i++) {
         const k = e.kind[i];
         const list = lists[k];
@@ -329,8 +334,14 @@ export function createCrowd(renderer: Renderer): Crowd {
         tint[1] = wear;
         tint[2] = wear * (1 - warm + (1 - hp) * 0.05);
         // A blink, not a white-out: the great ones are hit all the time and must keep their look.
-        inst.emissive =
-          sil > 0 ? -sil : hit < HIT_FLASH ? (1 - hit / HIT_FLASH) * (big ? 0.3 : 0.6) : 0;
+        // And softer still pressed round the hero, where a pale wall hid him.
+        let flash = 0;
+        if (hit < HIT_FLASH) {
+          const dh = Math.hypot(hx - x, hz - z);
+          const near = dh >= 4 ? 1 : dh <= 1.2 ? 0 : (dh - 1.2) / 2.8;
+          flash = (1 - hit / HIT_FLASH) * (big ? 0.3 : 0.6) * crowdFlash * (0.4 + 0.6 * near);
+        }
+        inst.emissive = sil > 0 ? -sil : flash;
         list.set(fill[k], m, inst).setKey(fill[k], id);
         fill[k]++;
       }
