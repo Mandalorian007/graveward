@@ -337,8 +337,10 @@ export function deadWhen(kind: EnemyKind): string {
       if (kind === 'wraith') {
         const lunge = firstMinute((i) => NIGHT_STAGES[i]!.lunge > 0);
         if (lunge >= 0) {
+          // Said once: when it lunges from the minute it first comes, "from 1:00" is not repeated.
+          const at = lunge > start ? `From ${nightTime(lunge)} it lunges` : 'It lunges';
           parts.push(
-            `From ${nightTime(lunge)} it lunges at you if you stand still; from ${nightTime(LUNGE.leadFrom)} at anyone.`,
+            `${at} at you if you stand still; from ${nightTime(LUNGE.leadFrom)} at anyone.`,
           );
         }
       } else {
