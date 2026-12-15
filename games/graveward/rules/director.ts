@@ -36,6 +36,8 @@ import { ARENA_RADIUS, clampToYard, YARD_OBSTACLES, yardClearWalk } from './yard
 
 /** Open Gate: this many times the dead. Veiled Helm: seconds of warning before an elite rises. */
 const OPEN_GATE_SPAWN = RITES['open-gate'].params.spawn ?? 2;
+/** Rite of Salt: more of the dead, so the wider ground does not empty the screen. */
+const SALT_CROWD = RITES.salt.params.crowd ?? 1;
 const HELM_WARN = GEAR['veiled-helm'].params.warn ?? 3;
 
 /** The practice yard. Mutable so the step-cost test can fill it to a crowd. */
@@ -280,6 +282,7 @@ export class Director {
     let n = from + (to - from) * Math.min(1, into / NIGHT.stepIn);
     if (this.inLull()) n *= LULL_SCREEN;
     if (w.flags.openGate) n *= OPEN_GATE_SPAWN;
+    if (w.flags.salt) n *= SALT_CROWD;
     if (w.bossId !== 0) n *= NIGHT.bossShare;
     return n * w.rule.crowd;
   }
@@ -306,6 +309,7 @@ export class Director {
     if (this.inLull()) n *= NIGHT.lullShare;
     // Open Gate: twice the dead, each with its one shard (so twice the shards).
     if (w.flags.openGate) n *= OPEN_GATE_SPAWN;
+    if (w.flags.salt) n *= SALT_CROWD;
     if (w.bossId !== 0) n *= NIGHT.bossShare;
     n *= w.rule.crowd;
     return Math.min(NIGHT.aliveCap, ENEMY_CAP - 40, n);
@@ -714,6 +718,7 @@ export class Director {
       g.ttl = Math.max(0, 1 - s / NIGHT.openSeal);
       if (s >= NIGHT.openSeal) {
         w.emit({ type: 'grave-sealed', x: g.x, z: g.z });
+        w.gravesSealed++;
         this.seal.delete(g.id);
         this.rise.delete(g.id);
         w.ground.removeAt(gi);

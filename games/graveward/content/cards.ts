@@ -4,7 +4,7 @@
  */
 import type { BuildState, Card, KeepsakeId, SkillId, StateId } from '../rules/types';
 import { KEEPSAKES } from './keepsakes';
-import { chainLinks, SKILLS, STATE_NAME, UNION_PARTS } from './skills';
+import { chainLinks, SKILLS, STATE_NAME, UNION_PARTS, unionOf, VOW_DEED } from './skills';
 
 /** Endless ranks (past the top rank): each one adds this much damage to that skill. */
 export const ENDLESS_DAMAGE_PER_RANK = 0.1;
@@ -41,14 +41,40 @@ const CHOIR_REPEATS = 'Your Ossuary Choir repeats it.';
 const UNION_NOTE: Partial<Record<SkillId, string>> = {
   // The Choir repeats Candle skills only, and the bell is Candle until it is merged.
   'funeral-march': ' It is a Bone skill: the Ossuary Choir does not repeat its toll.',
+  // Last Words is Candle until it is merged.
+  'carrion-verdict': ' It is a Bone skill: the Ossuary Choir does not repeat its carve.',
 };
+
+/**
+ * The union half of a part's gold line, when you own the other half: the other half, and the
+ * sentence "Both at rank 6 merge into Carrion Verdict." Null otherwise.
+ */
+export function unionLine(
+  id: SkillId,
+  owned: readonly SkillId[],
+): { other: SkillId; line: string } | null {
+  const u = unionOf(id);
+  if (u === null || owned.includes(u)) return null;
+  const parts = UNION_PARTS[u]!;
+  const other = parts[0] === id ? parts[1] : parts[0];
+  if (!owned.includes(other)) return null;
+  return { other, line: `Both at rank 6 merge into ${SKILLS[u].name}.` };
+}
 
 /**
  * The gold chain line for a skill card: how skill `id` works with the skills you own.
  * When every link does the same thing it reads as that full sentence; otherwise as a list of
- * names (the card's leaves/uses lines carry the detail).
+ * names (the card's leaves/uses lines carry the detail). A union half adds the merge.
  */
 export function skillChainLine(id: SkillId, owned: readonly SkillId[]): string | null {
+  const chain = chainOnly(id, owned);
+  const merge = unionLine(id, owned);
+  if (merge === null) return chain;
+  if (chain !== null) return `${chain} ${merge.line}`;
+  return `With your ${SKILLS[merge.other].name}: ${merge.line.charAt(0).toLowerCase()}${merge.line.slice(1)}`;
+}
+
+function chainOnly(id: SkillId, owned: readonly SkillId[]): string | null {
   const data = SKILLS[id];
   if (id === 'ossuary-choir') {
     const candles = owned.filter((o) => o !== id && SKILLS[o].school === 'candle');
@@ -157,10 +183,14 @@ export function cardText(card: Card, build: BuildState): CardText {
         // The vow sits in its own slot beside the six, so the card says it costs none. It only
         // repeats Candle skills, so it also says when you have none for it to repeat.
         const chainLine = skillChainLine(id, owned);
+        const choir = id === 'ossuary-choir';
+        const deed = VOW_DEED[id];
         return {
           title: s.name,
           kicker: 'Vow earned · Takes no skill slot',
-          body: `${sentence(s.blurb)}${chainLine === null ? ' You own no Candle skills yet.' : ''}`,
+          body: `${sentence(s.blurb)}${choir && chainLine === null ? ' You own no Candle skills yet.' : ''}${
+            deed ? ` Earned by ${deed.charAt(0).toLowerCase()}${deed.slice(1)}.` : ''
+          } You can hold one vow.`,
           ...base,
           chainLine,
         };
@@ -187,12 +217,16 @@ export function cardText(card: Card, build: BuildState): CardText {
       const awakened = card.id.endsWith(':awakened');
       const o = awakened ? s.awakened : s.oath;
       const needs = awakened && s.awakened ? ` · needs ${KEEPSAKES[s.awakened.needs].name}` : '';
+      const chain = skillChainLine(id, owned);
+      // The gold line names the keepsake that woke it: it matches what you carry.
+      const woke =
+        awakened && s.awakened ? `Woken by your ${KEEPSAKES[s.awakened.needs].name}.` : null;
       return {
         title: o?.name ?? s.name,
         kicker: `${awakened ? 'Awakened Oath' : 'Oath'} · ${s.name} rank 6${needs}`,
         body: sentence(o?.text ?? s.blurb),
         ...base,
-        chainLine: skillChainLine(id, owned),
+        chainLine: woke === null ? chain : chain === null ? woke : `${woke} ${chain}`,
       };
     }
     case 'endless': {

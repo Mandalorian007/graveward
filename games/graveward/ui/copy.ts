@@ -8,7 +8,7 @@ import { ATTACK_WORDS, attackWords } from '../content/codex';
 import { GEAR } from '../content/gear';
 import { KEEPSAKE_MAX_RANK, KEEPSAKES } from '../content/keepsakes';
 import { RITES } from '../content/rites';
-import { CHAINS, maxRank, SKILLS, STATE_NAME, UNION_PARTS } from '../content/skills';
+import { CHAINS, isVowSkill, maxRank, SKILLS, STATE_NAME, UNION_PARTS } from '../content/skills';
 import { canBanish, SKILL_SLOTS, VOW_SKILL } from '../rules/build';
 import type {
   BuildState,
@@ -102,6 +102,8 @@ const RITE_FEEL: Record<RiteId, string> = {
   salt: 'A steady night. Good for your first.',
   'open-gate': 'A harder night. You level up faster.',
   mourning: 'A slow start. Strong by dawn.',
+  'quiet-hour': 'A fast night. Keep moving or lose your shards.',
+  'bound-dead': 'Mark them first, then kill them.',
 };
 
 export function riteCopy(id: RiteId): RiteCopy {
@@ -239,9 +241,9 @@ export const STATE_HELP: Record<StateId, string> = {
 
 export const STATE_ORDER: readonly StateId[] = ['grave', 'pinned', 'candlelight', 'named'];
 
-/** The vow skill's slot, if the HUD model carries it: always last, outside the six. */
+/** A vow skill's slot, if the HUD model carries it: always last, outside the six. */
 export function isVow(id: SkillId): boolean {
-  return id === VOW_SKILL;
+  return isVowSkill(id);
 }
 
 /** A chain's name and the state it passes through, from the one table (`content/skills.ts`). */

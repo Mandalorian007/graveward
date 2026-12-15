@@ -22,6 +22,8 @@ export type ActorDraw =
   | 'censer'
   | 'smoke'
   | 'hound'
+  | 'pit'
+  | 'swarm'
   | 'default';
 
 /**
@@ -71,6 +73,18 @@ export const EXPECTED_PARTS: Record<SkillId, Record<string, ActorDraw>> = {
   // 'hound': x,z, yaw = heading, scale = 0..1 as it claws out or crumbles, t: 0 at heel,
   // 0.2 trotting, 0.4 running prey down, 0.6 dragging, 0.8 clawing out, 1 crumbling.
   'restless-hound': { hound: 'hound' },
+  // The union of Last Words and the ravens: 'raven' as the flock draws it (6 or more), 'epitaph'
+  // as Last Words draws its carve when the verdict names the next.
+  'carrion-verdict': { raven: 'raven', epitaph: 'carve' },
+  // The union of Coffin Nails and Hearse Wheel: 'wheel' as Hearse Wheel (scale 1.25), 'nail' as
+  // Coffin Nails (flung sideways, t = distance / 6 m).
+  'breaking-wheel': { wheel: 'wheel', nail: 'nail' },
+  // x,z = the pit's mouth, y = 0.02, t = 0..1 over its life (the rim before 0.27, open after),
+  // scale = its radius (m).
+  'unmarked-grave': { pit: 'pit' },
+  // x,y,z = the swarm, yaw = heading, t = the clock's phase (0 at a bite), scale = how weak the
+  // hunted elite is (0 fresh .. 1 nearly dead; 0 when it is not on an elite).
+  deathwatch: { swarm: 'swarm' },
 };
 
 const BY_SKILL = new Map<SkillId, Map<string, ActorDraw>>();

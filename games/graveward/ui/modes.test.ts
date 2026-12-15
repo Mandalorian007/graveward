@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { DEALT_SKILLS, SKILLS } from '../content/skills';
 import { createRun } from '../rules/run';
 import type { SkillId } from '../rules/types';
-import { defaultYardPicks, setYardPick, skillTop, yardFrom, yardHasUnion } from './modes';
+import {
+  defaultYardPicks,
+  setYardPick,
+  skillTop,
+  yardFrom,
+  yardHasUnion,
+  yardUnionNote,
+  yardUnions,
+} from './modes';
 
 const awakenable = DEALT_SKILLS.find((id) => SKILLS[id].awakened) as SkillId;
 
@@ -48,5 +56,20 @@ describe('practice yard picks', () => {
       rank: 6,
       oath: 'awakened',
     });
+  });
+
+  it('names every union whose halves hold their Oaths, and seats the vow last', () => {
+    const p = defaultYardPicks();
+    setYardPick(p, 'skill', 'coffin-nails', 6);
+    setYardPick(p, 'skill', 'hearse-wheel', 6);
+    setYardPick(p, 'skill', 'last-words', 6);
+    setYardPick(p, 'skill', 'murder-of-ravens', 6);
+    expect(yardUnions(p)).toEqual(['carrion-verdict', 'breaking-wheel']);
+    expect(yardUnionNote(p)).toContain('Breaking Wheel');
+    p.vow = 'deathwatch';
+    const y = yardFrom(p);
+    expect(y.build.skills.at(-1)?.id).toBe('deathwatch');
+    const run = createRun({ seed: 3, classId: 'warden', mode: 'practice', yard: y });
+    expect(run.hud().time).toBe(0);
   });
 });

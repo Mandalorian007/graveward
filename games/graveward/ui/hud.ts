@@ -48,7 +48,6 @@ import {
   SLOT_NAME,
   skillMaxRank,
   skillName,
-  VOW_SKILL,
 } from './copy';
 import { el, flag, fractionTable, numStr, quantize } from './dom';
 import {
@@ -1246,12 +1245,10 @@ export function buildHud(ctx: HudCtx): HudView {
             showLine('Union', skillName(e.skill), 'gold', 2);
             break;
           case 'vow':
-            showLine(
-              'Vow earned',
-              `${skillName(e.skill === VOW_SKILL ? VOW_SKILL : e.skill)} takes its own slot`,
-              'gold',
-              2,
-            );
+            showLine('Vow taken', `${skillName(e.skill)} takes its own slot`, 'gold', 2);
+            break;
+          case 'vow-earned':
+            showLine('Vow earned', `${skillName(e.skill)} waits in your next hand`, 'gold', 2);
             break;
           default:
             break;

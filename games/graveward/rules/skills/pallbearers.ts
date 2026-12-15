@@ -51,8 +51,8 @@ export const PALL = {
   returnSpeed: 10,
   /** Funeral March: more coffins, harder and faster slams, and the toll each slam rings. */
   marchCoffins: 2,
-  marchDamage: 42,
-  marchCooldown: 2.1,
+  marchDamage: 54,
+  marchCooldown: 1.8,
   marchRadius: 2.5,
   marchToll: 6.5,
 } as const;

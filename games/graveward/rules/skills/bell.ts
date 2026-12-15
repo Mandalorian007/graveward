@@ -8,10 +8,13 @@
  * Oath, Death Knell: any enemy under 15% life when the toll reaches it dies outright (elites and
  * the Bell-Eater take a heavy blow instead).
  * Gear, Bell-Ringer's Rope: a second toll, a moment after the first.
+ * Awakened Oath, Vespers (Tallow): where the toll stops spreading, it lights three candles
+ * (Candlelight; the next toll sets them off).
  */
 import { GEAR } from '../../content/gear';
 import type { OwnedSkill } from '../types';
 import type { World } from '../world';
+import { placeCandle } from './candles';
 import { endlessOf, harder, oathOf, rankOf, type SkillRuntime, Timer } from './common';
 import { RING, Rings, type TollOpts } from './rings';
 
@@ -25,12 +28,18 @@ export const BELL = {
   stun: 0.5,
   /** Bell-Ringer's Rope: seconds before the second toll. */
   again: GEAR['bell-ringers-rope'].params.delay ?? 0.8,
+  /** Vespers: candles lit where the toll stops, and how far in from its edge. */
+  vespers: 3,
+  vespersIn: 0.85,
 } as const;
+
+/** The candles Vespers lights: plain rank 1 Vigil Candles, credited to the Passing Bell. */
+const VESPERS_CANDLE: OwnedSkill = { id: 'vigil-candles', rank: 1, oath: null, endless: 0 };
 
 /** The toll a Passing Bell of this rank strikes (written into `out`, no allocation). */
 export function bellToll(s: OwnedSkill, out: TollOpts): TollOpts {
   const rank = rankOf(s);
-  out.knell = oathOf(s) !== null;
+  out.knell = oathOf(s) === 'oath';
   out.stun = rank >= 4 ? BELL.stun : 0;
   out.push = rank >= 5 ? RING.push : 0;
   return out;
@@ -50,6 +59,12 @@ export function createBell(): SkillRuntime {
   let bellId = 0;
   let bellT = 1;
   const opts: TollOpts = { knell: false, stun: 0, push: 0 };
+  // Vespers: one toll's candles wait until its ring has spread (seconds left, where, how far).
+  let vespersT = -1;
+  let vx = 0;
+  let vz = 0;
+  let vr = 0;
+  let vTurn = 0;
   const toll = (w: World, s: OwnedSkill, x: number, z: number, mul: number) => {
     const max = bellRadius(s);
     const dmg = bellDamage(w, s) * mul;
@@ -65,12 +80,36 @@ export function createBell(): SkillRuntime {
       const h = w.hero;
       if (timer.tick(dt, cd)) {
         toll(w, s, h.x, h.z, 1);
+        if (oathOf(s) === 'awakened') {
+          vr = bellRadius(s) * BELL.vespersIn;
+          vespersT = vr / RING.speed;
+          vx = h.x;
+          vz = h.z;
+        }
         bellId = w.uid();
         bellT = 0;
         w.cast('passing-bell', h.x, h.z, h.yaw);
         w.noteCandleCast('passing-bell', h.x, h.z, h.yaw);
       }
       rt.cooldown01 = timer.frac(cd);
+      if (vespersT >= 0) {
+        vespersT -= dt;
+        if (vespersT < 0) {
+          vTurn += 0.9;
+          for (let c = 0; c < BELL.vespers; c++) {
+            const a = vTurn + (c * Math.PI * 2) / BELL.vespers;
+            placeCandle(
+              w,
+              VESPERS_CANDLE,
+              vx + Math.sin(a) * vr,
+              vz + Math.cos(a) * vr,
+              0,
+              1,
+              'passing-bell',
+            );
+          }
+        }
+      }
       if (bellT < 1) {
         bellT += dt / 0.6;
         w.actors.put(bellId, 'passing-bell', 'bell', h.x, 3, h.z, h.yaw, bellT, 1);

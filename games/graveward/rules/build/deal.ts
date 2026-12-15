@@ -3,15 +3,28 @@
  * Pure and deterministic: every draw comes from the `Random` the run passes in.
  */
 import { KEEPSAKE_MAX_RANK, KEEPSAKE_SLOTS, KEEPSAKES } from '../../content/keepsakes';
-import { chains, DEALT_SKILLS, maxRank, SKILLS, UNION_PARTS } from '../../content/skills';
+import {
+  chains,
+  DEALT_SKILLS,
+  isVowSkill,
+  maxRank,
+  SKILLS,
+  UNION_PARTS,
+  unionOf,
+} from '../../content/skills';
 import type { Random } from '../rng';
 import type { BuildState, Card, KeepsakeId, OwnedSkill, SkillId } from '../types';
-import { vowReady } from './reliquary';
+import { mergedAway, openVows, vowEarned, vowReady } from './reliquary';
 
 /** The six skill slots. The vow does not use one: it sits in its own slot beside them. */
 export const SKILL_SLOTS = 6;
-/** The vow skill. `build.skills` keeps it last, after the (up to) six slotted skills. */
+/**
+ * The first vow (Ossuary Choir). Every vow (`isVowSkill`) sits in the one vow slot, kept last in
+ * `build.skills` after the (up to) six slotted skills. You hold one vow at most.
+ */
 export const VOW_SKILL: SkillId = 'ossuary-choir';
+/** Earned vows forced into one hand, at most (the hand keeps a card that advances the build). */
+export const VOWS_PER_HAND = 2;
 export const HAND_SIZE = 3;
 export const START_REROLLS = 2;
 export const START_BANISHES = 1;
@@ -29,8 +42,8 @@ export const WEIGHT = {
   keepsakeRank: 0.7,
   chain: 1.5,
   /**
-   * Toward the union: once you own one half of Funeral March, the other half's card and both
-   * halves' ranks and Oaths come up this much more often.
+   * Toward the union: once you own both halves of a union and one of them holds its Oath, the
+   * other's ranks and Oath come up this much more often. One union at a time (`unionAim`).
    */
   union: 2.5,
   /**
@@ -45,14 +58,14 @@ export const WEIGHT = {
 /** Skill slots in use, out of `SKILL_SLOTS`. The vow has its own slot and is not counted. */
 export function skillSlotsUsed(build: BuildState): number {
   let n = 0;
-  for (let i = 0; i < build.skills.length; i++) if (build.skills[i]!.id !== VOW_SKILL) n++;
+  for (let i = 0; i < build.skills.length; i++) if (!isVowSkill(build.skills[i]!.id)) n++;
   return n;
 }
 
 /** The vow skill, once taken (it is not one of the six slots), or null. */
 export function vowSkill(build: BuildState): OwnedSkill | null {
   for (let i = 0; i < build.skills.length; i++) {
-    if (build.skills[i]!.id === VOW_SKILL) return build.skills[i]!;
+    if (isVowSkill(build.skills[i]!.id)) return build.skills[i]!;
   }
   return null;
 }
@@ -73,6 +86,12 @@ export function advances(card: Card): boolean {
   );
 }
 
+/** True if a and b are only linked as the two halves of one union (no chain between them). */
+function partners(a: SkillId, b: SkillId): boolean {
+  const u = unionOf(a);
+  return u !== null && u === unionOf(b) && !chains(a, b);
+}
+
 /** Owned skills this skill chains with (the gold line on its card). */
 export function skillChainsWith(id: SkillId, build: BuildState): SkillId[] {
   const out: SkillId[] = [];
@@ -81,7 +100,9 @@ export function skillChainsWith(id: SkillId, build: BuildState): SkillId[] {
     const choirLink =
       (id === VOW_SKILL && SKILLS[s.id].school === 'candle') ||
       (s.id === VOW_SKILL && SKILLS[id].school === 'candle');
-    if (choirLink || chains(id, s.id)) out.push(s.id);
+    const u = unionOf(id);
+    const unionLink = u !== null && u === unionOf(s.id);
+    if (choirLink || unionLink || chains(id, s.id)) out.push(s.id);
   }
   return out;
 }
@@ -140,20 +161,56 @@ interface Candidate {
   weight: number;
 }
 
-/** True when `id` is half of a union and you own the other half (or both). */
-export function towardUnion(id: SkillId, build: BuildState): boolean {
-  for (const parts of Object.values(UNION_PARTS)) {
-    if (!parts?.includes(id)) continue;
-    const other = parts[0] === id ? parts[1] : parts[0];
-    if (build.skills.some((s) => s.id === other)) return true;
+/**
+ * The one union a build works toward: of the unions whose two halves you both own, one of them
+ * already at its Oath (and not yet joined), the one whose halves stand highest together. A build
+ * holding halves of two unions chases one, not both, so the pull never drags the whole hand.
+ *
+ * Only once one half is sworn: a union costs two Oaths and gives back one skill, so a pull that
+ * starts at rank 1 spends the night's best ranks on its two halves (the cheap Iron halves of
+ * Breaking Wheel most of all) and the build reaches midnight without its strongest Oath.
+ * Measured over 32 seeds: the bot saw dawn 17 times with the early pull and 21 with this one
+ * (22 before the unions), the kiter 14 and 18 (19).
+ */
+export function unionAim(build: BuildState): SkillId | null {
+  let best: SkillId | null = null;
+  let bestRanks = -1;
+  for (const [u, parts] of Object.entries(UNION_PARTS)) {
+    if (!parts) continue;
+    let ranks = 0;
+    let sworn = false;
+    let both = true;
+    let joined = false;
+    for (const s of build.skills) if (s.id === u) joined = true;
+    if (joined) continue;
+    for (const half of parts) {
+      const own = build.skills.find((s) => s.id === half);
+      if (own) {
+        ranks += own.rank;
+        if (own.rank >= 6) sworn = true;
+      } else both = false;
+    }
+    if (both && sworn && ranks > bestRanks) {
+      best = u as SkillId;
+      bestRanks = ranks;
+    }
   }
-  return false;
+  return best;
+}
+
+/** True when `id` is half of the union the build works toward (`unionAim`). */
+export function towardUnion(id: SkillId, build: BuildState): boolean {
+  const u = unionAim(build);
+  return u !== null && UNION_PARTS[u]!.includes(id);
 }
 
 /** True when ranking `id` works toward the vow: a Bone skill, while you own another Bone skill. */
 export function towardVow(id: SkillId, build: BuildState): boolean {
-  if (id === VOW_SKILL || SKILLS[id].school !== 'bone' || vowReady(build)) return false;
-  return build.skills.some((s) => s.id !== id && SKILLS[s.id].school === 'bone');
+  if (isVowSkill(id) || SKILLS[id].school !== 'bone' || vowReady(build)) return false;
+  if (build.skills.some((s) => isVowSkill(s.id))) return false;
+  return build.skills.some(
+    (s) => s.id !== id && !isVowSkill(s.id) && SKILLS[s.id].school === 'bone',
+  );
 }
 
 function hasKeepsake(build: BuildState, id: KeepsakeId): boolean {
@@ -161,18 +218,27 @@ function hasKeepsake(build: BuildState, id: KeepsakeId): boolean {
 }
 
 /**
- * Every card that could be dealt right now, with its weight. The vow (when earned) is returned
- * separately: it needs no free skill slot, and it is in every hand until it is taken or banished.
+ * Every card that could be dealt right now, with its weight. Earned vows are returned
+ * separately: they need no free skill slot, and they are in every hand until one is taken (or
+ * banished). `vow` is the first of `vows`.
  */
 export function candidates(
   build: BuildState,
   level: number,
-): { pool: Candidate[]; vow: Card | null } {
+): { pool: Candidate[]; vow: Card | null; vows: Card[] } {
   const banned = new Set(build.banished);
   const pool: Candidate[] = [];
+  // A union partner lights the gold line but is not a chain: only real chains (and the choir's
+  // Candle link) weigh the deal, so the new unions do not tilt it.
+  const chained = (c: Card) =>
+    c.kind === 'keepsake' || c.kind === 'keepsake-rank'
+      ? c.chainsWith.length > 0
+      : c.chainsWith.some((o) => !c.skill || !partners(c.skill, o));
+  const aim = unionAim(build);
+  const aimed = aim ? UNION_PARTS[aim]! : null;
   const chainK = (c: Card) =>
-    (c.chainsWith.length > 0 ? WEIGHT.chain : 1) *
-    (c.skill && towardUnion(c.skill, build) ? WEIGHT.union : 1) *
+    (chained(c) ? WEIGHT.chain : 1) *
+    (c.skill && aimed?.includes(c.skill) ? WEIGHT.union : 1) *
     (c.skill && c.kind !== 'skill' && towardVow(c.skill, build) ? WEIGHT.vow : 1);
   const owned = new Set(build.skills.map((s) => s.id));
   const slotFree = skillSlotsUsed(build) < SKILL_SLOTS;
@@ -199,8 +265,8 @@ export function candidates(
   if (slotFree) {
     for (const id of DEALT_SKILLS) {
       if (owned.has(id) || banned.has(`skill:${id}`)) continue;
-      // Funeral March replaces its parts: never offer them back once merged.
-      if (owned.has('funeral-march') && (id === 'passing-bell' || id === 'pallbearers')) continue;
+      // A union replaces its parts: never offer them back once merged.
+      if (mergedAway(build, id)) continue;
       const c = skillCard('skill', id, build);
       const early = level <= WEIGHT.earlyUntilLevel ? WEIGHT.earlySkill : 1;
       pool.push({ card: c, weight: WEIGHT.skill * early * chainK(c) });
@@ -220,11 +286,8 @@ export function candidates(
     }
   }
 
-  let vow: Card | null = null;
-  if (vowReady(build) && !owned.has(VOW_SKILL) && !banned.has(`skill:${VOW_SKILL}`)) {
-    vow = skillCard('skill', VOW_SKILL, build);
-  }
-  return { pool, vow };
+  const vows = openVows(build).map((v) => skillCard('skill', v, build));
+  return { pool, vow: vows[0] ?? null, vows };
 }
 
 function drawWeighted(pool: Candidate[], rng: Random): Candidate {
@@ -279,14 +342,20 @@ export function fillHand(
 ): Card[] {
   const hand: Card[] = [...keep];
   const inHand = new Set(hand.map((c) => c.id));
-  const { pool: all, vow } = candidates(build, level);
+  const { pool: all, vows } = candidates(build, level);
   const pool = all.filter((c) => !inHand.has(c.card.id));
   for (const c of pool) if (avoid.includes(c.card.id)) c.weight *= WEIGHT.rerolled;
 
-  if (vow && !inHand.has(vow.id) && hand.length < HAND_SIZE) {
-    hand.push(vow);
-    inHand.add(vow.id);
+  let forced = 0;
+  for (const v of vows) {
+    if (forced >= VOWS_PER_HAND || hand.length >= HAND_SIZE) break;
+    if (!inHand.has(v.id)) {
+      hand.push(v);
+      inHand.add(v.id);
+    }
+    forced++;
   }
+  const isVowCard = (c: Card) => c.kind === 'skill' && c.skill !== undefined && isVowSkill(c.skill);
   while (hand.length < HAND_SIZE && pool.length > 0) {
     const c = drawWeighted(pool, rng).card;
     hand.push(c);
@@ -300,10 +369,10 @@ export function fillHand(
         ? drawWeighted(adv, rng).card
         : (endlessCards(build, inHand, rng, avoid)[0] ?? null);
     if (replacement) {
-      // Replace the last drawn card that is neither kept nor the vow.
+      // Replace the last drawn card that is neither kept nor a vow.
       let at = -1;
       for (let i = hand.length - 1; i >= keep.length; i--) {
-        if (hand[i]!.id !== vow?.id) {
+        if (!isVowCard(hand[i]!)) {
           at = i;
           break;
         }
@@ -340,14 +409,14 @@ export function dealCards(build: BuildState, level: number, rng: Random): Card[]
  */
 function outsideCard(build: BuildState, hand: readonly Card[], level: number): Card | null {
   const inHand = new Set(hand.map((c) => c.id));
-  const { pool, vow } = candidates(build, level);
+  const { pool, vows } = candidates(build, level);
   let best: Candidate | null = null;
   for (const c of pool) {
     if (!inHand.has(c.card.id) && (best === null || c.weight > best.weight)) best = c;
   }
   if (best) return best.card;
   // Endless ranks only fill a hand the pool cannot: they are an alternative only then.
-  if (pool.length + (vow ? 1 : 0) >= HAND_SIZE) return null;
+  if (pool.length + vows.length >= HAND_SIZE) return null;
   const banned = new Set(build.banished);
   const ok = (s: OwnedSkill) => !banned.has(`skill:${s.id}`);
   let list = build.skills.filter((s) => ok(s) && s.rank >= maxRank(s.id));
@@ -384,9 +453,13 @@ export function rerollCards(
   const old = hand.map((c) => c.id);
   const next = fillHand(build, level, rng, [], old);
   if (next.length === hand.length && next.every((c) => old.includes(c.id))) {
-    // The draw landed on the same three: swap the last card that is not the vow for a new one.
+    // The draw landed on the same three: swap the last card that is not a vow (nor the hand's
+    // only card that advances the build, unless the new card advances too) for a new one.
+    const advancing = next.filter(advances).length;
     for (let i = next.length - 1; i >= 0; i--) {
-      if (next[i]!.id !== `skill:${VOW_SKILL}`) {
+      const c = next[i]!;
+      const lastAdvance = advances(c) && advancing === 1 && !advances(outside);
+      if (!(c.kind === 'skill' && c.skill && isVowSkill(c.skill)) && !lastAdvance) {
         next[i] = outside;
         break;
       }
@@ -443,15 +516,14 @@ export function applyCard(build: BuildState, card: Card): void {
       const id = card.skill;
       if (!id || owned || !Object.hasOwn(SKILLS, id)) return;
       const fresh: OwnedSkill = { id, rank: 1, oath: null, endless: 0 };
-      if (id === VOW_SKILL) {
-        // The vow has its own slot: it never needs a free one, and it always sits last.
-        if (vowReady(build)) build.skills.push(fresh);
+      if (isVowSkill(id)) {
+        // The vow has its own slot: it never needs a free one, and it always sits last. One vow.
+        if (vowEarned(build, id) && openVows(build).includes(id)) build.skills.push(fresh);
         return;
       }
       if (SKILLS[id].special !== null || skillSlotsUsed(build) >= SKILL_SLOTS) return;
-      const merged = build.skills.some((s) => s.id === 'funeral-march');
-      if (merged && (id === 'passing-bell' || id === 'pallbearers')) return;
-      const vowAt = build.skills.findIndex((s) => s.id === VOW_SKILL);
+      if (mergedAway(build, id)) return;
+      const vowAt = build.skills.findIndex((s) => isVowSkill(s.id));
       if (vowAt >= 0) build.skills.splice(vowAt, 0, fresh);
       else build.skills.push(fresh);
       return;
