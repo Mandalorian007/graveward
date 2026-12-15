@@ -17,7 +17,7 @@ import type {
 import { KIND_STATS } from '../rules/enemies';
 import type { EnemyView } from '../rules/types';
 import { type DeadBody, deadKinds } from './dead-bodies';
-import { createDeadMaterial, packDead } from './dead-rig';
+import { createDeadMaterial, POCKET_OFFSET, packDead } from './dead-rig';
 import { trs } from './geo';
 
 /**
@@ -34,6 +34,19 @@ const FLASH_CROWD = 120;
 const FLINCH = 0.32;
 /** Instances per kind, in `ENEMY_KINDS` order. */
 export const KIND_CAPACITY = [1500, 600, 600, 64, 4] as const;
+
+/**
+ * The pocket round the hero (`POCKET_R` in dead-rig.ts) opens as the press round him thickens:
+ * not at all with `POCKET_FROM` or fewer of the risen dead within `POCKET_NEAR` m of him, fully
+ * from `POCKET_FULL`, easing at `POCKET_EASE` per second so it never flickers. A Brute or a
+ * Grave Knight thins by only `POCKET_BIG` of that (the ones that kill fastest must stay easy to
+ * see); the Bell-Eater never does, nor does anything drawn as a silhouette (the codex).
+ */
+const POCKET_NEAR = 2.2;
+const POCKET_FROM = 1;
+const POCKET_FULL = 5;
+const POCKET_EASE = 4;
+const POCKET_BIG = 0.6;
 
 const TABLE = 4096; // power of two, well above the live count
 const MASK = TABLE - 1;
@@ -53,6 +66,12 @@ export interface Crowd {
   readonly rage: number;
   /** 0..1 while a Grave Knight (0) or the Bell-Eater (1) is climbing out; 0 when none is. */
   readonly rising: Float32Array;
+  /** 0..1: how open the pocket round the hero is now (also the mark's weight in a press). */
+  readonly pocket: number;
+  /** Dev: false draws the press whole, as before the pocket (before-and-after measures). */
+  pocketOn: boolean;
+  /** Dev: true draws the dead in a flat key colour (the pocket measure counts what they cover). */
+  keyed: boolean;
   /**
    * 0..1: how far every body is drawn as a plain black shape, with no glow, rim or eyes (the
    * codex's dead you have not met). 0 in the night. Rides the instance's emissive as a negative.
@@ -141,6 +160,11 @@ export function createCrowd(renderer: Renderer): Crowd {
   };
   const fill = new Int32Array(bodies.length);
   let drawn = 0;
+  let pocket = 0;
+  const pocketRow = new Float32Array(4);
+  // The strength last sent to each kind: a closed pocket is sent once, not every frame.
+  const pocketSent = new Float32Array(bodies.length);
+  let keySent = 0;
 
   return {
     bodies,
@@ -152,6 +176,11 @@ export function createCrowd(renderer: Renderer): Crowd {
     get rage() {
       return rage;
     },
+    get pocket() {
+      return Math.max(0, pocket);
+    },
+    pocketOn: true,
+    keyed: false,
     rising,
     draw(frame, e, hx, hz, dt, time, bossPhase) {
       stamp++;
@@ -173,6 +202,7 @@ export function createCrowd(renderer: Renderer): Crowd {
       // A thick crowd is struck all the time: at full strength its flashes turn the whole press
       // pale and the hero is lost in it. The more there are, the softer each flash.
       const crowdFlash = drawn <= FLASH_CROWD ? 1 : Math.max(0.35, FLASH_CROWD / drawn);
+      let pressed = 0;
       for (let i = 0; i < e.count; i++) {
         const k = e.kind[i];
         const list = lists[k];
@@ -180,6 +210,8 @@ export function createCrowd(renderer: Renderer): Crowd {
         const id = e.id[i];
         const x = e.x[i];
         const z = e.z[i];
+        if (e.phase[i] === 1 && (x - hx) ** 2 + (z - hz) ** 2 < POCKET_NEAR * POCKET_NEAR)
+          pressed++;
         const s = slotOf(id, x, z);
         const moved = Math.hypot(x - tX[s], z - tZ[s]);
         // A teleport (a respawn reusing an id) is not a stride.
@@ -345,6 +377,29 @@ export function createCrowd(renderer: Renderer): Crowd {
         list.set(fill[k], m, inst).setKey(fill[k], id);
         fill[k]++;
       }
+      // The pocket: how thick the press round him is, eased, sent to every kind but the boss.
+      const want =
+        this.pocketOn && sil <= 0
+          ? smooth01((pressed - POCKET_FROM) / (POCKET_FULL - POCKET_FROM))
+          : 0;
+      // Dev: switched back on, it snaps to the press (a before-and-after pair of frames).
+      if (!this.pocketOn) pocket = -1;
+      else if (pocket < 0) pocket = want;
+      else pocket += (want - pocket) * Math.min(1, dt * POCKET_EASE);
+      pocketRow[0] = hx;
+      pocketRow[1] = hz;
+      const p = Math.max(0, pocket);
+      const key = this.keyed ? 1 : 0;
+      // The boss is never thinned: its row stays the zeros its rig was packed with.
+      for (let k = 0; k < BOSS; k++) {
+        const pk = k >= 2 ? p * POCKET_BIG : p;
+        if (pk === 0 && pocketSent[k] === 0 && key === keySent) continue;
+        pocketRow[2] = pk;
+        pocketRow[3] = key;
+        pocketSent[k] = pk;
+        mats[k].setUniforms(pocketRow, POCKET_OFFSET);
+      }
+      keySent = key;
       drawn = 0;
       for (let k = 0; k < lists.length; k++) {
         drawn += fill[k];

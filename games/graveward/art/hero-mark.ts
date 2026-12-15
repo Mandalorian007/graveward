@@ -64,8 +64,26 @@ export function markWeight(scale: number): number {
   return 1 + (scale - 1) * 0.6;
 }
 
+/**
+ * How much heavier the mark's line is drawn at the heart of a press (the crowd's pocket, 0..1,
+ * `Crowd.pocket`): in a thick crowd it is the one thing he must find at a glance.
+ */
+export const MARK_PRESS = 0.6;
+
 /** The scale the marks draw at this frame: set once a frame from the camera (`setMarkView`). */
-const view = { scale: 1, weight: 1 };
+const view = { scale: 1, weight: 1, press: 0 };
+
+/**
+ * Dev only (`window.__gwCrowd`): `key` draws the mark's line in pure key magenta with no soot,
+ * so a script can count how much of it is on screen in a press; `press` at 0..1 holds the line's
+ * weight there (below 0, the crowd sets it).
+ */
+export const markDev = { key: false, press: -1 };
+
+/** How thick the press round the hero is now (0..1, `Crowd.pocket`): the mark's line grows. */
+export function setMarkPress(k: number): void {
+  view.press = Math.min(1, Math.max(0, markDev.press >= 0 ? markDev.press : k));
+}
 
 /** Size the hero marks for this window, from the camera's projection (aspect = p[5] / p[0]). */
 export function setMarkView(projection: ArrayLike<number>): void {
@@ -99,6 +117,7 @@ export const HERO_MARK_WGSL = /* wgsl */ `
   let a = max(lit * ${MARK_LIT.toFixed(3)}, soot * ${MARK_SOOT.toFixed(3)}) * in.params.x;
   var o: FragOut;
   o.color = vec4f(mix(vec3f(0.004, 0.003, 0.003), in.color.rgb, lit), a);
+  if (in.params.z > 0.5) { o.color = vec4f(1.0, 0.0, 1.0, step(0.5, lit)); }
   o.emissive = vec4f(0.0);
   return o;
 }
@@ -195,7 +214,8 @@ export function createHeroMark(renderer: Renderer, label: string, order: number)
     draw(frame, x, z, yaw, strength) {
       if (strength <= 0.01) return;
       params[0] = strength;
-      params[1] = view.weight;
+      params[1] = view.weight * (1 + MARK_PRESS * view.press);
+      params[2] = markDev.key ? 1 : 0;
       const size = MARK_SIZE * view.scale;
       trs(x, MARK_Y, z, 0, yaw, 0, size, 1, size, m);
       list.set(0, m, inst);

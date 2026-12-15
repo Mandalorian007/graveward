@@ -985,3 +985,42 @@ The windows ran into the end screen on both builds, because the bot's night ende
 
 ### Shared files touched
 `fx/glow.ts`, `fx/batch.ts`, `fx/index.ts`, `fx/hero.ts`, `art/index.ts`, `art/yard.ts`, `art/yard-ground.ts`, `tests/e2e/hero.spec.ts`.
+
+## 2026-12-15: the hero in the press, and a laptop sees south of him (branch ws/w12-crowd)
+
+### What changed
+- **The pocket** (`art/dead-rig.ts`, `art/dead.ts`). The dead between the camera and the hero thin to a screen-pixel stipple. The shape is a capsule along the view line, from his feet to `POCKET_TALL` 2.1 m: whole to `POCKET_R` 1.15 m, gone by 1.55 m, front side only, within 2.4 to 3.2 m of him. At most `POCKET_MAX` 0.72 of a body's pixels go, so a body never vanishes.
+  - The pocket opens with the press: the risen dead within 2.2 m, from 1 body to fully at 5, eased at 4/s.
+  - Brutes and knights thin at 0.6x. The Bell-Eater is never thinned, and neither is the shadow pass.
+  - One `vec4f` row after the joints carries it. A kind uploads only while its pocket is open or was just closed, so a quiet night sends nothing. `pocketThin` is the CPU mirror of the shader.
+- **The mark grows with the press** (`art/hero-mark.ts`). Its weight is multiplied by `1 + 0.6 * pocket`.
+- **Desktop framing** (`scenes/framing.ts`, `scenes/night.ts`). `heroLift` moves the focus down the screen so his feet stand at `liftY` = (top/2 + bottom)/2 = 0.445 of the height. That is the middle of the play the HUD leaves, so about 80 px more yard shows south of him on a 768 px laptop. It fades out as `framePull` passes 1.3, so an upright phone is unchanged; a sideways phone gets it. It is also off during the Bell-Eater's rise, where `clearOfBar` frames.
+- Dev levers only (inert in prod): `__gwCam.crowd({pocket, key, dead, lift, press})` and `__gwCam.view`; `__gwArt.crowd` and `__gwArt.hero`. A flat magenta key for the dead and the mark lets a script count pixels.
+
+### Measured
+- **Still horde** (`?scene=art&mode=horde&count=480&at=0,0`): 480 dead closed round a standing Warden, paused, the same frame with the pocket off and on, 8 pairs. Share of his body box (feet to 1.8 m) that the dead cover:
+  - 1366x768: 51% (max 60%) down to 14% (max 27%).
+  - 390x844: 45% down to 13%.
+- **Live nights at about 8:00** (bot steered into the thickest press, 14 pairs, seeds 4242, 7 and 1013, all three classes): the bot kills or kites what is near, so the press within 2.2 m averaged 1 to 5 and the pocket 0 to 0.6.
+  - The dead covered 3 to 19% of his box. The pairs are about 150 ms apart and the crowd moves, so the off/on difference is within noise; it is not a measured win.
+  - Warden and Lamplighter on seed 7 died before 8:00.
+  - The mark is drawn after the crowd with no depth test, so the dead never hid it. About 50 to 80% of it shows at 8:00; the rest is under fx and damage numbers.
+- **Bell-Eater**: Warden seed 4242, 1366x768 at DPR 2, rAF over the first 30 s from the rise: 60.0 fps, p95 18.2 ms, max 18.8 ms, 0 hitches, GPU p95 10.1 ms.
+
+### Tests
+- `art/dead.test.ts` (pocket): the heart is about `POCKET_MAX`, never more; behind, beside and far get 0.
+- `scenes/framing.test.ts` (lift): positive on a laptop; 0 on an upright phone; half at half fade.
+- `tests/e2e/portrait.spec.ts` (desktop 1366x768): feet within 30 px of 0.445, above the middle, clear of HUD blocks.
+- The fake device's alloc bounds (`art.test.ts`, `dead.test.ts`) gain +4 byte views for the four pocket rows. The arrayBuffers count is still 0.
+
+### Proposed decision (for the PM)
+> D-019 amended: the dead in front of the hero, within about 1.2 m of the line to the camera, thin to a stipple (at most 72% of their pixels) as the press round him thickens. Brutes and knights thin at 0.6x and the Bell-Eater never thins. They still hit him; they only read thinner. The hero mark grows up to 1.6x in a press.
+> On a laptop or sideways phone the camera puts the hero's feet at the middle of the play the HUD leaves (0.445 down), not at the screen's middle.
+
+### Still wrong
+- Our fx and damage numbers, not the dead, now hide the most of him: 20 to 50% of the mark on a busy 8:00 laptop frame, and 50 to 65% at the boss. That belongs to the fx and UI lanes.
+- In bot play the pocket rarely opens fully. A real player who stands in the press gets it; a kiter barely sees it.
+- On a phone the pocket's 1.2 m is about 25 CSS px, so the stipple is fine-grained.
+
+### Shared files touched
+`art/dead-rig.ts`, `art/dead.ts`, `art/hero-mark.ts`, `art/index.ts`, `art/art.test.ts`, `art/dead.test.ts`, `scenes/framing.ts`, `scenes/framing.test.ts`, `scenes/night.ts`, `scenes/dev/art.ts`, `tests/e2e/portrait.spec.ts`.

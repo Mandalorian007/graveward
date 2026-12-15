@@ -19,6 +19,7 @@
  */
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
+import { markDev } from '../art/hero-mark';
 import type { Sound } from '../audio';
 import { CLASSES } from '../content/classes';
 import { createFx } from '../fx';
@@ -52,6 +53,7 @@ import {
   clearOfBar,
   framePull,
   frameWarning,
+  heroLift,
   NIGHT_FOV,
   WARN_BODY,
   type WarnFrame,
@@ -290,12 +292,33 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         warn: '',
         bossSx: -1,
         bossSy: -1,
+        /** The run's view as drawn (scripts steer into the press with it). */
+        get view() {
+          return run.view;
+        },
+        /** Before-and-after levers: the crowd's pocket, the mark's key colour, the lift. */
+        crowd(o: {
+          pocket?: boolean;
+          key?: boolean;
+          dead?: boolean;
+          lift?: boolean;
+          press?: number;
+        }) {
+          if (o.pocket !== undefined) art.crowd.pocketOn = o.pocket;
+          if (o.dead !== undefined) art.crowd.keyed = o.dead;
+          if (o.key !== undefined) markDev.key = o.key;
+          if (o.lift !== undefined) liftOn = o.lift;
+          if (o.press !== undefined) markDev.press = o.press;
+          return { pocket: art.crowd.pocket, drawn: art.crowd.drawn };
+        },
       }
     : null;
   if (devCam) (window as unknown as { __gwCam?: typeof devCam }).__gwCam = devCam;
 
   let viewH = 0;
   let aspectNow = 16 / 9;
+  /** Dev: false centres the camera on the warden as before the lift (before-and-after shots). */
+  let liftOn = true;
   /** Where the camera keeps the Bell-Eater clear of the skill bar (scratch, `clearOfBar`). */
   const barFrame: BarFrame = { up: 0, pull: 1 };
   /** How much further back the window's shape puts the camera (an upright phone; framing.ts). */
@@ -482,6 +505,12 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
       const lookZ = (fr - fu) * Math.SQRT1_2;
       offX = dx * lean + (lookX - dx * lean) * rise;
       offZ = dz * lean + (lookZ - dz * lean) * rise;
+    }
+    // The warden stands above the skill bar, at the middle of the play the HUD leaves (framing.ts).
+    if (liftOn) {
+      const down = heroLift(camDist, CAM_PITCH, bandsFor(viewH), pull) * (1 - rise);
+      offX -= down * Math.SQRT1_2;
+      offZ += down * Math.SQRT1_2;
     }
     // After the rise, keep the Bell-Eater out from under the skill bar.
     let barPull = 1;

@@ -120,8 +120,9 @@ describe('createWorldArt', () => {
     const counts = countAllocs(() => art.draw(frame, renderer.camera, horde.view, 1, t));
     renderer.endFrame();
     // The fake device makes one byte view per `writeBuffer` (each changed instance list uploads
-    // once: flames, mist, the Warden's three lists and five kinds). Art itself allocates nothing.
-    expect(counts.typedArrays).toBeLessThanOrEqual(10);
+    // once: flames, mist, the Warden's three lists and five kinds; and the pocket row of the four
+    // kinds it thins while the press round him is thick). Art itself allocates nothing.
+    expect(counts.typedArrays).toBeLessThanOrEqual(10 + 4);
     expect(counts.arrayBuffers).toBe(0);
     art.dispose();
   });
@@ -146,7 +147,8 @@ describe('createWorldArt', () => {
       expect(counts.arrayBuffers).toBe(0);
       worst = Math.max(worst, counts.typedArrays);
     }
-    expect(worst).toBeLessThanOrEqual(11);
+    // As above, with the pocket row of the four kinds it thins (dead.ts) while the press is thick.
+    expect(worst).toBeLessThanOrEqual(11 + 4);
     expect(fake.errors).toEqual([]);
     expect(art.crowd.rage).toBeGreaterThan(0.5);
     expect(art.dawn).toBeGreaterThan(0.3);

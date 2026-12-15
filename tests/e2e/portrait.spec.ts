@@ -214,3 +214,26 @@ test.describe('a small upright phone', () => {
     expect(box.top).toBeGreaterThanOrEqual(0);
   });
 });
+
+test.describe('a desktop window', () => {
+  test.use({ viewport: { width: 1366, height: 768 } });
+
+  test('the warden stands in the middle of the play the HUD leaves, above the skill bar', async ({
+    page,
+  }) => {
+    await boot(page, `${DEV_URL}?scene=night&seed=13`);
+    await page.waitForFunction(() => (window as unknown as { __gwCam?: unknown }).__gwCam);
+    await autoPick(page);
+    await page.waitForFunction(
+      () => (window as unknown as { __gw: { state(): { time: number } } }).__gw.state().time > 2,
+    );
+    // HUD_BANDS: the top band ends at 0.2 of the height, the bottom one starts at 0.79; his feet
+    // sit half way between the band's middle and the bar (0.445), not at the screen's middle.
+    const hero = await heroBox(page);
+    const feet = hero.y + hero.h - 14;
+    expect(Math.abs(hero.x + hero.w / 2 - 683)).toBeLessThan(40);
+    expect(Math.abs(feet - 0.445 * 768)).toBeLessThan(30);
+    expect(feet).toBeLessThan(768 / 2 - 20);
+    await expectHudClear(page);
+  });
+});
