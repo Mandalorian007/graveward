@@ -19,15 +19,15 @@ import type { Frame, PointLight, Renderer } from '@thunderclap-engine/engine/ren
 import { CLASSES } from '../content/classes';
 import type { HeroView } from '../rules/types';
 import { trs } from './geo';
+import { createHeroMark, REACH_RING_WGSL, reachDashes } from './hero-mark';
 import { type LamplighterBody, lamplighterBody } from './lamplighter-body';
 import { HERO_LAYER } from './lights';
-import { FIRE, GLOW, LAMP } from './palette';
+import { FIRE, LAMP } from './palette';
 import { createGhostMaterial, createRigMaterial } from './rig';
 import { WARDEN_BODY_ORDER, WARDEN_GHOST_ORDER } from './warden';
 
 const HURT_FLASH = 0.25;
 const GHOST_ALPHA = 0.6;
-const FOOT_RING = 1.9;
 const HALO_Y = 0.05;
 const TURN_RATE = 16;
 const TAU = Math.PI * 2;
@@ -41,19 +41,6 @@ const CAST_GAP = 0.7;
 /** Death: seconds to fall, then seconds to go to ash. */
 export const DEATH_FALL = 0.55;
 export const DEATH_ASH = 1.3;
-
-/** A thin ring on the ground. `params.x` is its half width (in the quad's unit), `.y` its strength. */
-const RING_WGSL = /* wgsl */ `
-@fragment fn fs_main(in: VSOut) -> FragOut {
-  let r = length(in.local * 2.0 - 1.0);
-  let ring = (1.0 - smoothstep(0.0, in.params.x, abs(r - 0.86))) * in.params.y;
-  let a = ring * (1.0 - smoothstep(0.92, 1.0, r));
-  var o: FragOut;
-  o.color = vec4f(in.color.rgb, a);
-  o.emissive = vec4f(0.0);
-  return o;
-}
-`;
 
 export interface Lamplighter {
   readonly body: LamplighterBody;
@@ -91,19 +78,16 @@ export function createLamplighter(renderer: Renderer): Lamplighter {
   const ghost = renderer.createInstanceList(ghostMesh, ghostMat, 1);
   ghost.castShadow = false;
   ghost.order = WARDEN_GHOST_ORDER;
+  const mark = createHeroMark(renderer, 'gw-lamplighter', WARDEN_GHOST_ORDER);
   const ringMesh = renderer.createMesh({ ...plane({ size: 1 }), label: 'gw-lamplighter-ring' });
   const ringMat = renderer.createMaterial({
     label: 'gw-lamplighter-ring',
-    wgsl: RING_WGSL,
+    wgsl: REACH_RING_WGSL,
     blend: 'additive',
   });
-  const rings = renderer.createInstanceList(ringMesh, ringMat, 2);
+  const rings = renderer.createInstanceList(ringMesh, ringMat, 1);
   rings.castShadow = false;
   const ringM = new Float32Array(12);
-  const footInst = {
-    tint: new Float32Array([...GLOW.ash, 1]) as ArrayLike<number>,
-    params: new Float32Array([0.035, 0.1, 0, 0]) as ArrayLike<number>,
-  };
   const reachParams = new Float32Array([0.012, 0.22, 0, 0]);
   const reachInst = {
     tint: new Float32Array([...FIRE.brazierLight, 1]) as ArrayLike<number>,
@@ -112,6 +96,7 @@ export function createLamplighter(renderer: Renderer): Lamplighter {
   // The ring's line sits at 0.86 of the quad's half width.
   const reach = CLASSES.lamplighter.lantern?.reach ?? 0;
   const reachSize = (reach * 2) / 0.86;
+  reachParams[2] = reachDashes(reach);
   const m = new Float32Array(12);
   const pose = new Float32Array(4);
   const uv = new Float32Array([0.61, 0, 1, 1]);
@@ -187,12 +172,11 @@ export function createLamplighter(renderer: Renderer): Lamplighter {
       uv[3] = model.still ? 0 : 1;
       // The flame gutters out as she falls.
       const lit = 1 - fall;
-      trs(hero.x, HALO_Y, hero.z, 0, 0, 0, FOOT_RING, 1, FOOT_RING, ringM);
-      rings.set(0, ringM, footInst);
       trs(hero.x, HALO_Y, hero.z, 0, 0, 0, reachSize, 1, reachSize, ringM);
       reachParams[1] = 0.22 * lit;
-      rings.set(1, ringM, reachInst);
+      rings.set(0, ringM, reachInst);
       frame.list(rings);
+      mark.draw(frame, hero.x, hero.z, yaw, 1 - fall);
       if (model.showThrough && ash <= 0) {
         ghost.set(0, m, inst);
         frame.list(ghost);
@@ -225,6 +209,7 @@ export function createLamplighter(renderer: Renderer): Lamplighter {
       list.destroy();
       ghost.destroy();
       rings.destroy();
+      mark.dispose();
       mesh.destroy();
       ghostMesh.destroy();
       ringMesh.destroy();

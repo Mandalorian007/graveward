@@ -895,3 +895,44 @@ The critic's problems 2 and 10 (second half). Captures are in `screens/local/w9-
 
 ### Not verified
 - On an integrated GPU. The +1 ms at the boss is the number to watch there.
+## 2026-12-15: the hero is always findable, and white has two shapes (branch ws/w9-hero)
+Critic problems 1 and 5. Shots are in `screens/local/w9-hero/` (git-ignored): `before/` (main at f04cd54) and `after/`, for each class at 1366x768 and 390x844, at about 5:00 and at the boss. `ab-base/` and `ab-after/` are the interleaved perf runs.
+
+- **Hero mark** (`art/hero-mark.ts`, new, shared by all three classes). Four pale bracket arcs on the diagonals at about 1 m, on a soot band, and a small pointer at his facing. It is drawn with no depth test just before the ghost, so it shows through roofs, trees and the crowd. It is never filled, so it cannot be read as a warning. Its tint is the near-neutral `GLOW.sword` white, not UI_GOLD and no state hue. It is one `InstanceList` of one quad per frame. The Warden's old halo and the casters' solid foot rings are gone.
+- **The ghost has a soot fill** (`art/rig.ts`, `GHOST_SOOT`). Behind a roof, his silhouette is now a dark figure with a pale rim instead of a faint rim alone, so it reads against bright ground and white fx.
+- **The Ossuarist is darker, at the same hue** (`OSS_HEX`). The coat changed from `#7a4720` to `#6b3d1a` (OKLab L 0.41, hue 55). The hue, the chroma and the hue gaps are unchanged; only the value fell. He now reads as a dark umber figure rather than tan near bone and candlelight. The palette tests still pass.
+- **Shape language** (`fx/glow.ts`, `fx/hero.ts` CPU mirror, `fx/batch.ts`, `fx/index.ts`):
+  - What is yours is dashed and faint. `fx.ring` now dashes by default: a SHAPE_RING with `params.w` set to the dash count (`ringDashes(r)`, even, at least 8), or every other strip on big rings. The reach ring is dashed too (`REACH_RING_WGSL`).
+  - What can hurt you is filled and hatched with a whole hot rim. The sector fill carries diagonal bars (`gw_hatch`, `WARN_HATCH`), and the lane fill carries chevrons. Enemy rise and boss rings pass `dash=false`, so they stay whole.
+- **The white disc over the hero** (PM's 9:24 Warden shot). The cause is not fx. It is the stone cut-away in `art/yard.ts`. When he stands behind a yew, the hole shows the far side of its head, faces turned away from the eye. There the engine's specular visibility term (n·v floored at 1e-4) under his own light ran past 1000 per pixel, and bloom spread those few pixels into a blown-out disc about 120 px across, with the dithered hole as the dark speckles. I found it by bisecting live: fx off, crowd off and hero body off all kept the disc; yard off or hero light off removed it; a debug colour showed `lit` non-finite or above 1000 with n, c and n0 finite. The fix is `STONE_LIT_MAX = 4`, which caps the stone's lit colour per pixel (brazier-lit marble is about 3). Shots: `flash/before/` and `flash/after/` (same frame, t 36.17). He now shows through the yew with only a small glint at his feet.
+- **Feet light** (`fx/hero.ts` `FEET_LIGHT = 0.9`, `fx/index.ts addLight`). I first suspected the chain's light: unguarded, it throws 3 to 5 on the ground at his feet. It was not the disc, but it is kept as a defence. All non-candle fx lights now share one budget on the AROUND rings, as they already did on his chest. `fx/hero-night.ts` logs it as `feet`.
+- **The mark is bolder** than the first cut: arcs 0.56 rad, line 0.03 to 0.05, soot 0.085 to 0.125, pointer 0.16.
+- **Tests:**
+  - `art/yard-stone.test.ts` pins the stone cap, and shows that the engine visibility term on a back face would exceed 1000x it.
+  - `fx/feet-light.test.ts`: unguarded chains exceed 2x FEET_LIGHT; guarded stacks of chains, level and storm stay at or under it; a far chain keeps its light.
+  - `fx/shape-language.test.ts` checks the dash counts, the hatch and chevrons, the whole rims, and the WGSL hooks. It also runs every telegraph kind through a `HeroProbe` recorder and asserts that no warning ever emits a dashed ring.
+  - `art/hero-mark.test.ts` checks the mark: its radius, the diagonal arcs, the front pointer, that it is never filled, that it has a soot band, its neutral tint, and the dashed reach ring.
+
+### Perf (1366x768, seed 4242, bot)
+The machine's load average was 35 to 39 from other lanes during these runs, so single runs are noisy. GPU time is the cleanest signal. Before, on main: Warden boss GPU p50 4.9 / p95 7.2 ms; Ossuarist boss 5.1 / 6.9. After: Warden boss 5.0 / 7.1; Ossuarist boss 4.5 / 5.7. Interleaved A/B, two rounds each (base / after). GPU p50/p95 in ms:
+- Warden at 5m: 4.4/4.8 and 4.3/7.7, against 4.3/6.6 and 2.9/5.5.
+- Warden at the boss: 5.7/8.2 and 6.7/7.8, against 4.2/8.0 and 6.7/9.0.
+- Ossuarist at 5m: 4.5/7.3 and 4.3/5.4, against 4.4/6.5 and 3.9/6.2.
+- Ossuarist at the boss: 4.6/6.2 and 4.3/6.8, against 3.9/5.3 and 4.3/5.5.
+
+In the quiet rounds, fps was 57 to 60 on both. The swings in the fps column, from 18 to 60, follow CPU spikes in sim and work from machine load, on both builds alike. No regression can be seen, but a clean single-tenant measure is still owed.
+
+### Proposed decision (for the PM)
+> Shape language: a dashed, faint line means "yours" (reach, the hero's own rings). A filled, hatched or chevroned area with a whole hot rim means "this can hurt you". The hero has a mark: pale bracket arcs with a facing pointer that are never filled, never use a state hue or UI_GOLD, and draw through occluders.
+
+### Still wrong
+- At the boss, white is still the loudest thing on screen: lanes, slams and the toll stack up. Hatch reads at 1366 but is faint at 390.
+- At 390x844 the hero and his mark are small (about 30 px across). The mark helps, but in a pile of bone he is found in about a second, not half a second.
+- `tests/e2e/hero.spec.ts` "open ground" failed once in nine runs. That was the first full e2e under heavy machine load: at facing 315, the steel ratio with the ghost on was 0.83. It passed alone, 6 of 6 in a parallel repeat, and in a second full run. The ghost's soot fill (new here) is the likely reason the ratio can move, where the old faint edge could not, but the mechanism is not found: the opaque body draws over the ghost. Treat it as suspect.
+- `fx.ring` defaults to dashed. A future enemy ring that forgets `false` would read as yours. The probe test covers today's telegraphs only.
+
+### Shared files touched
+`art/rig.ts` (ghost soot), `art/palette.ts` (OSS_HEX), `art/yard.ts` (STONE_LIT_MAX, the lit cap, `STONE_WGSL` exported for its test), `fx/glow.ts`, `fx/hero.ts`, `fx/hero-night.ts` (feet log), `fx/batch.ts`, `fx/index.ts`.
+
+### Upstream ask
+`engine_pbr_accum` can return values above 1000 (or Inf) on faces turned away from the eye, because n·v is floored at 1e-4 in the visibility term. A clamp, or `abs(n·v)` for two-sided surfaces, in the engine would spare every game the cap.

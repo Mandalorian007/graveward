@@ -123,6 +123,8 @@ struct Rig {
 const RIG_FLASH = vec3f(${GLOW.flash.map((c) => c.toFixed(4)).join(', ')});
 const RIG_WARD = vec3f(${GLOW.sword.map((c) => c.toFixed(4)).join(', ')});
 ${GHOST_DECL}
+/** The ghost's soot wash inside the outline, per layer (rig.mode.w scales it). */
+const GHOST_SOOT = 0.5;
 
 fn rig_rotate(q: vec3f, ax: f32, az: f32) -> vec3f {
   let cx = cos(ax);
@@ -234,9 +236,12 @@ fn rig_cut(in: VSOut) -> bool {
   let hi = max(in.color.r, max(in.color.g, in.color.b));
   let lo = min(in.color.r, min(in.color.g, in.color.b));
   let cloth = smoothstep(0.3, 0.5, (hi - lo) / max(hi, 1e-4));
-  let a = rig.mode.w * max(edge * 1.5, cloth * 0.14);
+  // Inside the outline, a soot wash: behind a press of pale bone he is a dark figure cut out of
+  // it, with a pale edge, and nothing else on the field is drawn that way.
+  let lit = saturate(max(edge * 1.5, cloth * 0.14));
+  let a = rig.mode.w * max(lit, GHOST_SOOT);
   var o: FragOut;
-  o.color = vec4f(RIG_GHOST, saturate(a));
+  o.color = vec4f(mix(vec3f(0.01, 0.008, 0.008), RIG_GHOST, saturate(lit * 2.0)), saturate(a));
   o.emissive = vec4f(0.0);
   return o;
 }

@@ -34,6 +34,7 @@ import { createBasis, GlowBatch, readBasis, SolidBatch } from './batch';
 import { chainState } from './chain';
 import {
   createGlowMaterials,
+  ringDashes,
   SHAPE_ARC,
   SHAPE_BEAM,
   SHAPE_DISC,
@@ -46,7 +47,7 @@ import {
   SHAPE_WISP,
 } from './glow';
 import { drawEarth, drawStone, type HazardDraw, thrownStoneGeometry } from './hazards';
-import { HeroGuard, type HeroProbe } from './hero';
+import { FEET_LIGHT, feetFall, HeroGuard, type HeroProbe } from './hero';
 import { createFxMeshes } from './meshes';
 import { NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
 import { actorDraw } from './parts';
@@ -395,6 +396,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   /** The most light fx's point lights together may throw on the Warden's chest. */
   const HERO_LIGHT = 1.3;
   let heroLit = 0;
+  let feetLit = 0;
   const weight = createWeight();
   /** Calmer effects asked for: lights and flashes at half strength. */
   let calm = false;
@@ -870,6 +872,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     c: ArrayLike<number>,
     s: number,
     radius: number,
+    feet = true,
   ) => {
     if (lightsUsed >= FX_LIGHTS) return;
     const l = lights[lightsUsed++]!;
@@ -891,6 +894,16 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         heroLit += Math.min(add, room);
       }
     }
+    // And on the ground round his feet: a flash beside him may light it, never blow it white
+    // into a disc that hides him (hero.ts FEET_LIGHT). Candles keep their own pool (`feet` false).
+    if (guardOn && feet) {
+      const add = Math.max(c[0]!, c[1]!, c[2]!) * ls * feetFall(x, y, z, radius, guard.x, guard.z);
+      if (add > 1e-4) {
+        const room = Math.max(0, FEET_LIGHT - feetLit);
+        if (add > room) ls *= room / add;
+        feetLit += Math.min(add, room);
+      }
+    }
     cc[0] = c[0]! * ls;
     cc[1] = c[1]! * ls;
     cc[2] = c[2]! * ls;
@@ -908,13 +921,23 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   /**
    * A thin ring on the ground, `line` metres wide, in the glow batch's current colour. A small
    * one is a ring quad; a wide one is a line of strips, which shades a tenth of the fragments.
+   * Dashed by default: a broken line is the hero's own (his skills, his graves, a shrine he can
+   * take). An enemy's ring passes `dash = false`, and its warnings are filled and hatched.
    */
-  const ring = (x: number, y: number, z: number, r: number, line: number, core: number) => {
+  const ring = (
+    x: number,
+    y: number,
+    z: number,
+    r: number,
+    line: number,
+    core: number,
+    dash = true,
+  ) => {
     if (r > LINE_RING) {
       glow.shape(SHAPE_BEAM, 0.5, core, 1);
-      glow.ringLine(x, y, z, r, line * 1.15);
+      glow.ringLine(x, y, z, r, line * 1.15, dash);
     } else {
-      glow.shape(SHAPE_RING, Math.min(0.5, line / r), core);
+      glow.shape(SHAPE_RING, Math.min(0.5, line / r), core, dash ? ringDashes(r) : 0);
       glow.ground(x, y, z, r, r, 0);
     }
   };
@@ -1864,10 +1887,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         dark.rgb(NEUTRAL.soot, 1, 0.75, 0).shape(SHAPE_DISC, 0.4);
         dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
         glow.rgb(NEUTRAL.bone, 1, 0.7, 0.5);
-        ring(tg.x, 0.05, tg.z, tg.r, 0.08, 0);
+        ring(tg.x, 0.05, tg.z, tg.r, 0.08, 0, false);
         const r2 = tg.r * (2.4 - 1.4 * k);
         glow.rgb(NEUTRAL.bone, 1.4, 0.3 + 0.6 * k, 0.8);
-        ring(tg.x, 0.05, tg.z, r2, 0.09, 0.3);
+        ring(tg.x, 0.05, tg.z, r2, 0.09, 0.3, false);
         emit(pDust, tg.x, 0.2, tg.z, rate(5, 8, dtd));
         break;
       }
@@ -2011,7 +2034,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       (rage ? 0.9 : 0.45) * (1 - beat),
       rage ? 1.4 : 0.3,
     );
-    ring(bossX, 0.05, bossZ, r, rage ? 0.14 : 0.08, rage ? 0.6 : 0);
+    ring(bossX, 0.05, bossZ, r, rage ? 0.14 : 0.08, rage ? 0.6 : 0, false);
 
     // The hide. It lets only so much through a second: an iron band round its feet shows how
     // much it will still take, and empties as you cut. Spent, the band shuts into a dull closed
@@ -2024,7 +2047,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     glow.rgb(NEUTRAL.bone, 1.5, 0.85, 0.9).shape(SHAPE_ARC, 0.07, 0.5, half);
     glow.ground(bossX, 0.07, bossZ, hr, hr, half);
     glow.rgb(NEUTRAL.ash, hide < 0.08 ? 1.3 : 0.7, hide < 0.08 ? 0.8 : 0.35, 0.05);
-    ring(bossX, 0.065, bossZ, hr - 0.07, 0.05, 0);
+    ring(bossX, 0.065, bossZ, hr - 0.07, 0.05, 0, false);
     if (absorbT < 0.35) {
       const u = absorbT / 0.35;
       // A plate of dull iron light across its chest, facing you, gone in a third of a second.
@@ -2042,7 +2065,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     dark.rgb(NEUTRAL.soot, 1, 0.55, 0).shape(SHAPE_DISC, 0.5);
     dark.ground(bossX, 0.03, bossZ, rad + 2.2, rad + 2.2, 0);
     glow.rgb(NEUTRAL.danger, 1.4, 0.5 + 0.3 * Math.sin(time * 13), 0.9);
-    ring(bossX, 0.045, bossZ, rad + 2.2, 0.1, 0.5);
+    ring(bossX, 0.045, bossZ, rad + 2.2, 0.1, 0.5, false);
     for (let k = 0; k < 5; k++) {
       // Soot billowing up its body: five puffs, each rising and thinning in turn.
       const u = (time * 0.55 + k / 5) % 1;
@@ -2144,7 +2167,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       const g = view.ground[best]!;
       const fade = g.life > 0 ? clamp01(g.ttl / Math.min(0.6, g.life)) : 1;
       const fl = 0.9 + 0.1 * Math.sin(time * 17 + best);
-      addLight(g.x, 1.1, g.z, STATE_RGB.candlelight, 1.4 * fade * fl, g.r * 1.1 + 0.5);
+      addLight(g.x, 1.1, g.z, STATE_RGB.candlelight, 1.4 * fade * fl, g.r * 1.1 + 0.5, false);
     }
   };
 
@@ -2218,6 +2241,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       for (let i = 0; i < solids.length; i++) solids[i]!.begin();
       lightsUsed = 0;
       heroLit = 0;
+      feetLit = 0;
       stats.chains = 0;
       stats.flashes = 0;
 

@@ -201,12 +201,14 @@ export const LAMP_HEX = {
  * so he is the dark shape in a pale crowd; warmer and browner than the Lamplighter's olive.
  */
 export const OSS_HEX = {
-  coat: '#7a4720',
-  coatDark: '#3d2412',
-  /** The edge of his hood and mantle: the coat, worn pale at the seams. */
-  coatLight: '#8a6d4f',
+  // Deep umber, a step darker than wave 8's #7a4720: lit by the candles that one read as bone
+  // among the skeletons (wave-8 critic, problem 1). The hue is held; only the value fell.
+  coat: '#6b3d1a',
+  coatDark: '#352011',
+  /** The edge of his hood and mantle: the coat, worn at the seams, never as pale as bone. */
+  coatLight: '#6c5034',
   /** The ossuary chest on his back: old wood stained the coat's brown, so his back is his colour. */
-  chest: '#5e3c22',
+  chest: '#4f311b',
 } as const;
 
 function linearAll<T extends Record<string, string>>(hex: T): Record<keyof T, Rgb> {

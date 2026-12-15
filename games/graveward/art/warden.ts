@@ -4,8 +4,8 @@
  *
  * Three lists, three draws, in a fixed order:
  *
- * 1. The ground mark (order 0, additive): a thin ash ring at his feet. It says "you are here"
- *    without tinting the ground he has to stand out from.
+ * 1. The hero mark (`hero-mark.ts`, order 1, blended, no depth test): bracket arcs and a pointer
+ *    round his feet, drawn over the crowd, so a press of the dead never hides where he stands.
  * 2. His outline, pale with a breath of his red, with no depth test (order 1, blended): drawn
  *    after the whole world.
  * 3. His lit body (order 2, opaque, depth tested): it paints over (2) wherever he is in plain
@@ -19,45 +19,25 @@
  * Because the body draws after the blended effects of order 0, an effect in front of him does not
  * cover him: he is never lost under his own skills.
  */
-import { plane } from '@thunderclap-engine/engine/geom';
 import type { Frame, Renderer } from '@thunderclap-engine/engine/render';
 import type { HeroView } from '../rules/types';
 import { type Body, wardenBody } from './bodies';
 import { kitKey, type WardenKit } from './gear';
 import { trs } from './geo';
+import { createHeroMark } from './hero-mark';
 import { HERO_LAYER } from './lights';
-import { GLOW } from './palette';
 import { createGhostMaterial, createRigMaterial } from './rig';
 
 /** Seconds the Warden's hurt flash and flinch last. */
 const HURT_FLASH = 0.25;
 /** Strength of the outline of his hidden shape (a solid part shows as two layers). */
 const GHOST_ALPHA = 0.6;
-/** The ring under him: metres across, and how far above the ground it is drawn. */
-const HALO_SIZE = 1.9;
-const HALO_Y = 0.05;
 /** Draw order of the hidden shape and of the lit body: after the world, shape first. */
 /** How fast he turns to a new facing (1/s): a half turn takes about a fifth of a second. */
 const TURN_RATE = 16;
 const TAU = Math.PI * 2;
 export const WARDEN_GHOST_ORDER = 1;
 export const WARDEN_BODY_ORDER = 2;
-/**
- * A footing mark: one thin faint ring on the ground where he stands, in pale ash. It says where
- * his feet are when the dead press round his legs. It is not a light and not his colour.
- */
-const HALO_WGSL = /* wgsl */ `
-@fragment fn fs_main(in: VSOut) -> FragOut {
-  let r = length(in.local * 2.0 - 1.0);
-  let ring = (1.0 - smoothstep(0.0, 0.035, abs(r - 0.86))) * 0.1;
-  let a = ring * (1.0 - smoothstep(0.92, 1.0, r));
-  var o: FragOut;
-  o.color = vec4f(in.color.rgb, a);
-  o.emissive = vec4f(0.0);
-  return o;
-}
-`;
-
 export interface Warden {
   readonly body: Body;
   /** World position of the sword's glow, refreshed by `draw` (x, y, z). */
@@ -135,16 +115,7 @@ export function createWarden(renderer: Renderer): Warden {
     list = bodyList(mesh);
     ghost = ghostList(ghostMesh);
   };
-  const haloMesh = renderer.createMesh({ ...plane({ size: 1 }), label: 'gw-warden-halo' });
-  const haloMat = renderer.createMaterial({
-    label: 'gw-warden-halo',
-    wgsl: HALO_WGSL,
-    blend: 'additive',
-  });
-  const halo = renderer.createInstanceList(haloMesh, haloMat, 1);
-  halo.castShadow = false;
-  const haloM = new Float32Array(12);
-  const haloInst = { tint: new Float32Array([...GLOW.ash, 1]) as ArrayLike<number> };
+  const mark = createHeroMark(renderer, 'gw-warden', WARDEN_GHOST_ORDER);
   const m = new Float32Array(12);
   const pose = new Float32Array(4);
   const uv = new Float32Array([0.37, 0, 1, 1]);
@@ -198,9 +169,7 @@ export function createWarden(renderer: Renderer): Warden {
       ward += (w - ward) * Math.min(1, dt * 14);
       uv[1] = ward;
       uv[3] = warden.still ? 0 : 1;
-      trs(hero.x, HALO_Y, hero.z, 0, 0, 0, HALO_SIZE, 1, HALO_SIZE, haloM);
-      halo.set(0, haloM, haloInst);
-      frame.list(halo);
+      mark.draw(frame, hero.x, hero.z, yaw, 1);
       if (warden.showThrough) {
         ghost.set(0, m, inst);
         frame.list(ghost);
@@ -219,13 +188,11 @@ export function createWarden(renderer: Renderer): Warden {
     dispose() {
       list.destroy();
       ghost.destroy();
-      halo.destroy();
+      mark.dispose();
       mesh.destroy();
       ghostMesh.destroy();
-      haloMesh.destroy();
       mat.destroy();
       ghostMat.destroy();
-      haloMat.destroy();
     },
   };
   return warden;
