@@ -142,3 +142,21 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - Unset, a nonsense shape, or an unpulled shape within 1% of 16:9 is the 16:9 reference, so seeds, tests and desktop nights are byte-identical. Phones in landscape use their real shape and their nights differ slightly.
   - Upright phones fill the screen; the camera keeps 8.5 m of warning room on the short side.
 - **Why:** the first phone layout let the dead rise in view, which reads as unfair.
+
+## D-018: Tuned for a plain player, with a bot that plays like one
+- **Date:** 2026-12-15. **Status:** active.
+- **Decision:**
+  - `rules/plain.ts` is a plain-player bot: keys held 1–3 s, turns 0.3 s late, misses a third of the warnings. Difficulty is judged against it as well as the skilled bots.
+  - Targets for a first night: the plain player's median survival is past midnight and about a third to a half of its nights reach dawn. Skilled play reaches dawn on most nights; the challenge beyond that is staying past dawn (the tier).
+  - Level-ups in the first minute: about three. Shards mend a badly hurt hero, scaled to missing life.
+  - Class parity (D-009) holds for every bot.
+- **Why:** the independent critic died before midnight in every class by hand while the old bot finished at full life; the bot was no guide.
+
+## D-019: Your hero is always marked; your rings and their warnings never look alike
+- **Date:** 2026-12-15. **Status:** active.
+- **Decision:**
+  - The hero carries pale bracket arcs and a facing pointer, drawn through scenery and the crowd, for every class. Not gold, not a state hue.
+  - Shape language: the hero's own rings are dashed and faint; enemy warnings are filled, hatched or chevroned with a whole hot rim (D-010).
+  - Tall scenery near the hero (and near the Bell-Eater while it is up) thins to a stippled ghost; ground, fences and the dead never do. At the boss the camera keeps the Bell-Eater clear of the skill bar.
+  - Lit stone is capped per pixel, and fx lights share one budget at the hero's feet, so no flash can white him out.
+- **Why:** the critic lost the hero mid-night and read warnings as his own rings.
