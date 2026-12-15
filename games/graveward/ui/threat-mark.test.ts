@@ -9,6 +9,7 @@ import {
   PHASE_DYING,
 } from '../rules/enemies';
 import { HUD_BANDS } from './bands';
+import { frameRect, heroKeep, meetsRect } from './keepout';
 import { createThreatMarks, pickThreats, placeOver, THREAT_MARKS } from './threat-mark';
 
 /** A flat camera on a wide screen: 32 m across and 18 m down the frame, +z down the screen. */
@@ -62,7 +63,7 @@ describe('the marks', () => {
     Object.assign(window, { innerWidth: 1600, innerHeight: 900 });
     const tm = createThreatMarks(document);
     document.body.append(tm.root);
-    tm.update(crowd([K_KNIGHT, 3, 0]), 0, 0, M, HUD_BANDS, false);
+    tm.update(crowd([K_KNIGHT, 6, 0]), 0, 0, M, HUD_BANDS, false);
     const first = tm.root.querySelector<HTMLElement>('.gw-threat')!;
     expect(first.hidden).toBe(false);
     expect(first.dataset.at).toBe('over');
@@ -85,5 +86,87 @@ describe('the marks', () => {
     expect(m.hidden).toBe(false);
     expect(m.dataset.kind).toBe('boss');
     expect(m.textContent).toContain('Bell-Eater');
+  });
+
+  /** A camera that shows height: up the world is up the frame. */
+  const TILT = new Float32Array(M);
+  TILT[5] = 1 / 12;
+  /** Where a mark sits, 0..1: marks move by `translate(Xcqw, Ycqh)` (no layout). */
+  const at = (el: HTMLElement, axis: 0 | 1): number => {
+    const m = /translate\(([-\d.]+)cqw, ([-\d.]+)cqh\)/.exec(el.style.transform);
+    if (!m) throw new Error(`no translate on the mark: '${el.style.transform}'`);
+    return Number.parseFloat(m[axis + 1]!) / 100;
+  };
+
+  it('never names a great one over the hero, and hangs the name under it when the hero is above', () => {
+    Object.assign(window, { innerWidth: 1600, innerHeight: 900 });
+    const tm = createThreatMarks(document);
+    const keep = heroKeep(frameRect(), TILT, 0, 0);
+    const mk = tm.root.querySelector<HTMLElement>('.gw-threat')!;
+    // South of the hero (down the frame): its run at him comes up the frame, so not over its head.
+    tm.update(crowd([K_KNIGHT, 0.5, 4]), 0, 0, TILT, HUD_BANDS, false);
+    expect(mk.dataset.at).toBe('under');
+    // North of him: over its head as before.
+    tm.update(crowd([K_KNIGHT, 0.5, -5]), 0, 0, TILT, HUD_BANDS, false);
+    expect(mk.dataset.at).toBe('over');
+    // Anywhere round him, a shown name's box stays off him.
+    for (let a = 0; a < 360; a += 10) {
+      const r = (a * Math.PI) / 180;
+      for (const d of [2.5, 4, 6]) {
+        tm.update(
+          crowd([K_KNIGHT, Math.sin(r) * d, Math.cos(r) * d]),
+          0,
+          0,
+          TILT,
+          HUD_BANDS,
+          false,
+        );
+        if (mk.hidden || mk.dataset.at === 'edge') continue;
+        const x = at(mk, 0);
+        const y = at(mk, 1);
+        const hw = 63 / 1600;
+        const h = 37 / 900;
+        const t = mk.dataset.at === 'over' ? y - h : y;
+        expect(meetsRect(keep, x - hw, t, x + hw, t + h), `${a} ${d}`).toBe(false);
+      }
+    }
+  });
+
+  it('keeps the Bell-Eater and a Grave Knight from sharing one place', () => {
+    Object.assign(window, { innerWidth: 1600, innerHeight: 900 });
+    const tm = createThreatMarks(document);
+    tm.update(crowd([K_BELL_EATER, 6, -4], [K_KNIGHT, 6.5, -4]), 0, 0, TILT, HUD_BANDS, false);
+    const [boss, knight] = [...tm.root.querySelectorAll<HTMLElement>('.gw-threat')];
+    expect(boss!.hidden).toBe(false);
+    expect(knight!.hidden).toBe(false);
+    expect(boss!.dataset.kind).toBe('boss');
+    const apart = Math.abs(at(boss!, 1) - at(knight!, 1));
+    expect(apart).toBeGreaterThanOrEqual((22 + 6) / 900 - 1e-3);
+    // Both under the top band, where the boss plate is.
+    for (const m of [boss!, knight!]) expect(at(m, 1)).toBeGreaterThan(HUD_BANDS.top);
+  });
+
+  it('keeps the whole name in the frame when a great one stands at its side', () => {
+    // A phone held upright: half a name is a sixth of the frame.
+    Object.assign(window, { innerWidth: 400, innerHeight: 900 });
+    const tm = createThreatMarks(document);
+    const mk = tm.root.querySelector<HTMLElement>('.gw-threat')!;
+    tm.update(crowd([K_KNIGHT, -13, 0]), 0, 0, M, HUD_BANDS, false);
+    expect(mk.dataset.at).toBe('over');
+    // Its own x is 9% in, less than half a name: the name slides in and drops its tail.
+    expect(at(mk, 0)).toBeGreaterThanOrEqual((8 + 60) / 400 - 1e-3);
+    expect(mk.dataset.moved).toBe('');
+  });
+
+  it('steps an edge mark off the pointer to places', () => {
+    Object.assign(window, { innerWidth: 1600, innerHeight: 900 });
+    const tm = createThreatMarks(document);
+    const mk = tm.root.querySelector<HTMLElement>('.gw-threat')!;
+    tm.update(crowd([K_KNIGHT, 40, 0]), 0, 0, M, HUD_BANDS, false);
+    const y0 = at(mk, 1);
+    const avoid = { shown: true, left: 0.8, right: 0.95, top: y0 - 0.03, bottom: y0 + 0.03 };
+    tm.update(crowd([K_KNIGHT, 40, 0]), 0, 0, M, HUD_BANDS, false, avoid);
+    const y1 = at(mk, 1);
+    expect(Math.abs(y1 - y0)).toBeGreaterThan(0.05);
   });
 });

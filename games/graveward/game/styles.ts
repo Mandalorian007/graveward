@@ -79,16 +79,18 @@ const STICK_CSS = `
   border-radius: 50%;
   transform: translate(-50%, -50%);
 }
+/* Small and faint: a thin ring with no fill and a dim knob, so the yard south of the hero, where
+   Brutes and headstone rings come from, still shows through it (critic w13). */
 .gw-stick i {
-  width: 128px;
-  height: 128px;
-  border: 2px solid rgba(234, 223, 200, 0.35);
-  background: rgba(7, 9, 13, 0.25);
+  width: 76px;
+  height: 76px;
+  border: 1.5px solid rgba(234, 223, 200, 0.22);
 }
 .gw-stick b {
-  width: 56px;
-  height: 56px;
-  background: rgba(234, 223, 200, 0.55);
+  width: 30px;
+  height: 30px;
+  background: rgba(234, 223, 200, 0.28);
+  box-shadow: 0 0 0 1px rgba(7, 9, 13, 0.35);
 }
 `;
 

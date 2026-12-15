@@ -101,6 +101,15 @@ const CSS = `
   transform: translate(-50%, 1px); background: #f2e9da; clip-path: polygon(0 0, 100% 0, 50% 100%); }
 .gw-threat[data-at="over"] .gw-threat-dist { display: none; }
 .gw-threat[data-at="over"][data-kind="boss"] .gw-threat-name { font-size: var(--gw-t-s); }
+/* Under its feet (the hero is above it, so its run would come up through a name over its head). */
+.gw-threat[data-at="under"] .gw-threat-text { position: absolute; left: 0; top: 0; transform: translate(-50%, 7px); padding: 1px 7px 2px;
+  background: #0a0807d9; border: 1.5px solid #f2e9da; border-radius: 3px; box-shadow: 0 0 6px #f2e9da44, 0 2px 6px #000a; }
+.gw-threat[data-at="under"] .gw-threat-text::after { content: ""; position: absolute; left: 50%; bottom: 100%; width: 10px; height: 6px;
+  transform: translate(-50%, -1px); background: #f2e9da; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.gw-threat[data-at="under"] .gw-threat-dist { display: none; }
+.gw-threat[data-at="under"][data-kind="boss"] .gw-threat-name { font-size: var(--gw-t-s); }
+/* Stepped off its own place to clear another label: no tail pointing at the wrong body. */
+.gw-threat[data-moved] .gw-threat-text::after { display: none; }
 .gw-threat[data-at="edge"] .gw-threat-arrow { display: block; position: absolute; left: 0; top: 0; width: max(24px, calc(32 * var(--gw-u)));
   height: max(24px, calc(32 * var(--gw-u))); margin: calc(max(24px, calc(32 * var(--gw-u))) / -2) 0 0 calc(max(24px, calc(32 * var(--gw-u))) / -2);
   border-radius: 50%; background: #0a0807e0; border: 2px solid #f2e9da; box-shadow: 0 0 6px #f2e9da44, 0 2px 8px #000c; }
@@ -228,7 +237,8 @@ const CSS = `
 .gw-line-sub:empty { display: none; }
 .gw-mark { flex: none; display: block; width: max(18px, calc(26 * var(--gw-u))); height: max(18px, calc(26 * var(--gw-u))); }
 .gw-mark[hidden] { display: none; }
-/* A chain firing again: its name where the line was, in a plate ringed with the colour of the state it passes through. */
+/* A chain firing again: its name in a plate ringed with the colour of the state it passes through, in the line's
+   place or (usually) the low home over the skill bar. */
 .gw-chaintag { position: absolute; left: 50%; top: calc(var(--gw-band-top, 20%) + 1.5%); display: flex; align-items: center;
   gap: calc(8 * var(--gw-u)); opacity: 0; padding: calc(4 * var(--gw-u)) calc(18 * var(--gw-u)) calc(4 * var(--gw-u)) calc(7 * var(--gw-u));
   border-radius: 999px; background: #07080beb; white-space: nowrap;
@@ -237,6 +247,8 @@ const CSS = `
   font: 700 max(14px, calc(20 * var(--gw-u))) var(--gw-display); letter-spacing: .06em; color: var(--gw-bone);
   transition: opacity .2s ease, transform .28s cubic-bezier(.2,.9,.3,1.5); transform: translate(-50%, 4px) scale(.86); }
 .gw-chaintag[data-show] { opacity: 1; transform: translate(-50%, 0) scale(1); }
+/* The low home, just over the bottom band, when the banner band would cover the hero (hud.ts). */
+.gw-line[data-low], .gw-chaintag[data-low] { top: auto; bottom: calc(100% - var(--gw-band-bottom, 79%) + 1.5%); }
 .gw-chaintag .gw-mark { width: max(18px, calc(26 * var(--gw-u))); height: max(18px, calc(26 * var(--gw-u))); }
 .gw-line[data-tone="gold"] b { color: var(--gw-gold); text-shadow: 0 0 18px #000, 0 0 10px color-mix(in srgb, var(--gw-gold) 40%, transparent), 0 2px 4px #000; }
 .gw-line[data-tone="gold"] small { color: color-mix(in srgb, var(--gw-gold) 70%, var(--gw-parch)); }
@@ -751,6 +763,11 @@ const CSS = `
   .gw-stats { gap: 22px; }
   .gw-stat b { line-height: 1.1; }
   .gw-cards[data-count="1"] .gw-card, .gw-cards[data-count="2"] .gw-card { width: 230px; }
+  /* The best-fit reason and its line, set tight, so Reroll and Banish stay on a short screen. */
+  .gw-panel[data-panel="level-up"] .gw-chain { line-height: 1.22; }
+  .gw-panel[data-panel="level-up"] .gw-why { margin-bottom: 0; }
+  .gw-panel[data-panel="level-up"] { gap: 4px; }
+  .gw-panel[data-panel="level-up"] .gw-banner { font-size: 21px; }
   .gw-panel[data-banish] .gw-hint { display: block; font-size: 11px; }
   .gw-panel[data-panel="rite"] .gw-card, .gw-panel[data-panel="reliquary"] .gw-card { min-height: 0; gap: 5px; }
   .gw-panel[data-panel="reliquary"] .gw-card { width: 190px; }

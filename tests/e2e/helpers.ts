@@ -84,7 +84,8 @@ export const button = (page: Page, name: string | RegExp): Locator =>
   page.getByRole('button', { name });
 
 /**
- * From the title: "Begin the night", then the class choice (the Warden unless `who` is given).
+ * From the title: "Begin the night", then the class choice (the Warden unless `who` is given),
+ * then the choice's own "Begin the night".
  * The night is open when this returns.
  */
 export async function beginNight(
@@ -93,7 +94,9 @@ export async function beginNight(
 ) {
   await button(page, 'Begin the night').click();
   const choice = await armed(page, 'class');
+  // A card only selects; the gold button begins.
   await choice.locator(`[data-class="${who}"]`).click();
+  await choice.locator('[data-action="begin"]').click();
   await expect(screen(page, 'night')).toBeAttached();
 }
 

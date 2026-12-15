@@ -139,6 +139,10 @@ describe('HUD', () => {
     view.onEvents([{ type: 'shard', xp: 4, mend: 0.2 }], 1, CAM);
     pass(view, 2);
     expect(tag.textContent).toBe('');
+    // A small mend lifts the orb's wash but is not worth words by it (critic w13).
+    view.onEvents([{ type: 'shard', xp: 10, mend: 1.2 }], 1, CAM);
+    pass(view, 2);
+    expect(tag.textContent).toBe('');
     // Badly hurt: a sweep of shards is one pulse with the sum, and the first one is explained.
     const sweep: RunEvent[] = [
       { type: 'shard', xp: 10, mend: 1.4 },
@@ -236,7 +240,10 @@ describe('HUD', () => {
     const wrap = layer.querySelector<HTMLElement>('.gw-vow')!;
     expect(wrap.hidden).toBe(false);
     expect(wrap.querySelector(':scope > small')!.textContent).toBe('Vow');
-    expect(wrap.querySelector<HTMLElement>('.gw-vowslot')!.title).toBe('Ossuary Choir');
+    expect(wrap.querySelector<HTMLElement>('.gw-vowslot')!.getAttribute('aria-label')).toBe(
+      'Ossuary Choir',
+    );
+    expect(wrap.querySelector<HTMLElement>('.gw-vowslot')!.title).toBe('');
     expect(layer.querySelectorAll('.gw-slots .gw-slot[data-filled]')).toHaveLength(6);
     // With room left in the six, the vow still does not take one of them.
     view.update(model({ slots: [six[0]!, vow] }), CAM);

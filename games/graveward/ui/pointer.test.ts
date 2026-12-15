@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { HUD_BANDS, HUD_BANDS_COMPACT, inBands } from './bands';
+import { frameRect, heroKeep, meetsRect } from './keepout';
 import {
   createPointer,
   nearestObjective,
@@ -63,6 +64,45 @@ describe('the off-screen pointer', () => {
         expect(p.y01, `bearing ${a}`).toBeGreaterThan(bands.top);
         expect(p.x01).toBeGreaterThanOrEqual(0.06 - 1e-9);
         expect(p.x01).toBeLessThanOrEqual(0.94 + 1e-9);
+      }
+    }
+  });
+
+  it('never stands over the hero or in the column over and under him, at any bearing', () => {
+    // A tilted camera, so the hero's height shows: the hero is at the middle of the frame.
+    const tilt = new Float32Array(M);
+    tilt[5] = 1 / 30;
+    const keep = heroKeep(frameRect(), tilt, 0, 0);
+    expect(keep.on).toBe(true);
+    for (const bands of [HUD_BANDS, HUD_BANDS_COMPACT]) {
+      for (let a = 0; a < 360; a += 3) {
+        const r = (a * Math.PI) / 180;
+        const out: PointerPlace = { show: false, x01: 0, y01: 0, angle: 0, dist: 0, banner: false };
+        const p = placePointer(
+          out,
+          tilt,
+          ASPECT,
+          0,
+          0,
+          Math.sin(r) * 150,
+          -Math.cos(r) * 150,
+          bands,
+          false,
+        );
+        expect(p.show).toBe(true);
+        // The mark and words about a sixth of the frame wide, either side: clear of the hero.
+        expect(
+          meetsRect(keep, p.x01 - 0.16, p.y01 - 0.04, p.x01 + 0.16, p.y01 + 0.04),
+          `${a}`,
+        ).toBe(false);
+        // Not in the middle column above the banner band's foot or under the bottom band's top.
+        const off = Math.abs(p.x01 - 0.5);
+        if (off < bands.centre + 0.06 - 1e-9) {
+          expect(p.y01, `bearing ${a}`).toBeGreaterThan(bands.bannerBottom);
+          expect(p.y01, `bearing ${a}`).toBeLessThan(bands.bottom - 0.035 + 1e-9);
+        }
+        // Due north it leans to the side the way leans, and still points up.
+        if (a === 0) expect(Math.abs(p.angle + Math.PI / 2)).toBeLessThan(1e-3);
       }
     }
   });

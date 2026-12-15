@@ -213,3 +213,12 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - A thrown headstone's circle holds for 0.5 s after the blow, so a death to it shows the circle that dealt it.
 - **Why:** the w13 critic lost a Lamplighter at 9:45 to a Brute hidden in 300+ dead and behind scenery.
 - **Open:** the hero's own fx still cover him in late frames; that goes to the w13 fx lane.
+
+## D-026: Choose, then begin; labels keep off the hero; best fit leans on the class
+- **Date:** 2026-12-15. **Status:** active. Amends D-023.
+- **Decision:**
+  - On the class screen, a click, tap, number key, arrow or stick only selects a class. A gold "Begin the night" button starts the night; Enter or pad A presses it, and a double-click also begins. The screen opens on the class played last. On a phone the button sits under the cards.
+  - Labels, banners and threat marks keep out of a box round the hero and his pocket (`ui/keepout.ts`).
+  - The best-fit gold weights the class's starting skill 6, its second 3 and the rest 1.
+  - The HUD is quieter: the mend tag only shows when it matters, tooltips become aria-labels, and class cards carry stat bars. The phone stick is smaller and fainter.
+- **Why:** the user found that picking a class started the night at once. The w13 critic found labels over the hero and best-fit gold pulling builds away from the class.

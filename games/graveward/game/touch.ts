@@ -15,6 +15,11 @@ import { KEEPOUT_TOP } from './styles';
 /** CSS px of drag for a full-speed walk. */
 export const STICK_RADIUS = 56;
 export const STICK_DEAD_ZONE = 0.12;
+/**
+ * How far the drawn knob travels from the ring's centre, px: the ring is drawn smaller than the
+ * stick's reach (`STICK_RADIUS`) so it covers less of the yard; the knob stays on the ring.
+ */
+const STICK_DRAW_RADIUS = 30;
 
 export interface TouchControls {
   /** Thumbs move the warden only while this is on (the night, no panel up). */
@@ -85,8 +90,8 @@ export function installTouch(ctx: GwCtx): TouchControls {
       if (!on) return;
       const bx = Math.round(left + stick.originX);
       const by = Math.round(top + stick.originY);
-      const nx = Math.round(bx + stick.x * STICK_RADIUS);
-      const ny = Math.round(by + stick.y * STICK_RADIUS);
+      const nx = Math.round(bx + stick.x * STICK_DRAW_RADIUS);
+      const ny = Math.round(by + stick.y * STICK_DRAW_RADIUS);
       if (bx !== ox || by !== oy) {
         ox = bx;
         oy = by;

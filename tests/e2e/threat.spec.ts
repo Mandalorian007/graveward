@@ -14,6 +14,6 @@ test('a Grave Knight is named in the yard, over its head or at the edge', async 
   await expect(name).toBeVisible({ timeout: 160_000 });
   await expect(name).toHaveText(/Grave Knight/i);
   const mark = page.locator('.gw-threat:not([hidden])').first();
-  await expect(mark).toHaveAttribute('data-at', /^(over|edge)$/);
+  await expect(mark).toHaveAttribute('data-at', /^(over|under|edge)$/);
   await shot(page, 'w12-threat/e2e-knight-mark');
 });
