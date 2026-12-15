@@ -67,7 +67,7 @@ test('a seeded night: a rite, a level-up by keyboard, chains, an elite, and an e
   } else {
     await expect(end).toContainText('You saw the dawn');
   }
-  await expect(button(page, 'Another night')).toBeFocused();
+  await expect(button(page, /^(Another night|Again as)/)).toBeFocused();
   await shot(page, 'shell/end-1280');
 
   // Esc goes to the title.
@@ -141,7 +141,7 @@ test('standing still gets you killed, and the end names what did it', async ({ p
   const end = await armed(page, 'end');
   await expect(end).toContainText('You fell');
   await expect(end).toContainText((s.death ?? '').replace(/^(A|An|The) /, ''));
-  // Enter on "Another night" starts one.
+  // Enter on "Again as the <class>" starts one.
   await tap(page, 'Enter');
   await expect(screen(page, 'night')).toBeAttached();
   await expect.poll(async () => (await gw(page)).death).toBe(null);
@@ -299,6 +299,6 @@ test('the night, a choice, pause and the end fit a phone held sideways', async (
   await giveUp.click();
   await giveUp.click();
   await armed(page, 'end');
-  await expect(button(page, 'Another night')).toBeInViewport({ ratio: 1 });
+  await expect(button(page, /^(Another night|Again as)/)).toBeInViewport({ ratio: 1 });
   await shot(page, 'shell/end-667');
 });

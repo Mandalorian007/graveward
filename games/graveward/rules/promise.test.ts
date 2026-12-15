@@ -1793,7 +1793,7 @@ for (const rank of [1, 2, 3]) {
   const pct = rank * 25;
 
   P[`keepsake:whetstone:${rank}`] = {
-    says: `Swings deal ${pct}% more damage. Carvings deal ${rank * 15}% more.`,
+    says: `Swings deal ${pct}% more damage. Skills that mark an enemy deal ${rank * 15}% more.`,
     holds: () => {
       near(arcSwing(1, keep('whetstone')) / arcSwing(1), 1 + pct / 100, 0.01);
       near(carve(1, keep('whetstone')) / carve(1), 1 + (rank * 15) / 100, 0.01);

@@ -147,7 +147,7 @@ describe('HUD', () => {
     ];
     view.onEvents(sweep, sweep.length, CAM);
     pass(view, 0.1);
-    expect(tag.textContent).toBe('+3');
+    expect(tag.textContent).toBe('+3 life from shards');
     expect(line.textContent).toBe('ShardsShards mend you when you are badly hurt');
     expect(line.dataset.tone).toBe('bone');
     // Said once a session.
@@ -155,6 +155,8 @@ describe('HUD', () => {
     view.onEvents(sweep, sweep.length, CAM);
     pass(view, 0.1);
     expect(line.hasAttribute('data-show')).toBe(false);
+    // Once it has been said, the tag is short.
+    expect(tag.textContent).toBe('+3 life');
     // The mark is the shards' pale, never a state hue or gold.
     const css = [...document.querySelectorAll('style')].map((s) => s.textContent).join('');
     const rule = css.slice(

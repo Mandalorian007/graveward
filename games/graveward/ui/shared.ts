@@ -18,7 +18,7 @@ export interface UiConfig {
   /** Softer hurt flash and no screen-edge pulse. Default false. */
   reducedFlashes?: boolean;
   /** Buttons on the end panel ("Again" / "Title"). Without it the end panel shows no buttons. */
-  onEnd?: (action: 'again' | 'title') => void;
+  onEnd?: (action: 'again' | 'title' | 'classes') => void;
   /** Ms after a panel opens before keys and taps pick (stops a held key choosing blind). */
   armMs?: number;
   /**

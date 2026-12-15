@@ -37,6 +37,7 @@ import { createGearFx } from './build/gear-effects';
 import { Director, NIGHT } from './director';
 import { F_BOSS, F_ELITE, KIND_STATS, PHASE_ACTIVE, PHASE_DYING } from './enemies';
 import { stepGround } from './ground';
+import { holdChoice } from './hold';
 import { compactDead, moveEnemies, moveHero, updateGuard } from './motion';
 import { carryUnlocks, cleanUnlocks, NO_UNLOCKS } from './ossuary';
 import { createRandom } from './rng';
@@ -367,6 +368,19 @@ export function createSim(opts: RunOptions): {
   let exitIdx = 0;
   let dawnOwed = false;
   let plateT = 0;
+  /**
+   * A level-up or casket held back while a wind-up near the hero lands or an elite's rise is
+   * read (rules/hold.ts): seconds it has waited, when an elite last rose, and where in
+   * `w.events` the rises have been read up to.
+   */
+  let choiceHeld = 0;
+  /** Elites and the Bell-Eater: the only attackers whose wind-up holds a choice back. */
+  const bigFoe = (id: number): boolean => {
+    const i = id > 0 ? w.en.find(id) : -1;
+    return i >= 0 && (w.en.flags[i]! & (F_ELITE | F_BOSS)) !== 0;
+  };
+  let riseAt = -1e9;
+  let riseRead = 0;
   const gearFx = createGearFx();
   let won = false;
   const riteRng = rng.fork('rites');
@@ -463,7 +477,7 @@ export function createSim(opts: RunOptions): {
   };
 
   /** Opens the next owed choice, if any. Dawn first, then levels, then reliquaries. */
-  const openNext = () => {
+  const openNext = (dt = 0) => {
     if (ended || pending) return;
     if (dawnOwed) {
       dawnOwed = false;
@@ -486,6 +500,20 @@ export function createSim(opts: RunOptions): {
         return;
       }
     }
+    // A level-up or a casket waits a moment rather than open over an elite's or the Bell-Eater's
+    // wind-up, or a rise banner.
+    const ev = w.events;
+    for (; riseRead < ev.length; riseRead++) {
+      const e = ev[riseRead]!;
+      if (e.type === 'elite-rise' || (e.type === 'boss' && e.phase !== 'dead')) riseAt = w.time;
+    }
+    if (levelsOwed > 0 || (w.reliquariesOwed > 0 && w.time >= nextReliquary)) {
+      if (holdChoice(choiceHeld, w.telegraphs, w.hero.x, w.hero.z, w.time - riseAt, bigFoe)) {
+        choiceHeld += dt;
+        return;
+      }
+      choiceHeld = 0;
+    } else choiceHeld = 0;
     while (levelsOwed > 0) {
       levelsOwed--;
       offer(dealCards(build, level, cardRng));
@@ -707,7 +735,7 @@ export function createSim(opts: RunOptions): {
         dawnOwed = true;
       }
     }
-    openNext();
+    openNext(dt);
   };
 
   // ----------------------------------------------------------------- run ----
@@ -768,6 +796,7 @@ export function createSim(opts: RunOptions): {
       if (left <= 0) return;
       if (w.events.length > EVENT_CAP) {
         w.events.length = 0;
+        riseRead = 0;
         w.flipEvents();
       }
       noted = w.events.length;
@@ -802,6 +831,7 @@ export function createSim(opts: RunOptions): {
       for (let k = 0; k < ev.length; k++) out.push(ev[k]!);
       ev.length = 0;
       noted = 0;
+      riseRead = 0;
       // Hits, kills, states, shards and casts are pooled: these stay as they are until the next
       // drain, then they are reused.
       w.flipEvents();

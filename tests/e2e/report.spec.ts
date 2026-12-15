@@ -89,7 +89,7 @@ test('a death: the report says what killed you, where, and how fast', async ({ p
   ] as const) {
     await resize(page, w, h);
     expect((await overflow(end)).across).toBeLessThanOrEqual(1);
-    await expect(button(page, 'Another night')).toBeInViewport({ ratio: 1 });
+    await expect(button(page, /^(Another night|Again as)/)).toBeInViewport({ ratio: 1 });
     await expect(button(page, /^Title/)).toBeInViewport({ ratio: 1 });
   }
 
@@ -132,10 +132,10 @@ test('a dawn: the report shows the whole night on one screen', async ({ page }) 
     const o = await overflow(end);
     expect(o.down, `${w}x${h} down`).toBeLessThanOrEqual(1);
     expect(o.across, `${w}x${h} across`).toBeLessThanOrEqual(1);
-    await expect(button(page, 'Another night')).toBeInViewport({ ratio: 1 });
+    await expect(button(page, /^(Another night|Again as)/)).toBeInViewport({ ratio: 1 });
     await shot(page, `w4-summary/e2e-dawn-${w}`);
   }
-  await expect(button(page, 'Another night')).toBeFocused();
+  await expect(button(page, /^(Another night|Again as)/)).toBeFocused();
 
   // Enter starts another night.
   await tap(page, 'Enter');

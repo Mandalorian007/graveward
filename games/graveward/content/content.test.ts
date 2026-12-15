@@ -316,7 +316,7 @@ describe('cardText', () => {
       t({ id: 'keep-rank:whetstone:2', kind: 'keepsake-rank', keepsake: 'whetstone', rank: 2 }),
     ).toMatchObject({
       kicker: 'Keepsake · Rank 2',
-      body: 'Swings deal 50% more damage. Carvings deal 30% more.',
+      body: 'Swings deal 50% more damage. Skills that mark an enemy deal 30% more.',
       // Already carried: the Oath it unlocked is not news on a rank card.
       chainLine: "Boosts your Gravedigger's Arc.",
     });

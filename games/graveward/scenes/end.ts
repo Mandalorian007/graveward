@@ -8,6 +8,7 @@
 import type { Scene } from '@thunderclap-engine/engine/core';
 import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import type { Sound } from '../audio';
+import { CLASSES } from '../content/classes';
 import type { GwCtx } from '../game/ctx';
 import type { EndInfo } from '../game/flow';
 import { remembranceLine } from '../rules/ossuary';
@@ -40,10 +41,10 @@ export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Fra
       const onEnd = shared(ctx).config.onEnd;
       // One answer per report: a double tap must not start two nights.
       let done = false;
-      const answer = (action: 'again' | 'title') => {
+      const answer = (action: 'again' | 'title' | 'classes') => {
         if (done || !onEnd) return;
         done = true;
-        if (action === 'again') play(ctx, 'pick');
+        if (action !== 'title') play(ctx, 'pick');
         onEnd(action);
       };
       const pctx = ctx as unknown as PanelCtx;
@@ -60,8 +61,10 @@ export function createEndScene(ctx: GwCtx, opts: EndOptions): Scene<unknown, Fra
             ? 'Practice again'
             : info.mode === 'daily'
               ? 'Try again'
-              : undefined,
+              : `Again as ${CLASSES[opts.heroClass ?? 'warden'].name.replace(/^The /, 'the ')}`,
         onAgain: onEnd ? () => answer('again') : undefined,
+        // A plain night can go back through the class choice; a yard or a daily keeps its own.
+        onClasses: onEnd && !info.mode ? () => answer('classes') : undefined,
         onTitle: onEnd ? () => answer('title') : undefined,
       });
       if (info.mode) view.element.dataset.mode = info.mode;

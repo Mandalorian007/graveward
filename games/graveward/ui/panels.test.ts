@@ -2,10 +2,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Card, Choice, RunHud, RunResult } from '../rules/types';
 import {
+  bestMatch,
+  bestWhy,
   dawnPanel,
   digitIndex,
   endPanel,
+  fitCount,
   levelUpPanel,
+  matchScore,
   padCode,
   reliquaryPanel,
   ritePanel,
@@ -64,7 +68,7 @@ describe('level-up panel', () => {
     expect(wheel.textContent).toContain('Leaves');
     expect(wheel.textContent).toContain('nothing');
     expect(wheel.querySelector('.gw-state[data-state="pinned"]')).not.toBeNull();
-    expect(wheel.querySelector('.gw-chain')?.textContent).toMatch(/^With your Coffin Nails: /);
+    expect(wheel.querySelector('.gw-chain-text')?.textContent).toMatch(/^With your Coffin Nails: /);
     // The chip that chains is lit, and says which of your skills is on the other end.
     const lit = wheel.querySelector('.gw-state[data-state="pinned"]')!;
     expect(lit.hasAttribute('data-lit')).toBe(true);
@@ -162,6 +166,63 @@ describe('level-up panel', () => {
       true,
     );
     expect(card.querySelector('.gw-with')?.textContent).toBe('for your Hearse Wheel');
+  });
+
+  it('puts gold on one card only, the best fit, and says why in words', () => {
+    const pick = vi.fn();
+    const slot = (id: 'coffin-nails' | 'passing-bell' | 'pallbearers' | 'gravediggers-arc') => ({
+      id,
+      rank: 1,
+      oath: null,
+      endless: 0,
+      cooldown01: 0,
+    });
+    const view = levelUpPanel(document, {
+      cards: [
+        CARDS[0]!,
+        { id: 'skill:vigil-candles', kind: 'skill', skill: 'vigil-candles', chainsWith: [] },
+        { id: 'skill:fence-line', kind: 'skill', skill: 'fence-line', chainsWith: [] },
+      ],
+      hud: hud({
+        slots: [
+          slot('coffin-nails'),
+          slot('passing-bell'),
+          slot('pallbearers'),
+          slot('gravediggers-arc'),
+        ],
+      }),
+      intro: false,
+      pick,
+    });
+    const cards = [...view.element.querySelectorAll<HTMLElement>('.gw-card')];
+    const gold = cards.filter((c) => c.hasAttribute('data-chain'));
+    expect(gold).toHaveLength(1);
+    expect(gold[0]).toBe(cards[1]);
+    expect(cards[1]!.querySelector('.gw-why')?.textContent).toBe(
+      'Best fit: works with 3 of your skills.',
+    );
+    // The other card that fits keeps its line, in plain colours, and no "why".
+    expect(cards[0]!.hasAttribute('data-match')).toBe(true);
+    expect(cards[0]!.querySelector('.gw-why')).toBeNull();
+    expect(cards[0]!.querySelector('.gw-chain-text')?.textContent).toMatch(/^With your Coffin/);
+  });
+
+  it('scores fits: more of your skills named first, then a new skill over a rank', () => {
+    const t = (chainLine: string | null) => ({ chainLine }) as Parameters<typeof matchScore>[1];
+    const owned = ['Coffin Nails', 'Passing Bell', 'Pallbearers'];
+    const skill: Card = { id: 'a', kind: 'skill', skill: 'censer', chainsWith: [] };
+    const keep: Card = { id: 'b', kind: 'keepsake', keepsake: 'tallow', chainsWith: [] };
+    const one = t('With your Coffin Nails: more.');
+    const three = t('Works with your Coffin Nails, Passing Bell and Pallbearers.');
+    expect(fitCount(skill, t(null), owned)).toBe(0);
+    expect(fitCount(skill, three, owned)).toBe(3);
+    expect(matchScore(skill, one, owned)).toBeGreaterThan(matchScore(keep, one, owned));
+    expect(matchScore(keep, three, owned)).toBeGreaterThan(matchScore(skill, one, owned));
+    expect(bestMatch([keep, skill], [one, one], owned)).toBe(1);
+    expect(bestMatch([keep, keep], [one, one], owned)).toBe(0);
+    expect(bestMatch([keep], [t(null)], owned)).toBe(-1);
+    expect(bestWhy(1)).toBe('Best fit for your skills.');
+    expect(bestWhy(3)).toBe('Best fit: works with 3 of your skills.');
   });
 
   it('says nothing about gold when no card chains', () => {

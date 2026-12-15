@@ -58,9 +58,8 @@ describe('the off-screen pointer', () => {
         const r = (a * Math.PI) / 180;
         const p = place(Math.sin(r) * 150, -Math.cos(r) * 150, false, bands);
         expect(p.show).toBe(true);
-        // The banner band is the HUD's own: the mark may sit there, clear of the chain name.
-        if (p.banner) expect(Math.abs(p.x01 - 0.5)).toBeGreaterThanOrEqual(0.14 - 1e-9);
-        else expect(inBands(p.x01, p.y01, bands), `bearing ${a}`).toBe(false);
+        // The banner band (the chain name) is the HUD's own too: the mark steps under it.
+        expect(inBands(p.x01, p.y01, bands), `bearing ${a}`).toBe(false);
         expect(p.y01, `bearing ${a}`).toBeGreaterThan(bands.top);
         expect(p.x01).toBeGreaterThanOrEqual(0.06 - 1e-9);
         expect(p.x01).toBeLessThanOrEqual(0.94 + 1e-9);

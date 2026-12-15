@@ -368,6 +368,11 @@ const CSS = `
   .gw-for-touch { display: revert !important; }
   .gw-teach-how.gw-for-touch { display: inline-grid !important; grid-template-columns: auto; }
 }
+/* A finger has no keys: no 1, 2, 3, R or B caps on a touch screen (a pad, if one is pressed, brings its own). */
+@media (hover: none) and (pointer: coarse) {
+  :root:not([data-gw-input="pad"]) .gw-key { display: none !important; }
+  :root:not([data-gw-input="pad"]) .gw-kicker { padding-right: 0; }
+}
 :root[data-gw-input="pad"] .gw-for-keys, :root[data-gw-input="pad"] .gw-for-touch { display: none !important; }
 :root[data-gw-input="pad"] .gw-for-pad { display: revert !important; }
 :root[data-gw-input="pad"] .gw-teach-how.gw-for-pad { display: inline-grid !important; grid-template-columns: auto; }
@@ -403,9 +408,15 @@ const CSS = `
   border: 1px solid var(--gw-bronze); border-radius: 8px; box-shadow: 0 0 0 1px #000, 0 3px 6px #000a, inset 0 1px 0 #ffffff10;
   font: inherit; cursor: pointer; pointer-events: auto; transition: transform .12s ease, border-color .12s, box-shadow .12s; }
 /* The card you are on: a bone ring (D-010), never a gold-looking edge: on a card, gold says only
-   "this makes a chain with what you hold" ([data-chain]), at every size. */
-.gw-card:hover, .gw-card:focus-visible { transform: translateY(calc(-6 * var(--gw-u))); border-color: #b9b09c; outline: none;
+   "this makes a chain with what you hold" ([data-chain]), at every size.
+   One card wears it at a time: the mouse moves the focus (ui/index.ts), so hover has no look of
+   its own and the ring is always the card Enter takes. */
+.gw-card:focus-visible { transform: translateY(calc(-6 * var(--gw-u))); border-color: #b9b09c; outline: none;
   box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gw-ring), 0 6px 8px #000c; }
+@media (hover: hover) {
+  .gw-card:focus { transform: translateY(calc(-6 * var(--gw-u))); border-color: #b9b09c; outline: none;
+    box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gw-ring), 0 6px 8px #000c; }
+}
 .gw-card:active { transform: translateY(calc(-2 * var(--gw-u))); }
 .gw-card[data-chain] { border-color: color-mix(in srgb, var(--gw-gold) 60%, var(--gw-bronze)); }
 /* A touch screen keeps "hover" on the last card tapped: only the focused card wears the ring. */
@@ -455,6 +466,21 @@ const CSS = `
   background: linear-gradient(180deg, color-mix(in srgb, var(--gw-gold) 13%, transparent), color-mix(in srgb, var(--gw-gold) 4%, transparent)); }
 .gw-chain::before { content: ''; flex: none; width: 8px; height: 8px; margin-top: .35em; transform: rotate(45deg); background: var(--gw-gold);
   box-shadow: 0 0 6px var(--gw-gold); }
+/* The best fit says why first. A card that also fits, but less, keeps its line in plain words:
+   gold on every card would say nothing. */
+.gw-chain-body { display: block; min-width: 0; }
+/* A finger has no focus: the first card is not shown as chosen before it is touched. */
+@media (hover: none) and (pointer: coarse) {
+  :root:not([data-gw-input="pad"]) .gw-card:focus-visible { transform: none; border-color: var(--gw-bronze);
+    box-shadow: 0 0 0 1px #000, 0 3px 6px #000a, inset 0 1px 0 #ffffff10; }
+  :root:not([data-gw-input="pad"]) .gw-card[data-chain]:focus-visible {
+    border-color: color-mix(in srgb, var(--gw-gold) 60%, var(--gw-bronze)); }
+}
+.gw-why { display: block; color: var(--gw-gold); font-weight: 800; margin-bottom: 2px; }
+.gw-card[data-match] .gw-chain { color: var(--gw-parch); font-weight: 600; background: none; border-top-color: var(--gw-line); }
+.gw-card[data-match] .gw-chain::before { background: var(--gw-parch); box-shadow: none; }
+.gw-card[data-match] .gw-mine { color: var(--gw-bone); }
+.gw-card[data-match] .gw-state[data-lit] { box-shadow: 0 0 0 1px #0b0c10, 0 0 0 2px #8a8272; }
 .gw-rule { font-size: var(--gw-t-m); font-weight: 700; line-height: 1.3; color: var(--gw-bone); }
 .gw-detail { font-size: var(--gw-t-s); line-height: 1.35; color: var(--gw-parch); border-top: 1px solid var(--gw-line);
   padding-top: calc(8 * var(--gw-u)); }
@@ -516,7 +542,11 @@ const CSS = `
   background: linear-gradient(#20252e, #14171d); color: var(--gw-bone); border: 1px solid var(--gw-bronze);
   font: 700 var(--gw-t-m) var(--gw-display); letter-spacing: .06em; display: inline-flex; align-items: center; gap: 8px;
   box-shadow: 0 0 0 1px #000, inset 0 1px 0 #ffffff12; transition: border-color .12s, transform .12s; }
-.gw-btn:hover:not(:disabled), .gw-btn:focus-visible { border-color: #b39a68; outline: none; box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gw-ring); }
+.gw-btn:focus-visible { border-color: #b39a68; outline: none; box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gw-ring); }
+@media (hover: hover) {
+  .gw-panel .gw-btn:focus { border-color: #b39a68; outline: none; box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gw-ring); }
+  .gw-btn:hover:not(:disabled):not(.gw-panel .gw-btn) { border-color: #b39a68; outline: none; box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gw-ring); }
+}
 .gw-btn:active:not(:disabled) { transform: translateY(1px); }
 .gw-btn:disabled { opacity: .45; cursor: default; }
 .gw-btn[data-primary] { background: linear-gradient(#3a3122, #211c14); border-color: #a68e5e; }
@@ -766,6 +796,12 @@ const CSS = `
   .gw-line { white-space: normal; width: max-content; max-width: calc(100vw - 16px); box-sizing: border-box;
     padding-left: 16px; padding-right: 16px; text-wrap: balance; }
   .gw-line b { flex-wrap: wrap; }
+  /* The elite or boss plate is wider than the middle column here: it takes its own row under
+     the clock, what you carry and the kills, so its line never runs over the rite's name. */
+  .gw-top > .gw-centre { display: contents; }
+  .gw-top .gw-clock { grid-column: 2; grid-row: 1; }
+  .gw-top .gw-plate { grid-column: 1 / -1; grid-row: 2; justify-self: center; max-width: 100%; }
+  .gw-top .gw-plate[data-boss] { width: min(100%, 340px); }
 }
 @keyframes gw-deal-up { 0% { opacity: 0; transform: translateY(16px); } }
 @media (prefers-reduced-motion: reduce) {

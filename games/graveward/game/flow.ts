@@ -69,7 +69,8 @@ export interface EndInfo {
 }
 
 export interface FlowScenes<S> {
-  title(): S;
+  /** `choose`: open straight on the class choice (from the end's "Choose class"). */
+  title(opts?: { choose?: boolean }): S;
   /** `classId`: who walks it. `run`: the mode's extra options for `createRun` (left out on a plain night). */
   night(opts: {
     seed: number;
@@ -133,6 +134,11 @@ export class Flow<S> {
   /** The title. */
   toTitle(): void {
     this.go('title', this.scenes.title());
+  }
+
+  /** The class choice for the next night (the title, opened on it). */
+  toClasses(): void {
+    this.go('title', this.scenes.title({ choose: true }));
   }
 
   /** The codex, from the title (from pause it is a scene on top of the night: the shell's). */

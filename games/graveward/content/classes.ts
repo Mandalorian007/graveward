@@ -86,7 +86,7 @@ export const CLASSES: Record<ClassId, ClassData> = {
     id: 'ossuarist',
     name: 'The Ossuarist',
     school: 'bone',
-    feel: 'Slow and hard to kill. Buries the dead around him and fights from their graves.',
+    feel: 'Slow. Buries the dead around him, then mends and fights from their graves.',
     passive: {
       name: 'Gravekeeper',
       text: 'Every third of the dead to fall inside your ring leaves a fresh grave. A grave you stand on mends you.',

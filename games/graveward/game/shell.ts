@@ -207,9 +207,10 @@ export function startShell(
     { clear: () => stack.clear(), push: (s) => void stack.push(s) },
     save,
     {
-      title: () => {
+      title: (how) => {
         night = null;
         return createTitleScene(ctx, {
+          choose: how?.choose,
           best: save.get().best,
           version: __APP_VERSION__,
           sound: sound(),
@@ -340,7 +341,12 @@ export function startShell(
     configureUi(ctx, {
       sound: (kind) => sound().ui(kind),
       onPause: pause,
-      onEnd: (action) => (action === 'again' ? flow.again() : flow.toTitle()),
+      onEnd: (action) =>
+        action === 'again'
+          ? flow.again()
+          : action === 'classes'
+            ? flow.toClasses()
+            : flow.toTitle(),
       ...display(),
     });
     settings.onChange(() => {
