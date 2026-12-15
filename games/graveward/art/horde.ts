@@ -39,6 +39,7 @@ export function emptyEnemies(cap: number): EnemyView {
     phase: new Uint8Array(cap),
     phaseT: new Float32Array(cap),
     hitT: new Float32Array(cap),
+    wind01: new Float32Array(cap),
   };
 }
 
@@ -177,7 +178,7 @@ export function createHorde(cap = 400, seed = 7): Horde {
       }
     }
     let fire = false;
-    if (act !== undefined) {
+    if (act !== undefined && act !== 'wind') {
       // Slowed, so a slow screenshot loop still sees a frame every tenth of a second.
       dt *= 0.12;
       const g = globalThis as { __actGo?: boolean };
@@ -187,6 +188,11 @@ export function createHorde(cap = 400, seed = 7): Horde {
     for (let i = 0; i < e.count; i++) {
       e.phaseT[i] += dt;
       e.hitT[i] += dt;
+      // `act=wind`: a Brute winds up a blow every 2.2 s, for looking at the wind-up.
+      if (act === 'wind' && e.wind01) {
+        const c = e.phaseT[i] % 2.2;
+        e.wind01[i] = c < 0.55 ? c / 0.55 : 0;
+      }
       if (fire) {
         if (act === 'hit') e.hitT[i] = 0;
         else {

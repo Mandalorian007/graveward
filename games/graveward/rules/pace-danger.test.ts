@@ -36,7 +36,9 @@ describe('the danger of the night', () => {
       // From 6:00 the headstones and the earth come whatever you kill: in minutes 7 to 10 the
       // lows go deeper (the brief's two dips under half live there).
       const late = b >= 8;
-      expect(low, `minute ${b - 1}`).toBeGreaterThanOrEqual(late ? 0.35 : 0.55);
+      // w12: the burst cap (half of life in 3 s at most) and the steeper late ramp trade sudden
+      // falls for slower, deeper dips: the median low of minute 9 measured 34.8% (32 kiters).
+      expect(low, `minute ${b - 1}`).toBeGreaterThanOrEqual(late ? 0.3 : 0.55);
       expect(low, `minute ${b - 1}`).toBeLessThanOrEqual(late ? 0.85 : 0.95);
     }
     // The last minute is the worst of the night for those still standing. Its median swings

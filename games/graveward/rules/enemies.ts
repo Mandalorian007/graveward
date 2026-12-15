@@ -152,6 +152,10 @@ export class Enemies {
   readonly litT = new Float32Array(ENEMY_CAP);
   /** Seconds left stunned (the Passing Bell at rank 4): it neither walks nor strikes. */
   readonly stunT = new Float32Array(ENEMY_CAP);
+  /** Seconds into a Brute's swing (0 none): it plants its feet and raises its fists, then strikes. */
+  readonly swingT = new Float32Array(ENEMY_CAP);
+  /** The view's `wind01`, always present here. */
+  readonly wind01 = new Float32Array(ENEMY_CAP);
 
   private nextId = 1;
   private readonly all: (Float32Array | Uint8Array | Uint32Array)[];
@@ -169,6 +173,7 @@ export class Enemies {
       phase: new Uint8Array(ENEMY_CAP),
       phaseT: new Float32Array(ENEMY_CAP),
       hitT: new Float32Array(ENEMY_CAP),
+      wind01: this.wind01,
     };
     const v = this.view;
     this.all = [
@@ -203,6 +208,8 @@ export class Enemies {
       this.lastBy,
       this.litT,
       this.stunT,
+      this.swingT,
+      this.wind01,
     ];
   }
 
@@ -247,6 +254,8 @@ export class Enemies {
     this.lastBy[i] = 0;
     this.litT[i] = 0;
     this.stunT[i] = 0;
+    this.swingT[i] = 0;
+    this.wind01[i] = 0;
     return i;
   }
 

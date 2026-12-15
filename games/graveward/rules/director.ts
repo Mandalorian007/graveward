@@ -95,8 +95,12 @@ export const NIGHT = {
   eliteRamp: 13,
   eliteCurve: 3.6,
   hpTier: 0.6,
-  /** Damage climbs on a curve too: little by the middle of the night, most of it after 6:00. */
-  dmgRamp: 1.0,
+  /**
+   * Damage climbs on a curve too: little by the middle of the night, most of it after 6:00.
+   * 3.5 (was 1): the burst cap (`HERO.burstShare`) stops a late crowd killing in one breath, so
+   * the late dead must press harder for the plain player's night to stay a fight (w12).
+   */
+  dmgRamp: 3.5,
   dmgCurve: 3,
   dmgTier: 0.25,
   /**

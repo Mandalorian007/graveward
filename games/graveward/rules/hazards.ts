@@ -28,7 +28,7 @@ export const STONE = {
   /** Radius of the circle it lands in. */
   r: 1.4,
   /** It hits this many times as hard as a Brute's touch, and knocks you this hard. */
-  damage: 1.7,
+  damage: 2.4,
   knock: 5,
   /** It aims this many seconds ahead of your walk (where you will be when it lands). */
   lead: 0.85,
@@ -49,7 +49,7 @@ export const EARTH = {
   windup: 1.0,
   r: 1.3,
   /** It hits this many times as hard as a shambler's touch. */
-  damage: 3.4,
+  damage: 4.8,
   /** Seconds it holds you fast, and how long the hands stay up. */
   hold: 0.55,
   up: 0.9,
@@ -69,6 +69,8 @@ interface Throw {
   hint: number;
   speed: number;
   stopped: boolean;
+  /** Its arms are still going up with the stone (the Brute's `wind01`). */
+  winding: boolean;
   t: number;
   tel: Telegraph | null;
 }
@@ -112,6 +114,7 @@ export class Hazards {
         hint: -1,
         speed: 0,
         stopped: false,
+        winding: false,
         t: 0,
         tel: null,
       });
@@ -171,6 +174,16 @@ export class Hazards {
         } else if (en.speed[i]! > 0) {
           en.speed[i] = 0;
         }
+      }
+      // Its arms go up with the stone and come down as it leaves its hand (`wind01`, drawn).
+      if (s.winding) {
+        const i = en.find(s.enemyId, s.hint);
+        const lift = s.t / (STONE.time * STONE.release);
+        if (i >= 0) {
+          s.hint = i;
+          en.wind01[i] = lift < 1 ? lift : 0;
+        }
+        if (lift >= 1 || i < 0) s.winding = false;
       }
       tel.t = Math.min(1, s.t / STONE.time);
       if (s.t < STONE.time) continue;
@@ -254,6 +267,7 @@ export class Hazards {
       s.speed = en.speed[i]!;
       s.stopped = s.speed > 0 && en.pinT[i]! <= 0;
       if (s.stopped) en.speed[i] = 0;
+      s.winding = true;
       v.yaw[i] = Math.atan2(fx, fz);
       if (this.scan >= v.count) this.scan %= v.count;
       return true;

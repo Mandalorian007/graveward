@@ -32,6 +32,16 @@ const HIT_FLASH = 0.15;
 const FLASH_CROWD = 120;
 /** Seconds a struck body takes to straighten again. */
 const FLINCH = 0.32;
+/**
+ * The Brute reads as the heavy one in any crowd: drawn bigger and broader than its fellows, it
+ * walks stooped and rolling, and before each blow (`EnemyView.wind01`: a swing or a thrown
+ * headstone) it rears back with its fists up and its body lit pale, then slams forward.
+ */
+const BRUTE = 2;
+const BRUTE_SIZE = 1.2;
+const BRUTE_BROAD = 1.12;
+/** Seconds the slam after a swing lasts. */
+const SLAM = 0.3;
 /** Instances per kind, in `ENEMY_KINDS` order. */
 export const KIND_CAPACITY = [1500, 600, 600, 64, 4] as const;
 
@@ -124,6 +134,9 @@ export function createCrowd(renderer: Renderer): Crowd {
   const tPhase = new Float32Array(TABLE);
   const tGait = new Float32Array(TABLE);
   const tStamp = new Uint32Array(TABLE);
+  /** Last frame's wind-up (0..1) and seconds since a wound-up blow fell (the slam). */
+  const tWind = new Float32Array(TABLE);
+  const tSlam = new Float32Array(TABLE).fill(99);
   let stamp = 1;
 
   /** The table slot for `id`, claiming one (stale or empty) when it is new. */
@@ -143,6 +156,8 @@ export function createCrowd(renderer: Renderer): Crowd {
     tZ[s] = z;
     tPhase[s] = (id * 2.399) % (2 * Math.PI);
     tGait[s] = 0;
+    tWind[s] = 0;
+    tSlam[s] = 99;
     return s;
   };
 
@@ -184,6 +199,7 @@ export function createCrowd(renderer: Renderer): Crowd {
     rising,
     draw(frame, e, hx, hz, dt, time, bossPhase) {
       stamp++;
+      const winds = e.wind01;
       const sil = Math.min(1, Math.max(0, this.silhouette));
       if (warmFrames > 0) warmFrames--;
       rage += ((bossPhase >= 2 ? 1 : 0) - rage) * Math.min(1, dt * 1.6);
@@ -245,6 +261,8 @@ export function createCrowd(renderer: Renderer): Crowd {
         let gait = tGait[s];
         let grow = 1;
         let bossRise = 0;
+        /** 0..1: how far a Brute is through its wind-up (it is lit pale with it). */
+        let brute = 0;
         // Struck: it snaps back from the blow and straightens again.
         let flinch = 0;
         if (hit < FLINCH) {
@@ -335,6 +353,31 @@ export function createCrowd(renderer: Renderer): Crowd {
             yaw += Math.sin(time * 13 + id * 1.7) * 0.05;
           }
           pitch -= flinch * (big ? 0.16 : 0.42);
+          if (k === BRUTE) {
+            // Heavy: stooped over its own weight, rolling side to side as it walks.
+            pitch += 0.14;
+            roll += Math.sin(tPhase[s]) * 0.08 * gait;
+            const wind = winds ? winds[i] : 0;
+            if (tWind[s] > 0.5 && wind === 0) tSlam[s] = 0;
+            tWind[s] = wind;
+            tSlam[s] += dt;
+            if (wind > 0) {
+              // The wind-up: it rears back with both fists high and shakes with the strain.
+              const a = smooth01(wind / 0.6);
+              pitch -= 0.55 * a;
+              reach = Math.max(reach, a);
+              gait = 0;
+              y += 0.08 * a;
+              yaw += Math.sin(time * 40 + id) * 0.04 * a;
+              grow = 1 + 0.08 * a;
+              brute = a;
+            } else if (tSlam[s] < SLAM) {
+              // The blow: thrown forward and down, and back up.
+              const f = 1 - tSlam[s] / SLAM;
+              pitch += 0.6 * f * f;
+              reach = Math.max(reach, f);
+            }
+          }
           if (k === BOSS && rage > 0) {
             // Enraged it cannot stand still: it stamps on the spot, sways and heaves.
             tPhase[s] = (tPhase[s] + dt * 5.5 * rage) % 6283.185;
@@ -345,8 +388,9 @@ export function createCrowd(renderer: Renderer): Crowd {
           }
         }
         if (k === 1) y += 0.2 + 0.1 * Math.sin(time * 2.2 + id); // wraiths float
-        const sy = (1 + (h1 - 0.5) * 0.2 * vary) * grow;
-        const sx = (1 + (h2 - 0.5) * 0.14 * vary) * grow;
+        const heavy = k === BRUTE ? BRUTE_SIZE : 1;
+        const sy = (1 + (h1 - 0.5) * 0.2 * vary) * grow * heavy;
+        const sx = (1 + (h2 - 0.5) * 0.14 * vary) * grow * heavy * (k === BRUTE ? BRUTE_BROAD : 1);
         // A blow shoves it back half a step along the way it faces, and it recovers.
         const kb = flinch * (big ? 0.12 : 0.3);
         trs(x - Math.sin(yaw) * kb, y, z - Math.cos(yaw) * kb, pitch, yaw, roll, sx, sy, sx, m);
@@ -373,6 +417,9 @@ export function createCrowd(renderer: Renderer): Crowd {
           const near = dh >= 4 ? 1 : dh <= 1.2 ? 0 : (dh - 1.2) / 2.8;
           flash = (1 - hit / HIT_FLASH) * (big ? 0.3 : 0.6) * crowdFlash * (0.4 + 0.6 * near);
         }
+        // A Brute winding up is lit pale from within, brightest just before the blow: the body
+        // tells you the blow is coming before the blow does (ash, never a state hue).
+        if (brute > 0) flash = Math.max(flash, 0.12 + 0.33 * brute);
         inst.emissive = sil > 0 ? -sil : flash;
         list.set(fill[k], m, inst).setKey(fill[k], id);
         fill[k]++;

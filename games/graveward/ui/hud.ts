@@ -89,6 +89,9 @@ const BAR = fractionTable(BAR_STEPS);
 const PAY_GAP = 0.3;
 const HIDE_STEPS = 40;
 const HIDE = fractionTable(HIDE_STEPS);
+/** Under this share of life the screen's edge and the life orb throb (and faster under `DIRE_LIFE`). */
+export const LOW_LIFE = 0.3;
+export const DIRE_LIFE = 0.15;
 /** How long "Hide closed" stays up after the hide last turned a blow. */
 const HIDE_TOLD_SECONDS = 1.2;
 const CD_STEPS = 60;
@@ -607,6 +610,11 @@ export function buildHud(ctx: HudCtx): HudView {
 
   // ----- hurt
   const hurt = el(doc, 'div', 'gw-hurt');
+  /**
+   * Low life: under `LOW_LIFE` the edge of the screen throbs blood-dark like a heartbeat, and
+   * faster under `DIRE_LIFE`, with the life orb. Life's own red, never a state hue (D-010).
+   */
+  const lowEdge = el(doc, 'div', 'gw-lowedge');
   const hurtNums: HTMLElement[] = [];
   const hurtWords: HTMLElement[] = [];
   const hurtFigures: HTMLElement[] = [];
@@ -623,7 +631,7 @@ export function buildHud(ctx: HudCtx): HudView {
 
   const teach = buildTeach(doc, share);
   const pointer = createPointer(doc, share.placesTold);
-  root.append(hurt, top, line, tag, pointer.root, gain, teach.root, bottom, ...hurtNums);
+  root.append(lowEdge, hurt, top, line, tag, pointer.root, gain, teach.root, bottom, ...hurtNums);
   host.append(root);
 
   // ----- bands
@@ -1072,6 +1080,8 @@ export function buildHud(ctx: HudCtx): HudView {
   let hideShut = false;
   let raged = false;
   let lowHp = false;
+  let direHp = false;
+  let lowCalm = false;
   /** Life shards have mended and not yet shown, how long it has been gathering, and the gap. */
   let mendSum = 0;
   let mendAge = 0;
@@ -1437,10 +1447,22 @@ export function buildHud(ctx: HudCtx): HudView {
         hpMaxShown = hpMax;
         life.max.textContent = `of ${numStr(hpMax)}`;
       }
-      const low = hud.hp01 > 0 && hud.hp01 < 0.3;
+      const low = hud.hp01 > 0 && hud.hp01 < LOW_LIFE;
       if (low !== lowHp) {
         lowHp = low;
         flag(life.wrap, 'low', low);
+        flag(lowEdge, 'low', low);
+        const calm = share.config.reducedFlashes === true;
+        if (calm !== lowCalm) {
+          lowCalm = calm;
+          flag(lowEdge, 'calm', calm);
+        }
+      }
+      const dire = hud.hp01 > 0 && hud.hp01 < DIRE_LIFE;
+      if (dire !== direHp) {
+        direHp = dire;
+        flag(life.wrap, 'dire', dire);
+        flag(lowEdge, 'dire', dire);
       }
 
       // The six in order; the vow is not one of them, wherever it sits in the list.

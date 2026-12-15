@@ -53,8 +53,16 @@ describe('the curve of the night', () => {
     [120, 250],
   ];
 
+  /**
+   * The table is an ordinary night's. The bot swears the Open Gate (twice the dead, by design) at
+   * midnight on some seeds, chosen by its kill count; once the late night thinned the survivors
+   * (w12: the burst cap and the late damage ramp, 4 of 8 bot nights alive at 9:00 where 7 were),
+   * two Open Gate nights set the median of the last minute alone. They are left out here.
+   */
+  const ordinary = (nights: Paced[]) => nights.filter((p) => !p.openGate);
+
   it('has the dead on screen from the first seconds, and more of them every minute', () => {
-    for (const nights of [kite(), bot()]) {
+    for (const nights of [ordinary(kite()), ordinary(bot())]) {
       const on = ON.map((_, b) => mid(nights, (p) => p.on, b));
       for (let b = 0; b < ON.length; b++) {
         expect(on[b], `bucket ${BUCKETS[b]}`).toBeGreaterThanOrEqual(ON[b]![0]);
@@ -69,7 +77,7 @@ describe('the curve of the night', () => {
   }, 600_000);
 
   it('keeps the dead alive near the count the stage asks for, and under the cap', () => {
-    for (const nights of [kite(), bot()]) {
+    for (const nights of [ordinary(kite()), ordinary(bot())]) {
       for (let b = 3; b < ON.length; b++) {
         const want = NIGHT_STAGES[b - 2]!.alive;
         const alive = mid(nights, (p) => p.alive, b);
@@ -77,8 +85,9 @@ describe('the curve of the night', () => {
         expect(alive, `bucket ${BUCKETS[b]}`).toBeGreaterThanOrEqual(want * 0.5);
         expect(alive, `bucket ${BUCKETS[b]}`).toBeLessThanOrEqual(want * 1.15);
       }
-      for (const p of nights) expect(p.mostAlive).toBeLessThanOrEqual(NIGHT.aliveCap);
     }
+    // The cap holds on every night, the Open Gate's too.
+    for (const p of [...kite(), ...bot()]) expect(p.mostAlive).toBeLessThanOrEqual(NIGHT.aliveCap);
   }, 600_000);
 
   it('gives the kiter a kill in three seconds and a second skill inside fifteen', () => {
