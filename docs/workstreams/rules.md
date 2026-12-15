@@ -556,6 +556,30 @@ Shared files this pass (additive only):
 
 Gate (second pass, unmerged branch): `NODE_ENV=development pnpm check` 714/714, `pnpm build` ok, `pnpm test:e2e` 28 passed.
 
+# Pacing round 5 (w5-pace5): after the merge
+
+- Codex `hurts`:
+  - Brute: throws headstones from about five minutes in.
+  - Grave Knight: lunges down a marked lane.
+  - Shambler: the buried dead grasp from the earth from about six minutes in.
+- Report (`ui/report.ts`, a one-line edit): an earth blow reads "2 grasps of the earth", without "Shambler", because the earth is the yard's and not one of the dead's. The cause line reads "The grasping earth killed you." (from rules). `ui/report.test.ts` pins both wordings, and the headstone ones.
+- Browser keyboard loop, real time, no reloads, six seeds:
+  - deaths at 3:17, 4:23, 4:30, 4:32, 5:14 and 7:43;
+  - **median 4:31**;
+  - two of the six deaths were thrown headstones.
+
+Read cold:
+- `auto-s13-end` (a headstone death): the cause, the blow list ("1 Brute thrown headstone") and the tip all read naturally.
+- No earth death in the browser: the rules bot dies to the earth on 2 of 200 sim nights, and neither repeated in the browser.
+- `r3-stone-700`, `r3-stone-830` and `r3-earth-700`: the rim and black band read clearly round the Warden.
+- `r3-earth-830`: the earth circle is hard to find under the Knight's lane boxes and a dense crowd, now that the thick rim is depth-tested.
+
+Requests:
+- PM/copy: the player's "Grasping Plot" skill and "the grasping earth" share a word. Consider "the reaching earth" or "the hungry earth".
+- QA/HUD: `codex.spec.ts`, "a pad turns pages with the bumpers", failed once in a full e2e run (section still on "skills"). It then passed 15 of 15 on its own and in a full re-run, so it is a flake, not this lane's.
+
+Gate: `NODE_ENV=development pnpm check` 808/808, `pnpm build` ok, `pnpm test:e2e` 39 passed (on the second run; see the flake above).
+
 ## 2026-12-14: Wave 4, the Lamplighter (w4-class)
 
 ### What the player gets
@@ -623,3 +647,10 @@ Both drivers are within one night, and `rules/class-parity-kite.test.ts` and `ru
 - Parity rests on 16 seeds, and pacing changes move it (above).
 - The Ossuary's copy still speaks to the Warden ("The Warden's hand", "instead of an Iron one"). A bought Iron start skill overrides her Candle starter. That is the Ossuary lane's call.
 - The title "GRAVEWARD" is clipped at 390 px wide (title panel, not this lane).
+
+## 2026-12-14: the Lamplighter, round 3 (w4-class): merged with main at 0a55ac7
+- **Merged main** (one world per session, the audio and paint warm-ups behind the title). The night gets the shared `worldArt(ctx)` and then sets `art.heroClass = classId`; the class choice still wins. The end scene's daylight figure is now whoever walked the night (`EndOptions.heroClass`, from the save).
+- **The Ossuary's first skill and the class's own.** I measured giving the Lamplighter an Iron pick as a second skill (16 seeds, kiter / bot). Coffin Nails: Warden 4 / 9, Lamplighter with both 10 / 12. Gravedigger's Arc: 14 / 14 against 7 / 15. A free second skill is a balance problem, so the pick goes only where it suits: the Warden takes any pick, and the Lamplighter only a Candle one (`startSkillSuits` in `rules/ossuary.ts`). Otherwise she keeps her own starter. Her class card says so ("Coffin Nails, chosen in the Ossuary, walks with the Warden only."), and so do the Ossuary's carry box and niche preview. A suiting pick shows on the card as "Begins with, from the Ossuary".
+- **Ossuary copy:** "The Warden's hand" is now "The gravedigger's hand", alongside the chandler's and the sexton's. Each hand says "Choose a … skill to start the night with." `docs/design/ossuary.md` still names the Warden's hand. That table is the Ossuary lane's (Request).
+- **"72 of 72" was true.** That capture was taken at Life 50: 50 × 1.3 (Mourning Plate) × 1.1 (one Mourning stack) = 72. At Life 80 the HUD reads 88 of 88 at 4:00 and 95 of 112 at 8:00 (four stacks).
+- Shared files touched in this round: `scenes/end.ts`, `game/shell.ts`, `scenes/title.ts`, `rules/ossuary.ts`, `ui/ossuary.ts` (+ test), `content/ossuary.ts`, `ui/classes.ts` (+ new `ui/classes.test.ts`).

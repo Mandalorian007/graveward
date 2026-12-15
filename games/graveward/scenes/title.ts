@@ -8,8 +8,9 @@ import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { HERO_HEX, LAMP_HEX } from '../art/palette';
 import type { Sound } from '../audio';
 import type { GwCtx } from '../game/ctx';
+import { warmPaint } from '../game/paintwarm';
 import type { BestNight } from '../game/save';
-import type { ClassId } from '../rules/types';
+import type { ClassId, SkillId } from '../rules/types';
 import { configureUi, showPanel, type TitleOptions as TitlePanelOptions, titlePanel } from '../ui';
 import { classPanel } from '../ui/classes';
 import { createBackdrop } from './backdrop';
@@ -31,6 +32,8 @@ export interface TitleOptions {
   daily?: { note: string; onOpen(): void };
   /** Opens the practice yard's setup. */
   onPractice?(): void;
+  /** The first skill chosen in the Ossuary, for the class cards. */
+  ossuarySkill?(): SkillId | null;
 }
 
 /** The save's bests as the title panel shows them, or null before the first night. */
@@ -38,6 +41,9 @@ export function bestForTitle(best: BestNight): TitlePanelOptions['best'] {
   if (best.nights <= 0) return null;
   return { time: best.longestTime, level: best.highestLevel, won: best.dawns > 0 };
 }
+
+/** How long the title stands before the paint warm-up runs behind it (ms). */
+const PAINT_WARM_MS = 1200;
 
 export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown, Frame, Camera> {
   const backdrop = createBackdrop(ctx, 0.6, true);
@@ -79,10 +85,12 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
         },
         onPick: (id) => opts.onBegin(id),
         onBack: () => showTitle(false),
+        ossuarySkill: opts.ossuarySkill?.() ?? null,
       }),
       { label: 'Who walks tonight' },
     );
   };
+  let warm = 0;
 
   return {
     name: 'title',
@@ -93,8 +101,12 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
       // The first-night prompts are for someone who has not finished a couple of nights.
       configureUi(ctx, { teach: opts.best.nights < 2 });
       showTitle(true);
+      // Paint every HUD and panel look once while the title stands still (game/paintwarm.ts).
+      // Left to the dusk screen, its long frame landed on the click that begins the night.
+      warm = window.setTimeout(() => warmPaint(document), PAINT_WARM_MS);
     },
     exit() {
+      window.clearTimeout(warm);
       close?.();
       close = null;
       backdrop.dispose();

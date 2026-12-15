@@ -4,12 +4,13 @@
  * no clock, no storage. `game/save.ts` keeps `OssuaryState`; `game/flow.ts` calls `afterNight`
  * and `unlocksFor`; `rules/run.ts` calls `cleanUnlocks` and `carryUnlocks`.
  */
+import { CLASSES } from '../content/classes';
 import { KEEPSAKES } from '../content/keepsakes';
 import { EARN, OSSUARY, type OssuaryEntry, type OssuaryTier, TIER_NEEDS } from '../content/ossuary';
 import { DEALT_SKILLS, SKILLS } from '../content/skills';
 import { START_BANISHES, START_REROLLS } from './build';
 import { NIGHT } from './director';
-import type { BuildState, KeepsakeId, RunResult, RunUnlocks, SkillId } from './types';
+import type { BuildState, ClassId, KeepsakeId, RunResult, RunUnlocks, SkillId } from './types';
 import { HERO } from './world';
 
 // ------------------------------------------------------------------ the night's side ----
@@ -68,13 +69,16 @@ export function cleanUnlocks(u: RunUnlocks | undefined): Readonly<CleanUnlocks> 
 }
 
 /**
- * Put what is carried into a fresh build: the chosen starting skill takes the place of the
- * random one (the draw has already been made, so the night's other dice do not move), the
- * keepsake goes in at rank 1, and the extra rerolls and banishes are added.
+ * Put what is carried into a fresh build. The chosen starting skill takes the place of the
+ * random one (the draw has already been made, so the night's other dice do not move) when it
+ * suits the class (`startSkillSuits`); otherwise she keeps her own. The keepsake goes in at rank
+ * 1, and the extra rerolls and banishes are added.
  */
 export function carryUnlocks(build: BuildState, u: Readonly<CleanUnlocks>): void {
   const first = build.skills[0];
-  if (u.startSkill && first) first.id = u.startSkill;
+  if (u.startSkill && first && startSkillSuits(build.classId, u.startSkill)) {
+    first.id = u.startSkill;
+  }
   if (u.startKeepsake && !build.keepsakes.some((k) => k.id === u.startKeepsake)) {
     build.keepsakes.push({ id: u.startKeepsake, rank: 1 });
   }
@@ -250,6 +254,17 @@ export function respec(state: OssuaryState): OssuaryState {
     startSkill: null,
     startKeepsake: null,
   };
+}
+
+/**
+ * Whether the Ossuary's chosen first skill walks with this class. The Warden takes any (the
+ * Ossuary was made for her); any other class only one from her own school, so the Lamplighter
+ * keeps her Candle start. Two skills at the start were measured as too strong for her.
+ */
+export function startSkillSuits(classId: ClassId, skill: SkillId): boolean {
+  if (classId === 'warden') return true;
+  const own = CLASSES[classId].starters[0];
+  return own !== undefined && SKILLS[own].school === SKILLS[skill].school;
 }
 
 /** The skills you may choose to start with (empty until a "hand" is held). */

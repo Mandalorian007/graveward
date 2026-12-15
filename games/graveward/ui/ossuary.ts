@@ -30,6 +30,7 @@ import {
   setStartSkill,
   startKeepsakeChoices,
   startSkillChoices,
+  startSkillSuits,
   tierOpen,
   unlocksFor,
 } from '../rules/ossuary';
@@ -42,6 +43,7 @@ import { play, type UiSound } from './shared';
 import { ensureUiStyles } from './style';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const SCHOOL_WORD: Record<string, string> = { iron: 'Iron', candle: 'Candle', bone: 'Bone' };
 const STYLE_ID = 'gw-ossuary-style';
 
 /** The Ossuary's own rules, beside the UI lane's sheet (ui/style.ts is not this lane's). */
@@ -257,7 +259,11 @@ export function nicheChange(state: OssuaryState, e: OssuaryEntry, cls?: ClassDat
       const names = DEALT_SKILLS.filter((id) => SKILLS[id].school === g.school).map(
         (id) => SKILLS[id].name,
       );
-      return `Choose from: ${names.join(', ')}.`;
+      const keeps = cls && cls.id !== 'warden' && cls.school !== g.school;
+      const tail = keeps
+        ? ` For the Warden only: the ${cls.name.replace(/^The /, '')} keeps her own ${SCHOOL_WORD[cls.school]} skill.`
+        : '';
+      return `Choose from: ${names.join(', ')}.${tail}`;
     }
     case 'start-keepsake':
       return `${KEEPSAKES[g.id].name}: ${KEEPSAKES[g.id].ranks[0]}`;
@@ -272,8 +278,9 @@ export function nicheChange(state: OssuaryState, e: OssuaryEntry, cls?: ClassDat
 export function carryLine(state: OssuaryState, cls?: ClassData): string {
   const n = nightStart(state, cls?.life);
   const school = cls?.school === 'candle' ? 'a Candle' : 'an Iron';
+  const suits = n.skill && (!cls || startSkillSuits(cls.id, n.skill));
   const parts = [
-    n.skill ? SKILLS[n.skill].name : `${school} skill the night chooses`,
+    n.skill && suits ? SKILLS[n.skill].name : `${school} skill the night chooses`,
     n.keepsake ? KEEPSAKES[n.keepsake].name : 'no keepsake',
     `${n.rerolls} rerolls`,
     n.banishes === 1 ? '1 banish' : `${n.banishes} banishes`,
@@ -501,6 +508,16 @@ export function ossuaryPanel(o: OssuaryPanelOptions): PanelView {
         row.append(c);
       }
       carry.append(row);
+      if (state.startSkill && cls && !startSkillSuits(cls.id, state.startSkill)) {
+        carry.append(
+          el(
+            doc,
+            'small',
+            '',
+            `For the Warden only: the ${cls.name.replace(/^The /, '')} keeps her own first skill.`,
+          ),
+        );
+      }
     }
     const keeps = startKeepsakeChoices(state);
     if (keeps.length > 0) {

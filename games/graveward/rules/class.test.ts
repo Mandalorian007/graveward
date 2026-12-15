@@ -159,3 +159,20 @@ describe('class data', () => {
     }
   });
 });
+
+describe("the Ossuary's first skill and the class's own", () => {
+  const skills = (classId: ClassId, startSkill: 'coffin-nails' | 'vigil-candles') =>
+    createSim({ seed: 4, classId, unlocks: { startSkill } }).w.build.skills.map((s) => s.id);
+
+  it('an Iron skill chosen for the Warden leaves the Lamplighter her Candle starter', () => {
+    const got = skills('lamplighter', 'coffin-nails');
+    expect(got).toHaveLength(1);
+    expect(SKILLS[got[0]!].school).toBe('candle');
+  });
+
+  it("a Candle skill takes the place of her starter, and any choice takes the Warden's", () => {
+    expect(skills('lamplighter', 'vigil-candles')).toEqual(['vigil-candles']);
+    expect(skills('warden', 'vigil-candles')).toEqual(['vigil-candles']);
+    expect(skills('warden', 'coffin-nails')).toEqual(['coffin-nails']);
+  });
+});

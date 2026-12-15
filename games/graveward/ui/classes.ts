@@ -10,7 +10,8 @@
  * Its own small stylesheet (`gw-class-style`), on top of the shared panel look in style.ts.
  */
 import { CLASS_ORDER, CLASSES, type ClassData } from '../content/classes';
-import type { ClassId, School } from '../rules/types';
+import { startSkillSuits } from '../rules/ossuary';
+import type { ClassId, School, SkillId } from '../rules/types';
 import { skillName } from './copy';
 import { el } from './dom';
 import { skillGlyph } from './glyphs';
@@ -26,6 +27,8 @@ export interface ClassPanelOptions {
   onFocus(id: ClassId): void;
   onPick(id: ClassId): void;
   onBack(): void;
+  /** The first skill chosen in the Ossuary, if any: a card says whether it walks with her. */
+  ossuarySkill?: SkillId | null;
   doc?: Document;
 }
 
@@ -79,9 +82,18 @@ export function classPanel(o: ClassPanelOptions): PanelView {
     b.append(statRow);
 
     const starts = el(doc, 'span', 'gw-class-starts');
-    starts.append(el(doc, 'span', 'gw-class-label', 'Begins with one of'));
+    const chosen = o.ossuarySkill ?? null;
+    const suits = chosen !== null && startSkillSuits(id, chosen);
+    starts.append(
+      el(
+        doc,
+        'span',
+        'gw-class-label',
+        suits ? 'Begins with, from the Ossuary' : 'Begins with one of',
+      ),
+    );
     const skills = el(doc, 'span', 'gw-class-skills');
-    for (const s of c.starters) {
+    for (const s of suits && chosen ? [chosen] : c.starters) {
       const chip = el(doc, 'span', 'gw-class-skill');
       const g = el(doc, 'i');
       g.append(skillGlyph(doc, s));
@@ -89,6 +101,16 @@ export function classPanel(o: ClassPanelOptions): PanelView {
       skills.append(chip);
     }
     starts.append(skills);
+    if (chosen && !suits) {
+      starts.append(
+        el(
+          doc,
+          'span',
+          'gw-class-note',
+          `${skillName(chosen)}, chosen in the Ossuary, walks with the Warden only.`,
+        ),
+      );
+    }
     b.append(starts);
 
     const passive = el(doc, 'span', 'gw-class-passive');
@@ -173,6 +195,7 @@ const CSS = `
 .gw-class-skill { display: inline-flex; align-items: center; gap: 5px; font-size: var(--gw-t-s); font-weight: 600; color: var(--gw-bone); }
 .gw-class-skill > i { display: block; width: max(16px, calc(22 * var(--gw-u))); height: max(16px, calc(22 * var(--gw-u))); }
 .gw-class-skill svg { width: 100%; height: 100%; }
+.gw-class-note { font-size: var(--gw-t-xs); line-height: 1.3; color: var(--gw-parch); font-style: italic; }
 .gw-class-passive { font-size: var(--gw-t-s); line-height: 1.35; color: var(--gw-parch); border-top: 1px solid var(--gw-line);
   padding-top: calc(7 * var(--gw-u)); }
 .gw-class-passive b { color: var(--gw-bone); }

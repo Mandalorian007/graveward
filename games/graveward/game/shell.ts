@@ -16,6 +16,7 @@ import type { Camera, Frame } from '@thunderclap-engine/engine/render';
 import { focusableWithin } from '@thunderclap-engine/engine/ui';
 import { createSound, defineSounds, type Sound } from '../audio';
 import { dailyFor } from '../rules/daily';
+import { unlocksFor } from '../rules/ossuary';
 import type { ClassId } from '../rules/types';
 import { createCodexScene } from '../scenes/codex';
 import { createEndScene } from '../scenes/end';
@@ -44,6 +45,8 @@ import { dateText, todayKey } from './today';
 import { installTouch } from './touch';
 
 export const GAME_TITLE = 'Graveward';
+/** When the audio context is made behind the title (ms after the shell starts). */
+const AUDIO_EARLY_MS = 1500;
 
 type GwScene = Scene<unknown, Frame, Camera>;
 export type GwEngine = EngineCtx<Action, GwSave> & KitParticleFields;
@@ -198,6 +201,8 @@ export function startShell(
           onCodex: () => flow.toCodex(),
           daily: { note: dailyNote(), onOpen: showDaily },
           onPractice: showYard,
+          // Read when the choice opens: the Ossuary may have changed it since the title came up.
+          ossuarySkill: () => unlocksFor(save.get().ossuary).startSkill ?? null,
         });
       },
       codex: () => {
@@ -238,7 +243,11 @@ export function startShell(
       },
       end: (info) => {
         night = null;
-        return createEndScene(ctx, { info, sound: sound() });
+        return createEndScene(ctx, {
+          info,
+          sound: sound(),
+          heroClass: save.get().settings.heroClass,
+        });
       },
     },
     { latch: () => latchHeld(input) },
@@ -396,6 +405,11 @@ export function startShell(
 
   ctx.surface.canvas.focus();
   if (dev?.devScene) return { ctx, flow, settings, pause };
+  // Making the audio context takes the browser a long moment (170 ms measured). Left to the
+  // first gesture it lands on the click of "Begin the night", in the frame the night opens; made
+  // here, behind the title, the click only resumes it. Without a gesture it starts suspended,
+  // and the engine's own gesture listener still resumes it.
+  window.setTimeout(() => void engine.audio.unlock(), AUDIO_EARLY_MS);
   if (dev?.night) {
     if (dev.heroClass) flow.beginAs(dev.heroClass, dev.seed);
     else flow.begin(dev.seed);

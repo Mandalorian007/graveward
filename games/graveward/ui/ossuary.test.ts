@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
+import { CLASSES } from '../content/classes';
 import { OSSUARY } from '../content/ossuary';
 import { emptyOssuary, type OssuaryState } from '../rules/ossuary';
 import { STATE_COLOR } from '../rules/types';
@@ -113,6 +114,18 @@ describe('plain words', () => {
     expect(nicheChange(s, by('life-1'))).toBe('Life: 100 now, 105 with this.');
     expect(nicheChange(s, by('iron-hand'))).toContain('Hearse Wheel');
     for (const e of OSSUARY) expect(nicheChange(s, e).length).toBeGreaterThan(10);
+  });
+
+  it('tells the Lamplighter a skill from another school is for the Warden only', () => {
+    const by = (id: string) => OSSUARY.find((e) => e.id === id)!;
+    const lamp = CLASSES.lamplighter;
+    const s = { ...emptyOssuary(), owned: ['iron-hand'], startSkill: 'coffin-nails' as const };
+    expect(nicheChange(s, by('iron-hand'), lamp)).toContain(
+      'For the Warden only: the Lamplighter keeps her own Candle skill.',
+    );
+    expect(nicheChange(s, by('iron-hand'), CLASSES.warden)).not.toContain('Warden only');
+    expect(carryLine(s, lamp)).toMatch(/^a Candle skill the night chooses, no keepsake/);
+    expect(carryLine(s, CLASSES.warden)).toMatch(/^Coffin Nails, /);
   });
 
   it('says what the next night starts with', () => {
