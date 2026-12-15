@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { type RunEvent, type RunHud, STATE_COLOR, UI_GOLD } from '../rules/types';
-import { buildHud, type HudCtx } from './hud';
+import { buildHud, type HudCtx, payTier } from './hud';
 import { configureUi } from './shared';
 
 const CAM = { viewProjection: new Float32Array(16), screen: { x: 0, y: 0, width: 1, height: 1 } };
@@ -427,10 +427,21 @@ describe('HUD', () => {
       2,
       CAM,
     );
-    pass(view, 0.2);
+    // The chain's later hits on other dead near it join the same number.
+    view.onEvents([hit(901, 70, 41), hit(902, 70, 39)], 2, CAM);
+    pass(view, 0.6);
     expect(spawn).toHaveBeenCalledTimes(1);
+    expect(spawn.mock.calls[0]![0]).toBe('210');
     expect(spawn.mock.calls[0]![2].color).toBe(STATE_COLOR.pinned);
     expect(spawn.mock.calls[0]![2].size).toBeGreaterThan(1.6);
+  });
+
+  it('sizes a chain payoff by what it dealt against an ordinary hit', () => {
+    expect(payTier(20, 30)).toBe(0);
+    expect(payTier(60, 30)).toBe(1);
+    expect(payTier(120, 30)).toBe(2);
+    expect(payTier(400, 30)).toBe(3);
+    expect(payTier(50, 0)).toBe(1);
   });
 
   it('teaches the first night in three short prompts, each one going away by itself', () => {

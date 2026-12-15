@@ -75,8 +75,8 @@ export interface HudCtx {
 
 const BAR_STEPS = 200;
 const BAR = fractionTable(BAR_STEPS);
-/** Seconds between two chain-payoff numbers. */
-const PAY_GAP = 0.75;
+/** Seconds between two chain-payoff numbers: a payoff due sooner waits (and keeps counting). */
+const PAY_GAP = 0.3;
 const HIDE_STEPS = 40;
 const HIDE = fractionTable(HIDE_STEPS);
 /** How long "Hide closed" stays up after the hide last turned a blow. */
@@ -101,10 +101,13 @@ const FLOATS_LIVE_MAX = 14;
 const FLOATS_CHIP_MAX = 7;
 /** A merged number under this share of the running average is a chip: small and dim. */
 const CHIP_SHARE = 0.7;
-/** A chain's payoff: hits by the chain's second skill this near where it fired, this soon. */
+/**
+ * A chain's payoff: every hit by the chain's second skill this near where it fired, this soon,
+ * is summed into one number for the chain, said when the mark runs out.
+ */
 const CHAIN_MARKS = 6;
 const CHAIN_MARK_R2 = 3.5 * 3.5;
-const CHAIN_MARK_SECONDS = 0.35;
+const CHAIN_MARK_SECONDS = 0.45;
 /** Numbers keep off the Warden (the middle of the frame), so you can always see yourself. */
 const HERO_BOX_X = 0.045;
 const HERO_BOX_TOP = 0.36;
@@ -128,15 +131,35 @@ const CRIT_FLOAT = { crit: true, color: CRIT_COLOR, size: 1.6 } as const;
 const CHIP_FLOAT = { crit: false, color: '#c2bba8', size: 0.8, life: 0.6, rise: 30 } as const;
 /**
  * A chain's payoff is the one number that wears a state's colour: it is that state being
- * spent, so the colour tells the truth. Bigger, and it lasts a little longer.
+ * spent, so the colour tells the truth (D-010: no other hue). It is the chain's whole damage in
+ * one number, and its size grows with that sum against an ordinary hit (`PAY_TIER_SHARE`): a
+ * payoff worth a hit is a little bigger than one, a payoff worth many hits is the biggest number
+ * on the screen and stays longest.
  */
 const STATE_ORDER: readonly StateId[] = ['grave', 'pinned', 'candlelight', 'named'];
-const PAY_FLOAT = STATE_ORDER.map((id) => ({
-  crit: true,
-  color: STATE_COLOR[id],
-  size: 1.75,
-  life: 1,
-}));
+/** Upper bounds of the sum over the running average hit, for each size tier but the last. */
+export const PAY_TIER_SHARE: readonly number[] = [1.5, 3, 6];
+const PAY_TIER_LOOK: readonly { size: number; life: number; rise: number }[] = [
+  { size: 1.35, life: 0.9, rise: 40 },
+  { size: 1.75, life: 1, rise: 46 },
+  { size: 2.15, life: 1.15, rise: 52 },
+  { size: 2.6, life: 1.3, rise: 58 },
+];
+/** `PAY_FLOAT[state][tier]`, made once: spawning one allocates nothing. */
+const PAY_FLOAT = STATE_ORDER.map((id) =>
+  PAY_TIER_LOOK.map((t) => ({ crit: true, color: STATE_COLOR[id], ...t })),
+);
+/** The size tier for a chain's sum, given the running average hit (0 before any). */
+export function payTier(sum: number, avg: number): number {
+  if (avg <= 0) return 1;
+  const r = sum / avg;
+  let t = 0;
+  while (t < PAY_TIER_SHARE.length && r >= (PAY_TIER_SHARE[t] ?? 0)) t++;
+  return t;
+}
+/** About half a big number's width and height, as fractions of the frame. */
+const NUMBER_HALF_W = 0.035;
+const NUMBER_HALF_H = 0.035;
 /** How far a damage number rises over its life, as a fraction of the frame height. */
 const FLOAT_RISE = 0.08;
 /** Guard at its cap fills the meter. */
@@ -514,7 +537,7 @@ export function buildHud(ctx: HudCtx): HudView {
   let hurtNext = 0;
 
   const teach = buildTeach(doc, share);
-  const pointer = createPointer(doc);
+  const pointer = createPointer(doc, share.placesTold);
   root.append(hurt, top, line, tag, pointer.root, gain, teach.root, bottom, ...hurtNums);
   host.append(root);
 
@@ -556,14 +579,14 @@ export function buildHud(ctx: HudCtx): HudView {
   const mZ = new Float32Array(MERGE_SLOTS);
   const mHold = new Float32Array(MERGE_SLOTS);
   const mCrit = new Uint8Array(MERGE_SLOTS);
-  /** 0, or 1 + the index in STATE_ORDER of the chain this number pays off. */
-  const mPay = new Uint8Array(MERGE_SLOTS);
   const mSkill: (SkillId | null)[] = new Array(MERGE_SLOTS).fill(null);
   let mLive = 0;
   const cX = new Float32Array(CHAIN_MARKS);
   const cZ = new Float32Array(CHAIN_MARKS);
   const cLeft = new Float32Array(CHAIN_MARKS);
   const cPay = new Uint8Array(CHAIN_MARKS);
+  /** What the chain has dealt so far, said as one number when its mark runs out. */
+  const cSum = new Float32Array(CHAIN_MARKS);
   const cTo: (SkillId | null)[] = new Array(CHAIN_MARKS).fill(null);
   let cNext = 0;
   let floatTokens = FLOAT_BURST;
@@ -591,21 +614,52 @@ export function buildHud(ctx: HudCtx): HudView {
     if (gainLeft > 0 && x01 > 1 - live.toastWidth && y01 - FLOAT_RISE < live.toastBottom)
       return true;
     if (!big && off < HERO_BOX_X && y01 > HERO_BOX_TOP && y01 < HERO_BOX_BOTTOM) return true;
+    // The edge mark ("Font 21 m"): a number never rises over its words.
+    const pb = pointer.box;
+    if (pb.shown && x01 > pb.left - NUMBER_HALF_W && x01 < pb.right + NUMBER_HALF_W) {
+      if (y01 > pb.top - NUMBER_HALF_H && y01 - FLOAT_RISE < pb.bottom + NUMBER_HALF_H) return true;
+    }
     return false;
   }
 
-  function payOf(x: number, z: number, skill: SkillId | null): number {
-    if (skill === null) return 0;
+  /** The live chain mark this hit pays off, or -1. */
+  function markOf(x: number, z: number, skill: SkillId | null): number {
+    if (skill === null) return -1;
     for (let c = 0; c < CHAIN_MARKS; c++) {
       if ((cLeft[c] ?? 0) <= 0 || cTo[c] !== skill) continue;
       const dx = x - (cX[c] ?? 0);
       const dz = z - (cZ[c] ?? 0);
-      if (dx * dx + dz * dz < CHAIN_MARK_R2) return cPay[c] ?? 0;
+      if (dx * dx + dz * dz < CHAIN_MARK_R2) return c;
     }
-    return 0;
+    return -1;
+  }
+
+  /** Says a chain's summed payoff, in its state's colour, sized by what it dealt. */
+  function sayChain(c: number): void {
+    const sum = cSum[c] ?? 0;
+    const pay = cPay[c] ?? 0;
+    cSum[c] = 0;
+    cLeft[c] = 0;
+    if (sum <= 0 || pay === 0 || share.config.damageNumbers === false) return;
+    if (floats.live >= FLOATS_LIVE_MAX + 4) return;
+    if (numberBlocked(cX[c] ?? 0, cZ[c] ?? 0, true)) return;
+    payHold = PAY_GAP;
+    floatTokens -= 1;
+    at[0] = cX[c] ?? 0;
+    at[1] = 1.5;
+    at[2] = cZ[c] ?? 0;
+    const tiers = PAY_FLOAT[pay - 1];
+    const look = tiers?.[payTier(sum, hitAvg)];
+    if (look) floats.spawn(numStr(Math.round(sum)), at, look);
   }
 
   function noteHit(e: Extract<RunEvent, { type: 'hit' }>): void {
+    // A chain's hits are the chain's: they go into its one number, not the target's.
+    const c = markOf(e.x, e.z, e.skill);
+    if (c >= 0) {
+      cSum[c] = (cSum[c] ?? 0) + e.amount;
+      return;
+    }
     let slot = -1;
     let free = -1;
     for (let k = 0; k < MERGE_SLOTS; k++) {
@@ -626,7 +680,6 @@ export function buildHud(ctx: HudCtx): HudView {
       mId[slot] = e.enemyId;
       mSum[slot] = 0;
       mCrit[slot] = 0;
-      mPay[slot] = 0;
       mHold[slot] = MERGE_FIRST;
       mLive++;
     }
@@ -635,32 +688,51 @@ export function buildHud(ctx: HudCtx): HudView {
     mZ[slot] = e.z;
     mSkill[slot] = e.skill;
     if (e.crit) mCrit[slot] = 1;
-    if (mPay[slot] === 0) mPay[slot] = payOf(e.x, e.z, e.skill);
   }
 
   function noteChain(x: number, z: number, to: SkillId, state: StateId | null): void {
     const pay = state ? STATE_ORDER.indexOf(state) + 1 : 0;
     if (pay === 0) return;
-    const c = cNext;
-    cNext = (cNext + 1) % CHAIN_MARKS;
-    cX[c] = x;
-    cZ[c] = z;
-    cLeft[c] = CHAIN_MARK_SECONDS;
-    cPay[c] = pay;
-    cTo[c] = to;
-    // The blow may have landed before the chain was told: colour what is waiting.
+    // The same chain again, where one of its marks is still counting: it is one burst.
+    let c = markOf(x, z, to);
+    if (c >= 0 && cPay[c] === pay) {
+      cLeft[c] = Math.max(cLeft[c] ?? 0, CHAIN_MARK_SECONDS);
+    } else {
+      c = cNext;
+      cNext = (cNext + 1) % CHAIN_MARKS;
+      // A mark still counting when its row is wanted says what it has first.
+      if ((cLeft[c] ?? 0) > 0) sayChain(c);
+      cX[c] = x;
+      cZ[c] = z;
+      cLeft[c] = CHAIN_MARK_SECONDS;
+      cPay[c] = pay;
+      cTo[c] = to;
+      cSum[c] = 0;
+    }
+    // The blow may have landed before the chain was told: it joins the chain's number.
     for (let k = 0; k < MERGE_SLOTS && mLive > 0; k++) {
-      if (mId[k] === -1 || mPay[k] !== 0 || mSkill[k] !== to || (mSum[k] ?? 0) <= 0) continue;
+      if (mId[k] === -1 || mSkill[k] !== to || (mSum[k] ?? 0) <= 0) continue;
       const dx = (mX[k] ?? 0) - x;
       const dz = (mZ[k] ?? 0) - z;
-      if (dx * dx + dz * dz < CHAIN_MARK_R2) mPay[k] = pay;
+      if (dx * dx + dz * dz >= CHAIN_MARK_R2) continue;
+      cSum[c] = (cSum[c] ?? 0) + (mSum[k] ?? 0);
+      mSum[k] = 0;
+      mCrit[k] = 0;
     }
   }
 
   function flushNumbers(dt: number): void {
-    for (let c = 0; c < CHAIN_MARKS; c++) if ((cLeft[c] ?? 0) > 0) cLeft[c] = (cLeft[c] ?? 0) - dt;
     floatTokens = Math.min(FLOAT_BURST, floatTokens + dt * FLOATS_PER_SECOND);
     if (payHold > 0) payHold -= dt;
+    for (let c = 0; c < CHAIN_MARKS; c++) {
+      const left = cLeft[c] ?? 0;
+      if (left <= 0) continue;
+      cLeft[c] = left - dt;
+      if (left - dt > 0) continue;
+      // One payoff at a time: one due inside the gap keeps counting until the gap is over.
+      if (payHold > 0 && (cSum[c] ?? 0) > 0) cLeft[c] = payHold;
+      else sayChain(c);
+    }
     if (mLive === 0) return;
     for (let k = 0; k < MERGE_SLOTS; k++) {
       if (mId[k] === -1) continue;
@@ -674,13 +746,12 @@ export function buildHud(ctx: HudCtx): HudView {
         mLive--;
         continue;
       }
-      const pay = mPay[k] ?? 0;
-      const big = pay > 0 || mCrit[k] === 1;
+      const big = mCrit[k] === 1;
       const chip = !big && hitAvg > 0 && sum < hitAvg * CHIP_SHARE;
       if (!big) hitAvg = hitAvg === 0 ? sum : hitAvg + (sum - hitAvg) * 0.08;
       const live = floats.live;
       const room = big
-        ? live < FLOATS_LIVE_MAX + 4 && floatTokens > -2 && (pay === 0 || payHold <= 0)
+        ? live < FLOATS_LIVE_MAX + 4 && floatTokens > -2
         : floatTokens >= 1 && live < (chip ? FLOATS_CHIP_MAX : FLOATS_LIVE_MAX);
       if (
         room &&
@@ -688,23 +759,14 @@ export function buildHud(ctx: HudCtx): HudView {
         !numberBlocked(mX[k] ?? 0, mZ[k] ?? 0, big)
       ) {
         floatTokens -= 1;
-        if (pay > 0) payHold = PAY_GAP;
         at[0] = mX[k] ?? 0;
         at[1] = 1.5;
         at[2] = mZ[k] ?? 0;
-        const opts =
-          pay > 0
-            ? PAY_FLOAT[pay - 1]
-            : mCrit[k] === 1
-              ? CRIT_FLOAT
-              : chip
-                ? CHIP_FLOAT
-                : HIT_FLOAT;
+        const opts = mCrit[k] === 1 ? CRIT_FLOAT : chip ? CHIP_FLOAT : HIT_FLOAT;
         floats.spawn(numStr(Math.round(sum)), at, opts);
       }
       mSum[k] = 0;
       mCrit[k] = 0;
-      mPay[k] = 0;
       mHold[k] = MERGE_NEXT;
     }
   }
@@ -1176,7 +1238,7 @@ export function buildHud(ctx: HudCtx): HudView {
       const gdt = lastTime < 0 ? 0 : Math.max(0, Math.min(0.25, hud.time - lastTime));
       lastTime = hud.time;
       const vp = camera.viewProjection;
-      pointer.update(dt, bossView, vp, live);
+      pointer.update(dt, bossView, vp, live, teach.showing !== null);
       const cx = vp[12] ?? 0;
       const cy = vp[13] ?? 0;
       const moved = Math.abs(cx - camX) + Math.abs(cy - camY) > 1e-4;
@@ -1269,7 +1331,12 @@ export function buildHud(ctx: HudCtx): HudView {
             showLine('Vow taken', `${skillName(e.skill)} takes its own slot`, 'gold', 2);
             break;
           case 'vow-earned':
-            showLine('Vow earned', `${skillName(e.skill)} waits in your next hand`, 'gold', 2);
+            showLine(
+              'Vow earned',
+              `${skillName(e.skill)} is offered when you next level up`,
+              'gold',
+              2,
+            );
             break;
           default:
             break;

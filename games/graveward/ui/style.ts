@@ -66,6 +66,9 @@ const CSS = `
 .gw-pointer-dist { font: 700 var(--gw-t-s) var(--gw-body); color: var(--gw-bone); font-variant-numeric: tabular-nums lining-nums; }
 :root[data-gw-modal] .gw-pointer { display: none; }
 .gw-line[data-show] ~ .gw-pointer[data-zone="banner"] { opacity: 0; }
+.gw-hud:has(> .gw-teach[data-show]) .gw-pointer[data-zone="low"] { opacity: 0; }
+.gw-pointer-why { font: 600 var(--gw-t-xs) var(--gw-body); color: var(--gw-bone); letter-spacing: .01em; }
+.gw-pointer-why[hidden] { display: none; }
 /* The bands the HUD owns are dimmed a little, so its lettering holds over fire pools and pale stone. */
 .gw-hud::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: var(--gw-band-top, 20%);
   background: linear-gradient(180deg, #040508c7 0, #0405088a 50%, #04050800 100%); }
@@ -75,6 +78,12 @@ const CSS = `
 .gw-hud[data-plate]::before { height: calc(var(--gw-band-top, 20%) * 1.15);
   background: linear-gradient(180deg, #040508d9 0, #040508a6 60%, #04050800 100%); }
 :root[data-gw-modal] .gw-hud { opacity: .28; }
+/* Under a panel the HUD keeps only its frame: no words or numbers show through the panel's own. */
+:root[data-gw-modal] :is(.gw-line, .gw-chaintag, .gw-gain, .gw-teach, .gw-hurtnum),
+:root[data-gw-modal] .tc-floats { visibility: hidden; }
+/* One panel at a time: a panel under another (the engine makes its host inert) is hidden, so the
+   top one reads alone over its scrim. It shows again when the one over it closes. */
+.tc-panel-host[inert] > .tc-panel.gw-stack-panel { visibility: hidden; }
 .gw-top { position: absolute; left: 0; right: 0; top: 0; display: grid; grid-template-columns: 1fr auto 1fr;
   align-items: start; gap: calc(8 * var(--gw-u)); padding: calc(12 * var(--gw-u)) calc(16 * var(--gw-u)); }
 .gw-clock { text-align: center; font-family: var(--gw-display); line-height: 1.05; }
@@ -368,10 +377,17 @@ const CSS = `
   background: linear-gradient(180deg, #1d222b, #11141a 60%, #0e1015); color: var(--gw-bone);
   border: 1px solid var(--gw-bronze); border-radius: 8px; box-shadow: 0 0 0 1px #000, 0 3px 6px #000a, inset 0 1px 0 #ffffff10;
   font: inherit; cursor: pointer; pointer-events: auto; transition: transform .12s ease, border-color .12s, box-shadow .12s; }
-.gw-card:hover, .gw-card:focus-visible { transform: translateY(calc(-6 * var(--gw-u))); border-color: #a68e5e; outline: none;
+/* The card you are on: a bone ring (D-010), never a gold-looking edge: on a card, gold says only
+   "this makes a chain with what you hold" ([data-chain]), at every size. */
+.gw-card:hover, .gw-card:focus-visible { transform: translateY(calc(-6 * var(--gw-u))); border-color: #b9b09c; outline: none;
   box-shadow: 0 0 0 1px #000, 0 0 0 3px var(--gw-ring), 0 6px 8px #000c; }
 .gw-card:active { transform: translateY(calc(-2 * var(--gw-u))); }
 .gw-card[data-chain] { border-color: color-mix(in srgb, var(--gw-gold) 60%, var(--gw-bronze)); }
+/* A touch screen keeps "hover" on the last card tapped: only the focused card wears the ring. */
+@media (hover: none) {
+  .gw-card:hover:not(:focus-visible) { transform: none; box-shadow: 0 0 0 1px #000, 0 3px 6px #000a, inset 0 1px 0 #ffffff10; }
+  .gw-card:not([data-chain]):hover:not(:focus-visible) { border-color: var(--gw-bronze); }
+}
 .gw-card[disabled] { cursor: default; }
 .gw-key { position: absolute; top: calc(10 * var(--gw-u)); right: calc(10 * var(--gw-u)); min-width: max(20px, calc(26 * var(--gw-u)));
   height: max(20px, calc(26 * var(--gw-u))); padding: 0 5px; border-radius: 5px; border: 1px solid #8a8272; border-bottom-width: 2px;
@@ -590,6 +606,7 @@ const CSS = `
 .gw-legend-row .gw-state { flex: none; }
 .gw-tips { font-size: var(--gw-t-s); line-height: 1.35; color: var(--gw-parch); margin: 0; text-align: center; max-width: calc(720 * var(--gw-u)); }
 .gw-tips b { color: var(--gw-bone); }
+.gw-panel[data-veil] .gw-tips + .gw-tips { border-top: 0; padding-top: 0; }
 .gw-field output { font-variant-numeric: tabular-nums lining-nums; color: var(--gw-bone); min-width: 3.2em; text-align: right; display: inline-block; }
 .gw-field label { display: contents; }
 .gw-field > span { display: flex; align-items: center; gap: 10px; }

@@ -4,9 +4,11 @@ import { HUD_BANDS, HUD_BANDS_COMPACT, inBands } from './bands';
 import {
   createPointer,
   nearestObjective,
+  OBJECTIVE_WHY,
   type PointerPlace,
   placePointer,
   pointerMetres,
+  WHY_SECONDS,
 } from './pointer';
 
 /** A flat camera: 80 m across and 45 m down the frame, +x right, +z down the screen. */
@@ -88,7 +90,8 @@ describe('the off-screen pointer', () => {
   });
 
   it('writes the mark: a name, metres, a side, and nothing while hidden', () => {
-    const p = createPointer(document);
+    // Already told what a font is: just its name and how far.
+    const p = createPointer(document, new Set(['font']));
     p.update(1, { hero: { x: 0, z: 0 }, shrines: [] }, M, HUD_BANDS);
     expect(p.root.hidden).toBe(true);
     const view = { hero: { x: 0, z: 0 }, objectives: [{ kind: 'font', x: 100, z: 0 }] };
@@ -105,5 +108,21 @@ describe('the off-screen pointer', () => {
     expect(p.root.dataset.side).toBe('left');
     p.update(1, undefined, M, HUD_BANDS);
     expect(p.root.hidden).toBe(true);
+  });
+
+  it('says what a place is for the first time it points at one, then only its name', () => {
+    const told = new Set<string>();
+    const p = createPointer(document, told);
+    const view = { hero: { x: 0, z: 0 }, objectives: [{ kind: 'pyre', x: 100, z: 0 }] };
+    p.update(1, view, M, HUD_BANDS);
+    expect(p.root.textContent).toBe(`Pyre${OBJECTIVE_WHY.pyre}100 m`);
+    expect(told.has('pyre')).toBe(true);
+    for (let t = 0; t < WHY_SECONDS + 1; t++) p.update(1, view, M, HUD_BANDS);
+    expect(p.root.querySelector<HTMLElement>('.gw-pointer-why')!.hidden).toBe(true);
+    // A second mark in the same session does not say it again.
+    const again = createPointer(document, told);
+    again.update(1, view, M, HUD_BANDS);
+    expect(again.root.textContent).toBe('Pyre100 m');
+    for (const kind of ['font', 'pyre', 'storm']) expect(OBJECTIVE_WHY[kind]).toBeTruthy();
   });
 });

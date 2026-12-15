@@ -43,6 +43,20 @@ export const OBJECTIVE_NAME: Readonly<Record<string, string>> = {
   gate: 'Gate',
 };
 
+/**
+ * What each place does for you, in a few plain words. The mark says it under the name the first
+ * time it points at that kind of place in a session, and the pause menu says it always.
+ */
+export const OBJECTIVE_WHY: Readonly<Record<string, string>> = {
+  font: 'Walk to it to heal',
+  pyre: 'Walk to it to burn an elite',
+  storm: 'Walk to it to call lightning',
+  reliquary: 'Gear to choose from',
+};
+
+/** Seconds the plain words stay under the name the first time a kind is pointed at. */
+export const WHY_SECONDS = 9;
+
 /** Inset of the mark from the left, right and bottom edges, as a fraction of the frame. */
 export const POINTER_INSET_X = 0.06;
 export const POINTER_INSET_Y = 0.07;
@@ -178,23 +192,61 @@ export function pointerMetres(dist: number): number {
   return dist < 30 ? Math.round(dist) : Math.round(dist / 5) * 5;
 }
 
+/** Where the mark stands now, for keeping damage numbers off it (fractions of the frame). */
+export interface PointerBox {
+  shown: boolean;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 export interface Pointer {
   readonly root: HTMLElement;
+  /** The mark's box as last placed (read by the damage numbers; written a few times a second). */
+  readonly box: PointerBox;
   /** Call each frame; it does its work a few times a second. */
-  update(dt: number, view: PointerView | undefined, m: ArrayLike<number>, bands: HudBands): void;
+  /**
+   * `prompting`: a first-night prompt stands low in the middle, where the mark then gives way;
+   * a mark hidden that way does not spend its one explanation.
+   */
+  update(
+    dt: number,
+    view: PointerView | undefined,
+    m: ArrayLike<number>,
+    bands: HudBands,
+    prompting?: boolean,
+  ): void;
 }
+
+/** Half the arrow's size, CSS px, with a little air (the stylesheet draws it up to 30 px wide). */
+const POINTER_ARROW_HALF_PX = 26;
 
 /** Seconds between two placements. The stylesheet eases between them. */
 const STEP = 1 / 15;
 
-export function createPointer(doc: Document): Pointer {
+/**
+ * `told`: the kinds whose plain words have been said this session (shared across nights, so each
+ * is explained once).
+ */
+export function createPointer(doc: Document, told: Set<string> = new Set()): Pointer {
   const root = el(doc, 'div', 'gw-pointer');
   root.setAttribute('aria-hidden', 'true');
   const arrow = el(doc, 'i', 'gw-pointer-arrow');
   const text = el(doc, 'span', 'gw-pointer-text');
   const name = el(doc, 'span', 'gw-pointer-name');
+  const why = el(doc, 'span', 'gw-pointer-why');
+  why.hidden = true;
   const far = el(doc, 'b', 'gw-pointer-dist');
-  text.append(name, far);
+  text.append(name, why, far);
+  const box: PointerBox = { shown: false, left: 0, right: 0, top: 0, bottom: 0 };
+  /** The words' size in px, read once after they change (one layout read, not per frame). */
+  let textW = 0;
+  let textH = 0;
+  let measure = true;
+  /** The kind being explained now, and seconds left. */
+  let whyKind = '';
+  let whyLeft = 0;
   root.append(arrow, text);
   root.hidden = true;
 
@@ -215,11 +267,19 @@ export function createPointer(doc: Document): Pointer {
   let metres = -1;
   let label = '';
   let side = '';
-  let zone = false;
+  let zone = '';
 
   return {
     root,
-    update(dt, view, m, bands) {
+    box,
+    update(dt, view, m, bands, prompting = false) {
+      if (whyLeft > 0 && shown && !(prompting && zone === 'low')) {
+        whyLeft -= dt;
+        if (whyLeft <= 0) {
+          why.hidden = true;
+          measure = true;
+        }
+      }
       wait -= dt;
       if (wait > 0) return;
       wait = STEP;
@@ -246,6 +306,7 @@ export function createPointer(doc: Document): Pointer {
       if (place.show !== shown) {
         shown = place.show;
         root.hidden = !shown;
+        box.shown = shown;
       }
       if (!shown || !target) return;
       // Tenths of a percent, whole degrees, whole metres: written only when they change.
@@ -270,20 +331,59 @@ export function createPointer(doc: Document): Pointer {
         side = s;
         root.dataset.side = s;
       }
-      if (place.banner !== zone) {
-        zone = place.banner;
-        if (zone) root.dataset.zone = 'banner';
+      // Low in the middle is where the first night's prompts stand: the mark gives way to them.
+      const z = place.banner
+        ? 'banner'
+        : Math.abs(place.x01 - 0.5) < bands.centre && place.y01 > 0.5
+          ? 'low'
+          : '';
+      if (z !== zone) {
+        zone = z;
+        if (z) root.dataset.zone = z;
         else delete root.dataset.zone;
       }
       const l = target.label ?? OBJECTIVE_NAME[target.kind] ?? target.kind;
       if (l !== label) {
         label = l;
         name.textContent = l;
+        measure = true;
+      }
+      // The first time a kind is pointed at, say what it is for, under its name.
+      const w = OBJECTIVE_WHY[target.kind];
+      const heard = !(prompting && zone === 'low');
+      if (w && heard && !told.has(target.kind)) {
+        told.add(target.kind);
+        whyKind = target.kind;
+        whyLeft = WHY_SECONDS;
+        why.textContent = w;
+        why.hidden = false;
+        measure = true;
+      } else if (whyLeft > 0 && whyKind !== target.kind) {
+        whyLeft = 0;
+        why.hidden = true;
+        measure = true;
       }
       const mt = pointerMetres(place.dist);
       if (mt !== metres) {
         metres = mt;
         far.textContent = `${mt} m`;
+      }
+      if (measure) {
+        measure = false;
+        textW = text.offsetWidth;
+        textH = text.offsetHeight;
+      }
+      // The box damage numbers keep off: the arrow, and the words on its inner side.
+      const vw = win?.innerWidth ?? 0;
+      const vh = win?.innerHeight ?? 0;
+      if (vw > 0 && vh > 0) {
+        const half = POINTER_ARROW_HALF_PX / vw;
+        const reach = (POINTER_ARROW_HALF_PX + 7 + textW) / vw;
+        const hh = Math.max(POINTER_ARROW_HALF_PX, textH / 2) / vh;
+        box.left = s === 'right' ? place.x01 - reach : place.x01 - half;
+        box.right = s === 'right' ? place.x01 + half : place.x01 + reach;
+        box.top = place.y01 - hh;
+        box.bottom = place.y01 + hh;
       }
     },
   };

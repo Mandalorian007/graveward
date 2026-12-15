@@ -7,6 +7,7 @@
  * finger all work them the same way; the line under the picks says what the focused one does.
  * Gold means "yours" (today's best, the picks you have set), as everywhere. No state colour.
  */
+import { CLASSES } from '../content/classes';
 import { NIGHT_RULES } from '../content/daily';
 import { GEAR, GEAR_SLOTS, SLOT_NAME } from '../content/gear';
 import {
@@ -20,6 +21,7 @@ import { DEALT_SKILLS, maxRank, SKILLS, UNION_PARTS, VOWS } from '../content/ski
 import { SKILL_SLOTS } from '../rules/build';
 import type { DailyNight } from '../rules/daily';
 import type {
+  ClassId,
   GearId,
   GearSlot,
   KeepsakeId,
@@ -244,6 +246,7 @@ const CSS = `
 .gw-daily-card h3 { margin: 0; display: flex; align-items: center; gap: calc(10 * var(--gw-u)); font: 700 var(--gw-t-l) var(--gw-display); letter-spacing: .05em; color: var(--gw-bone); }
 .gw-daily-card h3 svg { width: max(22px, calc(32 * var(--gw-u))); height: max(22px, calc(32 * var(--gw-u))); flex: none; }
 .gw-daily-card p { margin: 0; font-size: var(--gw-t-m); color: var(--gw-parch); line-height: 1.35; }
+.gw-daily-card .gw-daily-who { margin-top: auto; padding-top: calc(6 * var(--gw-u)); border-top: 1px solid var(--gw-line); font-size: var(--gw-t-s); color: var(--gw-bone); }
 .gw-daily-note { grid-column: 1 / -1; margin: 0; font-size: var(--gw-t-s); color: var(--gw-muted); line-height: 1.35; }
 .gw-daily-best { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: calc(8 * var(--gw-u)) calc(24 * var(--gw-u)); font: 600 var(--gw-t-m) var(--gw-body); color: var(--gw-parch); }
 .gw-daily-best b { color: var(--gw-gold); font-weight: 700; }
@@ -674,6 +677,8 @@ export interface DailyPanelOptions {
   best: { time: number; level: number; kills: number; won: boolean } | null;
   /** Days in a row, as it stands today (0: none going). */
   streak: number;
+  /** Who walks it: the class chosen last (the seed, skill and rule are everyone's). */
+  heroClass?: ClassId;
   onBegin(): void;
   onBack(): void;
   doc?: Document;
@@ -707,7 +712,24 @@ export function dailyPanel(o: DailyPanelOptions): PanelView {
   sk.dataset.daily = 'skill';
   const skH = el(doc, 'h3');
   skH.append(skillGlyph(doc, o.night.skill), doc.createTextNode(skill.name));
-  sk.append(el(doc, 'small', '', 'You start with'), skH, el(doc, 'p', '', skill.blurb));
+  // Who walks tonight: the class chosen last, with the day's skill on top of its own.
+  const who = o.heroClass ? CLASSES[o.heroClass] : null;
+  sk.append(
+    el(doc, 'small', '', who ? `${who.name} starts with` : 'You start with'),
+    skH,
+    el(doc, 'p', '', skill.blurb),
+  );
+  if (who) {
+    sk.dataset.class = who.id;
+    sk.append(
+      el(
+        doc,
+        'p',
+        'gw-daily-who',
+        `You walk as ${who.name.replace(/^The /, 'the ')}, the class you chose last.`,
+      ),
+    );
+  }
   const rule = NIGHT_RULES[o.night.rule];
   const ru = el(doc, 'div', 'gw-daily-card');
   ru.dataset.daily = 'rule';

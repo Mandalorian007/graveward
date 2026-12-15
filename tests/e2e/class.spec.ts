@@ -87,6 +87,39 @@ for (const [w, h] of [
   });
 }
 
+for (const [w, h] of [
+  [360, 800],
+  [390, 844],
+] as const) {
+  test(`every class name sits inside its card at ${w}x${h}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await boot(page, DEV_URL);
+    await armed(page, 'title');
+    await button(page, 'Begin the night').click();
+    const choice = await armed(page, 'class');
+    for (const id of ['warden', 'lamplighter', 'ossuarist']) {
+      const card = choice.locator(`[data-class="${id}"]`);
+      const over = await card.locator('.gw-title').evaluate((t) => {
+        const holder = (t.closest('.gw-card') as HTMLElement).getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(t);
+        const r = range.getBoundingClientRect();
+        return Math.max(
+          r.right - holder.right,
+          holder.left - r.left,
+          t.scrollWidth - t.clientWidth,
+        );
+      });
+      expect(over, `${id} runs past its card`).toBeLessThanOrEqual(1);
+    }
+    // The guard (fixtures fail on any entry) catches a name that runs off its card.
+    const found = await page.evaluate(() =>
+      (window as unknown as { __gwOverflows: () => unknown[] }).__gwOverflows(),
+    );
+    expect(found).toEqual([]);
+  });
+}
+
 test('choosing the Ossuarist starts his night with a Bone skill, and his card names Gravekeeper', async ({
   page,
 }) => {

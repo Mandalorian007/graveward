@@ -301,5 +301,27 @@ export function openChoice(
       break;
     }
   }
-  return showPanel(pctx, view, { label, armMs: pending.kind === 'ended' ? 900 : undefined });
+  const opts = { label, armMs: pending.kind === 'ended' ? 900 : undefined };
+  // A choice never opens over the pause menu: it waits until the menu has closed, so one panel
+  // reads at a time and the player comes back to the night before they are asked anything.
+  const layer = pctx.ui.layers.panels;
+  if (!pauseOpen(layer)) return showPanel(pctx, view, opts);
+  let close: (() => void) | null = null;
+  let cancelled = false;
+  const watch = new MutationObserver(() => {
+    if (cancelled || pauseOpen(layer)) return;
+    watch.disconnect();
+    close = showPanel(pctx, view, opts);
+  });
+  watch.observe(layer, { childList: true, subtree: true });
+  return () => {
+    cancelled = true;
+    watch.disconnect();
+    close?.();
+  };
+}
+
+/** The pause menu is on the panel stack. */
+function pauseOpen(layer: HTMLElement): boolean {
+  return layer.querySelector('[data-panel="pause"]') !== null;
 }

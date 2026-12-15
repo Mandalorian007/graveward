@@ -62,6 +62,9 @@ describe('pause legend', () => {
     );
     expect(states).toEqual(['grave', 'pinned', 'candlelight', 'named']);
     expect(bare.element.textContent).toContain('Guard.');
+    // The edge arrows' places, each named with what it does.
+    const places = bare.element.querySelector('[data-tips="places"]')!.textContent ?? '';
+    for (const name of ['Font', 'Pyre', 'Storm shrine']) expect(places).toContain(name);
     expect(bare.element.textContent).not.toContain('Your build');
     const full = pausePanel({
       onResume: vi.fn(),
