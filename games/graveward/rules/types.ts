@@ -173,6 +173,11 @@ export interface HeroView {
   /** Seconds left of being untouchable (the Grave Shroud's time under the earth); 0 when not. */
   untouchableT: number;
   /**
+   * True while the Lamplighter's lantern is mending her: she stands in candlelight, alive and
+   * short of full life. Absent for a class with no lantern. (For the mend's sound.)
+   */
+  lanternMend?: boolean;
+  /**
    * What he wears, by slot (the build's own gear record, changed in place when a piece is
    * taken). Art reads it to show each piece on his body. Absent in views that carry no build.
    */
@@ -326,7 +331,16 @@ export type RunEvent =
   /** The Bell-Eater: it rises at dawn, enrages once below half life (`rage`), and dies. */
   | { type: 'boss'; phase: 'rise' | 'rage' | 'dead' }
   | { type: 'dawn' }
-  | { type: 'death' };
+  | { type: 'death' }
+  /**
+   * A blow meant for the hero was turned and did nothing: by the Warding Nail (its striker is
+   * Pinned), the Veiled Helm (an elite's first blow) or the pallbearers' Honor Guard. `x, z` is
+   * the striker. Not sent for the Grave Shroud, whose time under the earth is in the view.
+   */
+  | { type: 'ward'; by: WardBy; x: number; z: number };
+
+/** What turned a blow (`ward` event). */
+export type WardBy = 'warding-nail' | 'veiled-helm' | 'honor-guard';
 
 /**
  * How the dead hurt you: by touch, or by one of the telegraphed attacks. `stone` is a Brute's

@@ -10,12 +10,15 @@ import {
   CHAIN_SMALL,
   ChainSizer,
   chainState,
+  LANDING_SOUND,
   newCues,
   routeEvent,
   SHRINE_SOUND,
   SKILL_SOUND,
   STATE_SOUND,
+  TELEGRAPH_SOUND,
   telegraphSound,
+  WARD_SOUND,
 } from './route';
 
 const SKILL_IDS = Object.keys(SKILLS) as SkillId[];
@@ -48,6 +51,7 @@ const ALL: RunEvent[] = [
   { type: 'boss', phase: 'rise' },
   { type: 'dawn' },
   { type: 'death' },
+  { type: 'ward', by: 'warding-nail', x: 0, z: 0 },
 ];
 
 describe('event routing', () => {
@@ -60,7 +64,7 @@ describe('event routing', () => {
       for (let i = 0; i < n; i++) expect(BANK[cues[i]!.name], e.type).toBeDefined();
       types.add(e.type);
     }
-    expect(types.size).toBe(16);
+    expect(types.size).toBe(17);
   });
 
   it('every skill has its own cast and a hit', () => {
@@ -193,6 +197,72 @@ describe('event routing', () => {
     expect(telegraphSound(tel('slam'))).toBe('warn.heavy');
     expect(telegraphSound(tel('toll'))).toBe('warn.toll');
     expect(telegraphSound(tel('rise'))).toBeNull();
+  });
+
+  it('each hazard warns in its own voice, and the Grave Knight lunges in its own', () => {
+    const tel = (kind: Telegraph['kind'], len = 0, r = 3): Telegraph => ({
+      id: 1,
+      enemyId: 1,
+      kind,
+      x: 0,
+      z: 0,
+      yaw: 0,
+      r,
+      arc: 1,
+      len,
+      t: 0,
+      grow: 0,
+    });
+    const knight = telegraphSound(tel('charge', 8, 1.2), 'grave-knight');
+    const wraith = telegraphSound(tel('charge', LUNGE.len, LUNGE.halfWidth), 'wraith');
+    const boss = telegraphSound(tel('charge', 14, 1.6), 'bell-eater');
+    const stone = telegraphSound(tel('stone'));
+    const earth = telegraphSound(tel('earth'));
+    expect(knight).toBe('warn.charge');
+    expect(wraith).toBe('warn.lunge');
+    expect(boss).toBe('warn.heavy');
+    expect(stone).toBe('warn.stone');
+    expect(earth).toBe('warn.earth');
+    // Five different warnings, and the knight's cleave is still its heavy blow.
+    expect(new Set([knight, wraith, boss, stone, earth]).size).toBe(5);
+    expect(telegraphSound(tel('cleave'), 'grave-knight')).toBe('warn.heavy');
+    // Each warning, and each landing, is a sound in the bank, and the two hazards land apart.
+    for (const n of Object.values(TELEGRAPH_SOUND)) if (n) expect(BANK[n], n).toBeDefined();
+    expect(LANDING_SOUND.stone).toBe('hazard.stone');
+    expect(LANDING_SOUND.earth).toBe('hazard.earth');
+    for (const k of ['cleave', 'slam', 'charge', 'toll', 'rise'] as const) {
+      expect(LANDING_SOUND[k], k).toBeNull();
+    }
+  });
+
+  it('each piece of gear that turns a blow has its own sound, heard from the striker', () => {
+    const names = Object.values(WARD_SOUND);
+    expect(new Set(names).size).toBe(names.length);
+    const cues = newCues();
+    for (const by of Object.keys(WARD_SOUND) as (keyof typeof WARD_SOUND)[]) {
+      expect(routeEvent({ type: 'ward', by, x: -6, z: 0 }, cues)).toBe(1);
+      const c = cues[0]!;
+      expect(c.name).toBe(WARD_SOUND[by]);
+      expect(BANK[c.name]).toBeDefined();
+      expect(c.spatial && c.full).toBe(true);
+      expect(c.x).toBe(-6);
+    }
+  });
+
+  it('the three new skills each cast and hit in a sound of their own', () => {
+    const mine = ['fence-line', 'censer', 'restless-hound'] as const;
+    const used = new Set<string>();
+    for (const s of SKILL_IDS) {
+      if ((mine as readonly string[]).includes(s)) continue;
+      used.add(SKILL_SOUND[s].cast);
+      used.add(SKILL_SOUND[s].hit);
+    }
+    for (const s of mine) {
+      expect(used.has(SKILL_SOUND[s].cast), s).toBe(false);
+      expect(used.has(SKILL_SOUND[s].hit), s).toBe(false);
+      used.add(SKILL_SOUND[s].cast);
+      used.add(SKILL_SOUND[s].hit);
+    }
   });
 
   it('the boss raging has its own sound', () => {

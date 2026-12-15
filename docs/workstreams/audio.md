@@ -303,3 +303,73 @@ I cannot hear. Everything below was checked by unit tests, by counting what a bo
 - PM: decide whether the measuring tools (bot night through a recording engine, offline render and mix) should live in `scripts/` so the next pass can repeat these numbers.
 - Rules (optional): a `telegraph` and an `absorb` event would replace `watch`.
 - UI lane: `ui.hover`, `ui.open` and `ui.close` are still not called by any panel or menu.
+
+### 2026-12-14 · wave 4 · audio (what hurts or helps you, heard)
+
+As before, I cannot hear. Everything here was checked by tests, by a bot night played through a recording engine, and by rendering each sound offline in headless Chromium and measuring its level, spectrum and onsets. None of it was listened to.
+
+**New sounds** (event → what it is)
+
+| sound | when | in plain words |
+|---|---|---|
+| `warn.stone` | a thrown headstone's warning (telegraph `stone`) | 1 s: stone grinding as it is wrenched up, then a falling whistle from 0.3 s as it flies, and three bright clacks counting down to the strike. Panned to the landing spot. |
+| `hazard.stone` | the stone lands (telegraph reaches `t = 1`) | 0.5 s: a heavy thud, a short crack and a spray of chips. |
+| `warn.earth` | "Hands from the earth" winds up (telegraph `earth`) | 1 s: four muffled knocks from below, getting deeper, over a rumble that rises and a trickle of loose soil. Nothing in the air, so it reads as "under you". |
+| `hazard.earth` | the hands come up and grasp | 0.85 s: the soil bursts, a bony clatter, and a low groan. |
+| `warn.charge` | the Grave Knight's lunge (a `charge` telegraph from a `grave-knight`) | 1.16 s: six iron footfalls that come faster and faster, a blade dragged along the ground whose hiss rises, and a rush of air as it goes. The wraith keeps `warn.lunge` (a shriek) and the Bell-Eater keeps `warn.heavy`. |
+| `ward.nail` | the Warding Nail turns a blow and pins the striker | 0.36 s: a dry wooden tock and a swish, from the striker. |
+| `ward.helm` | the Veiled Helm lets an elite's first blow pass through | 0.6 s: a cloth flutter and a slow beating tone (two sines 6 Hz apart). |
+| `ward.honor` | the pallbearers' Honor Guard catches a blow | 0.4 s: two dull knocks on wood, like a coffin lid. |
+| `shroud.sink` | the Grave Shroud takes you under (`hero.untouchableT` rises from 0) | 1.2 s: soil closing over, the sound muffling as it falls. |
+| `shroud.rise` | you come back up (`untouchableT` returns to 0, still alive) | 0.7 s: the reverse, soil parting, and a gasp. |
+| `mend.lantern` | the Lamplighter's lantern starts to mend her (`hero.lanternMend` turns true) | 1.3 s: a soft tone that slides up a half step to rest, with a quiet fifth above and a breath. Once per mending spell, at most once every 4 s. |
+
+All of them are in the must tier: never refused by the budget, and they duck the crowd. Ground hazards warn at most 3 times in 1.2 s (a row of three hands is one warning) and land once per telegraph id (a fixed ring of 32 ids in `watch`, no allocation).
+
+**Changed**
+- `warn.ground` is split into `warn.stone` and `warn.earth`. They are different dangers (dodge the spot, or keep moving), so they should not share a sound.
+- The Fence Line pickets (`cast.fence`, `hit.fence`): the FM index dropped (2.2 → 1.4, 1.8 → 1.2) and the ring was shortened (pluck 0.11 → 0.045, 0.07 → 0.035). A long FM ring is Pinned's iron, so a fence that rang like iron would claim a state it does not apply.
+- Censer and Restless Hound already had their own cast and hit sounds (from the skills merge). The new route test shows that no other skill shares them, and the bank test shows that none of them is a state voice.
+
+**The four states keep their one sound (D-010).** The existing test "nothing else speaks in a state voice" still passes. A new test adds that no warning, hazard, ward, shroud or mend sound uses FM (Pinned's and Named's voices), a triangle on D, F# or A (Candlelight's), or a low D (a fresh grave's).
+
+**Rules-side additions** (purely additive; the PM should approve):
+- `RunEvent` `{ type: 'ward'; by: WardBy; x; z }` and `WardBy = 'warding-nail' | 'veiled-helm' | 'honor-guard'` (`rules/types.ts`), emitted in `World.hurt` where each piece of gear turns the blow (`rules/world.ts`, three lines). No rules behaviour changes. `tally`, `fx` and `hud` ignore it through `default`.
+- `HeroView.lanternMend?: boolean` (`rules/types.ts`), set in `syncView` (`rules/run.ts`, one line) to lit, alive and below full life, so audio does not copy the ground rules.
+
+**Measured**
+- Late night (new `audio/night.test.ts`: a bot night on seed 7 played from 8:00 to 9:30 through `createSoundFor` with a recording engine). Up to 318 dead. 14.1 sfx starts a second on average, and the worst second was 22 (wave 3 measured 14.0 / 20 at 560 s without the new sounds). Hits and kills were 4.5 a second. At most 18 of the 28 voices were in use at once. 58 ground hazards gave 46 warnings and 44 landings, the shortfall being rows sharing a gate. Every hurt was heard (5 of 5). The test fails above a mean of 16, a worst second of 26, a crowd of 5 a second, or more voices than the pool.
+- Offline render (headless Chromium, `renderSound`, after bank gain). Peaks run from -10.5 to -6.6 dBFS; `hurt` is -5.8 and stays the loudest single one-shot. RMS runs from -32.7 to -22 dB. Spectral centroids: `warn.stone` 1086 Hz, `warn.lunge` 1580, `warn.charge` 333 with 6 onsets, `warn.earth` 216 with 3 onsets, `warn.heavy` 270 with 0 onsets, `ward.helm` 751 (it was 1580, too close to the lunge, so it was changed to a tone), `ward.nail` 1067, `ward.honor` 210, `mend.lantern` 572, `state.pinned` 1683. Every pair of warnings differs by at least 0.4 in band-share distance (0 means the same, 2 means disjoint), or else by onset pattern.
+
+**Tests** (audio: 103, was 93)
+- `route.test.ts`: the five warnings are distinct, and the knight's cleave stays heavy. Each warning and landing exists in the bank. Each ward kind has a distinct sound, panned to the striker at full level. The three new skills have their own sounds.
+- `bank.test.ts`: the new sounds are in the must tier, none borrows a state voice, each new sound is its own recipe, and the warnings last about the length of the windup.
+- `index.test.ts`:
+  - The stone and the earth warn apart, land once each, a second after the warning, and from their own side.
+  - The knight's charge is told apart from the boss's.
+  - Wards are heard through a spent budget.
+  - The shroud sinks and rises once each, and does not rise after death.
+  - The lantern mends with one sound and does not nag at the edge of the light.
+- `night.test.ts`: the late-night mix, as above.
+
+**Not given a sound, on purpose**
+- The Stormwatch or Discord link: it is a link and needs none.
+- The lantern's slowing aura: it is always on, so a sound would nag. The light on the ground already shows it.
+- The Veiled Helm's elites rising (`rise` telegraph): `elite.rise` covers it.
+
+**Not verified**
+- How any of it sounds. In particular: whether `warn.earth`'s knocks read as "below you" on laptop speakers (it sits around 216 Hz), and whether the stone's whistle and clacks are clear over the crowd at minute 9.
+- `shroud.sink` and `hazard.stone` share a low band with `state.grave` (all three are earth). They differ in length and attack, but only an ear can say whether the grave state still sounds like its own.
+- The new sounds in a real night in the browser. They were checked in tests and offline renders only.
+
+**Listening checklist additions**
+13. A stone thrown at you: grind, whistle, three clacks, then a thud on the spot. Is it clearly different from the hands?
+14. Hands from the earth: knocks under you, then a burst and a groan as they grab.
+15. A Grave Knight's lunge against a wraith's: iron footsteps against a shriek.
+16. With the Warding Nail, Veiled Helm or Honor Guard: when a blow does nothing, can you tell it was your gear and not a miss?
+17. The Grave Shroud: under and back up. The Lamplighter mending in the light: one soft sound, not a nag.
+
+**Requests**
+- PM: approve the additive `ward` event, `WardBy` and `HeroView.lanternMend` in `rules/types.ts`, and the emits in `rules/world.ts` and `rules/run.ts`, and add them to the C1 and C12 notes in `docs/architecture.md`.
+- Rules: events for the Headsman's Axe execute and the Mourning Plate candle would let them have their own sounds. Today the kill and state sounds cover them.
+- PM: the offline render script used here, and the wave 3 tools, could live in `scripts/` as a dev tool.

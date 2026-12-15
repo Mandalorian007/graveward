@@ -963,10 +963,12 @@ export class World {
     if (elite && this.flags.veiledHelm && attackerId > 0 && !h.veiled.has(attackerId)) {
       // The Veiled Helm: the first hit from each elite misses.
       h.veiled.add(attackerId);
+      this.emit({ type: 'ward', by: 'veiled-helm', x: sx, z: sz });
       return 0;
     }
     if (this.honorBlock) {
       this.honorBlock = false;
+      this.emit({ type: 'ward', by: 'honor-guard', x: sx, z: sz });
       return 0;
     }
     if (this.flags.wardingNail && h.nailCd <= 0 && attackerId > 0) {
@@ -974,6 +976,7 @@ export class World {
       h.nailCd = P.nailReady;
       this.en.pinRest[i] = 0;
       this.pin(i, P.nailSeconds, 'coffin-nails');
+      this.emit({ type: 'ward', by: 'warding-nail', x: sx, z: sz });
       return 0;
     }
     let dmg = amount * (1 - h.guard);
