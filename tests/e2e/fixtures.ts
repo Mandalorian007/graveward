@@ -41,6 +41,12 @@ export interface LiveHub {
   readonly events: HubEvent[];
 }
 
+/** The Discord name the stand-in hub links every sign-in to. */
+export const LINKED_NAME = 'Lantern';
+
+const b64url = (s: string) =>
+  Buffer.from(s).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
 const HUB_ORIGIN = STORMWATCH_HUB_URL ? new URL(STORMWATCH_HUB_URL).origin : null;
 
 export const test = base.extend<{ guards: undefined; liveHub: LiveHub }>({
@@ -73,6 +79,27 @@ export const test = base.extend<{ guards: undefined; liveHub: LiveHub }>({
                 return { event_id: e.event_id, status: duplicate ? 'duplicate' : 'accepted' };
               });
               return route.fulfill({ status: 200, headers, json: { results, grants: [] } });
+            }
+            // Link Discord: the sign-in form comes here and goes straight back to the game with a
+            // session for the player that started it, as the hub does once Discord says yes.
+            if (req.method() === 'POST' && path === '/v1/link/discord/start') {
+              const form = new URLSearchParams(req.postData() ?? '');
+              const pid = form.get('player_id') ?? '';
+              const claims = { acc: 'acc-e2e', pid, gid: form.get('game_id') };
+              const token = `${b64url(JSON.stringify(claims))}.sig`;
+              const back = `${form.get('return_to') ?? '/'}#sw_session=${token}`;
+              return route.fulfill({ status: 303, headers: { location: back } });
+            }
+            if (req.method() === 'GET' && path === '/v1/me') {
+              const account = { id: 'acc-e2e', name: LINKED_NAME, avatar: null };
+              return route.fulfill({
+                status: 200,
+                headers,
+                json: { account, member: true, wardrobe: [] },
+              });
+            }
+            if (req.method() === 'POST' && path === '/v1/unlink') {
+              return route.fulfill({ status: 200, headers, json: { ok: true } });
             }
             return route.fulfill({ status: 404, headers, json: { error: 'not_found' } });
           },

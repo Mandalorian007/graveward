@@ -99,10 +99,29 @@ when it begins. Events wait in the engine's outbox (`thunderclap:events:*`), whi
 and retries with backoff when the hub is down or busy; the engine gives each event its own id once,
 and keeps it through retries, so the hub dedupes a resend. No scene and no rule knows the hub exists.
 
-Not built yet: **Link Discord** (a settings section to tie the player id to a Discord name, as
-Hearthwild has). Events are counted for the device's player id without it. Building it means a
-`stormwatch/ui.ts` and a settings section from the UI lane, and must come before going live if
-players are to see their grants under their Discord name.
+## Link Discord
+
+Built to match The Last Rune (`games/graveward/stormwatch/ui.ts`, through the engine client's
+sign-in, `me()` and `unlink()`). Optional, never automatic, never a gate:
+
+- **Title menu**, last entry. Signed out: "Link Discord", with one line on what it gives. Linked:
+  "Linked as <name>", which opens Settings.
+- **Settings**, a Discord heading and one row under Sound (so the panel is no taller, even on a
+  phone held sideways). Signed out: what it gives, and "Link Discord". Linked: "Linked as
+  <name>" and "Unlink" (whose tooltip says what you have stays).
+- "Link Discord" always asks first (a short panel: you sign in with Discord and come straight
+  back; your save stays here), then keeps the save and leaves for the hub's Discord sign-in
+  (`POST <hub url>/v1/link/discord/start`). The hub sends the player back with `#sw_session`,
+  which the client takes out of the address bar at boot, refusing one made for another device.
+  The name comes from `GET /v1/me` and is kept as `thunderclap:graveward:sw-name`.
+- The name is pale gold (it is yours); nothing uses a state colour. The buttons are ordinary menu
+  buttons, so keys, a pad and touch reach them like the rest.
+- Switched off (`STORMWATCH_HUB_URL` null): `createDiscordUi` returns null, and neither the title
+  nor Settings has the entry. Proved by `stormwatch/ui.test.ts` and, with the URL null, the
+  switched-off e2e.
+
+Events are counted for the device's player id whether or not it is linked; linking ties that id
+to the Discord account on the hub.
 
 ## What the hub needs (operator checklist)
 
@@ -141,7 +160,7 @@ are the PM's.
    `check-dist` refuses anything else). Update the tripwire in `stormwatch.test.ts` ("is committed
    switched off") and the "switched off" e2e, which both exist to make this step deliberate.
    Amend non-negotiable 6 in `CLAUDE.md` and add a decision to `docs/DECISIONS.md`. Decide whether
-   Link Discord comes first (above).
+   Link Discord comes first (above; it is now built).
 3. `pnpm check`, `pnpm build`. `check-dist` must say `Stormwatch is ON: the build reports to
    <origin>` and name the right origin.
 4. Play-test that build against the hub (below). Only then set the manifest to `stage: 'live'`,

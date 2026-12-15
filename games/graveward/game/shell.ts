@@ -24,7 +24,8 @@ import { createNightScene, type NightScene } from '../scenes/night';
 import { createPauseScene, type PauseScene } from '../scenes/pause';
 import { createTitleScene } from '../scenes/title';
 import { installStormwatch, type NightReport } from '../stormwatch';
-import { configureUi } from '../ui';
+import { createDiscordUi } from '../stormwatch/ui';
+import { configureUi, showPanel } from '../ui';
 import { defaultYardPicks, openDaily, openYard, type YardPicks } from '../ui/modes';
 import { openOssuary } from '../ui/ossuary';
 import { recordCodex } from './codex-save';
@@ -138,7 +139,19 @@ export function startShell(
   let pauseScene: PauseScene | null = null;
   let swallowPause = false;
 
-  const showSettings = () => openSettings(ctx, settings, save.persistent);
+  // Link Discord (stormwatch/ui.ts): null while Stormwatch is off, and then neither the title
+  // nor Settings shows a word of it.
+  const discord = stormwatch
+    ? createDiscordUi({
+        client: stormwatch.client,
+        show: (view, label) => showPanel(ctx, view, { label }),
+        toast: (text, tone) => ui.toasts.show(text, { tone, duration: 7000 }),
+        flush: () => save.flush(),
+      })
+    : null;
+  void discord?.boot();
+  const showSettings = () =>
+    openSettings(ctx, settings, save.persistent, discord?.settingsSection() ?? null);
   const showOssuary = () =>
     openOssuary(
       ctx,
@@ -197,6 +210,7 @@ export function startShell(
           heroClass: dev?.heroClass ?? save.get().settings.heroClass,
           onBegin: (classId) => flow.beginAs(classId, dev?.seed),
           onSettings: showSettings,
+          discord: discord ? () => discord.titleEntry(showSettings) : undefined,
           // The door shows once there has been a night: before that there is nothing to spend.
           ossuary:
             save.get().best.nights > 0 || save.get().ossuary.earned > 0

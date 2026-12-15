@@ -32,6 +32,8 @@ export interface TitleOptions {
   daily?: { note: string; onOpen(): void };
   /** Opens the practice yard's setup. */
   onPractice?(): void;
+  /** Stormwatch's Link Discord entry, made fresh each time the menu shows (null while off). */
+  discord?(): HTMLElement | null;
   /** The first skill chosen in the Ossuary, for the class cards. */
   ossuarySkill?(): SkillId | null;
 }
@@ -64,6 +66,7 @@ export function createTitleScene(ctx: GwCtx, opts: TitleOptions): Scene<unknown,
         ossuary: opts.ossuary,
         daily: opts.daily,
         onPractice: opts.onPractice ? () => opts.onPractice?.() : undefined,
+        discord: opts.discord?.() ?? null,
       }),
       // The page's first sound should be the player's own click, not the menu arriving.
       { label: 'Graveward', sound: !first },

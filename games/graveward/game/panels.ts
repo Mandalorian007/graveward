@@ -15,11 +15,13 @@ export function openSettings(
   ctx: GwCtx,
   settings: SettingsController,
   persistent: boolean,
+  discord: HTMLElement | null = null,
 ): () => void {
   let close: (() => void) | null = null;
   const view = settingsPanel({
     values: settings.values(),
     persistent,
+    discord,
     onChange: (patch) => settings.patch(patch),
     onBack: () => close?.(),
   });

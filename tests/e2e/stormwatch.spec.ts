@@ -18,7 +18,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
 import { STORMWATCH_HUB_URL } from '../../games/graveward/stormwatch/config';
-import { expect, type HubEvent, test } from './fixtures';
+import { expect, type HubEvent, LINKED_NAME, test } from './fixtures';
 import {
   armed,
   beginNight,
@@ -238,6 +238,74 @@ if (STORMWATCH_HUB_URL !== null) {
       expect(off).toEqual([]);
     });
   });
+
+  test.describe('Link Discord (the build players get)', () => {
+    for (const size of [
+      { width: 1366, height: 768 },
+      { width: 390, height: 844 },
+    ]) {
+      test(`the title links Discord after asking, and Settings unlinks (${size.width})`, async ({
+        page,
+        liveHub,
+      }) => {
+        test.setTimeout(60_000);
+        await page.setViewportSize(size);
+        const off = offOrigin(page);
+        await boot(page);
+        const title = await armed(page, 'title');
+        const link = title.locator('[data-action="link-discord"]');
+        await expect(link).toBeVisible();
+        await expect(link).toContainText('Link Discord');
+        // Last in the menu, reached by the keyboard like the rest.
+        await expect(title.locator('.gw-menu .gw-btn').last()).toHaveAttribute(
+          'data-action',
+          'link-discord',
+        );
+        await shot(page, `storm-on/title-signed-out-${size.width}`);
+
+        // It asks first. Cancel changes nothing.
+        await link.click();
+        const confirm = await armed(page, 'discord-confirm');
+        await expect(confirm).toContainText('come straight back');
+        await expect(confirm.locator('[data-action="go-discord"]')).toBeFocused();
+        await shot(page, `storm-on/confirm-${size.width}`);
+        await confirm.locator('[data-action="cancel"]').click();
+        await expect(page.locator('[data-panel="discord-confirm"]')).toHaveCount(0);
+        expect(liveHub.heard).toEqual([]);
+
+        // Then the sign-in: away to the hub (the stand-in) and straight back, linked.
+        await link.click();
+        await (await armed(page, 'discord-confirm')).locator('[data-action="go-discord"]').click();
+        await page.waitForURL((u) => u.origin === new URL(PREVIEW_URL).origin);
+        const back = await armed(page, 'title');
+        const linked = back.locator('[data-action="discord"]');
+        await expect(linked).toHaveText(`Linked as ${LINKED_NAME}`);
+        await expect(back.locator('[data-action="link-discord"]')).toHaveCount(0);
+        // The session left the address bar.
+        expect(page.url()).not.toContain('sw_session');
+        expect(liveHub.heard).toContain('POST /v1/link/discord/start');
+        expect(liveHub.heard).toContain('GET /v1/me');
+        await shot(page, `storm-on/title-linked-${size.width}`);
+
+        // Linked on the title opens Settings, where Unlink is.
+        await linked.click();
+        const settings = await armed(page, 'settings');
+        const section = settings.locator('[data-section="discord"]');
+        await expect(section).toContainText(`Linked as ${LINKED_NAME}`);
+        const unlink = section.locator('[data-action="unlink-discord"]');
+        await expect(unlink).toHaveText('Unlink');
+        await unlink.scrollIntoViewIfNeeded();
+        await shot(page, `storm-on/settings-linked-${size.width}`);
+        await unlink.click();
+        await expect(section.locator('[data-action="link-discord"]')).toBeVisible();
+        expect(liveHub.heard).toContain('POST /v1/unlink');
+
+        // Only the hub was ever asked anything.
+        const hubOrigin = 'https://opulent-cat-636.convex.site';
+        for (const r of off) expect(r).toMatch(new RegExp(`^[A-Z]+ ${hubOrigin}/v1/`));
+      });
+    }
+  });
 } else {
   test.describe('stormwatch switched off (the kill switch)', () => {
     test('a whole night: no request off the game origin, no word of it, nothing stored', async ({
@@ -261,6 +329,13 @@ if (STORMWATCH_HUB_URL !== null) {
       expect(off).toEqual([]);
       expect(hub.heard).toEqual([]);
       expect((await stored(page)).filter((k) => STORMWATCH_KEY.test(k))).toEqual([]);
+      // No Link Discord on the title or in Settings.
+      await boot(page);
+      const title = await armed(page, 'title');
+      await expect(title.locator('[data-action="link-discord"]')).toHaveCount(0);
+      await title.getByRole('button', { name: 'Settings' }).click();
+      const settings = await armed(page, 'settings');
+      await expect(settings.locator('[data-section="discord"]')).toHaveCount(0);
       await expect(page.locator('body')).not.toContainText(/Stormwatch|Discord/);
     });
   });
