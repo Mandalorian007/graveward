@@ -39,11 +39,40 @@ export const SHAPE_CUT = 10;
 export const WARN_HATCH = 0.16;
 export const HATCH_BARS = 3.0;
 /**
+ * The hatching is drawn stronger where its bars are small on screen: on a phone, and further yet
+ * at the Bell-Eater, where the camera stands back, a warning's bars come 15 CSS px apart against
+ * 40 or more on a laptop, and at the laptop's strength they melted into a faint grey. Full
+ * strength at `HATCH_WIDE` px between bars and wider; `HATCH_SMALL_BOOST` times it at
+ * `HATCH_NARROW` px and closer.
+ */
+export const HATCH_WIDE = 30;
+export const HATCH_NARROW = 14;
+export const HATCH_SMALL_BOOST = 1.9;
+
+/** How much stronger a warning's hatching is drawn when its bars are `period` CSS px apart. */
+export function hatchBoost(period: number): number {
+  const t = Math.min(1, Math.max(0, (period - HATCH_NARROW) / (HATCH_WIDE - HATCH_NARROW)));
+  const s = t * t * (3 - 2 * t);
+  return HATCH_SMALL_BOOST + (1 - HATCH_SMALL_BOOST) * s;
+}
+/**
  * The hero's own rings are dashed (SHAPE_RING with `w` dashes); danger never is. A ring of
  * radius `r` metres gets one dash about every 0.6 m of line, an even count, at least 8.
  */
 export function ringDashes(r: number): number {
   return Math.max(8, 2 * Math.round((Math.PI * r) / 1.2));
+}
+
+/**
+ * Whose a ring on the ground is. `mine`: the hero's own (his skills, his graves, a shrine he can
+ * take), a broken line. `warn`: the dead's, a whole line, the warning language. Every ring
+ * names one; there is no default, so a new ring cannot borrow the hero's dashes by forgetting.
+ */
+export type RingStyle = 'mine' | 'warn';
+
+/** The dash count a ring of radius `r` m draws with in this style: 0 (whole) for a warning. */
+export function ringStyleDashes(style: RingStyle, r: number): number {
+  return style === 'mine' ? ringDashes(r) : 0;
 }
 
 export const GLOW_WGSL = /* wgsl */ `
@@ -62,6 +91,13 @@ fn gw_hatch(p: vec2f) -> f32 {
 
 @fragment fn fs_main(in: VSOut) -> FragOut {
   let p = in.local * 2.0 - 1.0;
+  // CSS px between hatch bars here (measured before any branch: derivatives need uniform flow).
+  // The bars run along p.x + p.y; one period is 1 / HATCH_BARS of it.
+  let dpr = max(globals.targetSize.x / max(globals.logicalSize.x, 1.0), 0.25);
+  let diag = p.x + p.y;
+  let perPx = length(vec2f(dpdx(diag), dpdy(diag))) * ${HATCH_BARS.toFixed(1)};
+  let period = 1.0 / max(perPx, 1e-5) / dpr;
+  let hb = mix(${HATCH_SMALL_BOOST.toFixed(2)}, 1.0, smoothstep(${HATCH_NARROW.toFixed(1)}, ${HATCH_WIDE.toFixed(1)}, period));
   let shape = u32(in.params.x + 0.5);
   let k = in.params.y;
   let r = length(p);
@@ -171,7 +207,7 @@ fn gw_hatch(p: vec2f) -> f32 {
       let hatch = gw_hatch(p) * step(0.02, k);
       // core below zero: the flat underlay (the whole area, no lines).
       let under = step(in.params.z, -0.5);
-      g = inA * inR * mix(max(line, 0.008 + 0.07 * fill + hatch * (0.04 + WARN_HATCH * fill)), 1.0, under);
+      g = inA * inR * mix(max(line, 0.008 + 0.07 * fill + hatch * hb * (0.04 + WARN_HATCH * fill)), 1.0, under);
       core = inA * inR * line;
     }
     case 9u: {
@@ -190,7 +226,7 @@ fn gw_hatch(p: vec2f) -> f32 {
       let chevron = (1.0 - smoothstep(0.06, 0.1, ch)) * step(0.02, k);
       let line = max(rim, front * 0.8);
       let under = step(in.params.z, -0.5);
-      g = mix(max(line, 0.008 + 0.07 * fill + chevron * (0.04 + WARN_HATCH * fill)), 1.0, under);
+      g = mix(max(line, 0.008 + 0.07 * fill + chevron * hb * (0.04 + WARN_HATCH * fill)), 1.0, under);
       core = line;
     }
     case 10u: {

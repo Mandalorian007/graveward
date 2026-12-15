@@ -150,17 +150,25 @@ export interface Yard {
  * `CLEAR_R_EDGE`), or within the wider ring round the Bell-Eater while it is up. Only what
  * stands higher than `CLEAR_LOW` thins, fully from `CLEAR_HIGH`, and at most `CLEAR_MAX` of it
  * goes, so a tree over the fight is a faint screen of itself and not a hole in the world.
- * The edge is 1.2 m wide and the hero walks about 5 m/s, so a prop he walks past fades in
- * about a quarter of a second, and one he stands by never flickers.
+ * A roof, what stands higher than `CLEAR_ROOF_LOW` (a crypt's or a mausoleum's), goes almost
+ * wholly (`CLEAR_ROOF_MAX`), and so does anything tall within `CLEAR_CORE_R` of the hero: a big
+ * roof or wall kept at a fifth is a grey lattice over the whole fight on a phone. The ghost is
+ * kept in the ring beyond, so the yard still reads. The edge is 2.4 m wide, so walking slowly under a big roof the clearing slides
+ * over it as a soft fade, not a hard dithered line; one he stands by never flickers. The dither
+ * is cut in CSS pixels, so a phone's dense screen shows the same grain as a laptop's.
  */
 export const CLEAR_CHEST = 0.9;
 export const CLEAR_LOW = 1.25;
 export const CLEAR_HIGH = 2.0;
 export const CLEAR_R = 8;
-export const CLEAR_R_EDGE = 9.2;
+export const CLEAR_R_EDGE = 10.4;
 export const CLEAR_BOSS_R = 6.5;
 export const CLEAR_BOSS_R_EDGE = 7.7;
 export const CLEAR_MAX = 0.8;
+export const CLEAR_ROOF_LOW = 2.6;
+export const CLEAR_ROOF_HIGH = 3.4;
+export const CLEAR_ROOF_MAX = 0.96;
+export const CLEAR_CORE_R = 4.5;
 /** Seconds the Bell-Eater's clearing takes to open or close. */
 export const CLEAR_FADE_S = 0.2;
 
@@ -207,11 +215,12 @@ ${WGSL_PBR}
       hero = vec4f(lp.x - (${HERO_LIGHT_OFFSET[0].toFixed(2)}), 1.0, lp.z - (${HERO_LIGHT_OFFSET[2].toFixed(2)}), 1.0);
     }
   }
-  // The draw's own params carry the Bell-Eater's clearing (x, z, strength); keep them aside.
+  // The draw's own params carry the Bell-Eater's clearing (x, z, strength) and the art clock
+  // (w); keep them aside.
   let boss = o.params;
   o.params = hero;
   o.world = boss.xy;
-  o.size = vec2f(boss.z, 0.0);
+  o.size = vec2f(boss.z, boss.w);
   return o;
 }
 
@@ -310,12 +319,18 @@ fn gw_ign(p: vec2f) -> f32 {
   let reach = (eye.y - ${CLEAR_CHEST.toFixed(2)}) / max(eye.y - P.y, 1e-3);
   let lands = eye.xz + (P.xz - eye.xz) * reach;
   let tall = smoothstep(${CLEAR_LOW.toFixed(2)}, ${CLEAR_HIGH.toFixed(2)}, P.y) * step(0.0, over);
-  let near_hero = (1.0 - smoothstep(${CLEAR_R.toFixed(2)}, ${CLEAR_R_EDGE.toFixed(2)},
-    length(lands - in.params.xz))) * in.params.w;
+  let hero_d = length(lands - in.params.xz);
+  let near_hero = (1.0 - smoothstep(${CLEAR_R.toFixed(2)}, ${CLEAR_R_EDGE.toFixed(2)}, hero_d))
+    * in.params.w;
+  let core = (1.0 - smoothstep(${CLEAR_CORE_R.toFixed(2)}, ${CLEAR_R.toFixed(2)}, hero_d))
+    * in.params.w;
   let near_boss = (1.0 - smoothstep(${CLEAR_BOSS_R.toFixed(2)}, ${CLEAR_BOSS_R_EDGE.toFixed(2)},
     length(lands - in.world))) * in.size.x;
-  let clear = max(near_hero, near_boss) * tall * ${CLEAR_MAX.toFixed(2)};
-  let dith = gw_ign(floor(in.clip.xy));
+  let roof = smoothstep(${CLEAR_ROOF_LOW.toFixed(2)}, ${CLEAR_ROOF_HIGH.toFixed(2)}, P.y);
+  let clear = max(near_hero, near_boss) * tall
+    * mix(${CLEAR_MAX.toFixed(2)}, ${CLEAR_ROOF_MAX.toFixed(2)}, max(roof, core));
+  let dpr = max(globals.targetSize.x / max(globals.logicalSize.x, 1.0), 1.0);
+  let dith = gw_ign(floor(in.clip.xy / dpr));
   if (open * 1.2 > dith + 0.1 || clear > dith) { discard; }
   // A pale rim round the hole, so it reads as an opening and not as a hole in the picture.
   let rim = smoothstep(0.25, 0.75, open) * (1.0 - smoothstep(0.75, 1.0, open));
@@ -329,7 +344,8 @@ fn gw_ign(p: vec2f) -> f32 {
   );
   var o: FragOut;
   // Grave-light glows of itself, with a slow uneven breath so it reads as a flame behind horn.
-  let glow = step(5.5, kind) * (1.5 + 0.35 * sin(globals.time * 1.7 + P.x * 0.9 + P.z * 1.3));
+  // On the art clock (in.size.y), not the wall clock, so it holds still when the night does.
+  let glow = step(5.5, kind) * (1.5 + 0.35 * sin(in.size.y * 1.7 + P.x * 0.9 + P.z * 1.3));
   o.color = vec4f(lit + in.color.rgb * glow * 0.6, 1.0);
   o.emissive = vec4f(in.color.rgb * glow, 1.0);
   engine_write_aux(&o, vec2f(rough, metal), engine_velocity(in));
@@ -747,7 +763,10 @@ function crypt(p: Parts, o: YardObstacle): void {
   for (const px of [-2.2, 2.2]) {
     for (const pz of [-2.8, 1.7]) c.add(box({ size: [0.5, 3.1, 0.5] }), sl, px, 2.19, pz);
   }
-  c.add(box({ size: [4.6, 0.14, 4.7] }), sl, 0, 1.5, -0.55);
+  // The string course runs through the house as one slab, below `CLEAR_LOW`: with the roof
+  // cleared over the fight one looks down onto it whole, a floor, and not into a dark pit or
+  // onto a half-thinned shelf.
+  c.add(box({ size: [4.6, 0.14, 4.7] }), sl, 0, 1.12, -0.55);
   // Buttresses on the side walls: stepped, leaning into the house.
   const buttress = (): Geometry =>
     extrude([0, 0, 0.85, 0, 0.85, 1.3, 0.5, 2.0, 0.5, 2.5, 0, 3.0], { depth: 0.5, bevel: 0.03 });
@@ -2062,7 +2081,7 @@ const MIST_WGSL = /* wgsl */ `
 @fragment fn fs_main(in: VSOut) -> FragOut {
   let d = length(in.local - vec2f(0.5)) * 2.0;
   let soft = 1.0 - smoothstep(0.35, 1.0, d);
-  let t = globals.time * 0.03;
+  let t = in.params.w * 0.03;
   let n = engine_fbm(in.worldPos.xz * 0.12 + vec2f(t, -t * 0.7) + in.params.xy, 4);
   let a = soft * smoothstep(0.3, 0.75, n) * in.params.z;
   let c = engine_fog(in.color.rgb * a, in.worldPos) - engine_fog(vec3f(0.0), in.worldPos);
@@ -2079,8 +2098,18 @@ const MIST_TILE = 76;
 
 // -------------------------------------------------------------------- build --
 
-/** Draw options, built once. The ground also takes the Warden's own light (`HERO_LAYER`). */
-const GROUND_DRAW = { castShadow: false, layers: 1 | HERO_LAYER } as const;
+/**
+ * Draw options, built once. The ground also takes the Warden's own light (`HERO_LAYER`). Its
+ * params carry the art clock (x): the water and the bell-house beam move with the night and
+ * stop when it is paused, so a held frame is the same frame twice (tests/e2e/hero.spec.ts).
+ */
+const GROUND_PARAMS = new Float32Array(4);
+const GROUND_DRAW = {
+  castShadow: false,
+  layers: 1 | HERO_LAYER,
+  params: GROUND_PARAMS as ArrayLike<number>,
+} as const;
+/** Stone and iron: the clearing round the Bell-Eater (x, z, strength) and the art clock (w). */
 const PROP_PARAMS = new Float32Array(4);
 const PROP_DRAW = { castShadow: true, params: PROP_PARAMS as ArrayLike<number> };
 
@@ -2255,6 +2284,8 @@ export function createYard(renderer: Renderer): Yard {
       lastTime = time;
       bossClear = stepClear(bossClear, bossUp, dt);
       PROP_PARAMS[2] = bossClear;
+      PROP_PARAMS[3] = time;
+      GROUND_PARAMS[0] = time;
       if (layers & YARD_LAYER.ground) {
         frame.mesh(groundMesh, ground.material, groundT, GROUND_DRAW);
       }
@@ -2340,6 +2371,7 @@ export function createYard(renderer: Renderer): Yard {
         mistParams[0] = i * 3.1;
         mistParams[1] = i * 1.7;
         mistParams[2] = (0.7 + 0.3 * Math.sin(time * 0.1 + i)) * fade;
+        mistParams[3] = time;
         mist.set(i, mistM, mistInst);
       }
       frame.list(mist);

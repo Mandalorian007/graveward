@@ -34,7 +34,8 @@ import { createBasis, GlowBatch, readBasis, SolidBatch } from './batch';
 import { chainState } from './chain';
 import {
   createGlowMaterials,
-  ringDashes,
+  type RingStyle,
+  ringStyleDashes,
   SHAPE_ARC,
   SHAPE_BEAM,
   SHAPE_DISC,
@@ -47,7 +48,15 @@ import {
   SHAPE_WISP,
 } from './glow';
 import { drawEarth, drawStone, type HazardDraw, thrownStoneGeometry } from './hazards';
-import { FEET_LIGHT, feetFall, HeroGuard, type HeroProbe } from './hero';
+import {
+  BOSS_OWN_GLOW,
+  BOSS_OWN_LIGHT,
+  BOSS_OWN_LOUD,
+  FEET_LIGHT,
+  feetFall,
+  HeroGuard,
+  type HeroProbe,
+} from './hero';
 import { createFxMeshes } from './meshes';
 import { NEUTRAL, STATE_IDS, STATE_RGB } from './palette';
 import { actorDraw } from './parts';
@@ -566,12 +575,33 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     colorStart: col(NEUTRAL.ash, 2.4, 1),
     colorEnd: col(NEUTRAL.iron, 1, 0),
   });
+  /**
+   * Our own white sparks (hits, silver, storm, shards). While the Bell-Eater is up (`bossUp`,
+   * set each draw) they come at `BOSS_OWN_LIGHT` of their brightness and half their bloom, like
+   * the rest of our marks (hero.ts BOSS_OWN_LOUD), so its warnings stay the loudest thing.
+   */
+  const ownWhite: EmitParams[] = [pSpark, pSilver, pStorm, pShard];
+  let bossUp = false;
   const emit = (p: EmitParams, x: number, y: number, z: number, n: number) => {
     if (!particles || n <= 0 || emits >= MAX_EMITS) return;
     emits++;
     p.x = x;
     p.y = y;
     p.z = z;
+    if (bossUp && ownWhite.indexOf(p) >= 0) {
+      const c = p.colorStart as Float32Array;
+      const e = p.emissive ?? 0;
+      c[0] *= BOSS_OWN_LIGHT;
+      c[1] *= BOSS_OWN_LIGHT;
+      c[2] *= BOSS_OWN_LIGHT;
+      p.emissive = e * 0.5;
+      particles.emit(p, n);
+      c[0] /= BOSS_OWN_LIGHT;
+      c[1] /= BOSS_OWN_LIGHT;
+      c[2] /= BOSS_OWN_LIGHT;
+      p.emissive = e;
+      return;
+    }
     particles.emit(p, n);
   };
   /** Small stuff (hit sparks, kill shards, state pops): dropped first when a frame is flooded. */
@@ -865,6 +895,22 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     dust: (x, y, z, perSecond, dt) => emit(pDust, x, y, z, rate(15, perSecond, dt)),
   });
 
+  /** Our own lights' share while the Bell-Eater is up (1 otherwise); see `hushOwn`. */
+  let ownLight = 1;
+  /**
+   * Hold our own marks under the boss-fight ceiling (`on`), or let everything through. Glow and
+   * the over-the-crowd batch alike; the dark batches darken and are left alone.
+   */
+  const hushOwn = (on: boolean) => {
+    const loud = on ? BOSS_OWN_LOUD : Number.POSITIVE_INFINITY;
+    const bloom = on ? BOSS_OWN_GLOW : Number.POSITIVE_INFINITY;
+    glow.loud = loud;
+    glow.loudGlow = bloom;
+    top.loud = loud;
+    top.loudGlow = bloom;
+    ownLight = on ? BOSS_OWN_LIGHT : 1;
+  };
+
   const addLight = (
     x: number,
     y: number,
@@ -881,8 +927,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     p[0] = x;
     p[1] = y;
     p[2] = z;
-    // A light on top of the Warden bleaches him: it is capped there (hero.ts).
-    let ls = s * guard.light(x, z, radius) * (calm ? 0.5 : 1);
+    // A light on top of the Warden bleaches him: it is capped there (hero.ts). At the
+    // Bell-Eater our own lights are dimmed too (`ownLight`, hero.ts BOSS_OWN_LIGHT).
+    let ls = s * guard.light(x, z, radius) * (calm ? 0.5 : 1) * ownLight;
     // And all of fx's lights together may only throw so much on him (hero.test.ts holds this).
     const hd = Math.hypot(x - guard.x, y - WARDEN_HEIGHT * 0.6, z - guard.z);
     if (guardOn && hd < radius) {
@@ -921,8 +968,8 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
   /**
    * A thin ring on the ground, `line` metres wide, in the glow batch's current colour. A small
    * one is a ring quad; a wide one is a line of strips, which shades a tenth of the fragments.
-   * Dashed by default: a broken line is the hero's own (his skills, his graves, a shrine he can
-   * take). An enemy's ring passes `dash = false`, and its warnings are filled and hatched.
+   * `style` is required: `mine` is the hero's broken line (his skills, his graves, a shrine he
+   * can take), `warn` the dead's whole one (their warnings are filled and hatched as well).
    */
   const ring = (
     x: number,
@@ -931,13 +978,13 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     r: number,
     line: number,
     core: number,
-    dash = true,
+    style: RingStyle,
   ) => {
     if (r > LINE_RING) {
       glow.shape(SHAPE_BEAM, 0.5, core, 1);
-      glow.ringLine(x, y, z, r, line * 1.15, dash);
+      glow.ringLine(x, y, z, r, line * 1.15, style === 'mine');
     } else {
-      glow.shape(SHAPE_RING, Math.min(0.5, line / r), core, dash ? ringDashes(r) : 0);
+      glow.shape(SHAPE_RING, Math.min(0.5, line / r), core, ringStyleDashes(style, r));
       glow.ground(x, y, z, r, r, 0);
     }
   };
@@ -1115,7 +1162,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const r = (0.45 + 0.8 * Math.sqrt(k)) * f.size;
           const thu = hush(f.x, f.z, r, 0.4);
           glow.color(f.r * 1.3, f.g * 1.3, f.b * 1.3, 0.8 * fade * fade * thu, thu);
-          ring(f.x, 0.07, f.z, r, 0.14, 0.12);
+          ring(f.x, 0.07, f.z, r, 0.14, 0.12, 'mine');
           if (f.burst > 0) {
             stateColor[0] = f.r * 1.7;
             stateColor[1] = f.g * 1.7;
@@ -1136,7 +1183,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           const r = (0.4 + 0.6 * Math.sqrt(k)) * f.size;
           const hu = hush(f.x, f.z, r, 0.35);
           glow.color(f.r * 1.6, f.g * 1.6, f.b * 1.6, fade * 0.8 * hu, 1.2 * hu);
-          ring(f.x, f.y, f.z, r, 0.16, 0.3);
+          ring(f.x, f.y, f.z, r, 0.16, 0.3, 'mine');
           break;
         }
         case F_STAR: {
@@ -1399,7 +1446,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           // and a stack of washes buried the hero.
           const hu = hush(g.x, g.z, g.r, 0.35);
           glow.rgb(c, 1.2, 0.36 * fade * rimQuiet * hu, 0.3 * hu);
-          ring(g.x, 0.035, g.z, g.r, 0.06, 0);
+          ring(g.x, 0.035, g.z, g.r, 0.06, 0, 'mine');
           break;
         }
         case 'plot': {
@@ -1410,7 +1457,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           // The rim is the reach, and a plot is wide: a faint line, or several of them cross the
           // whole screen in blue.
           glow.rgb(rc, 0.9, 0.2 * fade, 0.12);
-          ring(g.x, 0.04, g.z, g.r, 0.05, 0);
+          ring(g.x, 0.04, g.z, g.r, 0.05, 0, 'mine');
           const n = Math.min(14, 3 + Math.floor(g.r * 2));
           for (let k = 0; k < n; k++) {
             const a = (ph + k / n) * TAU + k * 0.7;
@@ -1453,7 +1500,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
           // Where to stand to seal it (rules: within 1.4 m), and how far the sealing has got.
           const sr = 1.4;
           glow.rgb(NEUTRAL.bone, 0.9, sealing ? 0.5 : 0.28, 0.2);
-          ring(g.x, 0.045, g.z, sr, 0.07, 0);
+          ring(g.x, 0.045, g.z, sr, 0.07, 0, 'mine');
           if (sealing) {
             const half = Math.max(0.06, Math.PI * (1 - open));
             glow.rgb(NEUTRAL.bone, 2, 0.95, 1.4).shape(SHAPE_ARC, 0.1, 0.8, half);
@@ -1488,7 +1535,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
             glow.strip(g.x + px, g.z + pz, g.x2! + px, g.z2! + pz, 0.04, 0.08);
             glow.strip(g.x - px, g.z - pz, g.x2! - px, g.z2! - pz, 0.04, 0.08);
           } else {
-            ring(g.x, 0.04, g.z, g.r, 0.08, 0);
+            ring(g.x, 0.04, g.z, g.r, 0.08, 0, 'mine');
           }
           break;
         }
@@ -1517,7 +1564,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         }
         default: {
           glow.rgb(sc ?? NEUTRAL.silver, 1.3, 0.5 * fade, 0.6);
-          ring(g.x, 0.04, g.z, g.r, 0.08, 0);
+          ring(g.x, 0.04, g.z, g.r, 0.08, 0, 'mine');
         }
       }
     }
@@ -1652,7 +1699,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         const clear = clamp01((r - 0.9) / 1.1);
         const hu = hush(a.x, a.z, r, 0.3);
         glow.rgb(NEUTRAL.white, 0.9, 0.7 * fade * clear * hu, 0.5 * hu);
-        ring(a.x, 0.1, a.z, r, 0.1 + 0.08 * (1 - t), 0);
+        ring(a.x, 0.1, a.z, r, 0.1 + 0.08 * (1 - t), 0, 'mine');
         break;
       }
       case 'carve': {
@@ -1708,7 +1755,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         const r = Math.max(0.4, sc * (0.3 + 0.7 * Math.sqrt(t)));
         const hu = hush(a.x, a.z, r, 0.3);
         glow.rgb(NEUTRAL.bone, 0.95, 0.7 * (1 - t) * hu, 0.5 * hu);
-        ring(a.x, 0.08, a.z, r, 0.1, 0.1);
+        ring(a.x, 0.08, a.z, r, 0.1, 0.1, 'mine');
         dark.color(0.02, 0.015, 0.01, 0.6 * (1 - t), 0).shape(SHAPE_DISC, 0.5);
         dark.ground(a.x, 0.03, a.z, r * 0.6, r * 0.6, 0);
         if (t < 0.25) {
@@ -1854,7 +1901,9 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         if (!tolling) {
           dark.rgb(NEUTRAL.soot, 1, 0.34, 0).shape(SHAPE_SECTOR, 1, -1, WHOLE);
           dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
-          glow.rgb(d, hot, 0.4, 0.5 * hot).shape(SHAPE_SECTOR, k, 0.9, WHOLE);
+          // Its rim at 0.6: the toll is the Bell-Eater's own blow, and must out-shout every mark
+          // of ours at the boss (hero.ts BOSS_OWN_LOUD) from the moment it shows.
+          glow.rgb(d, hot, 0.6, 0.5 * hot).shape(SHAPE_SECTOR, k, 0.9, WHOLE);
           glow.ground(tg.x, 0.05, tg.z, tg.r, tg.r, 0);
           top.rgb(d, 1.1, over * 0.7, 0.6).shape(SHAPE_BEAM, 0.5, 0.9, 1);
           top.ringLine(tg.x, 0.05, tg.z, tg.r * 0.955, 0.3);
@@ -1887,10 +1936,10 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
         dark.rgb(NEUTRAL.soot, 1, 0.75, 0).shape(SHAPE_DISC, 0.4);
         dark.ground(tg.x, 0.025, tg.z, tg.r, tg.r, 0);
         glow.rgb(NEUTRAL.bone, 1, 0.7, 0.5);
-        ring(tg.x, 0.05, tg.z, tg.r, 0.08, 0, false);
+        ring(tg.x, 0.05, tg.z, tg.r, 0.08, 0, 'warn');
         const r2 = tg.r * (2.4 - 1.4 * k);
         glow.rgb(NEUTRAL.bone, 1.4, 0.3 + 0.6 * k, 0.8);
-        ring(tg.x, 0.05, tg.z, r2, 0.09, 0.3, false);
+        ring(tg.x, 0.05, tg.z, r2, 0.09, 0.3, 'warn');
         emit(pDust, tg.x, 0.2, tg.z, rate(5, 8, dtd));
         break;
       }
@@ -1942,7 +1991,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       const pulse = 0.5 + 0.5 * Math.sin(time * 2 + i * 2.1);
       if (ready) {
         glow.rgb(c, 1.2, 0.45 + 0.25 * pulse, 0.5);
-        ring(s.x, 0.05, s.z, 1.5, 0.09, 0);
+        ring(s.x, 0.05, s.z, 1.5, 0.09, 0, 'mine');
         if (s.kind === 'pyre') {
           const fl = 0.85 + 0.15 * Math.sin(time * 11 + i);
           glow.rgb(c, 1.4, 0.9, 1.2).shape(SHAPE_FLAME, 0, 0.6);
@@ -2034,7 +2083,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       (rage ? 0.9 : 0.45) * (1 - beat),
       rage ? 1.4 : 0.3,
     );
-    ring(bossX, 0.05, bossZ, r, rage ? 0.14 : 0.08, rage ? 0.6 : 0, false);
+    ring(bossX, 0.05, bossZ, r, rage ? 0.14 : 0.08, rage ? 0.6 : 0, 'warn');
 
     // The hide. It lets only so much through a second: an iron band round its feet shows how
     // much it will still take, and empties as you cut. Spent, the band shuts into a dull closed
@@ -2047,7 +2096,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     glow.rgb(NEUTRAL.bone, 1.5, 0.85, 0.9).shape(SHAPE_ARC, 0.07, 0.5, half);
     glow.ground(bossX, 0.07, bossZ, hr, hr, half);
     glow.rgb(NEUTRAL.ash, hide < 0.08 ? 1.3 : 0.7, hide < 0.08 ? 0.8 : 0.35, 0.05);
-    ring(bossX, 0.065, bossZ, hr - 0.07, 0.05, 0, false);
+    ring(bossX, 0.065, bossZ, hr - 0.07, 0.05, 0, 'warn');
     if (absorbT < 0.35) {
       const u = absorbT / 0.35;
       // A plate of dull iron light across its chest, facing you, gone in a third of a second.
@@ -2065,7 +2114,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
     dark.rgb(NEUTRAL.soot, 1, 0.55, 0).shape(SHAPE_DISC, 0.5);
     dark.ground(bossX, 0.03, bossZ, rad + 2.2, rad + 2.2, 0);
     glow.rgb(NEUTRAL.danger, 1.4, 0.5 + 0.3 * Math.sin(time * 13), 0.9);
-    ring(bossX, 0.045, bossZ, rad + 2.2, 0.1, 0.5, false);
+    ring(bossX, 0.045, bossZ, rad + 2.2, 0.1, 0.5, 'warn');
     for (let k = 0; k < 5; k++) {
       // Soot billowing up its body: five puffs, each rising and thinning in turn.
       const u = (time * 0.55 + k / 5) % 1;
@@ -2246,17 +2295,23 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       stats.flashes = 0;
 
       // Order sets who gets the six lights first: chains, then warnings' world (boss, shrines),
-      // then skills, then candles.
+      // then skills, then candles. At the Bell-Eater our own marks are held under a ceiling
+      // (hero.ts BOSS_OWN_LOUD) and its warnings, marks and the boss itself are not.
+      const boss = view.bossPhase > 0;
+      bossUp = boss;
       const by = stats.coverBy;
+      hushOwn(boss);
       drawTier(view, dtd);
       drawFlashes();
       by[0] = coverNow();
+      hushOwn(false);
       for (let i = 0; i < view.telegraphs.length; i++) drawTelegraph(view.telegraphs[i]!, dtd);
       by[1] = coverNow();
       drawEnemyMarks(view);
       by[2] = coverNow();
       drawBoss(view, dtd);
       by[3] = coverNow();
+      hushOwn(boss);
       drawShrines(view, dtd);
       by[4] = coverNow();
       drawGround(view, dtd);
@@ -2264,6 +2319,7 @@ export function createFxOn(renderer: Renderer, particles: ParticleSystem | null)
       for (let i = 0; i < view.actors.length; i++) drawActor(view.actors[i]!, dtd);
       drawShards(view);
       by[6] = coverNow();
+      hushOwn(false);
       for (let i = 6; i > 0; i--) by[i] = by[i]! - by[i - 1]!;
       candleLights(view);
       applyLights(frame);

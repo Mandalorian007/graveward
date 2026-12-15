@@ -936,3 +936,52 @@ In the quiet rounds, fps was 57 to 60 on both. The swings in the fps column, fro
 
 ### Upstream ask
 `engine_pbr_accum` can return values above 1000 (or Inf) on faces turned away from the eye, because n·v is floored at 1e-4 in the visibility term. A clamp, or `abs(n·v)` for two-sided surfaces, in the engine would spare every game the cap.
+
+## 2026-12-15: the boss's warnings are the brightest thing, and a phone reads (branch ws/w10-read)
+
+### What changed
+- **Hero mark on a small screen** (`art/hero-mark.ts`). The mark grows with how narrow the screen is: `markScale(aspect)` is 1 at or wider than the aspect where `framePull` starts to pull the camera back (1.061), and `(1.061 / aspect)^0.6`, capped at 1.7, below it. Its line grows 0.6 as fast, so it does not go thin and grey. At 390x844 the ring is about 38 CSS px in radius (was 23; the desktop is 48) and its line about 5 px. The desktop is unchanged. The art passes the camera's projection in with `setMarkView` once a frame; nothing is allocated.
+- **Boss whites** (`fx/batch.ts`, `fx/index.ts`, `fx/hero.ts`). There is a budget like the feet light (D-019): while the Bell-Eater is up, every one of the hero's own glow and top marks is capped at a loudness (alpha times its brightest channel, hot cores counted) of `BOSS_OWN_LOUD` 0.4, and their bloom at `BOSS_OWN_GLOW` 0.4. His lights are dimmed to `BOSS_OWN_LIGHT` 0.5, and his white sparks, silver, storm and shard particles are halved. Telegraphs, the dead's marks and the boss draw outside the cap. The toll windup's fill went from 0.4 to 0.6, so even its first moment is louder than anything of ours.
+- **Hatch at 390** (`fx/glow.ts`). The shader measures how far apart the hatch bars are on screen, in CSS px, from `dpdx`/`dpdy`. Under 30 px it strengthens the hatch and chevrons, by up to 1.9x at 14 px or less. A laptop (40 px or more) is unchanged. `hatchBoost` is the CPU mirror.
+- **Ring style** (`fx/index.ts`, `fx/glow.ts`). `ring(...)` takes a required `style: 'mine' | 'warn'`, with no default. Every call names its style, and the Bell-Eater's and the telegraphs' rings are 'warn'. A source-scan test fails any ring that does not name one.
+- **Crypt roof on a phone** (`art/yard.ts`).
+  - The lattice was the crypt's string course: a 4.6 x 4.7 m slab through the inside of the house at 1.5 m. With the roof cleared, one looked down onto that slab, half-thinned by the height ramp, as a dense grey grid. It is now at 1.12 m, under `CLEAR_LOW`, so it reads as a whole floor.
+  - Roofs above `CLEAR_ROOF_LOW` (2.6 m), and anything tall within `CLEAR_CORE_R` (4.5 m) of the hero, clear to `CLEAR_ROOF_MAX` 0.96. The 0.8 ghost is kept in the ring beyond.
+  - The edge is 2.4 m (was 1.2), so walking slowly under a big roof it slides as a fade.
+  - The dither is cut in CSS pixels, so a phone gets a laptop's grain.
+- **Flaky e2e** (`art/yard.ts`, `art/yard-ground.ts`, `tests/e2e/hero.spec.ts`). The real cause: the ground's bell-house beam and water sheen, the mist and the grave-lights ran on the engine's wall clock (`globals.time`). That clock keeps running while the dev scene is paused, so pale ground pixels changed between the two stills of a steel-ratio pair. They now run on the art clock (draw params). The test also turns off the adaptive quality governor, so the resolution cannot change between the two stills. The thresholds are unchanged.
+  - Before the fix, a stress run (4 pages, CPU throttle 8, 2 reps x 8 facings) failed on all 4 pages.
+  - After the fix, the worst ratio was 1.012 on every page, with 0 failures.
+
+### Tests
+- `art/hero-mark.test.ts`:
+  - no growth on desktop aspects;
+  - the threshold agrees with `framePull`;
+  - at the phone size, radius > 30 px, between 0.65x and 1x of the desktop, diameter < 20% of the width, line > 2 px;
+  - the shape holds at the heavy weight.
+- `fx/boss-loud.test.ts`:
+  - our loudest mark is over 1.5x the cap without the boss, and at or under it with the boss up;
+  - every cleave, slam, charge and toll warning, at 0.2, 0.6 and 0.95 of its windup, is over 1.5x the cap.
+- `fx/shape-language.test.ts`:
+  - the ring styles, and the no-default source scan;
+  - `hatchBoost` and its effect on `shapeAlpha`.
+- `art/clearing.test.ts`: the roof constants, the soft edge, and the CSS-pixel dither.
+
+### Measured
+FPS at the boss: headed, 1366x768 at DPR 2, seed 4242, rAF deltas over 30 s, main and this branch on two dev servers, interleaved (base, after, base, after):
+- Base: 60.0 fps, p95 18.1 ms; 59.5 fps, p95 18.2 ms, with one 132 ms hitch.
+- After: 60.0 fps, p95 18.2 ms; 60.0 fps, p95 18.2 ms, max 18.8 ms.
+
+The windows ran into the end screen on both builds, because the bot's night ended inside the 30 s. Nothing is lost at the boss, within vsync.
+
+### Proposed decision (for the PM)
+> D-019 extends to the boss: while the Bell-Eater is up, the hero's own marks are held under `BOSS_OWN_LOUD` (0.4 alpha x brightest channel), their bloom under `BOSS_OWN_GLOW`, his lights at half. The boss's warnings are always the brightest marks on screen.
+> `fx.ring` has no default style: 'mine' (dashed) or 'warn' (whole).
+
+### Still wrong
+- At 390x844 the Bell-Eater is often off screen while it winds up. Its warnings are only seen when it is near, and the off-screen pointer does not show what is coming.
+- The crypt over the fight now reads as a flat stone floor at 1.1 m, with dithered stubs of wall round it. It is clear, but it is not a crypt.
+- Our damage numbers (orange and red, large) are now among the loudest things at the boss. They are UI, not fx, and were not capped.
+
+### Shared files touched
+`fx/glow.ts`, `fx/batch.ts`, `fx/index.ts`, `fx/hero.ts`, `art/index.ts`, `art/yard.ts`, `art/yard-ground.ts`, `tests/e2e/hero.spec.ts`.

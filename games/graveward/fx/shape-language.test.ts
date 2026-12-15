@@ -13,7 +13,12 @@ import { createBasis } from './batch';
 import { createFakeRun } from './fake-view';
 import {
   GLOW_WGSL,
+  HATCH_NARROW,
+  HATCH_SMALL_BOOST,
+  HATCH_WIDE,
+  hatchBoost,
   ringDashes,
+  ringStyleDashes,
   SHAPE_CUT,
   SHAPE_LANE,
   SHAPE_RING,
@@ -22,6 +27,7 @@ import {
 } from './glow';
 import { HeroProbe, ringDash, shapeAlpha, warnHatch } from './hero';
 import { createFxOn } from './index';
+import fxSource from './index.ts?raw';
 
 /** Alpha round a ring's line (r = 1 - k), at `n` angles. */
 function round(k: number, w: number, n = 720): number[] {
@@ -85,6 +91,29 @@ describe("the hero's rings are dashed", () => {
   });
 });
 
+describe('every ring says whose it is', () => {
+  it("a warning ring is whole and the hero's own is broken, at every size", () => {
+    for (const r of [0.4, 1, 1.5, 3, 6, 12]) {
+      expect(ringStyleDashes('warn', r)).toBe(0);
+      expect(ringStyleDashes('mine', r)).toBe(ringDashes(r));
+      expect(ringStyleDashes('mine', r)).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  it('has no default: every ring fx draws names its style', () => {
+    const src: string = fxSource;
+    // The helper's last parameter is a required style, never a defaulted dash flag.
+    expect(src).toMatch(/core: number,\s*style: RingStyle,\s*\) =>/);
+    expect(src).not.toMatch(/dash = true/);
+    const calls = src.match(/^\s*ring\([^;]*\);$/gm) ?? [];
+    expect(calls.length).toBeGreaterThan(10);
+    for (const c of calls) expect(c, c.trim()).toMatch(/'(mine|warn)'\);$/);
+    // The Bell-Eater's and the telegraphs' rings are warnings.
+    for (const c of calls.filter((x: string) => /bossX|tg\./.test(x)))
+      expect(c).toMatch(/'warn'\);$/);
+  });
+});
+
 describe('danger is whole and hatched', () => {
   /** Alpha along a line across a filled warning's middle, from (u0, v0) to (u1, v1). */
   const across = (
@@ -103,6 +132,32 @@ describe('danger is whole and hatched', () => {
     }
     return out;
   };
+
+  it('its hatching is stronger where the bars are small on screen, as on a phone', () => {
+    // A laptop: bars 40 px apart or more, the strength set there, unchanged.
+    for (const p of [HATCH_WIDE, 40, 80]) expect(hatchBoost(p)).toBe(1);
+    // A phone at the Bell-Eater: bars about 15 px apart.
+    expect(hatchBoost(HATCH_NARROW)).toBeCloseTo(HATCH_SMALL_BOOST);
+    expect(hatchBoost(15)).toBeGreaterThan(1.8);
+    for (let p = 8; p < 40; p++) expect(hatchBoost(p)).toBeGreaterThanOrEqual(hatchBoost(p + 1));
+    // The bars stand out of the fill nearly twice as far: bar minus gap, filled, at the centre.
+    const bar = (hb: number) => {
+      const xs: number[] = [];
+      for (let i = 0; i <= 200; i++) {
+        const t = i / 200;
+        xs.push(shapeAlpha(SHAPE_SECTOR, 1, 0, 4, 0.25 + 0.5 * t, 0.5, hb));
+      }
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    expect(bar(hatchBoost(15))).toBeGreaterThan(1.7 * bar(1));
+    // Still a hatch, never a solid fill: the brightest bar stays under the rim.
+    const peak = shapeAlpha(SHAPE_SECTOR, 1, 0, 4, 0.5 + 0.0, 0.5 + 0.0, HATCH_SMALL_BOOST);
+    expect(peak).toBeLessThan(0.6);
+    // The shader measures the same thing, before any branch.
+    expect(GLOW_WGSL).toContain('dpdx(diag)');
+    expect(GLOW_WGSL).toContain('hatch * hb *');
+    expect(GLOW_WGSL).toContain('chevron * hb *');
+  });
 
   it('a filled sector is struck through with bars, so it is never a clean ring', () => {
     // A whole circle (w >= 3.5), fully filled: inside the rim, bars and gaps alternate.
