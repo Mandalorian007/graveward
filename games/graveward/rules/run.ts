@@ -120,7 +120,7 @@ export const XP = {
    * you back up and you see the orb rise; nearly whole, they do almost nothing, so it carries a
    * struggling player and not one who is rarely hit.
    */
-  mend: 0.4,
+  mend: 0.33,
   mendCurve: 1.5,
   /** Shards fly home at this acceleration once inside pickup range, and are taken this close. */
   homeAccel: 40,
@@ -676,14 +676,19 @@ export function createSim(opts: RunOptions): {
     compactDead(w);
     if (w.lifeDirty) syncLife();
 
-    if (w.hero.hp > 0 && w.hero.hurtT >= HERO.mendWait) {
+    // While the burst cap is holding blows off (they land and take nothing), nothing mends:
+    // a hero being pounded must step out, not out-heal it.
+    const pounded = w.time - w.burstHeldAt < HERO.mendWait;
+    if (w.hero.hp > 0 && w.hero.hurtT >= HERO.mendWait && !pounded) {
       w.heal(HERO.mend * (1 - w.hero.hp / w.hero.hpMax) ** HERO.mendCurve * dt);
     }
     if (practice && w.hero.hp < w.hero.hpMax * 0.25) w.hero.hp = w.hero.hpMax;
     // The Lamplighter's lantern: candlelight she stands in mends her.
-    if (w.hero.hp > 0 && w.cls.lantern && w.heroLit) w.heal(w.cls.lantern.mend * dt);
+    if (w.hero.hp > 0 && !pounded && w.cls.lantern && w.heroLit) w.heal(w.cls.lantern.mend * dt);
     // The Ossuarist's Gravekeeper: a fresh grave he stands on mends him.
-    if (w.hero.hp > 0 && w.cls.gravekeeper && w.heroOnGrave) w.heal(w.cls.gravekeeper.mend * dt);
+    if (w.hero.hp > 0 && !pounded && w.cls.gravekeeper && w.heroOnGrave) {
+      w.heal(w.cls.gravekeeper.mend * dt);
+    }
     if (w.tally.sampleDue(w.time)) {
       w.tally.sample(w.time, w.hero.hp / w.hero.hpMax, countCrowd(TALLY.nearReach).onScreen);
     }

@@ -138,7 +138,20 @@ export const HERO = {
   mendCurve: 1.5,
   /** Mending waits this long after any hurt: a warden who stands in the crowd does not mend. */
   mendWait: 0.8,
+  /**
+   * No burst kills unseen: in any `burstWindow` seconds the hero loses at most `burstShare` of
+   * their life, whatever lands. A blow past it takes only what is left of the share (none when it
+   * is spent). So a fall from full life takes at least two windows, and from half at least one:
+   * long enough to see it coming and step out. Measured (w12, plain player, seeds 1-30): before
+   * it the worst 3 s took 65-90% of life, and a Lamplighter fell from half life in a median 3.4 s.
+   */
+  burstWindow: 3,
+  burstShare: 0.5,
 };
+
+/** The burst ledger's bins: life lost per tenth of a second, enough of them to cover the window. */
+const BURST_BIN = 0.1;
+const BURST_BINS = Math.ceil(HERO.burstWindow / BURST_BIN) + 1;
 
 export interface HeroState {
   x: number;
@@ -438,6 +451,11 @@ export class World {
   rosaryBudget = P.rosaryPerSecond;
   /** What last hurt the hero, for the plain line on the end screen. */
   lastHurtBy: EnemyKind = 'shambler';
+  /** Life lost per tenth of a second over the last `HERO.burstWindow` (a ring), and its head. */
+  private readonly burstLost = new Float32Array(BURST_BINS);
+  private burstAt = -1;
+  /** When a blow last landed that the burst cap took all of: mending waits on it too. */
+  burstHeldAt = -1e9;
   lastHurtAttack: HurtAttack = 'touch';
   /** Reliquaries owed (elite kills) not yet turned into a pending choice. */
   reliquariesOwed = 0;
@@ -1054,6 +1072,13 @@ export class World {
     }
     // Coffin-Lid Plate: no single blow takes more than so much.
     if (this.flags.coffinLidPlate && dmg > P.lidMost) dmg = P.lidMost;
+    // No burst kills unseen (`HERO.burstShare`): what is left of this window's share, at most.
+    dmg = this.burstRoom(dmg, h.hpMax);
+    if (dmg <= 0) {
+      // Held off, not missed: the hero does not mend while blows are still landing.
+      this.burstHeldAt = this.time;
+      return 0;
+    }
     const kindIdx = i >= 0 ? this.en.view.kind[i]! : kindIfNone;
     this.tally.hurt(this.time, dmg, h.hp, kindIdx, attack, elite);
     h.hp = Math.max(0, h.hp - dmg);
@@ -1089,6 +1114,24 @@ export class World {
     }
     this.emit({ type: 'hurt', amount: Math.round(dmg), by, attack, x: sx, z: sz });
     return dmg;
+  }
+
+  /**
+   * How much of a blow of `dmg` may land now under the burst cap, and books it. Bins of a tenth of
+   * a second; the ring is one bin longer than the window, so no 3 s span is ever undercounted.
+   */
+  private burstRoom(dmg: number, hpMax: number): number {
+    const bins = this.burstLost;
+    const now = Math.floor(this.time / BURST_BIN);
+    if (this.burstAt < 0 || now - this.burstAt >= BURST_BINS) bins.fill(0);
+    else for (let b = this.burstAt + 1; b <= now; b++) bins[b % BURST_BINS] = 0;
+    this.burstAt = now;
+    let lost = 0;
+    for (let b = 0; b < BURST_BINS; b++) lost += bins[b]!;
+    const room = HERO.burstShare * hpMax - lost;
+    const got = dmg < room ? dmg : room > 0 ? room : 0;
+    if (got > 0) bins[now % BURST_BINS]! += got;
+    return got;
   }
 
   heal(amount: number): void {

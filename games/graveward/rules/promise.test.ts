@@ -2318,6 +2318,8 @@ P['gear:coffin-lid-plate'] = {
       const l = lab([own(ARC)], rest);
       const foe = l.dummy(0, 20, { kind: K_KNIGHT });
       l.go(0.1);
+      // Deep enough life that the burst cap (half of it in 3 s) never trims these four blows.
+      l.w.hero.hpMax = l.w.hero.hp = 1000;
       return [8, 12, 30, 60].map((n) => l.hurt(foe, n, 0, 'slam'));
     };
     expect(blows({})).toEqual([8, 12, 30, 60]);

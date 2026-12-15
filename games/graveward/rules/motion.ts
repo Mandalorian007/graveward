@@ -21,6 +21,16 @@ import { ARENA_RADIUS, clampToYard, fenceSlide, obstaclesNear, yardDepth } from 
 export const CONTACT_COOLDOWN = 1.0;
 /** Knockback a brute's blow gives the hero, m/s. */
 export const BRUTE_KNOCK = 7;
+/**
+ * A Brute does not hurt by touch: it plants its feet and raises its fists for `wind` seconds
+ * (drawn: `EnemyView.wind01`), then brings them down on whatever stands within `reach` metres of
+ * its body's edge. Step away while it winds up and the blow falls on nothing.
+ */
+export const BRUTE_SWING = {
+  wind: 0.55,
+  reach: 0.7,
+  dmg: 1,
+} as const;
 
 /**
  * Pushes a circle at (x, z) radius r out of every yard obstacle and inside the fence. The yard
@@ -228,7 +238,10 @@ export function moveEnemies(w: World, dt: number): void {
     let vx = 0;
     let vz = 0;
     if (!pinned && !stunned) {
-      const sp = dist <= lampReach ? en.speed[i]! * lampPace : en.speed[i]!;
+      // A Brute winding up a swing stands its ground and turns to keep you in front of it.
+      const planted = en.swingT[i]! > 0;
+      const base = planted ? 0 : en.speed[i]!;
+      const sp = dist <= lampReach ? base * lampPace : base;
       vel.x = (dx / dist) * sp;
       vel.z = (dz / dist) * sp;
       v.yaw[i] = Math.atan2(dx, dz);
@@ -301,12 +314,57 @@ export function moveEnemies(w: World, dt: number): void {
 
     // Contact: the common dead hurt by touch; elites and the boss use their own attacks.
     if (kind === K_KNIGHT || kind === K_BELL_EATER) continue;
+    if (kind === K_BRUTE) {
+      swingBrute(w, i, dist, ri, x, z, pinned || stunned, dt);
+      continue;
+    }
     if (en.atkCd[i]! > 0 || pinned || stunned) continue;
     if (dist > ri + HERO.r + 0.25) continue;
     if (h.hurtT < HERO.mercy) continue;
     en.atkCd[i] = CONTACT_COOLDOWN;
     w.hurt(en.dmg[i]!, x, z, kind === K_BRUTE ? BRUTE_KNOCK : 0, i, 'touch');
   }
+}
+
+/**
+ * A Brute's blow: it starts a swing when you are at its body and it is ready, winds up planted,
+ * and strikes at the end if you are still within reach. Held fast or stunned, the swing is lost.
+ */
+function swingBrute(
+  w: World,
+  i: number,
+  dist: number,
+  ri: number,
+  x: number,
+  z: number,
+  held: boolean,
+  dt: number,
+): void {
+  const en = w.en;
+  const h = w.hero;
+  if (en.swingT[i]! > 0) {
+    if (held) {
+      en.swingT[i] = 0;
+      en.wind01[i] = 0;
+      return;
+    }
+    en.swingT[i]! += dt;
+    const k = en.swingT[i]! / BRUTE_SWING.wind;
+    if (k < 1) {
+      en.wind01[i] = k;
+      return;
+    }
+    en.swingT[i] = 0;
+    en.wind01[i] = 0;
+    en.atkCd[i] = CONTACT_COOLDOWN;
+    if (dist > ri + HERO.r + BRUTE_SWING.reach || h.hurtT < HERO.mercy) return;
+    w.hurt(en.dmg[i]! * BRUTE_SWING.dmg, x, z, BRUTE_KNOCK, i, 'touch');
+    return;
+  }
+  if (en.atkCd[i]! > 0 || held) return;
+  if (dist > ri + HERO.r + 0.25) return;
+  en.swingT[i] = 1e-4;
+  en.wind01[i] = 0;
 }
 
 /** Removes the dead whose death animation has finished (swap-remove; ids stay stable). */

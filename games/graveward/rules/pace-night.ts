@@ -46,6 +46,17 @@ export interface Paced {
   damage: Record<string, number>;
   /** Cards the bot took per skill (new skill, rank, Oath, endless), and unions joined. */
   picks: Record<string, number>;
+  /**
+   * On a night that ended in death: seconds from the last time life fell under half (and stayed
+   * under) to the fall. -1 on a night that reached dawn.
+   */
+  halfToDeath: number;
+  /** The most life (0..1 of max) lost in any 3 s window of the night. */
+  worst3s: number;
+  /** On a night that ended in death, what dealt the last blow ("brute touch"); '' at dawn. */
+  killer: string;
+  /** The Rite of the Open Gate was sworn (twice the dead, by design). */
+  openGate: boolean;
 }
 
 export function pace(
@@ -91,7 +102,15 @@ export function pace(
     dips: 0,
     damage: {},
     picks: {},
+    halfToDeath: -1,
+    worst3s: 0,
+    killer: '',
+    openGate: false,
   };
+  let halfAt = -1;
+  // Life at each tick of the last 3 s (a ring), for the worst 3 s loss.
+  const ring = new Float32Array(Math.ceil(3 / DT));
+  let ringN = 0;
   let next = 0.5;
   let b = 0;
   // The camera's lead, eased as the scene eases it.
@@ -146,6 +165,18 @@ export function pace(
     }
     while (b + 1 < n && t >= BUCKETS[b + 1]!) b++;
     out.low[b] = Math.min(out.low[b]!, hud.hp01);
+    if (hud.hp01 < 0.5) {
+      if (halfAt < 0) halfAt = t;
+    } else halfAt = -1;
+    {
+      // Life lost over the last 3 s: the highest life in the window less life now.
+      ring[ringN % ring.length] = hud.hp01;
+      ringN++;
+      let hi = 0;
+      const k = Math.min(ringN, ring.length);
+      for (let j = 0; j < k; j++) hi = Math.max(hi, ring[j]!);
+      out.worst3s = Math.max(out.worst3s, hi - hud.hp01);
+    }
     if (t >= 360) {
       if (hud.hp01 < 0.5 && !under) {
         under = true;
@@ -175,6 +206,11 @@ export function pace(
     out.mostAlive = Math.max(out.mostAlive, alive);
   }
   out.end = sim.w.time;
+  out.openGate = sim.w.flags.openGate;
+  if (sim.w.hero.hp <= 0) {
+    if (halfAt >= 0) out.halfToDeath = out.end - halfAt;
+    out.killer = `${sim.w.lastHurtBy} ${sim.w.lastHurtAttack}`;
+  }
   for (const k of sim.w.tally.stats(0, sim.w.chainCount).skills) out.damage[k.id] = k.damage;
   out.early = earlyN > 0 ? earlySum / earlyN : 0;
   // A minute the night ended in does not count.

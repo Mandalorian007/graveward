@@ -46,6 +46,7 @@ import type {
 import { createHud, openChoice, type UiConfig } from '../ui';
 import { bandsFor } from '../ui/bands';
 import { shared } from '../ui/shared';
+import { createThreatMarks } from '../ui/threat-mark';
 import { createWarnArrow } from '../ui/warn-arrow';
 import {
   type BarFrame,
@@ -159,6 +160,10 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
   const hud = createHud(ctx);
   /** Points at a boss charge or toll wound up off screen (ui/warn-arrow.ts). */
   const warnArrow = hud.root ? createWarnArrow(hud.root.ownerDocument) : null;
+  /** Names the Grave Knights and the Bell-Eater over their heads, or points at them (ui/threat-mark.ts). */
+  const threats = hud.root ? createThreatMarks(hud.root.ownerDocument) : null;
+  // Under the rest of the HUD: a banner or a note that lands on a mark is read over it.
+  if (threats) hud.root?.prepend(threats.root);
   if (warnArrow) hud.root?.append(warnArrow.root);
   // The lantern is told once a session, the first time one of the dead walks into its ring:
   // the line names what the faint ring on the ground is, while it is doing it.
@@ -767,6 +772,14 @@ export function createNightScene(ctx: GwCtx, opts: NightOptions): NightScene {
         bossX,
         bossZ,
         bandsFor(viewH),
+      );
+      threats?.update(
+        view.enemies,
+        view.hero.x,
+        view.hero.z,
+        camera.viewProjection,
+        bandsFor(viewH),
+        warnArrow ? !warnArrow.root.hidden : false,
       );
       if (lanternReach > 0 && !share.lanternTold) tellLantern(view);
       if (keepReach > 0 && !share.keeperTold) tellKeeper(view);

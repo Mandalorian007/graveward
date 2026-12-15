@@ -84,6 +84,31 @@ const CSS = `
 @keyframes gw-warn-beat { from { scale: 1; } to { scale: 1.12; } }
 @media (prefers-reduced-motion: reduce) { .gw-warnarrow-arrow { animation: none; } }
 :root[data-gw-modal] .gw-warnarrow { display: none; }
+/* Where the great ones are (threat-mark.ts): the warnings' look, a step quieter. Over its head a
+   name on soot with a hot rim and a notch down at it; off screen an arrow at the edge, the name
+   and how far. Never a state hue, never gold, never the bone of the pointer to places. */
+.gw-threat { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transition: left .06s linear, top .06s linear; }
+.gw-threat[hidden] { display: none; }
+.gw-threat-arrow { display: none; }
+.gw-threat-name { font: 700 var(--gw-t-xs) var(--gw-display); letter-spacing: .12em; text-transform: uppercase; color: #f2e9da;
+  white-space: nowrap; text-shadow: 0 0 3px #000; }
+.gw-threat-dist { font: 700 var(--gw-t-s) var(--gw-body); color: #f2e9da; font-variant-numeric: tabular-nums lining-nums; text-shadow: 0 0 3px #000, 0 2px 6px #000; }
+.gw-threat[data-at="over"] .gw-threat-text { position: absolute; left: 0; bottom: 0; transform: translate(-50%, -7px); padding: 1px 7px 2px;
+  background: #0a0807d9; border: 1.5px solid #f2e9da; border-radius: 3px; box-shadow: 0 0 6px #f2e9da44, 0 2px 6px #000a; }
+.gw-threat[data-at="over"] .gw-threat-text::after { content: ""; position: absolute; left: 50%; top: 100%; width: 10px; height: 6px;
+  transform: translate(-50%, 1px); background: #f2e9da; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.gw-threat[data-at="over"] .gw-threat-dist { display: none; }
+.gw-threat[data-at="over"][data-kind="boss"] .gw-threat-name { font-size: var(--gw-t-s); }
+.gw-threat[data-at="edge"] .gw-threat-arrow { display: block; position: absolute; left: 0; top: 0; width: max(24px, calc(32 * var(--gw-u)));
+  height: max(24px, calc(32 * var(--gw-u))); margin: calc(max(24px, calc(32 * var(--gw-u))) / -2) 0 0 calc(max(24px, calc(32 * var(--gw-u))) / -2);
+  border-radius: 50%; background: #0a0807e0; border: 2px solid #f2e9da; box-shadow: 0 0 6px #f2e9da44, 0 2px 8px #000c; }
+.gw-threat[data-at="edge"] .gw-threat-arrow::after { content: ""; position: absolute; left: 50%; top: 50%; width: 50%; height: 50%;
+  transform: translate(-36%, -50%); background: #f2e9da; clip-path: polygon(0 0, 100% 50%, 0 100%, 30% 50%); }
+.gw-threat[data-at="edge"] .gw-threat-text { position: absolute; top: 0; transform: translateY(-50%); display: flex; flex-direction: column;
+  gap: 1px; line-height: 1.05; }
+.gw-threat[data-at="edge"][data-side="left"] .gw-threat-text { left: calc(max(24px, calc(32 * var(--gw-u))) / 2 + 7px); text-align: left; }
+.gw-threat[data-at="edge"][data-side="right"] .gw-threat-text { right: calc(max(24px, calc(32 * var(--gw-u))) / 2 + 7px); text-align: right; }
+:root[data-gw-modal] .gw-threats { display: none; }
 /* The bands the HUD owns are dimmed a little, so its lettering holds over fire pools and pale stone. */
 .gw-hud::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: var(--gw-band-top, 20%);
   background: linear-gradient(180deg, #040508c7 0, #0405088a 50%, #04050800 100%); }
@@ -242,6 +267,18 @@ const CSS = `
 .gw-orbwrap .gw-orb-max { font-size: max(9px, calc(11 * var(--gw-u))); letter-spacing: .06em; text-transform: none; color: #f0e6d0; margin-top: 2px; }
 .gw-orbwrap[data-low] .gw-orb { animation: gw-low 1.1s ease-in-out infinite; }
 @keyframes gw-low { 50% { box-shadow: 0 0 0 2px #0b0c10, 0 0 0 3px #7a2016, 0 0 22px var(--gw-blood); } }
+/* Low life (hud.ts LOW_LIFE): the orb beats like a heart, a double thump, and faster when dire. */
+.gw-orbwrap[data-low] .gw-orb { animation: gw-low 1.1s ease-in-out infinite, gw-beat 1.1s ease-out infinite; }
+.gw-orbwrap[data-dire] .gw-orb { animation: gw-low .7s ease-in-out infinite, gw-beat .7s ease-out infinite; }
+@keyframes gw-beat { 0%, 40%, 100% { scale: 1; } 10% { scale: 1.08; } 24% { scale: 1.03; } 30% { scale: 1.06; } }
+/* ...and the edge of the screen throbs blood-dark with it, so the eye on the yard feels it too. */
+.gw-lowedge { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .4s ease;
+  box-shadow: inset 0 0 calc(90 * var(--gw-u)) calc(14 * var(--gw-u)) #5e120b; }
+.gw-lowedge[data-low] { opacity: .55; animation: gw-lowedge 1.1s ease-out infinite; }
+.gw-lowedge[data-dire] { animation-duration: .7s; box-shadow: inset 0 0 calc(110 * var(--gw-u)) calc(22 * var(--gw-u)) #6e150c; }
+.gw-lowedge[data-calm] { animation: none; opacity: .5; }
+@keyframes gw-lowedge { 0% { opacity: .35; } 10% { opacity: .85; } 22% { opacity: .5; } 30% { opacity: .75; } 100% { opacity: .35; } }
+:root[data-gw-modal] .gw-lowedge { animation: none; opacity: 0; }
 /* Shards mending you: a pale wash rises through the life orb and the amount floats up beside it,
    with a small shard beside the figure (the pale of the shards on the ground: no state hue, no gold). */
 .gw-orbwrap[data-kind="life"] { position: relative; }

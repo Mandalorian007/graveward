@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { type RunEvent, type RunHud, STATE_COLOR, UI_GOLD } from '../rules/types';
-import { buildHud, type HudCtx, payTier } from './hud';
+import { buildHud, DIRE_LIFE, type HudCtx, LOW_LIFE, payTier } from './hud';
 import { configureUi } from './shared';
 
 const CAM = { viewProjection: new Float32Array(16), screen: { x: 0, y: 0, width: 1, height: 1 } };
@@ -251,6 +251,23 @@ describe('HUD', () => {
     view.update(model({ hp: 0.3, hpMax: 120 }), CAM);
     expect(layer.querySelector('.gw-orb-num')!.textContent).toBe('1');
     expect(layer.querySelectorAll('.gw-orb-figure:not([hidden])')).toHaveLength(2);
+  });
+
+  it('throbs the life orb and the screen edge under low life, faster when it is dire', () => {
+    const { layer, view } = setup();
+    const edge = layer.querySelector<HTMLElement>('.gw-lowedge')!;
+    const at = (hp01: number) => view.update(model({ hp: hp01 * 100, hp01 }), CAM);
+    at(LOW_LIFE + 0.05);
+    expect(edge.hasAttribute('data-low')).toBe(false);
+    at(LOW_LIFE - 0.05);
+    expect(edge.hasAttribute('data-low')).toBe(true);
+    expect(edge.hasAttribute('data-dire')).toBe(false);
+    expect(layer.querySelector('[data-low]:not(.gw-lowedge)')).not.toBeNull();
+    at(DIRE_LIFE - 0.05);
+    expect(edge.hasAttribute('data-dire')).toBe(true);
+    // Dead is not low: the end screen says the rest.
+    at(0);
+    expect(edge.hasAttribute('data-low')).toBe(false);
   });
 
   it('keeps Guard out of sight until it does something, then says what it takes off', () => {

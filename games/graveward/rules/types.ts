@@ -136,6 +136,11 @@ export interface EnemyView {
   phaseT: Float32Array;
   /** Seconds since last hit (hit flash). */
   hitT: Float32Array;
+  /**
+   * 0..1 through the wind-up of its own heavy blow (a Brute raising its fists to swing, or a
+   * headstone to throw); 0 when it is not winding up. Absent in views that never wind up.
+   */
+  wind01?: Float32Array;
 }
 
 export type GroundKind = 'grave' | 'candle' | 'plot' | 'trench' | 'fire-wall' | 'open-grave';
