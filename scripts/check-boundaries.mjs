@@ -16,7 +16,12 @@
 //   5. games/*/content/ data files import only content/ and rules/types.ts, plus the one
 //      exception content/lines/index.ts → ui/lines.ts (rule 2), and never reach the engine;
 //   6. no game file outside tests touches `localStorage` or `sessionStorage` itself: saves go
-//      through the engine save store (CLAUDE.md non-negotiable 6; engine save README).
+//      through the engine save store (CLAUDE.md non-negotiable 6; engine save README);
+//   7. the network (CLAUDE.md rule 6, amended for Stormwatch: docs/stormwatch.md): only
+//      games/*/stormwatch/ imports the engine's network entries (`stormwatch`, `events`, `net`,
+//      `analytics`); no game file outside tests opens a connection by hand (`fetch`,
+//      `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `RTCPeerConnection`), the
+//      stormwatch folder included; and games/*/rules/ never imports stormwatch/.
 //
 // Exit 1 and print every violation as `file:line  specifier  reason`.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -106,6 +111,20 @@ export const RULES_FORBIDDEN = [
 
 const STORAGE = /\b(?:localStorage|sessionStorage)\b/;
 
+/**
+ * The network. The one exception to "no runtime network calls" is Stormwatch, and it goes
+ * through the engine's client: only games/<game>/stormwatch/ may import the engine's network
+ * entries, and no game file opens a connection by hand.
+ */
+export const NETWORK =
+  /\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b|\bEventSource\b|\bsendBeacon\b|\bRTCPeerConnection\b/;
+export const NETWORK_ENTRIES = new Set([
+  `${ENGINE}/stormwatch`,
+  `${ENGINE}/events`,
+  `${ENGINE}/net`,
+  `${ENGINE}/analytics`,
+]);
+
 /** Where a file sits: `{ game, area }` for games/<game>/<area>/…, else null. */
 export function placeOf(rel) {
   const parts = rel.split(/[/\\]/);
@@ -135,7 +154,7 @@ export function resolveLocal(fromRel, spec, known) {
   return null;
 }
 
-const BANNED_FOR_RULES = new Set(['art', 'scenes', 'ui', 'game', 'audio']);
+const BANNED_FOR_RULES = new Set(['art', 'scenes', 'ui', 'game', 'audio', 'stormwatch']);
 
 /**
  * Check a set of files. Pure: the caller reads the tree.
@@ -177,6 +196,9 @@ export function checkFiles(files, engineEntryPoints) {
         } else if (isContent && !test) {
           report(rel, line, spec, 'content/ must not import the engine');
         }
+        if (NETWORK_ENTRIES.has(bare) && place && place.area !== 'stormwatch') {
+          report(rel, line, spec, 'the network entries are for stormwatch/ only');
+        }
         continue;
       }
       const target = resolveLocal(rel, spec, known);
@@ -207,6 +229,10 @@ export function checkFiles(files, engineEntryPoints) {
           }
         } else if (STORAGE.test(src)) {
           report(rel, i + 1, src.match(STORAGE)?.[0] ?? '', 'storage only through the save store');
+        }
+        const net = src.match(NETWORK);
+        if (net) {
+          report(rel, i + 1, net[0], 'no runtime network calls; Stormwatch uses the engine client');
         }
       });
     }

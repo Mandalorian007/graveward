@@ -95,3 +95,12 @@ The PM writes this file, and only the PM. It is append-only: a later entry super
 - **Date:** 2026-12-14. **Status:** active.
 - **Decision:** every lane's output gets a review-and-polish pass on the strongest model before it merges, weighted to the lanes that decide how the game feels; wave 2 runs on it throughout.
 - **Why:** the review passes found real bugs in every lane and rebuilt the art.
+
+## D-012: Stormwatch, built switched off
+- **Date:** 2026-12-14. **Status:** active.
+- **Decision:**
+  - Graveward reports nights to Stormwatch, the makers' hub, through the engine's Stormwatch client and outbox (`games/graveward/stormwatch/`, `docs/stormwatch.md`). Two events: `night_begun` and `night_ended`, each with `daily: true` on the daily night only. Practice-yard nights send nothing.
+  - This amends non-negotiable 6: the only network calls ever allowed go to the Stormwatch hub. Its URL (`STORMWATCH_HUB_URL`) ships as `null`, so no build makes a request until a later decision turns it on.
+  - Guards: `check:boundaries` allows network entry points only under `stormwatch/`; `check-dist` allows no address off the game's origin except the hub's; a unit tripwire holds the URL at `null`; an e2e runs a whole night on the production build with no request off its origin.
+  - `tier` is counted from the result's marks, so `RunResult` is unchanged.
+- **Why:** players get rewards on the hub (first dawn, Last Bell, dawns per class, night XP) without the game ever depending on the network. Linking Discord comes before any player-facing launch.

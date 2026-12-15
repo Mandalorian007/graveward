@@ -15,7 +15,7 @@ A dark-fantasy, survivors-style action RPG. You get one night in a graveyard. Yo
    - Scenes, art, fx, UI and audio may import rules and content, never the reverse.
    - The engine is imported only through its public entry points (`pnpm check:boundaries`).
    - Never edit `node_modules` or the engine repo.
-6. **Public repo.** No secrets, tokens, personal names, emails or home paths. No runtime network calls (fonts included). Storage goes through the engine save store only.
+6. **Public repo.** No secrets, tokens, personal names, emails or home paths. No runtime network calls (fonts included), except to the Stormwatch hub, whose URL ships as `null` (D-012, `docs/stormwatch.md`). Storage goes through the engine save store only.
 7. **Performance:** 60 fps on an integrated GPU with hundreds of the dead on screen. No per-frame allocations in `update`/`render` hot paths. Crowds draw through `InstanceList`, never one `frame.mesh` per enemy.
 8. **Stay in your lane.** Edit only the files your brief owns. If you need a change elsewhere, note it in your workstream log under "Requests" and work around it. Contracts (`rules/types.ts`, `docs/architecture.md`) and `docs/DECISIONS.md` are PM-only: propose changes, do not make them. Worktree agents commit to their own branch and never merge, rebase onto, push or force-push `main`; the PM merges.
 9. Dev-only routes (`?scene=`, `?seed=`, `?bot=1`, `window.__gw`) must be inert in production builds (`import.meta.env.DEV`).

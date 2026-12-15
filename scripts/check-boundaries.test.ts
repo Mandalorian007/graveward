@@ -101,4 +101,44 @@ describe('check-boundaries', () => {
     expect(p[0]).toContain('save store');
     expect(run({ [`${g}/ui/a.test.ts`]: `${ls}.clear();` })).toEqual([]);
   });
+
+  it('keeps the network to the stormwatch folder and the engine client', () => {
+    const net = new Set([...entry, `${eng}/stormwatch`, `${eng}/events`]);
+    const check = (files: Record<string, string>) =>
+      checkFiles(
+        Object.entries(files).map(([rel, text]) => ({ rel, text })),
+        net,
+      );
+    // The engine's network entries: stormwatch/ only.
+    expect(
+      check({
+        [`${g}/stormwatch/real.ts`]: `import { a } from '${eng}/stormwatch';\nimport { b } from '${eng}/events';`,
+      }),
+    ).toEqual([]);
+    const p = check({
+      [`${g}/scenes/a.ts`]: `import { a } from '${eng}/stormwatch';`,
+      [`${g}/game/b.ts`]: `import { b } from '${eng}/events';`,
+    });
+    expect(p).toHaveLength(2);
+    expect(p.every((s) => s.includes('stormwatch/ only'))).toBe(true);
+    // No connection by hand, anywhere in the game, the stormwatch folder included.
+    const call = ['fe', 'tch'].join('');
+    const socket = ['Web', 'Socket'].join('');
+    const beacon = ['send', 'Beacon'].join('');
+    const q = check({
+      [`${g}/ui/a.ts`]: `void ${call}('/x');`,
+      [`${g}/stormwatch/c.ts`]: `new ${socket}('wss://x');`,
+      [`${g}/game/d.ts`]: `navigator.${beacon}('/x');`,
+      [`${g}/ui/a.test.ts`]: `void ${call}('/x');`,
+    });
+    expect(q).toHaveLength(3);
+    expect(q.every((s) => s.includes('no runtime network calls'))).toBe(true);
+    // Rules never know Stormwatch exists.
+    const r = check({
+      [`${g}/rules/a.ts`]: `import { x } from '../stormwatch/config';`,
+      [`${g}/stormwatch/config.ts`]: 'export const x = null;',
+    });
+    expect(r).toHaveLength(1);
+    expect(r[0]).toContain('rules/ must not import stormwatch/');
+  });
 });

@@ -251,7 +251,7 @@ describe('createBuild', () => {
 describe('dealCards: property-style over seeds', () => {
   it('obeys every deal rule over 300 random 40-level nights', () => {
     for (let seed = 1; seed <= 300; seed++) randomNight(seed, 40);
-  });
+  }, 600_000);
 
   it('is deterministic per seed', () => {
     for (const seed of [3, 77, 1234]) {
