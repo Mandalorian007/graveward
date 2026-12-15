@@ -26,6 +26,13 @@ test('the Warden in open ground is his lit body at every facing, never a wash', 
   // Seventeen stills of a software-rendered scene: slow when the other specs run beside it.
   test.setTimeout(120_000);
   await boot(page, `${DEV_URL}?scene=hero&who=warden&dist=22&at=9,10&pause=1`);
+  // Hold the picture's detail too: under load the governor would change the resolution between
+  // the two stills of a pair. (The yard's own motion, the water and the bell-house beam, runs on
+  // the art clock and holds while paused; on the wall clock it once swept the crop mid-pair.)
+  await page.evaluate(() => {
+    const gw = (window as unknown as { __gw?: { quality?: { adaptive: boolean } } }).__gw;
+    if (gw?.quality) gw.quality.adaptive = false;
+  });
   const settle = () =>
     page.evaluate(
       () =>

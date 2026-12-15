@@ -197,6 +197,8 @@ export function shapeAlpha(
   w: number,
   u: number,
   v: number,
+  /** The hatching's small-screen boost (glow.ts `hatchBoost`); 1 on a laptop. */
+  hb = 1,
 ) {
   const px = u * 2 - 1;
   const py = v * 2 - 1;
@@ -286,7 +288,7 @@ export function shapeAlpha(
         inR *
         (core <= -0.5
           ? 1
-          : Math.max(line, 0.008 + 0.07 * fill + hatch * (0.04 + WARN_HATCH * fill)));
+          : Math.max(line, 0.008 + 0.07 * fill + hatch * hb * (0.04 + WARN_HATCH * fill)));
       break;
     }
     case 9: {
@@ -306,7 +308,7 @@ export function shapeAlpha(
       g =
         core <= -0.5
           ? 1
-          : Math.max(line, 0.008 + 0.07 * fill + chevron * (0.04 + WARN_HATCH * fill));
+          : Math.max(line, 0.008 + 0.07 * fill + chevron * hb * (0.04 + WARN_HATCH * fill));
       break;
     }
     default:
@@ -335,6 +337,19 @@ export const AROUND_SAMPLES = AROUND_R.length * AROUND_N;
  * candle's own pool throws about 1.
  */
 export const FEET_LIGHT = 0.9;
+
+/**
+ * Our own marks at the Bell-Eater (D-019's feet budget, for the whole field). In the boss fight
+ * the skills, flashes, pools and shards all came at full white, and they, not the boss's
+ * warnings, were the loudest thing on screen. While it is up, each of our glow quads may be at
+ * most this loud (alpha times its brightest channel, a hot core counting as white; batch.ts
+ * `loud`), carry at most this much bloom, and our point lights throw this share of their light.
+ * A warning's rim is 0.6 (the toll's wide circle) to 1.4 loud with 0.4 to 1.4 bloom: so a
+ * warning is always at least half again as loud as anything of ours (boss-loud.test.ts).
+ */
+export const BOSS_OWN_LOUD = 0.4;
+export const BOSS_OWN_GLOW = 0.4;
+export const BOSS_OWN_LIGHT = 0.5;
 
 /**
  * The most one point light at (x, y, z) can throw on any spot of the ground round his feet: at the

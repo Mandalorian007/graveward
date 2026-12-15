@@ -795,8 +795,9 @@ fn gw_in(m: vec2f, i: i32) -> f32 {
   c *= 1.0 - 0.3 * out * (1.0 - wc);
 
   // Open water lies over all of it: black, flat, with a slow ripple that catches the moon and
-  // any fire near it. A pale line of scum marks where it meets the mud.
-  let t = globals.time;
+  // any fire near it. A pale line of scum marks where it meets the mud. On the art clock (the
+  // draw's params.x, yard.ts), so the water and the beam hold still when the night is paused.
+  let t = in.params.x;
   let rip = vec2f(
     sin(m.x * 2.3 + m.y * 0.7 + t * 0.9) + sin(m.x * 5.1 - t * 1.3),
     sin(m.y * 2.9 - m.x * 0.5 - t * 0.8) + sin(m.y * 4.3 + t * 1.1)) * 0.02;

@@ -34,25 +34,68 @@ export const MARK_LIT = 0.95;
 const TAU = Math.PI * 2;
 
 /**
+ * The narrowest window (width over height) that still shows the 16:9 ground each side: below it
+ * the night camera stands back (`framePull` in scenes/framing.ts, cross-checked in the test), and
+ * everything on the ground, the mark included, shrinks on screen with it.
+ */
+export const MARK_WIDE = 1.061;
+/** How much of the camera's pull the mark grows back, and the most it may grow. */
+const MARK_GROW = 0.6;
+const MARK_MAX = 1.7;
+
+/**
+ * How many times its desktop size the mark is drawn in a window of this aspect. Exactly 1 from
+ * 16:9 down to `MARK_WIDE` (a laptop never sees it grow); on a narrower window, where the camera
+ * stands back up to 2.3 times as far, it grows by `pull^0.6`, so on an upright phone (390 x 844)
+ * it is about 1.65 times the size in metres: a ring of about 36 CSS px radius instead of 22
+ * (48 on a laptop), its line about 5 px wide instead of 2.4, found in a pile at a glance.
+ */
+export function markScale(aspect: number): number {
+  if (!(aspect > 0)) return 1;
+  const pull = Math.max(1, MARK_WIDE / aspect);
+  return Math.min(MARK_MAX, pull ** MARK_GROW);
+}
+
+/**
+ * The line weight for a mark drawn at `scale`: the line, its soot band and the pointer widen a
+ * little more than the mark grows, so on a phone the line is at least two CSS pixels wide.
+ */
+export function markWeight(scale: number): number {
+  return 1 + (scale - 1) * 0.6;
+}
+
+/** The scale the marks draw at this frame: set once a frame from the camera (`setMarkView`). */
+const view = { scale: 1, weight: 1 };
+
+/** Size the hero marks for this window, from the camera's projection (aspect = p[5] / p[0]). */
+export function setMarkView(projection: ArrayLike<number>): void {
+  const aspect = projection[0] > 0 ? projection[5] / projection[0] : 16 / 9;
+  view.scale = markScale(aspect);
+  view.weight = markWeight(view.scale);
+}
+
+/**
  * The mark: four bracket arcs (centred on the diagonals) and a pointer at the front (+v), pale
- * on a dark band. `params.x` is its strength (0 = gone). Alpha-blended: it adds no light to the
+ * on a dark band. `params.x` is its strength (0 = gone), `params.y` its line weight (1 on a
+ * desktop, more on a phone, see `markWeight`). Alpha-blended: it adds no light to the
  * ground round the feet, it only draws a line there.
  */
 export const HERO_MARK_WGSL = /* wgsl */ `
 @fragment fn fs_main(in: VSOut) -> FragOut {
   let p = in.local * 2.0 - 1.0;
   let r = length(p);
+  let w = max(in.params.y, 1.0);
   let ang = atan2(p.x, p.y);
   // Distance (rad) from the middle of the nearest diagonal.
   let q = abs(fract((ang - 0.7853982) / 1.5707963 + 0.5) - 0.5) * 1.5707963;
   let arc = 1.0 - smoothstep(${ARC_HALF.toFixed(3)} - 0.04, ${ARC_HALF.toFixed(3)}, q);
-  let line = (1.0 - smoothstep(0.03, 0.05, abs(r - ${MARK_LINE.toFixed(3)}))) * arc;
+  let line = (1.0 - smoothstep(0.03 * w, 0.05 * w, abs(r - ${MARK_LINE.toFixed(3)}))) * arc;
   // The pointer: a small solid triangle just outside the ring, apex out, at the facing.
   let ty = (p.y - 0.8) / 0.17;
-  let tri = (1.0 - smoothstep(-0.02, 0.02, abs(p.x) - 0.16 * (1.0 - ty))) * step(0.0, ty) * step(ty, 1.0);
+  let tri = (1.0 - smoothstep(-0.02, 0.02, abs(p.x) - 0.16 * w * (1.0 - ty))) * step(0.0, ty) * step(ty, 1.0);
   let lit = max(line, tri);
-  let band = (1.0 - smoothstep(0.085, 0.125, abs(r - ${MARK_LINE.toFixed(3)}))) * arc;
-  let soot = max(band, (1.0 - smoothstep(-0.05, 0.03, abs(p.x) - 0.24 * (1.0 - (p.y - 0.74) / 0.26))) * step(0.74, p.y));
+  let band = (1.0 - smoothstep(0.085 * w, 0.125 * w, abs(r - ${MARK_LINE.toFixed(3)}))) * arc;
+  let soot = max(band, (1.0 - smoothstep(-0.05, 0.03, abs(p.x) - 0.24 * w * (1.0 - (p.y - 0.74) / 0.26))) * step(0.74, p.y));
   let a = max(lit * ${MARK_LIT.toFixed(3)}, soot * ${MARK_SOOT.toFixed(3)}) * in.params.x;
   var o: FragOut;
   o.color = vec4f(mix(vec3f(0.004, 0.003, 0.003), in.color.rgb, lit), a);
@@ -66,8 +109,8 @@ function ss(a: number, b: number, v: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** The mark's lit line at uv (0..1), as the shader draws it (before strength). */
-export function markAlpha(u: number, v: number): { lit: number; soot: number } {
+/** The mark's lit line at uv (0..1), as the shader draws it (before strength), at weight `w`. */
+export function markAlpha(u: number, v: number, w = 1): { lit: number; soot: number } {
   const px = u * 2 - 1;
   const py = v * 2 - 1;
   const r = Math.hypot(px, py);
@@ -75,14 +118,17 @@ export function markAlpha(u: number, v: number): { lit: number; soot: number } {
   const f = (ang - Math.PI / 4) / (Math.PI / 2) + 0.5;
   const q = Math.abs(f - Math.floor(f) - 0.5) * (Math.PI / 2);
   const arc = 1 - ss(ARC_HALF - 0.04, ARC_HALF, q);
-  const line = (1 - ss(0.03, 0.05, Math.abs(r - MARK_LINE))) * arc;
+  const line = (1 - ss(0.03 * w, 0.05 * w, Math.abs(r - MARK_LINE))) * arc;
   const ty = (py - 0.8) / 0.17;
   const tri =
-    (1 - ss(-0.02, 0.02, Math.abs(px) - 0.16 * (1 - ty))) * (ty >= 0 ? 1 : 0) * (ty <= 1 ? 1 : 0);
+    (1 - ss(-0.02, 0.02, Math.abs(px) - 0.16 * w * (1 - ty))) *
+    (ty >= 0 ? 1 : 0) *
+    (ty <= 1 ? 1 : 0);
   const lit = Math.max(line, tri);
-  const band = (1 - ss(0.085, 0.125, Math.abs(r - MARK_LINE))) * arc;
+  const band = (1 - ss(0.085 * w, 0.125 * w, Math.abs(r - MARK_LINE))) * arc;
   const head =
-    (1 - ss(-0.05, 0.03, Math.abs(px) - 0.24 * (1 - (py - 0.74) / 0.26))) * (py >= 0.74 ? 1 : 0);
+    (1 - ss(-0.05, 0.03, Math.abs(px) - 0.24 * w * (1 - (py - 0.74) / 0.26))) *
+    (py >= 0.74 ? 1 : 0);
   return { lit, soot: Math.max(band, head) };
 }
 
@@ -120,7 +166,10 @@ export function reachDashes(r: number): number {
 }
 
 export interface HeroMark {
-  /** Draw the mark under a hero at (x, z) facing `yaw`, at `strength` (0..1). */
+  /**
+   * Draw the mark under a hero at (x, z) facing `yaw`, at `strength` (0..1), at the size the
+   * window wants (`setMarkView`).
+   */
   draw(frame: Frame, x: number, z: number, yaw: number, strength: number): void;
   dispose(): void;
 }
@@ -146,7 +195,9 @@ export function createHeroMark(renderer: Renderer, label: string, order: number)
     draw(frame, x, z, yaw, strength) {
       if (strength <= 0.01) return;
       params[0] = strength;
-      trs(x, MARK_Y, z, 0, yaw, 0, MARK_SIZE, 1, MARK_SIZE, m);
+      params[1] = view.weight;
+      const size = MARK_SIZE * view.scale;
+      trs(x, MARK_Y, z, 0, yaw, 0, size, 1, size, m);
       list.set(0, m, inst);
       frame.list(list);
     },

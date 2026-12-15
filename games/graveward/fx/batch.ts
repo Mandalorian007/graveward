@@ -107,6 +107,23 @@ class BatchBase {
   darkens = false;
   /** This batch is the dark pool under the hero, drawn after the glow (the probe reads it). */
   veil = false;
+  /**
+   * A ceiling on how loud one of this batch's quads may be: its alpha times its brightest
+   * channel, where a hot core (`params.z` > 0) counts as at least white. A louder quad is drawn
+   * quieter, alpha and bloom alike, its colour and shape unchanged. Infinity (the default) lets
+   * everything through. Additive glow batches only: fx sets it at the Bell-Eater round our own
+   * marks, so the warnings stay the brightest thing on the ground (fx/hero.ts `BOSS_OWN_LOUD`).
+   */
+  loud = Number.POSITIVE_INFINITY;
+  /** The same for bloom: the most `emissive` one quad may carry. */
+  loudGlow = Number.POSITIVE_INFINITY;
+
+  /** How loud the next quad is (see `loud`). */
+  loudness(): number {
+    const t = this.tint;
+    const mx = Math.max(t[0]!, t[1]!, t[2]!);
+    return t[3]! * (this.prm[2]! > 0 ? Math.max(1, mx) : mx);
+  }
 
   constructor(renderer: Renderer, mesh: Mesh, material: Material, cap: number, shadow: boolean) {
     this.cap = cap;
@@ -159,12 +176,20 @@ class BatchBase {
       u.push();
       return;
     }
-    const keep = g === null ? 1 : g.keep(this.m, this.prm, this.onTop);
-    if (keep < 1) {
+    let keep = g === null ? 1 : g.keep(this.m, this.prm, this.onTop);
+    const e0 = this.ip.emissive ?? 0;
+    let bloom = 1;
+    if (this.loud !== Number.POSITIVE_INFINITY) {
+      const l = this.loudness() * keep;
+      if (l > this.loud) keep *= this.loud / l;
+      const e = e0 * keep;
+      if (e > this.loudGlow) bloom = this.loudGlow / e;
+    }
+    if (keep < 1 || bloom < 1) {
       const a = this.tint[3]!;
-      const e = this.ip.emissive ?? 0;
+      const e = e0;
       this.tint[3] = a * keep;
-      this.ip.emissive = e * keep;
+      this.ip.emissive = e * keep * bloom;
       this.list.set(this.n, this.m, this.ip);
       if (this.probe !== null) {
         this.probe.add(this.m, this.tint, this.prm, this.onTop, this.darkens, this.veil);
