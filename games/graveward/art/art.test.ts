@@ -121,8 +121,9 @@ describe('createWorldArt', () => {
     renderer.endFrame();
     // The fake device makes one byte view per `writeBuffer` (each changed instance list uploads
     // once: flames, mist, the Warden's three lists and five kinds; and the pocket row of the four
-    // kinds it thins while the press round him is thick). Art itself allocates nothing.
-    expect(counts.typedArrays).toBeLessThanOrEqual(10 + 4);
+    // kinds it thins while the press round him is thick; the cells of the crowd the yard thins
+    // over, and the hero's ghost as the press deepens: wave 13). Art itself allocates nothing.
+    expect(counts.typedArrays).toBeLessThanOrEqual(10 + 4 + 2);
     expect(counts.arrayBuffers).toBe(0);
     art.dispose();
   });
@@ -148,7 +149,8 @@ describe('createWorldArt', () => {
       worst = Math.max(worst, counts.typedArrays);
     }
     // As above, with the pocket row of the four kinds it thins (dead.ts) while the press is thick.
-    expect(worst).toBeLessThanOrEqual(11 + 4);
+    // And the crowd's cells and the ghost's press (wave 13).
+    expect(worst).toBeLessThanOrEqual(11 + 4 + 2);
     expect(fake.errors).toEqual([]);
     expect(art.crowd.rage).toBeGreaterThan(0.5);
     expect(art.dawn).toBeGreaterThan(0.3);

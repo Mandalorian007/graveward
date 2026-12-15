@@ -134,8 +134,9 @@ describe('the crowd', () => {
     const counts = countAllocs(() => art.draw(frame, renderer.camera, horde.view, 1, t));
     renderer.endFrame();
     // One byte view per instance list (and per kind's pocket row, four, while the press round
-    // the Warden is thick) uploaded by the fake device; the crowd allocates nothing.
-    expect(counts.typedArrays).toBeLessThanOrEqual(10 + 4);
+    // the Warden is thick; the crowd's cells for the yard and the ghost's press, wave 13)
+    // uploaded by the fake device; the crowd allocates nothing.
+    expect(counts.typedArrays).toBeLessThanOrEqual(10 + 4 + 2);
     expect(counts.arrayBuffers).toBe(0);
     expect(fake.errors).toEqual([]);
     expect(KIND_CAPACITY.length).toBe(ENEMY_KINDS.length);

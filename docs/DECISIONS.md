@@ -203,3 +203,13 @@ Link Discord ships with it, as in last-rune D-055: the last title entry ("Link D
   - Contract (additive): `EnemyView.wind01?: Float32Array`.
 - **Why:** the w11 critic died to Brutes without seeing the blow coming, losing 65-90% of life in the worst 3 s.
 - **Open:** the plain Lamplighter reaches dawn on 18 of 30 nights against a target of 10-15; this goes to the w13 skill balance.
+
+## D-025: The hero reads through a deep press; scenery thins over the dead; braziers dimmed
+- **Date:** 2026-12-15. **Status:** active. Amends D-019.
+- **Decision:**
+  - In a deep press (8 or more of the dead within 3.6 m, full at 20), the pocket in front of the hero widens up to 1.4x and thins up to 90% of a body's pixels. The dead touching him, and a Brute winding up near him, thin at most 25%, so what hits him is always seen. His outline darkens up to 2.2x its alpha.
+  - Tall scenery above chest height between the eye and any of the dead thins under the hero-clearing caps (80%, roofs 96%). Headstones and low walls never thin.
+  - Ground light has a soft cap. Brazier flames glow at about a quarter of their old strength, with the light 1.7 m over the fire.
+  - A thrown headstone's circle holds for 0.5 s after the blow, so a death to it shows the circle that dealt it.
+- **Why:** the w13 critic lost a Lamplighter at 9:45 to a Brute hidden in 300+ dead and behind scenery.
+- **Open:** the hero's own fx still cover him in late frames; that goes to the w13 fx lane.

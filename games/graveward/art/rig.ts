@@ -462,3 +462,33 @@ export function createGhostMaterial(
   m.setUniforms(packRig(look, joints));
   return m;
 }
+
+/**
+ * His outline thickens in a deep press (wave 13): at full press its alpha is `1 + GHOST_PRESS`
+ * times its own (at most 1), so behind a wall of 380 dead he is a dark, pale-edged figure and not a ring.
+ */
+export const GHOST_PRESS = 1.2;
+let ghostPress = 0;
+/** How deep the press round the hero is, 0..1 (art/index.ts, from the crowd). */
+export function setGhostPress(k: number): void {
+  ghostPress = Math.min(1, Math.max(0, k));
+}
+
+/**
+ * Keeps a ghost material's alpha in step with the press: call `update` each frame; it sends one
+ * row, and only when the alpha has moved.
+ */
+export function ghostPresser(look: RigLook, mat: Material): { update(): void } {
+  const base = look.ghost ?? 0;
+  const row = new Float32Array([look.hero ? 1 : 0, look.ground ?? 0.5, look.chargeGlow ?? 0, base]);
+  let sent = base;
+  return {
+    update() {
+      const a = Math.min(1, base * (1 + GHOST_PRESS * ghostPress));
+      if (Math.abs(a - sent) < 0.004) return;
+      sent = a;
+      row[3] = a;
+      mat.setUniforms(row, 20 * 4);
+    },
+  };
+}

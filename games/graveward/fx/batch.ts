@@ -76,6 +76,11 @@ export function readBasis(camera: Camera, out: ViewBasis): void {
 class BatchBase {
   readonly list: InstanceList;
   readonly cap: number;
+  /**
+   * A soft ceiling below `cap` (wave 13): fx sets it while it draws what may be dropped (the tier
+   * marks and flashes), so the warnings drawn after them always find room. Infinity = none.
+   */
+  limit = Number.POSITIVE_INFINITY;
   protected readonly m = new Float32Array(12);
   protected readonly tint = new Float32Array(4);
   protected readonly prm = new Float32Array(4);
@@ -162,7 +167,7 @@ class BatchBase {
   }
 
   protected push(): void {
-    if (this.n >= this.cap) {
+    if (this.n >= this.cap || this.n >= this.limit) {
       this.dropped++;
       return;
     }

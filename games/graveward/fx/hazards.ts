@@ -70,6 +70,8 @@ export interface HazardDraw {
 const RELEASE = 0.3;
 const LIE = 1.4;
 const HOLD_UP = 0.9;
+/** Seconds the headstone's circle stays whole after it lands (`drawStone`). */
+export const HIT_HOLD = 0.5;
 
 /** How far a warning's lines are mixed toward white: barely, so the hue holds (fx/index.ts). */
 const CORE = 0.12;
@@ -125,7 +127,16 @@ export function drawStone(tg: Telegraph, h: HazardDraw): void {
     }
     return;
   }
-  // Landed: the stone lies askew in a scorch of broken ground, and sinks.
+  // Landed: the circle it hit holds, whole and over the crowd, for `HIT_HOLD` s, so the frame
+  // of the blow (and a death to it) shows the circle that dealt it; then it fades.
+  const hold = 1 - clamp01(tg.grow / HIT_HOLD);
+  if (hold > 0) {
+    h.top.rgb(d, 1.3, 0.75 * hold, 0.8 * hold).shape(SHAPE_BEAM, 0.5, CORE, 1);
+    h.top.ringLine(tg.x, 0.05, tg.z, tg.r * 0.97, 0.12);
+    glow.rgb(d, 1.3, 0.8 * hold, 0.9 * hold).shape(SHAPE_BEAM, 0.5, CORE, 1);
+    glow.ringLine(tg.x, 0.05, tg.z, tg.r * 0.97, 0.2);
+  }
+  // The stone lies askew in a scorch of broken ground, and sinks.
   const g = clamp01(tg.grow / LIE);
   if (tg.grow < 0.05) h.dust(tg.x, 0.2, tg.z, 14);
   dark.color(0.02, 0.015, 0.012, 0.85 * (1 - g), 0).shape(SHAPE_DISC, 0.35);

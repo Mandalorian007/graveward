@@ -26,7 +26,7 @@ import { kitKey, type WardenKit } from './gear';
 import { trs } from './geo';
 import { createHeroMark } from './hero-mark';
 import { HERO_LAYER } from './lights';
-import { createGhostMaterial, createRigMaterial } from './rig';
+import { createGhostMaterial, createRigMaterial, ghostPresser } from './rig';
 
 /** Seconds the Warden's hurt flash and flinch last. */
 const HURT_FLASH = 0.25;
@@ -69,6 +69,7 @@ export function createWarden(renderer: Renderer): Warden {
     { ...body.look, ghost: GHOST_ALPHA },
     body.joints,
   );
+  const ghostPress = ghostPresser({ ...body.look, ghost: GHOST_ALPHA }, ghostMat);
   // The outline is drawn where the surface turns from the eye, which wants round normals: the
   // same body, built without its flat facets.
   let ghostMesh = renderer.createMesh({
@@ -172,6 +173,7 @@ export function createWarden(renderer: Renderer): Warden {
       mark.draw(frame, hero.x, hero.z, yaw, 1);
       if (warden.showThrough) {
         ghost.set(0, m, inst);
+        ghostPress.update();
         frame.list(ghost);
       }
       list.set(0, m, inst);
